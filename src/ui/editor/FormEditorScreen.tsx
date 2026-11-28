@@ -152,7 +152,12 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
         formRepo.getAllAnswerLinks(),
       ])
 
-    const todayStr = logicalDate(new Date(), undefined, appSettings.windowEndHour)
+    const todayStr = logicalDate(
+      new Date(),
+      undefined,
+      appSettings.formWindowEnd,
+      appSettings.formWindowStart
+    )
     setLogicalToday(todayStr)
     setActiveChapter(ch || null)
     setSections(secList)

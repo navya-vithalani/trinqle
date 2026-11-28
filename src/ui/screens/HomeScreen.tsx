@@ -122,11 +122,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const endHour = appSettings?.windowEndHour ?? DEFAULT_WINDOW.endHour
   const weekStart = appSettings?.weekStart ?? 'Monday'
   const timeFormat = appSettings?.timeFormat ?? '12h'
-  const windowStartStr = appSettings?.formWindowStart ?? '21:00'
+  const windowStartStr =
+    appSettings?.formWindowStart ?? `${String(startHour).padStart(2, '0')}:00`
+  const windowEndStr =
+    appSettings?.formWindowEnd ?? `${String(endHour).padStart(2, '0')}:00`
 
   const now = new Date()
-  const todayStr = logicalDate(now, undefined, endHour)
-  const windowOpen = isWindowOpen(now, startHour, endHour)
+  const todayStr = logicalDate(now, undefined, windowEndStr, windowStartStr)
+  const windowOpen = isWindowOpen(now, windowStartStr, windowEndStr)
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -272,7 +275,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   useEffect(() => {
     loadState()
-  }, [appSettings?.windowEndHour, appSettings?.windowStartHour])
+  }, [appSettings?.formWindowEnd, appSettings?.formWindowStart, appSettings?.windowEndHour, appSettings?.windowStartHour])
 
   const handleUseStarterPack = async () => {
     try {

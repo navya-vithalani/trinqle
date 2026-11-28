@@ -154,7 +154,7 @@ export async function buildGreetingContext(
     timeFormat: '12h' as const,
   }))
 
-  const dateStr = logicalDate(now, undefined, settings.windowEndHour)
+  const dateStr = logicalDate(now, undefined, settings.formWindowEnd, settings.formWindowStart)
   const [year, month, day] = dateStr.split('-').map(Number)
   const weekday = new Date(year, month - 1, day).getDay()
 
@@ -165,7 +165,7 @@ export async function buildGreetingContext(
   else if (currentHour >= 17 && currentHour < 22) timeOfDay = 'evening'
   else timeOfDay = 'night'
 
-  const formOpen = isWindowOpen(now, settings.windowStartHour, settings.windowEndHour)
+  const formOpen = isWindowOpen(now, settings.formWindowStart, settings.formWindowEnd)
   const windowEnd = settings.formWindowEnd || '03:00'
 
   // DB queries

@@ -121,7 +121,12 @@ export const App: React.FC = () => {
     })
   }
 
-  const todayLogicalStr = logicalDate(new Date(), undefined, appSettings.windowEndHour)
+  const todayLogicalStr = logicalDate(
+    new Date(),
+    undefined,
+    appSettings.formWindowEnd,
+    appSettings.formWindowStart
+  )
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] flex justify-center">
@@ -192,6 +197,8 @@ export const App: React.FC = () => {
             ) : (
               <DashboardScreen
                 key={`dash-${refreshTick}`}
+                windowStart={appSettings.formWindowStart}
+                windowEnd={appSettings.formWindowEnd}
                 windowEndHour={appSettings.windowEndHour}
                 onNavigateToProfileBrowse={handleInspectDay}
               />

@@ -53,6 +53,24 @@ describe('Logical Day & Form Window', () => {
     expect(isWindowOpen(at1200, 21, 3)).toBe(false)
   })
 
+  it('supports HH:mm windows including 00:00..23:59 and minute boundaries', () => {
+    // All-day window 00:00 to 23:59 must stay open in the 23:00 hour and not roll logicalDate back
+    const at2306 = new Date(2026, 10, 27, 23, 6, 0)
+    const at2359 = new Date(2026, 10, 27, 23, 59, 0)
+    expect(isWindowOpen(at2306, '00:00', '23:59')).toBe(true)
+    expect(isWindowOpen(at2359, '00:00', '23:59')).toBe(true)
+    expect(logicalDate(at2306, 'UTC', '23:59', '00:00')).toBe('2026-11-27')
+    expect(logicalDate(new Date(2026, 10, 27, 14, 0, 0), 'UTC', '23:59', '00:00')).toBe('2026-11-27')
+
+    // Cross-midnight window with minutes: 21:30 to 03:30
+    expect(isWindowOpen(new Date(2026, 10, 27, 21, 29, 0), '21:30', '03:30')).toBe(false)
+    expect(isWindowOpen(new Date(2026, 10, 27, 21, 30, 0), '21:30', '03:30')).toBe(true)
+    expect(isWindowOpen(new Date(2026, 10, 28, 3, 29, 0), '21:30', '03:30')).toBe(true)
+    expect(isWindowOpen(new Date(2026, 10, 28, 3, 30, 0), '21:30', '03:30')).toBe(false)
+    expect(logicalDate(new Date(2026, 10, 28, 3, 15, 0), 'UTC', '03:30', '21:30')).toBe('2026-11-27')
+    expect(logicalDate(new Date(2026, 10, 28, 3, 30, 0), 'UTC', '03:30', '21:30')).toBe('2026-11-28')
+  })
+
   it('enforces backfill rules strictly (last 3 days within open chapter)', () => {
     const today = '2026-10-10'
     const chapterStart = '2026-10-01'

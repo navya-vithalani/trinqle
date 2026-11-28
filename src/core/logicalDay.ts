@@ -56,18 +56,40 @@ export function addDays(dateStr: string, days: number): string {
 }
 
 /**
+ * Converts an integer hour or HH:mm string to minutes since midnight.
+ */
+function timeToMinutes(value: number | string): number {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return 0
+    return Math.max(0, Math.min(24 * 60, Math.floor(value) * 60))
+  }
+  const [hStr, mStr] = value.trim().split(':')
+  const h = parseInt(hStr, 10)
+  const m = parseInt(mStr ?? '0', 10)
+  if (isNaN(h) || h < 0 || h > 23) return 0
+  const safeM = isNaN(m) || m < 0 || m > 59 ? 0 : m
+  return h * 60 + safeM
+}
+
+/**
  * Calculates the logical date for a given instant and time zone.
- * If local hour < windowEndHour, the logical date is the previous calendar day.
+ * For cross-midnight windows (e.g. 21:00 to 03:00), times before windowEnd
+ * belong to the previous calendar day. Same-day windows stay on the calendar day.
  */
 export function logicalDate(
   instant: Date | number,
   _tz?: string,
-  windowEndHour: number = DEFAULT_WINDOW.endHour
+  windowEnd: number | string = DEFAULT_WINDOW.endHour,
+  windowStart?: number | string
 ): string {
   const d = typeof instant === 'number' ? new Date(instant) : new Date(instant.getTime())
-  const hour = d.getHours()
+  const currentMinutes = d.getHours() * 60 + d.getMinutes()
+  const endMinutes = timeToMinutes(windowEnd)
 
-  if (hour < windowEndHour) {
+  const crossesMidnight =
+    windowStart === undefined ? true : timeToMinutes(windowStart) > endMinutes
+
+  if (crossesMidnight && currentMinutes < endMinutes) {
     // Falls into the previous calendar date's window
     d.setDate(d.getDate() - 1)
   }
@@ -77,22 +99,29 @@ export function logicalDate(
 
 /**
  * Checks whether the nightly diary form window is currently open.
- * The window is open when local time >= startHour OR local time < endHour.
+ * Supports integer hours or HH:mm strings. For cross-midnight windows
+ * (start > end), open when time >= start OR time < end. For same-day
+ * windows (start <= end), open when time >= start AND time < end (with
+ * '23:59' inclusive through the end of the day).
  */
 export function isWindowOpen(
   instant: Date | number,
-  startHour: number = DEFAULT_WINDOW.startHour,
-  endHour: number = DEFAULT_WINDOW.endHour
+  windowStart: number | string = DEFAULT_WINDOW.startHour,
+  windowEnd: number | string = DEFAULT_WINDOW.endHour
 ): boolean {
   const d = typeof instant === 'number' ? new Date(instant) : instant
-  const hour = d.getHours()
+  const currentMinutes = d.getHours() * 60 + d.getMinutes()
+  const startMinutes = timeToMinutes(windowStart)
+  const rawEndMinutes = timeToMinutes(windowEnd)
+  const endMinutes =
+    typeof windowEnd === 'string' && windowEnd.trim() === '23:59' ? 24 * 60 : rawEndMinutes
 
-  if (startHour > endHour) {
+  if (startMinutes > endMinutes) {
     // Window spans across midnight (e.g. 21:00 to 03:00)
-    return hour >= startHour || hour < endHour
+    return currentMinutes >= startMinutes || currentMinutes < endMinutes
   } else {
-    // Window within the same calendar day (e.g. 18:00 to 23:00)
-    return hour >= startHour && hour < endHour
+    // Window within the same calendar day (e.g. 00:00 to 23:59 or 18:00 to 23:00)
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes
   }
 }
 

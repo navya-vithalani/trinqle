@@ -57,6 +57,8 @@ import { ItemHistoryModal } from '../dashboard/ItemHistoryModal'
 import { addDays, logicalDate, DEFAULT_WINDOW } from '../../core/logicalDay'
 
 interface DashboardScreenProps {
+  windowStart?: string
+  windowEnd?: string
   windowEndHour?: number
   onNavigateToProfileBrowse?: (date: string) => void
 }
@@ -64,6 +66,8 @@ interface DashboardScreenProps {
 type DashboardTab = 'questions' | 'libraries'
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
+  windowStart,
+  windowEnd,
   windowEndHour = DEFAULT_WINDOW.endHour,
   onNavigateToProfileBrowse,
 }) => {
@@ -155,7 +159,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       return { filteredDays: [], filteredAnswers: [], filteredLinks: [] }
     }
 
-    const todayStr = logicalDate(new Date(), undefined, windowEndHour)
+    const todayStr = logicalDate(new Date(), undefined, windowEnd ?? windowEndHour, windowStart)
     let minDate = '2000-01-01'
     let maxDate = '2099-12-31'
 
@@ -184,7 +188,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       filteredAnswers: filteredA,
       filteredLinks: filteredL,
     }
-  }, [days, answers, answerLinks, dateScope, openChapter])
+  }, [days, answers, answerLinks, dateScope, openChapter, windowStart, windowEnd, windowEndHour])
 
   // Build Daily Table for the filtered dataset
   const dailyTable = useMemo(() => {
