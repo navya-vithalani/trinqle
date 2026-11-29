@@ -215,6 +215,17 @@ export function formatDateByPreset(
   return `${dNum} ${monthName} ${y}`
 }
 
+export function triggerHapticTick(enabled: boolean, durationMs = 12): void {
+  if (!enabled || typeof navigator === 'undefined') return
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(durationMs)
+    }
+  } catch {
+    // Ignore vibration errors in restricted browsers
+  }
+}
+
 export function formatTimeByPreference(t: string, timeFormat: '12h' | '24h' = '12h'): string {
   if (!t || !t.includes(':')) return t
   if (timeFormat === '24h') {

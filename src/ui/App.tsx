@@ -11,6 +11,7 @@ import { ArchiveHomeScreen } from './archive/ArchiveHomeScreen'
 import { FrozenDashboardView } from './archive/FrozenDashboardView'
 import { NightlyFormModal } from './form/NightlyFormModal'
 import { ReadingView } from './reading/ReadingView'
+import { SettingsScreen } from './settings/SettingsScreen'
 import {
   applyThemeById,
   applyArchiveTheme,
@@ -84,6 +85,7 @@ export const App: React.FC = () => {
     date: string
     chapterId: string
   } | null>(null)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
 
   // STOPGAP: Archive Mode State removed in Feature 19
   const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
@@ -209,6 +211,12 @@ export const App: React.FC = () => {
               />
             )}
           </>
+        ) : isSettingsOpen ? (
+          <SettingsScreen
+            archiveReadOnly={Boolean(archiveViewingChapter)}
+            onBack={() => setIsSettingsOpen(false)}
+            onSettingsChanged={refreshSettings}
+          />
         ) : (
           <>
             {/* Top bar with safe area inset */}
@@ -306,6 +314,7 @@ export const App: React.FC = () => {
                   archiveReadOnly={Boolean(archiveViewingChapter)}
                   onExitArchive={handleExitArchiveMode}
                   onInspectDate={handleInspectDay}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
                   onSettingsChanged={refreshSettings}
                 />
               )}

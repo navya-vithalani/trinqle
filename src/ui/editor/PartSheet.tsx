@@ -34,9 +34,6 @@ interface PartSheetProps {
   partNumberInQuestion: number
   question: Question | null
   hasOtherCorePartsInQuestion: boolean
-  isExistingBaselinePart: boolean
-  baselineKind?: PartKind
-  baselineLibraryId?: string
   candidateShowWhenParts: Part[]
   libraries: Library[]
   itemsByLibrary: Record<string, Item[]>
@@ -54,9 +51,6 @@ export const PartSheet: React.FC<PartSheetProps> = ({
   partNumberInQuestion,
   question,
   hasOtherCorePartsInQuestion,
-  isExistingBaselinePart,
-  baselineKind,
-  baselineLibraryId,
   candidateShowWhenParts,
   libraries,
   itemsByLibrary,
@@ -81,11 +75,6 @@ export const PartSheet: React.FC<PartSheetProps> = ({
 
   const gateForcesCore = part.kind === 'yesno' && Boolean(part.gate) && hasOtherCorePartsInQuestion
   const effectiveLevel: PartLevel = gateForcesCore ? 'core' : part.level
-
-  const showsTypeChangeWarning =
-    isExistingBaselinePart &&
-    (part.kind !== baselineKind ||
-      (part.kind === 'library' && libraryId !== (baselineLibraryId || '')))
 
   const patchPart = (patch: Partial<Part>) => {
     onChange({ ...part, ...patch })

@@ -59,17 +59,29 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Use sample starter pack/i }).click()
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
 
-    // Ensure form is fillable regardless of wall-clock hour
+    // Ensure form is fillable regardless of wall-clock hour & exercise Settings controls (Features 5 & 6)
     await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    await expect(page.getByRole('heading', { name: /^Settings$/i })).toBeVisible()
+    // Bottom nav is hidden inside Settings
+    await expect(page.getByRole('button', { name: 'Dashboard' })).toHaveCount(0)
+
     const timeInputs = page.locator('input[type="time"]')
     await timeInputs.nth(0).fill('00:00')
     await timeInputs.nth(1).fill('23:59')
+    await page.getByRole('switch', { name: 'Word of the Day' }).click()
+    await page.getByRole('switch', { name: 'Day Colour' }).click()
+    await page.getByRole('switch', { name: 'Cycle Tracking' }).click()
+
+    await page.getByRole('button', { name: /^Back$/i }).click()
     await page.getByRole('button', { name: 'Home' }).click()
 
-    // Open nightly form & fill Day Header
+    // Open nightly form & fill Day Header (verifying Word & Colour chips enabled via Settings)
     await page.getByRole('button', { name: /Fill tonight/i }).click()
     const titleInput = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
     await expect(titleInput).toBeVisible()
+    await expect(page.getByRole('button', { name: /Word of the day/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Day colour/i })).toBeVisible()
     await titleInput.fill('Quiet evening check-in')
     await page.getByRole('button', { name: /Rate day Good/i }).click()
     await page.getByRole('button', { name: /Continue to form/i }).first().click()

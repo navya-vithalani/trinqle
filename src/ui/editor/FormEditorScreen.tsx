@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { Plus, Check, X, GripVertical } from 'lucide-react'
-import type { LibraryConfig, Part } from '../../data/types'
+import type { Part } from '../../data/types'
 import { useFormEditorDraft } from './useFormEditorDraft'
 import { SectionTabBar } from './SectionTabBar'
 import { EditorQuestionBox } from './EditorQuestionBox'
@@ -111,9 +111,6 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
     : null
   const editingPartQuestion = editingPart
     ? editor.draft.questions.find((q) => q.id === editingPart.questionId) || null
-    : null
-  const editingPartBaseline = editingPart
-    ? editor.baseline.parts.find((p) => p.id === editingPart.id) || null
     : null
   const editingPartIdx =
     editingPart && editingPartQuestion
@@ -332,11 +329,6 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
           partNumberInQuestion={editingPartIdx}
           question={editingPartQuestion}
           hasOtherCorePartsInQuestion={editingPartHasOtherCore}
-          isExistingBaselinePart={Boolean(editingPartBaseline)}
-          baselineKind={editingPartBaseline?.kind}
-          baselineLibraryId={
-            (editingPartBaseline?.config as Partial<LibraryConfig> | undefined)?.libraryId
-          }
           candidateShowWhenParts={editor.draft.parts.filter((p) => p.id !== editingPart?.id)}
           libraries={editor.libraries}
           itemsByLibrary={editor.itemsByLibrary}

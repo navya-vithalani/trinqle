@@ -133,6 +133,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               onOpenStickerPicker={() => setIsStickerPickerOpen(true)}
               dayRating={form.dayRating}
               setDayRating={form.setDayRating}
+              showStickerTile={dayIdentifiers.sticker}
               showWordChip={dayIdentifiers.word}
               showColourChip={dayIdentifiers.colour}
               wordItemId={form.wordItemId}

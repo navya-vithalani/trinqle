@@ -72,7 +72,9 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
 
   if (!isOpen) return null
 
-  const maxTrayHeight = Math.max(210, Math.min(340, Math.round(viewportHeightPx * 0.38)))
+  const bottomOffset = keyboardOffsetPx > 0 ? keyboardOffsetPx : 64
+  const availableAboveBar = Math.max(200, viewportHeightPx - bottomOffset - 56)
+  const maxTrayHeight = Math.min(320, availableAboveBar, Math.round(viewportHeightPx * 0.36))
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 pointer-events-none flex justify-center">
@@ -81,10 +83,10 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
         aria-modal="false"
         aria-label={title}
         style={{
-          bottom: `${keyboardOffsetPx}px`,
+          bottom: `${bottomOffset}px`,
           maxHeight: `${maxTrayHeight}px`,
         }}
-        className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-t-2 border-x-2 border-[var(--color-line)] rounded-t-[var(--radius-l)] shadow-[0_-8px_28px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden transition-[bottom] duration-150"
+        className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-[0_-8px_28px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden transition-[bottom] duration-150"
       >
         <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--color-line)] bg-[var(--color-bg)]/90 shrink-0">
           <h3 className="text-xs font-bold text-[var(--color-ink)] truncate min-w-0 flex-1">
