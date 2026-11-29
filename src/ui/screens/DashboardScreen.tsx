@@ -48,6 +48,7 @@ interface DashboardScreenProps {
   windowEnd?: string
   windowEndHour?: number
   timeFormat?: '12h' | '24h'
+  trackingExtras?: { streaks?: boolean; targets?: boolean; addedLater?: boolean }
   onNavigateToProfileBrowse?: (date: string) => void
 }
 
@@ -77,6 +78,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   windowEnd,
   windowEndHour = DEFAULT_WINDOW.endHour,
   timeFormat = '12h',
+  trackingExtras,
   onNavigateToProfileBrowse,
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
@@ -101,13 +103,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [expandedModel, setExpandedModel] = useState<CompiledChartModel | null>(null)
   const [inspectClockDate, setInspectClockDate] = useState<string | null>(null)
   const [inspectItemId, setInspectItemId] = useState<string | null>(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [replacePrompt, setReplacePrompt] = useState<{
     title: string
     spec: SavedChartSpec
     kind: 'premade' | 'custom'
     existing?: SavedChart
-    currentHomeCharts: SavedChart[]
   } | null>(null)
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg)
+    window.setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr))
+    }, 2800)
+  }
 
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
 
@@ -210,6 +219,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       dayBoundaryMinutes: boundaryMinutes,
       timeFormat,
       sessions,
+      allUserDays: days,
+      allUserAnswers: answers,
+      trackingExtras,
     }),
     [
       chapterStartDate,
@@ -225,6 +237,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       boundaryMinutes,
       timeFormat,
       sessions,
+      trackingExtras,
     ]
   )
 
@@ -369,7 +382,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     spec: SavedChartSpec,
     existing?: SavedChart
   ) => {
-    await toggleSavedChartStar(chartRepo, savedCharts, { title, spec, existing })
+    const latestCharts = await chartRepo.getAll()
+    await toggleSavedChartStar(chartRepo, latestCharts, { title, spec, existing })
     await refreshSavedCharts()
   }
 
@@ -379,7 +393,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     kind: 'premade' | 'custom',
     existing?: SavedChart
   ) => {
-    const res = await toggleSavedChartHome(chartRepo, savedCharts, {
+    const latestCharts = await chartRepo.getAll()
+    const res = await toggleSavedChartHome(chartRepo, latestCharts, {
       title,
       spec,
       kind,
@@ -391,28 +406,63 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         spec,
         kind,
         existing,
-        currentHomeCharts: res.currentHomeCharts,
       })
       return
     }
     await refreshSavedCharts()
+    showToast(res.chart.onHome ? `Added "${title}" to Home` : `Removed "${title}" from Home`)
   }
 
-  const handleConfirmReplaceHome = async (replaceChartId: string) => {
+  const currentHomeCharts = useMemo(
+    () =>
+      savedCharts
+        .filter((c) => !c.deletedAt && c.onHome)
+        .sort((a, b) => (a.homeOrder ?? 999) - (b.homeOrder ?? 999)),
+    [savedCharts]
+  )
+
+  const handleRemoveFromHomePrompt = async (chartId: string) => {
+    const target = savedCharts.find((c) => c.id === chartId)
+    if (!target) return
+    await chartRepo.saveChart({
+      id: target.id,
+      kind: target.kind,
+      title: target.title,
+      spec: target.spec,
+      starred: target.starred,
+      onHome: false,
+      homeOrder: undefined,
+    })
+    await refreshSavedCharts()
+    showToast(`Removed "${target.title || 'chart'}" from Home`)
+  }
+
+  const handleConfirmPinIncoming = async () => {
     if (!replacePrompt) return
-    await toggleSavedChartHome(chartRepo, savedCharts, {
+    const latestCharts = await chartRepo.getAll()
+    const res = await toggleSavedChartHome(chartRepo, latestCharts, {
       title: replacePrompt.title,
       spec: replacePrompt.spec,
       kind: replacePrompt.kind,
       existing: replacePrompt.existing,
-      replaceChartId,
     })
-    setReplacePrompt(null)
-    await refreshSavedCharts()
+    if (res.status === 'updated') {
+      setReplacePrompt(null)
+      await refreshSavedCharts()
+      showToast(`Added "${replacePrompt.title}" to Home`)
+    }
   }
 
   return (
     <div className="space-y-4 pb-20">
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-surface)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
       {/* Compact Header: Search + Starred toggle + Multi-select chart type chips */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 px-0.5">
@@ -609,12 +659,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         />
       )}
 
-      {/* 5-chart Home cap replacement modal */}
+      {/* Home limit reached error popup */}
       <ReplaceHomeChartModal
         isOpen={replacePrompt !== null}
         incomingTitle={replacePrompt?.title || 'Chart'}
-        currentHomeCharts={replacePrompt?.currentHomeCharts || []}
-        onReplace={handleConfirmReplaceHome}
+        currentHomeCharts={currentHomeCharts}
+        onRemoveChart={handleRemoveFromHomePrompt}
+        onPinIncoming={handleConfirmPinIncoming}
         onCancel={() => setReplacePrompt(null)}
       />
     </div>

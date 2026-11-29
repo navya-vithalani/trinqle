@@ -1,10 +1,13 @@
 import React from 'react'
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
 import {
+  clockToMinutesSinceBoundary,
   formatDurationMinutes,
   minutesSinceBoundaryToClock,
+  parseClockMinutes,
   type PartTimeDayPoint,
 } from '../../core/sessions'
+import { calculateTimeRangeMinutes } from '../../core/metrics/calculator'
 import { PolarClockVisual } from './PolarClockVisual'
 import { getSeriesStyle } from './palette'
 
@@ -144,11 +147,17 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     const plotW = width - padL - padR
     const plotH = height - padT - padB
     const total = Math.max(model.points.length, 1)
-    const range = model.yMax - model.yMin || 1
+    const targetVal =
+      model.showTargets && model.tracking?.mode === 'compare'
+        ? model.tracking.value
+        : null
+    const effYMin = targetVal !== null ? Math.min(model.yMin, targetVal) : model.yMin
+    const effYMax = targetVal !== null ? Math.max(model.yMax, targetVal) : model.yMax
+    const range = effYMax - effYMin || 1
 
     const getX = (idx: number) =>
       total === 1 ? padL + plotW / 2 : padL + (idx / (total - 1)) * plotW
-    const getY = (val: number) => padT + (1 - (val - model.yMin) / range) * plotH
+    const getY = (val: number) => padT + (1 - (val - effYMin) / range) * plotH
 
     let linePath = ''
     let rollingPath = ''
@@ -166,7 +175,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
       }
     })
 
-    const midYVal = Math.round(((model.yMin + model.yMax) / 2) * 10) / 10
+    const midYVal = Math.round(((effYMin + effYMax) / 2) * 10) / 10
     const firstDate = model.points[0]?.date ? shortDate(model.points[0].date) : ''
     const lastDate =
       model.points.length > 0 ? shortDate(model.points[model.points.length - 1].date) : ''
@@ -181,7 +190,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
           ) : (
             <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-32 overflow-visible">
               {/* Grid lines & Y-axis ticks */}
-              {[model.yMax, midYVal, model.yMin].map((tickVal, idx) => {
+              {[effYMax, midYVal, effYMin].map((tickVal, idx) => {
                 const y = getY(tickVal)
                 return (
                   <g key={`${tickVal}-${idx}`}>
@@ -208,13 +217,37 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 )
               })}
 
+              {targetVal !== null && (
+                <g>
+                  <line
+                    x1={padL}
+                    y1={getY(targetVal)}
+                    x2={width - padR}
+                    y2={getY(targetVal)}
+                    stroke="#0D9488"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x={width - padR}
+                    y={Math.max(padT + 7, getY(targetVal) - 3)}
+                    textAnchor="end"
+                    fontSize="7.5"
+                    fontWeight="700"
+                    fill="#0D9488"
+                  >
+                    Target ({targetVal})
+                  </text>
+                </g>
+              )}
+
               {displayStyle === 'bar' ? (
                 model.points.map((pt, idx) => {
                   if (pt.value === null) return null
                   const barW = Math.max(3, Math.min(16, (plotW / total) * 0.65))
                   const x = getX(idx) - barW / 2
                   const yTop = getY(pt.value)
-                  const yBase = getY(model.yMin)
+                  const yBase = getY(effYMin)
                   const barH = Math.max(2, yBase - yTop)
                   return (
                     <rect
@@ -317,9 +350,27 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     const plotH = height - padT - padB
     const total = Math.max(model.points.length, 1)
 
-    const allMins = activePoints.flatMap((p) =>
-      [p.startMinutes, p.midpointMinutes, p.endMinutes].filter((v): v is number => v !== null)
-    )
+    let targetWindowBand: { startMin: number; endMin: number } | null = null
+    if (model.showTargets && model.tracking?.mode === 'window') {
+      const sClock = parseClockMinutes(model.tracking.start)
+      const eClock = parseClockMinutes(model.tracking.end)
+      if (sClock !== null && eClock !== null) {
+        const tStart = clockToMinutesSinceBoundary(sClock, model.boundaryMinutes)
+        const tDur = calculateTimeRangeMinutes({
+          start: model.tracking.start,
+          end: model.tracking.end,
+          crossesMidnight: sClock > eClock,
+        })
+        targetWindowBand = { startMin: tStart, endMin: tStart + tDur }
+      }
+    }
+
+    const allMins = [
+      ...activePoints.flatMap((p) =>
+        [p.startMinutes, p.midpointMinutes, p.endMinutes].filter((v): v is number => v !== null)
+      ),
+      ...(targetWindowBand ? [targetWindowBand.startMin, targetWindowBand.endMin] : []),
+    ]
     const minM = allMins.length > 0 ? Math.min(...allMins) : 0
     const maxM = allMins.length > 0 ? Math.max(...allMins) : 1440
     const yRange = Math.max(60, maxM - minM)
@@ -388,6 +439,40 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   </g>
                 )
               })}
+
+              {targetWindowBand && (
+                <g>
+                  <rect
+                    x={padL}
+                    y={Math.min(getY(targetWindowBand.startMin), getY(targetWindowBand.endMin))}
+                    width={plotW}
+                    height={Math.max(
+                      4,
+                      Math.abs(getY(targetWindowBand.startMin) - getY(targetWindowBand.endMin))
+                    )}
+                    fill="#0D9488"
+                    fillOpacity="0.12"
+                  />
+                  <line
+                    x1={padL}
+                    y1={getY(targetWindowBand.startMin)}
+                    x2={width - padR}
+                    y2={getY(targetWindowBand.startMin)}
+                    stroke="#0D9488"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                  />
+                  <line
+                    x1={padL}
+                    y1={getY(targetWindowBand.endMin)}
+                    x2={width - padR}
+                    y2={getY(targetWindowBand.endMin)}
+                    stroke="#0D9488"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                  />
+                </g>
+              )}
 
               {displayModeOverride === 'bar' ? (
                 model.points.map((pt, idx) => {

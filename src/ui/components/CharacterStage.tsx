@@ -1,8 +1,77 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { getCharacter } from '../../characters/registry'
+import { getCharacter, type CharacterPatternType } from '../../characters/registry'
 import { initCharacterAnimator, type AnimatorControls } from '../../characters/animator'
 import { sanitizeSvg } from '../../characters/sanitizer'
 import { Sparkles, Eye } from 'lucide-react'
+
+const StagePatternBackdrop: React.FC<{
+  patternId: string
+  patternType: CharacterPatternType
+  color: string
+}> = ({ patternId, patternType, color }) => (
+  <svg
+    aria-hidden="true"
+    className="absolute inset-0 w-full h-full pointer-events-none"
+    preserveAspectRatio="none"
+  >
+    <defs>
+      <pattern id={patternId} width="32" height="32" patternUnits="userSpaceOnUse">
+        {patternType === 'paws' && (
+          <g fill={color}>
+            <circle cx="16" cy="18" r="3" />
+            <circle cx="11" cy="12" r="1.4" />
+            <circle cx="16" cy="10" r="1.4" />
+            <circle cx="21" cy="12" r="1.4" />
+          </g>
+        )}
+        {patternType === 'sprinkles' && (
+          <g stroke={color} strokeWidth="2.2" strokeLinecap="round">
+            <line x1="6" y1="8" x2="11" y2="11" />
+            <line x1="20" y1="6" x2="23" y2="12" />
+            <line x1="12" y1="22" x2="17" y2="20" />
+            <line x1="25" y1="22" x2="28" y2="27" />
+          </g>
+        )}
+        {patternType === 'webs' && (
+          <g stroke={color} strokeWidth="1" fill="none">
+            <circle cx="16" cy="16" r="10" strokeDasharray="2 3" />
+            <line x1="0" y1="16" x2="32" y2="16" strokeOpacity="0.5" />
+            <line x1="16" y1="0" x2="16" y2="32" strokeOpacity="0.5" />
+          </g>
+        )}
+        {patternType === 'lace' && (
+          <g stroke={color} strokeWidth="1.2" fill="none">
+            <circle cx="16" cy="16" r="5" />
+            <circle cx="0" cy="0" r="4" />
+            <circle cx="32" cy="0" r="4" />
+            <circle cx="0" cy="32" r="4" />
+            <circle cx="32" cy="32" r="4" />
+          </g>
+        )}
+        {patternType === 'dots' && (
+          <g fill={color}>
+            <circle cx="8" cy="10" r="2" />
+            <circle cx="22" cy="24" r="2.8" />
+            <circle cx="24" cy="8" r="1.2" />
+          </g>
+        )}
+        {patternType === 'stars' && (
+          <g fill={color}>
+            <path d="M16 7 L17.6 13.4 L24 15 L17.6 16.6 L16 23 L14.4 16.6 L8 15 L14.4 13.4 Z" />
+          </g>
+        )}
+        {patternType === 'clouds' && (
+          <g fill={color}>
+            <circle cx="13" cy="17" r="4" />
+            <circle cx="18" cy="16" r="4.5" />
+            <circle cx="22" cy="18" r="3.2" />
+          </g>
+        )}
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+  </svg>
+)
 
 interface CharacterStageProps {
   characterId: string
@@ -99,11 +168,24 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
     setActiveView((prev) => (prev === 'front' ? 'side' : 'front'))
   }
 
+  const { stageTheme } = character
+
   return (
     <div
       onClick={handleStageTap}
-      className="sticker-card p-5 flex flex-col items-center justify-center min-h-[220px] bg-gradient-to-b from-[var(--color-surface)] to-[var(--color-bg)] cursor-pointer select-none relative overflow-hidden"
+      style={{
+        backgroundColor: stageTheme.bgColor,
+        borderColor: stageTheme.borderColor,
+        borderStyle: stageTheme.borderStyle,
+      }}
+      className="sticker-card p-5 flex flex-col items-center justify-center min-h-[220px] cursor-pointer select-none relative overflow-hidden border-[3px]"
     >
+      <StagePatternBackdrop
+        patternId={`stage-pattern-${character.id}`}
+        patternType={stageTheme.patternType}
+        color={stageTheme.patternColor}
+      />
+
       {/* Multi-view badge and view switcher button */}
       {character.hasMultiView && sideSvgContent && (
         <button
@@ -119,7 +201,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
 
       {/* Speech Bubble Greeting */}
       {greetingText && (
-        <div className="relative mb-3 max-w-[280px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] shadow-sm px-3.5 py-2 rounded-[var(--radius-m)] text-center text-xs font-semibold text-[var(--color-ink)] animate-in fade-in zoom-in-95 duration-200">
+        <div className="relative z-10 mb-3 max-w-[280px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] shadow-sm px-3.5 py-2 rounded-[var(--radius-m)] text-center text-xs font-semibold text-[var(--color-ink)] animate-in fade-in zoom-in-95 duration-200">
           <div className="flex items-center justify-center space-x-1.5 mb-0.5">
             <Sparkles size={11} className="text-[var(--color-accent)] shrink-0" />
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-ink-soft)] font-bold">
@@ -136,13 +218,13 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
       {currentSvg ? (
         <div
           ref={containerRef}
-          className="w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
+          className="relative z-10 w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
           dangerouslySetInnerHTML={{ __html: currentSvg }}
         />
       ) : (
         <div
           ref={containerRef}
-          className="w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
+          className="relative z-10 w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
         >
           <img
             src={activeView === 'side' && character.sideSvg ? character.sideSvg : character.svg}

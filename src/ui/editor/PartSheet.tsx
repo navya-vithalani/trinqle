@@ -402,44 +402,63 @@ export const PartSheet: React.FC<PartSheetProps> = ({
               </div>
             )}
 
-            {tracking && tracking.mode === 'compare' && (
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={tracking.op}
-                  onChange={(e) =>
-                    patchConfig({
-                      ...cfg,
-                      tracking: {
-                        mode: 'compare',
-                        op: e.target.value as 'gte' | 'lte' | 'eq',
-                        value: tracking.value,
-                      },
-                    })
-                  }
-                  className="flex-1 px-2 py-1 text-xs rounded bg-[var(--color-surface)] border border-[var(--color-line)]"
-                >
-                  <option value="gte">At least</option>
-                  <option value="lte">At most</option>
-                  <option value="eq">Exactly</option>
-                </select>
-                <input
-                  type="number"
-                  step="any"
-                  value={tracking.value}
-                  onChange={(e) =>
-                    patchConfig({
-                      ...cfg,
-                      tracking: {
-                        mode: 'compare',
-                        op: tracking.op,
-                        value: Number(e.target.value) || 0,
-                      },
-                    })
-                  }
-                  className="w-20 px-2 py-1 text-xs rounded bg-[var(--color-surface)] border border-[var(--color-line)]"
-                />
-              </div>
-            )}
+            {tracking && tracking.mode === 'compare' && (() => {
+              const scaleDivs = part.kind === 'scale' ? cfg.divisions || 10 : null
+              const displayValue =
+                scaleDivs !== null
+                  ? Math.round((tracking.value / 10) * scaleDivs * 10) / 10
+                  : tracking.value
+              return (
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={tracking.op}
+                    onChange={(e) =>
+                      patchConfig({
+                        ...cfg,
+                        tracking: {
+                          mode: 'compare',
+                          op: e.target.value as 'gte' | 'lte' | 'eq',
+                          value: tracking.value,
+                        },
+                      })
+                    }
+                    className="flex-1 px-2 py-1 text-xs rounded bg-[var(--color-surface)] border border-[var(--color-line)]"
+                  >
+                    <option value="gte">At least</option>
+                    <option value="lte">At most</option>
+                    <option value="eq">Exactly</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="any"
+                    min={scaleDivs !== null ? 0 : undefined}
+                    max={scaleDivs !== null ? scaleDivs : undefined}
+                    value={displayValue}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value) || 0
+                      const stored =
+                        scaleDivs !== null
+                          ? Math.min(10, Math.max(0, Math.round((raw / scaleDivs) * 10 * 10) / 10))
+                          : raw
+                      patchConfig({
+                        ...cfg,
+                        tracking: {
+                          mode: 'compare',
+                          op: tracking.op,
+                          value: stored,
+                        },
+                      })
+                    }}
+                    className="w-20 px-2 py-1 text-xs rounded bg-[var(--color-surface)] border border-[var(--color-line)]"
+                  />
+                  {scaleDivs !== null && (
+                    <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] shrink-0">
+                      / {scaleDivs}
+                    </span>
+                  )}
+                </div>
+              )
+            })()}
 
             {tracking && (tracking.mode === 'duration' || tracking.mode === 'window') && (
               <div className="space-y-1.5">

@@ -1,91 +1,132 @@
-import React from 'react'
-import { addDays } from '../../core/logicalDay'
-import { calculateChapterDuration } from '../../core/chapters'
-import type { Chapter, Day } from '../../data/types'
-import { Star } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import type { Answer, Chapter, Cycle, Day, Part, Question } from '../../data/types'
+import { buildHeatmapTiles, type HeatmapTileData } from '../../core/heatmap'
+import { getStickerById, type StickerItem } from '../../core/stickers'
+import { getColorSwatch } from '../../core/colors'
+import type { DayIdentifierToggles, HeatmapMarkerMode } from '../../core/settings'
+import { DayPreviewStrip } from '../home/DayPreviewStrip'
 
 interface HeatmapCalendarProps {
   chapter: Chapter
   days: Day[]
+  allUserDays: Day[]
+  answers: Answer[]
+  questions: Question[]
+  parts: Part[]
+  cycles: Cycle[]
   todayLogicalDate: string
   weekStart?: 'Monday' | 'Sunday'
-  onSelectDate: (date: string) => void
+  windowStart?: string
+  windowEnd?: string
+  heatmapMarker?: HeatmapMarkerMode
+  addedLaterEnabled?: boolean
+  dayIdentifiers: DayIdentifierToggles
+  customStickers: StickerItem[]
+  wordNameMap: Map<string, string>
+  onOpenReadingView: (date: string, isClosed: boolean) => void
+  onFillDate: (date: string, partId?: string) => void
+}
+
+const STEP_OPACITY: Record<0 | 1 | 2 | 3 | 4 | 5, number> = {
+  0: 0,
+  1: 0.22,
+  2: 0.4,
+  3: 0.58,
+  4: 0.78,
+  5: 1,
 }
 
 export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
   chapter,
   days,
+  allUserDays,
+  answers,
+  questions,
+  parts,
+  cycles,
   todayLogicalDate,
   weekStart = 'Monday',
-  onSelectDate,
+  windowStart,
+  windowEnd,
+  heatmapMarker = 'face',
+  addedLaterEnabled = false,
+  dayIdentifiers,
+  customStickers,
+  wordNameMap,
+  onOpenReadingView,
+  onFillDate,
 }) => {
-  const totalDays = calculateChapterDuration(chapter.startDate, chapter.plannedEndDate)
-  const daysMap = new Map<string, Day>()
-  days.forEach((d) => daysMap.set(d.date, d))
+  const tiles = useMemo(
+    () =>
+      buildHeatmapTiles({
+        chapter,
+        todayLogicalDate,
+        days,
+        allUserDays,
+        answers,
+        questions,
+        parts,
+        cycles,
+        windowStart,
+        windowEnd,
+      }),
+    [chapter, todayLogicalDate, days, allUserDays, answers, questions, parts, cycles, windowStart, windowEnd]
+  )
+
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const selectedTile: HeatmapTileData | undefined = useMemo(
+    () => tiles.find((t) => t.date === selectedDate),
+    [tiles, selectedDate]
+  )
 
   const [sy, sm, sd] = chapter.startDate.split('-').map(Number)
-  const startWeekday = new Date(sy, sm - 1, sd).getDay() // 0=Sun..6=Sat
-  const leadingBlanks =
-    weekStart === 'Monday' ? (startWeekday + 6) % 7 : startWeekday
+  const startWeekday = new Date(sy, sm - 1, sd).getDay()
+  const leadingBlanks = weekStart === 'Monday' ? (startWeekday + 6) % 7 : startWeekday
   const weekdayHeaders =
     weekStart === 'Monday'
       ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
       : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 
-  const cells: {
-    date: string
-    dayNumber: number
-    day: Day | undefined
-    isToday: boolean
-    isFuture: boolean
-  }[] = []
-
-  for (let i = 0; i < totalDays; i++) {
-    const dStr = addDays(chapter.startDate, i)
-    const isToday = dStr === todayLogicalDate
-    const isFuture = dStr > todayLogicalDate
-    cells.push({
-      date: dStr,
-      dayNumber: i + 1,
-      day: daysMap.get(dStr),
-      isToday,
-      isFuture,
-    })
-  }
+  const isBrandNewEmpty = tiles.length <= 1 && tiles.every((t) => !t.isFilled)
 
   return (
     <div className="space-y-3">
-      {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--color-ink-soft)] px-1">
-        <div className="flex items-center space-x-2">
-          <span className="flex items-center space-x-1">
-            <span className="w-2.5 h-2.5 rounded bg-[var(--color-accent)] inline-block" />
-            <span>Full</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <span className="w-2.5 h-2.5 rounded bg-[var(--color-accent)]/30 border border-[var(--color-accent)]/50 inline-block" />
-            <span>Quick</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <span className="w-2.5 h-2.5 rounded bg-amber-500 inline-block" />
-            <span>Backfill</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <span className="w-2.5 h-2.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] inline-block" />
-            <span>Empty</span>
-          </span>
+      {/* 5-Step Intensity Legend (+ Added-later hue/hatch when active) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--color-ink-soft)] px-0.5">
+        <div className="flex items-center gap-1.5">
+          <span>Less</span>
+          {([0, 1, 2, 3, 4, 5] as const).map((step) => (
+            <span
+              key={step}
+              style={
+                step === 0
+                  ? { backgroundColor: 'var(--color-bg)' }
+                  : { backgroundColor: 'var(--color-accent)', opacity: STEP_OPACITY[step] }
+              }
+              className="w-3 h-3 rounded-xs border border-[var(--color-line)] inline-block"
+              title={step === 0 ? 'Unfilled' : `Step ${step}`}
+            />
+          ))}
+          <span>More</span>
         </div>
 
-        <div className="flex items-center space-x-2.5">
-          <span className="flex items-center space-x-1">
-            <Star size={10} className="fill-amber-400 text-amber-500" />
-            <span>Great (5)</span>
-          </span>
-        </div>
+        {addedLaterEnabled && (
+          <div className="flex items-center gap-1">
+            <span
+              className="w-3 h-3 rounded-xs border border-amber-600/60 inline-block"
+              style={{
+                backgroundColor: 'rgba(217, 119, 6, 0.45)',
+                backgroundImage:
+                  'repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.22) 2px, rgba(0,0,0,0.22) 3px)',
+              }}
+            />
+            <span>Added later</span>
+          </div>
+        )}
       </div>
 
       {/* Weekday Headers */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[10px] font-bold text-[var(--color-ink-soft)]">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold text-[var(--color-ink-soft)]">
         {weekdayHeaders.map((wd) => (
           <div key={wd} className="py-0.5">
             {wd}
@@ -93,56 +134,115 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
         ))}
       </div>
 
-      {/* Grid */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+      {/* Chapter Day 1 to Today Grid */}
+      <div className="grid grid-cols-7 gap-1.5">
         {Array.from({ length: leadingBlanks }).map((_, i) => (
           <div key={`blank-${i}`} className="aspect-square" />
         ))}
-        {cells.map(({ date, dayNumber, day, isToday, isFuture }) => {
-          let bgClass =
-            'bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)]'
+        {tiles.map((tile) => {
+          const isSelected = selectedDate === tile.date
+          const useLaterStyle = addedLaterEnabled && tile.isFilled && tile.addedLater
 
-          if (isFuture) {
-            bgClass =
-              'bg-[var(--color-bg)]/40 border border-dashed border-[var(--color-line)] text-[var(--color-ink-soft)] opacity-40'
-          } else if (day) {
-            // STOPGAP: replaced by quantile fill share & added-later split in Feature 11
-            if (day.backfilled) {
-              bgClass =
-                'bg-amber-500 border-2 border-amber-600 text-white font-bold shadow-xs'
-            } else {
-              bgClass =
-                'bg-[var(--color-accent)] border-2 border-[var(--color-accent)] text-white font-bold shadow-xs'
-            }
-          }
+          const tileStyle: React.CSSProperties = !tile.isFilled
+            ? { backgroundColor: 'var(--color-bg)' }
+            : useLaterStyle
+              ? {
+                  backgroundColor: `rgba(217, 119, 6, ${STEP_OPACITY[tile.intensityStep]})`,
+                  backgroundImage:
+                    'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(255,255,255,0.22) 3px, rgba(255,255,255,0.22) 5px)',
+                }
+              : {
+                  backgroundColor: 'var(--color-accent)',
+                  opacity: STEP_OPACITY[tile.intensityStep],
+                }
 
-          const ringClass = isToday ? 'ring-2 ring-[var(--color-ink)] ring-offset-1' : ''
+          const sticker =
+            heatmapMarker === 'sticker' && tile.day?.stickerId
+              ? getStickerById(tile.day.stickerId, customStickers)
+              : undefined
+          const swatch =
+            heatmapMarker === 'swatch' && tile.day?.colorKey
+              ? getColorSwatch(tile.day.colorKey)
+              : undefined
+          const rating = heatmapMarker === 'face' ? tile.day?.dayRating : undefined
+          const lightText = tile.isFilled && tile.intensityStep >= 3 && !useLaterStyle
 
           return (
             <button
-              key={date}
+              key={tile.date}
               type="button"
-              data-date={date}
-              aria-label={`Day ${dayNumber}, ${date}${day ? ', logged' : ''}`}
-              disabled={isFuture}
-              onClick={() => onSelectDate(date)}
-              className={`aspect-square rounded-[var(--radius-s)] flex flex-col items-center justify-center relative text-xs p-1 transition-all active:scale-95 ${bgClass} ${ringClass}`}
+              data-date={tile.date}
+              aria-label={`Day ${tile.dayNumber}, ${tile.date}${tile.isFilled ? ', logged' : ''}`}
+              aria-pressed={isSelected}
+              onClick={() => setSelectedDate((curr) => (curr === tile.date ? null : tile.date))}
+              style={tileStyle}
+              className={`aspect-square rounded-[var(--radius-s)] flex flex-col items-center justify-center relative text-xs p-0.5 border transition-all active:scale-95 ${
+                tile.isFilled
+                  ? 'border-[var(--color-accent)]/40 font-bold'
+                  : 'border-[var(--color-line)] font-semibold'
+              } ${
+                isSelected
+                  ? 'ring-2 ring-[var(--color-accent)] ring-offset-1'
+                  : tile.isToday
+                    ? 'ring-2 ring-[var(--color-ink)] ring-offset-1'
+                    : ''
+              }`}
             >
-              <span className="text-[11px] leading-tight">{dayNumber}</span>
+              <span
+                className={`text-[10px] leading-none ${
+                  lightText ? 'text-white' : 'text-[var(--color-ink)]'
+                }`}
+              >
+                {tile.dayNumber}
+              </span>
 
-              {/* STOPGAP: Day rating marker until Feature 11 */}
-              <div className="flex items-center space-x-0.5 absolute bottom-0.5">
-                {day?.dayRating === 5 && (
-                  <Star
-                    size={8}
-                    className="text-amber-200 fill-amber-200 drop-shadow-xs"
-                  />
-                )}
-              </div>
+              {/* Marker slot (face | sticker | swatch; word never on tile) */}
+              {tile.isFilled && (
+                <div className="mt-0.5 flex items-center justify-center h-3">
+                  {sticker ? (
+                    <img src={sticker.url} alt="" className="w-3 h-3 object-contain" />
+                  ) : swatch ? (
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/70"
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                  ) : rating !== undefined ? (
+                    <span
+                      className={`text-[8px] font-extrabold leading-none ${
+                        lightText ? 'text-white/95' : 'text-[var(--color-ink)]'
+                      }`}
+                    >
+                      {rating}/5
+                    </span>
+                  ) : null}
+                </div>
+              )}
             </button>
           )
         })}
       </div>
+
+      {isBrandNewEmpty && (
+        <p className="text-[11px] text-center text-[var(--color-ink-soft)] pt-1">
+          Day 1 of your chapter — your heatmap tiles fill in as you log each night.
+        </p>
+      )}
+
+      {selectedTile && (
+        <DayPreviewStrip
+          date={selectedTile.date}
+          day={selectedTile.day}
+          dayIdentifiers={dayIdentifiers}
+          customStickers={customStickers}
+          wordNameMap={wordNameMap}
+          isClosedChapter={chapter.status === 'closed'}
+          canBackfill={selectedTile.canBackfill}
+          showUnansweredParts={chapter.status === 'open'}
+          unansweredParts={selectedTile.unansweredParts}
+          onOpenReadingView={onOpenReadingView}
+          onFillDate={onFillDate}
+        />
+      )}
     </div>
   )
 }

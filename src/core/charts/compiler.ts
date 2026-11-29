@@ -22,6 +22,11 @@ import {
   type SessionRecord,
   type TypicalPartClockBlock,
 } from '../sessions'
+import {
+  computePartTrackingStats,
+  formatTrackingTargetLabel,
+  type PartTrackingStats,
+} from '../tracking'
 
 export interface YesNoHeatmapCell {
   date: string
@@ -83,6 +88,10 @@ export type CompiledChartModel =
       noCount: number
       answeredCount: number
       tracking?: PartTracking
+      trackingStats?: PartTrackingStats
+      trackingTargetLabel?: string
+      showStreaks?: boolean
+      showTargets?: boolean
     }
   | {
       kind: 'scale_number_series'
@@ -103,6 +112,10 @@ export type CompiledChartModel =
       latest: number | null
       points: ScaleNumberPoint[]
       tracking?: PartTracking
+      trackingStats?: PartTrackingStats
+      trackingTargetLabel?: string
+      showStreaks?: boolean
+      showTargets?: boolean
     }
   | {
       kind: 'text_heatmap'
@@ -187,6 +200,10 @@ export type CompiledChartModel =
       regularityLabel: string
       points: PartTimeDayPoint[]
       tracking?: PartTracking
+      trackingStats?: PartTrackingStats
+      trackingTargetLabel?: string
+      showStreaks?: boolean
+      showTargets?: boolean
     }
   | {
       kind: 'custom_xy'
@@ -215,6 +232,15 @@ export interface ChartDatasetInput {
   timeFormat?: '12h' | '24h'
   /** Optional pre-derived sessions so callers avoid re-deriving per chart. */
   sessions?: SessionRecord[]
+  /** Optional cross-chapter history & module flags for Feature 20 tracking extras. */
+  allUserDays?: Day[]
+  allUserAnswers?: Answer[]
+  allUserSessions?: SessionRecord[]
+  trackingExtras?: {
+    streaks?: boolean
+    targets?: boolean
+    addedLater?: boolean
+  }
 }
 
 export function listDatesInclusive(startDate: string, endDate: string): string[] {
@@ -379,6 +405,50 @@ export function compileChartSpec(
       }
     }
 
+    const tracking = (part.config as { tracking?: PartTracking })?.tracking
+    const showStreaks = Boolean(dataset.trackingExtras?.streaks)
+    const showTargets = Boolean(dataset.trackingExtras?.targets)
+
+    const computeTrackingMeta = () => {
+      if (!tracking || (!showStreaks && !showTargets)) {
+        return {
+          tracking: undefined,
+          trackingStats: undefined,
+          trackingTargetLabel: undefined,
+          showStreaks: false,
+          showTargets: false,
+        }
+      }
+      const allDays = dataset.allUserDays ?? dataset.days
+      const allAnswers = dataset.allUserAnswers ?? dataset.answers
+      const allSessions =
+        dataset.allUserSessions ??
+        deriveSessions({
+          answers: allAnswers,
+          answerLinks: dataset.answerLinks,
+          questions: dataset.questions,
+          parts: dataset.parts,
+          dayBoundaryMinutes: boundaryMinutes,
+        })
+      const trackingStats = computePartTrackingStats({
+        part,
+        allDays,
+        allAnswers,
+        allSessions,
+        chapterStartDate: dataset.chapterStartDate,
+        todayLogicalDate: dataset.chapterEndDate,
+        dayBoundaryMinutes: boundaryMinutes,
+      }) ?? undefined
+
+      return {
+        tracking,
+        trackingStats,
+        trackingTargetLabel: formatTrackingTargetLabel(part, tracking, timeFormat),
+        showStreaks,
+        showTargets,
+      }
+    }
+
     if (spec.chartType === 'yesno') {
       let yesCount = 0
       let noCount = 0
@@ -415,7 +485,7 @@ export function compileChartSpec(
         yesCount,
         noCount,
         answeredCount,
-        tracking: (part.config as { tracking?: PartTracking })?.tracking,
+        ...computeTrackingMeta(),
       }
     }
 
@@ -506,7 +576,7 @@ export function compileChartSpec(
         max,
         latest,
         points,
-        tracking: (part.config as { tracking?: PartTracking })?.tracking,
+        ...computeTrackingMeta(),
       }
     }
 
@@ -590,7 +660,7 @@ export function compileChartSpec(
         startSpreadMinutes: summary.startSpreadMinutes,
         regularityLabel: summary.regularityLabel,
         points: summary.points,
-        tracking: (part.config as { tracking?: PartTracking })?.tracking,
+        ...computeTrackingMeta(),
       }
     }
 

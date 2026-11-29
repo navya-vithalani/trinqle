@@ -142,6 +142,35 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             )}
           </div>
           <p className="text-[11px] text-[var(--color-ink-soft)] truncate">{model.subtitle}</p>
+          {(model.kind === 'yesno_heatmap' ||
+            model.kind === 'scale_number_series' ||
+            model.kind === 'timerange_part') &&
+            (model.showStreaks || model.showTargets) &&
+            model.tracking && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] text-[var(--color-ink-soft)]">
+                {model.showStreaks && model.trackingStats && (
+                  <>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] font-semibold text-[var(--color-ink)]">
+                      {model.trackingStats.currentStreak}d streak
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
+                      Hit on {model.trackingStats.chapterHits} of{' '}
+                      {model.trackingStats.chapterTotalDays} days
+                    </span>
+                    {model.trackingStats.avgWindowDeviationMinutes !== null && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
+                        On average {model.trackingStats.avgWindowDeviationMinutes} min from your window
+                      </span>
+                    )}
+                  </>
+                )}
+                {model.showTargets && model.trackingTargetLabel && (
+                  <span className="px-2 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 font-semibold text-teal-700 dark:text-teal-300">
+                    {model.trackingTargetLabel}
+                  </span>
+                )}
+              </div>
+            )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">

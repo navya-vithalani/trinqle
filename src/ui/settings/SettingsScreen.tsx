@@ -5,6 +5,7 @@ import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
+import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { DevToolsCard } from './DevToolsCard'
@@ -60,6 +61,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <DaySetupCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
+          <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
           <AboutPrivacyCard />
           {isDevToolsEnabled() && (

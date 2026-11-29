@@ -91,7 +91,13 @@ export function useFormEditorDraft(isOpen: boolean, onClose: () => void) {
     setItemsByLibrary(groupedItems)
     setEffectiveDate(effDate)
     setCycleModuleEnabled(Boolean(settings.modules?.cycle))
-    setTrackingExtrasEnabled(Boolean(settings.modules?.trackingExtras?.targets))
+    setTrackingExtrasEnabled(
+      Boolean(
+        settings.modules?.trackingExtras?.streaks ||
+          settings.modules?.trackingExtras?.targets ||
+          settings.modules?.trackingExtras?.addedLater
+      )
+    )
     setActiveSectionId((prev) =>
       prev && snapshot.sections.some((s) => s.id === prev)
         ? prev

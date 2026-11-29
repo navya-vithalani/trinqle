@@ -218,7 +218,12 @@
           "label": "When",
           "level": "core",
           "config": {
-            "snapMinutes": 5
+            "snapMinutes": 5,
+            "tracking": {
+              "mode": "duration",
+              "op": "gte",
+              "minutes": 120
+            }
           }
         },
         {
@@ -404,7 +409,12 @@
           "label": "Exercised today",
           "level": "core",
           "gate": true,
-          "config": {}
+          "config": {
+            "tracking": {
+              "mode": "yesno",
+              "want": "yes"
+            }
+          }
         },
         {
           "id": "p_fitness_when",
@@ -508,7 +518,13 @@
           "label": "Slept from / until",
           "level": "core",
           "config": {
-            "snapMinutes": 5
+            "snapMinutes": 5,
+            "tracking": {
+              "mode": "window",
+              "start": "23:00",
+              "end": "07:00",
+              "toleranceMin": 30
+            }
           }
         },
         {
@@ -675,7 +691,12 @@
             "unit": "glasses",
             "min": 0,
             "max": 30,
-            "step": 1
+            "step": 1,
+            "tracking": {
+              "mode": "compare",
+              "op": "gte",
+              "value": 8
+            }
           }
         }
       ]
@@ -697,7 +718,12 @@
             "unit": "h",
             "min": 0,
             "max": 24,
-            "step": 0.5
+            "step": 0.5,
+            "tracking": {
+              "mode": "compare",
+              "op": "lte",
+              "value": 5
+            }
           }
         },
         {
@@ -837,7 +863,12 @@
           "level": "core",
           "config": {
             "display": "slider",
-            "divisions": 10
+            "divisions": 10,
+            "tracking": {
+              "mode": "compare",
+              "op": "gte",
+              "value": 7
+            }
           }
         },
         {

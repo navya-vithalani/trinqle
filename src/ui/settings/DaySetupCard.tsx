@@ -8,6 +8,7 @@ import {
 import { COLOR_SWATCHES } from '../../core/colors'
 import { LibraryRepository } from '../../data/repositories'
 import { WORDS_LIBRARY_ID, type Item } from '../../data/types'
+import { type HeatmapMarkerMode } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
 
 interface DaySetupCardProps {
@@ -20,6 +21,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
   showToast,
 }) => {
   const [dayIdentifiers, setDayIdentifiers] = useSetting('dayIdentifiers')
+  const [heatmapMarker, setHeatmapMarker] = useSetting('heatmapMarker')
   const [previewKind, setPreviewKind] = useState<'sticker' | 'word' | 'colour' | null>(null)
   const [stickerItems, setStickerItems] = useState<StickerItem[]>(BUILTIN_STICKERS)
   const [words, setWords] = useState<Item[]>([])
@@ -102,6 +104,46 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
               </div>
             )
           })}
+        </div>
+
+        {/* Heatmap Tile Marker selector (Feature 11) */}
+        <div className="pt-2.5 border-t border-[var(--color-line)] space-y-2">
+          <div>
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Heatmap tile marker
+            </span>
+            <span className="text-[10px] text-[var(--color-ink-soft)]">
+              Small corner cue shown on filled chapter heatmap tiles.
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              { id: 'face', label: 'Rating face' },
+              { id: 'sticker', label: 'Sticker' },
+              { id: 'swatch', label: 'Day colour' },
+            ] as const).map((opt) => {
+              const selected = heatmapMarker === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={async () => {
+                    await setHeatmapMarker(opt.id as HeatmapMarkerMode)
+                    onSettingsChanged?.()
+                    showToast(`Heatmap marker set to ${opt.label}`)
+                  }}
+                  className={`py-1.5 px-2 rounded-[var(--radius-s)] border text-[11px] font-bold transition-colors ${
+                    selected
+                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                      : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 

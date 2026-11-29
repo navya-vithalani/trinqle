@@ -1,13 +1,15 @@
 import React from 'react'
-import { X, Home, RefreshCw } from 'lucide-react'
+import { X, AlertCircle, Trash2, Home } from 'lucide-react'
 import type { SavedChart } from '../../data/types'
+import { MAX_HOME_CHARTS } from '../../core/limits'
 import { getSpecCategory, DASHBOARD_CATEGORIES } from '../../core/charts/spec'
 
 interface ReplaceHomeChartModalProps {
   isOpen: boolean
   incomingTitle: string
   currentHomeCharts: SavedChart[]
-  onReplace: (replaceChartId: string) => void
+  onRemoveChart: (chartId: string) => void
+  onPinIncoming: () => void
   onCancel: () => void
 }
 
@@ -15,10 +17,13 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
   isOpen,
   incomingTitle,
   currentHomeCharts,
-  onReplace,
+  onRemoveChart,
+  onPinIncoming,
   onCancel,
 }) => {
   if (!isOpen) return null
+
+  const hasRoom = currentHomeCharts.length < MAX_HOME_CHARTS
 
   return (
     <div
@@ -27,28 +32,38 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        role="dialog"
+        role="alertdialog"
         aria-modal="true"
-        aria-label="Replace a Home chart"
-        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-line)] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
+        aria-label={`Home limit reached (max ${MAX_HOME_CHARTS})`}
+        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-rose-500/60 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)] flex items-center gap-1">
-              <Home size={11} /> Home Carousel Limit (5)
+            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1">
+              <AlertCircle size={12} /> Home Limit Reached ({currentHomeCharts.length} / {MAX_HOME_CHARTS})
             </span>
             <h3 className="text-base font-extrabold text-[var(--color-ink)]">
-              Choose a chart to replace
+              Too many charts on Home
             </h3>
             <p className="text-xs text-[var(--color-ink-soft)]">
-              Up to 5 charts can sit on Home. Pick one below to swap out for{' '}
-              <span className="font-bold text-[var(--color-ink)]">{incomingTitle}</span>.
+              {hasRoom ? (
+                <>
+                  Space cleared! You can now add{' '}
+                  <span className="font-bold text-[var(--color-ink)]">{incomingTitle}</span> to Home.
+                </>
+              ) : (
+                <>
+                  Up to {MAX_HOME_CHARTS} charts can sit on Home at once. Remove one or more charts
+                  below to make room for{' '}
+                  <span className="font-bold text-[var(--color-ink)]">{incomingTitle}</span>.
+                </>
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Cancel replacing Home chart"
+            aria-label="Close Home limit popup"
             className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
           >
             <X size={18} />
@@ -60,11 +75,9 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
             const cat = getSpecCategory(chart.spec)
             const catLabel = DASHBOARD_CATEGORIES.find((c) => c.id === cat)?.label || chart.kind
             return (
-              <button
+              <div
                 key={chart.id}
-                type="button"
-                onClick={() => onReplace(chart.id)}
-                className="w-full p-3 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] text-left flex items-center justify-between gap-3 transition-colors"
+                className="w-full p-3 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[var(--color-ink)] truncate">
@@ -74,21 +87,36 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
                     {chart.kind === 'custom' ? 'Saved custom chart' : catLabel}
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[var(--color-accent)]/10 text-[var(--color-accent)] text-[11px] font-bold shrink-0">
-                  <RefreshCw size={12} /> Replace
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveChart(chart.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/12 text-rose-600 hover:bg-rose-500/20 text-[11px] font-bold shrink-0 transition-colors"
+                >
+                  <Trash2 size={12} /> Remove
+                </button>
+              </div>
             )
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-full py-2.5 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]"
-        >
-          Cancel
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!hasRoom}
+            onClick={onPinIncoming}
+            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+          >
+            <Home size={13} />
+            <span>Add to Home</span>
+          </button>
+        </div>
       </div>
     </div>
   )

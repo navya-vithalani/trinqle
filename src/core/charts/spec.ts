@@ -1,5 +1,8 @@
 import type { SavedChart, SavedChartSpec } from '../../data/types'
 import { SavedChartRepository } from '../../data/repositories'
+import { MAX_HOME_CHARTS } from '../limits'
+
+export { MAX_HOME_CHARTS }
 
 export type DashboardChartCategory =
   | 'yesno'
@@ -17,8 +20,6 @@ export const DASHBOARD_CATEGORIES: Array<{ id: DashboardChartCategory; label: st
   { id: 'library_part', label: 'Library by part' },
   { id: 'library_item', label: 'Library by item' },
 ]
-
-export const MAX_HOME_CHARTS = 5
 
 /**
  * Produces a canonical lookup key for a chart spec so live Dashboard cards match SavedChart rows.

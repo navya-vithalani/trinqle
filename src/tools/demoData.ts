@@ -7,6 +7,7 @@ import { generateInsights } from '../core/engine/generator'
 import { isQuestionVisible } from '../core/formEngine'
 import { importFormPack } from '../data/formPack/importer'
 import { COLOR_SWATCHES, legacyRatingToDayRating } from '../core/colors'
+import { saveAppSetting } from '../core/settings'
 import starterPack from '../content/starter-form-pack.json'
 import {
   WORDS_LIBRARY_ID,
@@ -390,6 +391,8 @@ export async function generateDemoData(
       dateStr <= ch1End ? chapter1Id : dateStr <= ch2End ? chapter2Id : chapter3Id
     const isCh3 = chapterId === chapter3Id
     const dayTs = baseTs + i * 86400000 + 21 * 3600000
+    const isAddedLaterDemoDay = rand() < 0.18
+    const answerCreatedAt = isAddedLaterDemoDay ? dayTs + 36 * 3600000 : dayTs
     const cycleDay = cycleDayByDate.get(dateStr)
 
     const posSignal = posSignalSeries[i]
@@ -596,8 +599,8 @@ export async function generateDemoData(
         partId: part.id,
         instance,
         value: value as Answer['value'],
-        createdAt: dayTs,
-        updatedAt: dayTs,
+        createdAt: answerCreatedAt,
+        updatedAt: answerCreatedAt,
       }
       answers.push(ansRecord)
       dayAnswersList.push(ansRecord)
@@ -1039,12 +1042,30 @@ export async function generateDemoData(
 
 /**
  * Single-click helper for empty installations:
- * Imports the starter form pack and seeds a rich multi-chapter demo dataset.
+ * Imports the starter form pack, enables full demo toggles, and seeds a rich multi-chapter demo dataset.
  */
 export async function seedFreshDemoExperience(
   db: TrinqleDB = defaultDb,
   seed = 2026
 ): Promise<DemoDataResult> {
   await importFormPack(starterPack as unknown as FormPack, 'replace', db)
+  await saveAppSetting(
+    'dayIdentifiers',
+    { sticker: true, word: true, colour: true },
+    db
+  )
+  await saveAppSetting(
+    'modules',
+    {
+      cycle: true,
+      qotd: true,
+      trackingExtras: {
+        streaks: true,
+        targets: true,
+        addedLater: true,
+      },
+    },
+    db
+  )
   return generateDemoData(db, { seed, mode: 'realistic' })
 }

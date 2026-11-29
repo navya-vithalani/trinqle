@@ -1,20 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import {
-  Sparkles,
-  FileText,
-  Clock,
-  AlertCircle,
-  Eye,
-  ShieldAlert,
-  Sliders,
-  X,
-  BellRing,
-  BookOpen,
-  ChevronRight,
-  Pencil,
-  Download,
-  HardDrive,
-} from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Sparkles, X, BellRing } from 'lucide-react'
 import {
   isPushSupported,
   getNotificationPermission,
@@ -30,6 +15,8 @@ import {
   DayRepository,
   CycleRepository,
   FormRepository,
+  LibraryRepository,
+  SavedChartRepository,
   SettingsRepository,
 } from '../../data/repositories'
 import { downloadOrShareFile } from '../../core/export'
@@ -46,23 +33,40 @@ import {
   DEFAULT_WINDOW,
 } from '../../core/logicalDay'
 import {
+  DEFAULT_APP_SETTINGS,
   formatTimeByPreference,
   loadAppSettings,
   saveAppSetting,
   type AppSettings,
 } from '../../core/settings'
-import {
-  isChapterHardLocked,
-  getChapterProgress,
-} from '../../core/chapters'
+import { getDayBoundaryMinutes } from '../../core/sessions'
+import { isChapterHardLocked, getChapterProgress } from '../../core/chapters'
+import { daysBetween } from '../../core/cycle'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
-import { DAY_RATING_LABELS } from '../../core/colors'
 import { CharacterStage } from '../components/CharacterStage'
-import { UnifiedCalendarCard } from '../components/UnifiedCalendarCard'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { ReflectionsSheet } from './ReflectionsSheet'
 import { ChapterGate } from './ChapterGate'
-import type { FormPack, Chapter, Day, Cycle } from '../../data/types'
+import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
+import { TonightFormCard } from '../home/TonightFormCard'
+import { HomeCarousel } from '../home/HomeCarousel'
+import { MonthCalendarCard } from '../home/MonthCalendarCard'
+import { HomeBackupBar } from '../home/HomeBackupBar'
+import {
+  WORDS_LIBRARY_ID,
+  type Answer,
+  type AnswerLink,
+  type Chapter,
+  type Cycle,
+  type Day,
+  type FormPack,
+  type Item,
+  type Library,
+  type Part,
+  type Question,
+  type SavedChart,
+  type Section,
+} from '../../data/types'
 
 interface HomeScreenProps {
   appSettings?: AppSettings
@@ -77,22 +81,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToProfileBrowse,
   onNavigateToInsights,
 }) => {
+  const [loadedSettings, setLoadedSettings] = useState<AppSettings>(
+    appSettings ?? DEFAULT_APP_SETTINGS
+  )
+  const effectiveSettings = appSettings ?? loadedSettings
+
   const [activeChapter, setActiveChapter] = useState<Chapter | null>(null)
+  const [allChapters, setAllChapters] = useState<Chapter[]>([])
   const [allChaptersCount, setAllChaptersCount] = useState(1)
   const [todayDay, setTodayDay] = useState<Day | null>(null)
   const [chapterDays, setChapterDays] = useState<Day[]>([])
+  const [allUserDays, setAllUserDays] = useState<Day[]>([])
+  const [allUserAnswers, setAllUserAnswers] = useState<Answer[]>([])
+  const [chapterAnswers, setChapterAnswers] = useState<Answer[]>([])
+  const [chapterLinks, setChapterLinks] = useState<AnswerLink[]>([])
+  const [sections, setSections] = useState<Section[]>([])
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [parts, setParts] = useState<Part[]>([])
+  const [libraries, setLibraries] = useState<Library[]>([])
+  const [items, setItems] = useState<Item[]>([])
+  const [homeCharts, setHomeCharts] = useState<SavedChart[]>([])
   const [missingDays, setMissingDays] = useState<string[]>([])
   const [cycles, setCycles] = useState<Cycle[]>([])
-  const [activeCycle, setActiveCycle] = useState<Cycle | undefined>(undefined)
   const [hasFormSections, setHasFormSections] = useState(true)
   const [isCompletelyEmpty, setIsCompletelyEmpty] = useState(false)
   const [isSeedingDemo, setIsSeedingDemo] = useState(false)
-  const [reflectionProgress, setReflectionProgress] = useState<{ answered: number; total: number }>({
-    answered: 0,
-    total: 0,
-  })
+  const [refreshToken, setRefreshToken] = useState(0)
 
-  // Pre-close countdown & Sunday insights prompt
   const [isPreCloseDismissed, setIsPreCloseDismissed] = useState(false)
   const [isSundayPromptDismissed, setIsSundayPromptDismissed] = useState(false)
   const [showFirstNightPrompt, setShowFirstNightPrompt] = useState(false)
@@ -103,33 +118,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   // Modals & Sheets
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalDate, setModalDate] = useState<string>('')
+  const [modalInitialPartId, setModalInitialPartId] = useState<string | undefined>(undefined)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isChapterDetailsOpen, setIsChapterDetailsOpen] = useState(false)
   const [isReflectionsOpen, setIsReflectionsOpen] = useState(false)
   const [isChapterGateOpen, setIsChapterGateOpen] = useState(false)
   const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
 
-  // Greetings & Character
   const [greetingText, setGreetingText] = useState<string>('')
   const [loggingStreak, setLoggingStreak] = useState(0)
-  const [activeCharacterId, setActiveCharacterId] = useState<string>('white-cat')
   const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
+  const [wordNameMap, setWordNameMap] = useState<Map<string, string>>(() => new Map())
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
-  const chapterRepo = new ChapterRepository()
-  const dayRepo = new DayRepository()
-  const cycleRepo = new CycleRepository()
-  const formRepo = new FormRepository()
-  const settingsRepo = new SettingsRepository()
+  const chapterRepo = useMemo(() => new ChapterRepository(), [])
+  const dayRepo = useMemo(() => new DayRepository(), [])
+  const cycleRepo = useMemo(() => new CycleRepository(), [])
+  const formRepo = useMemo(() => new FormRepository(), [])
+  const libraryRepo = useMemo(() => new LibraryRepository(), [])
+  const chartRepo = useMemo(() => new SavedChartRepository(), [])
+  const settingsRepo = useMemo(() => new SettingsRepository(), [])
 
-  const startHour = appSettings?.windowStartHour ?? DEFAULT_WINDOW.startHour
-  const endHour = appSettings?.windowEndHour ?? DEFAULT_WINDOW.endHour
-  const weekStart = appSettings?.weekStart ?? 'Monday'
-  const timeFormat = appSettings?.timeFormat ?? '12h'
+  const startHour = effectiveSettings.windowStartHour ?? DEFAULT_WINDOW.startHour
+  const endHour = effectiveSettings.windowEndHour ?? DEFAULT_WINDOW.endHour
+  const weekStart = effectiveSettings.weekStart ?? 'Monday'
+  const timeFormat = effectiveSettings.timeFormat ?? '12h'
   const windowStartStr =
-    appSettings?.formWindowStart ?? `${String(startHour).padStart(2, '0')}:00`
+    effectiveSettings.formWindowStart ?? `${String(startHour).padStart(2, '0')}:00`
   const windowEndStr =
-    appSettings?.formWindowEnd ?? `${String(endHour).padStart(2, '0')}:00`
+    effectiveSettings.formWindowEnd ?? `${String(endHour).padStart(2, '0')}:00`
+  const dayBoundaryMinutes = getDayBoundaryMinutes(windowStartStr, windowEndStr)
 
   const now = new Date()
   const todayStr = logicalDate(now, undefined, windowEndStr, windowStartStr)
@@ -137,7 +155,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3000)
+    window.setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr))
+    }, 3000)
   }
 
   const checkFirstNightPrompt = async () => {
@@ -151,26 +171,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }
 
-  const loadState = async () => {
+  const loadState = useCallback(async () => {
     const settings = await loadAppSettings()
-    setActiveCharacterId(settings.characterId)
+    setLoadedSettings(settings)
 
-    // 1. Chapters
-    const allChapters = await chapterRepo.getAllChapters()
-    const activeCh = await chapterRepo.getOpenChapter()
-    let chapter = activeCh
+    const fetchedChapters = await chapterRepo.getAllChapters()
+    let chapter = await chapterRepo.getOpenChapter()
 
     if (!chapter) {
-      const nextNum = allChapters.length + 1
+      const nextNum = fetchedChapters.length + 1
       chapter = await chapterRepo.createChapter({
         startDate: todayStr,
         title: `Chapter ${nextNum}`,
       })
-      allChapters.push(chapter)
+      fetchedChapters.push(chapter)
     }
 
     const currentChapterIdx =
-      allChapters.findIndex((c) => c.id === chapter?.id) + 1 || allChapters.length || 1
+      fetchedChapters.findIndex((c) => c.id === chapter?.id) + 1 || fetchedChapters.length || 1
+    setAllChapters(fetchedChapters)
     setAllChaptersCount(currentChapterIdx)
     setActiveChapter(chapter)
     void syncChapterPlannedEndDate(chapter.plannedEndDate)
@@ -179,32 +198,67 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setIsChapterGateOpen(true)
     }
 
-    // 2. Form existence & reflections progress (STOPGAP: replaced in Feature 17)
-    const [allSecs, loadedCustomStickers] = await Promise.all([
+    const [
+      activeSecsToday,
+      allSecs,
+      allQs,
+      allParts,
+      allLibs,
+      wordItems,
+      loadedStickers,
+      pinnedCharts,
+      allDaysList,
+      allCycles,
+    ] = await Promise.all([
       formRepo.getSections(todayStr),
+      formRepo.getSections(),
+      formRepo.getQuestions(),
+      formRepo.getParts(),
+      libraryRepo.getLibraries(),
+      libraryRepo.getItems(WORDS_LIBRARY_ID).catch(() => []),
       loadCustomStickerItems(),
+      chartRepo.getHomeCharts(),
+      dayRepo.getAllDays(),
+      cycleRepo.getAllCycles(),
     ])
-    setCustomStickers(loadedCustomStickers)
 
-    setHasFormSections(allSecs.length > 0)
+    const nestedItems = await Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id)))
+    const flatItems = nestedItems.flat()
+
+    setSections(allSecs)
+    setQuestions(allQs)
+    setParts(allParts)
+    setLibraries(allLibs)
+    setItems(flatItems)
+    setHomeCharts(pinnedCharts)
+    setCustomStickers(loadedStickers)
+    setWordNameMap(new Map(wordItems.map((w) => [w.id, w.name])))
+    setAllUserDays(allDaysList)
+    setCycles(allCycles)
+
+    setHasFormSections(activeSecsToday.length > 0)
     const totalDaysCount = await dayRepo.getTotalDaysCount()
-    setIsCompletelyEmpty(allSecs.length === 0 && totalDaysCount === 0 && allChapters.length <= 1)
-
-    const blocks = chapter.reflections?.blocks || []
-    const answeredPrompts = blocks.filter((b) => b.text.trim().length > 0).length
-    setReflectionProgress({ answered: answeredPrompts, total: blocks.length })
-
-    // 3. Today & chapter days
-    const entry = await dayRepo.getDay(todayStr)
-    setTodayDay(entry && !entry.deletedAt ? entry : null)
-
-    const allDaysInChapter = await dayRepo.getDaysInDateRange(
-      chapter.startDate,
-      chapter.plannedEndDate
+    setIsCompletelyEmpty(
+      activeSecsToday.length === 0 && totalDaysCount === 0 && fetchedChapters.length <= 1
     )
-    setChapterDays(allDaysInChapter)
 
-    // 4. Missing past days for backfill banner (last 3 days)
+    const chEnd = chapter.endDate || todayStr
+    const effectiveEnd = chEnd < chapter.startDate ? chapter.startDate : chEnd
+
+    const [entry, chDays, allAns, chLinks] = await Promise.all([
+      dayRepo.getDay(todayStr),
+      dayRepo.getDaysInDateRange(chapter.startDate, chapter.plannedEndDate),
+      dayRepo.getAnswersInDateRange('2000-01-01', '2099-12-31'),
+      dayRepo.getAnswerLinksInDateRange(chapter.startDate, effectiveEnd),
+    ])
+
+    setTodayDay(entry && !entry.deletedAt ? entry : null)
+    setChapterDays(chDays)
+    setAllUserAnswers(allAns)
+    setChapterAnswers(allAns.filter((a) => a.date >= chapter.startDate && a.date <= effectiveEnd))
+    setChapterLinks(chLinks)
+
+    // Missing days in the last 3 days for backfill banner
     const missing: string[] = []
     for (let i = 1; i <= 3; i++) {
       const pastDate = addDays(todayStr, -i)
@@ -217,18 +271,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
     setMissingDays(missing)
 
-    // 5. Cycles
-    const allCycles = await cycleRepo.getAllCycles()
-    setCycles(allCycles)
-    const currentActiveCycle = await cycleRepo.getActiveCycle()
-    setActiveCycle(currentActiveCycle)
-
-    // 6. Greetings Engine & Honest Backup Status (B3)
     try {
-      const { context, dateStr } = await buildGreetingContext(now)
+      const { context, dateStr } = await buildGreetingContext(new Date())
       setLoggingStreak(context.loggingStreak)
-      const greeting = evaluateGreetings(context, dateStr)
-      setGreetingText(greeting.text)
+      setGreetingText(evaluateGreetings(context, dateStr).text)
     } catch {
       setGreetingText('Welcome back.')
     }
@@ -236,9 +282,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       setBackupStatus(await getBackupStatus())
     } catch {
-      // Ignore status errors
+      // Ignore backup status failures
     }
-  }
+
+    setRefreshToken((t) => t + 1)
+  }, [
+    chapterRepo,
+    chartRepo,
+    cycleRepo,
+    dayRepo,
+    formRepo,
+    libraryRepo,
+    todayStr,
+  ])
+
+  useEffect(() => {
+    void loadState()
+  }, [
+    loadState,
+    appSettings?.formWindowEnd,
+    appSettings?.formWindowStart,
+    appSettings?.windowEndHour,
+    appSettings?.windowStartHour,
+    appSettings?.heatmapMarker,
+    appSettings?.dayIdentifiers.colour,
+    appSettings?.dayIdentifiers.sticker,
+    appSettings?.dayIdentifiers.word,
+    appSettings?.modules.cycle,
+    appSettings?.modules.trackingExtras?.streaks,
+    appSettings?.modules.trackingExtras?.targets,
+    appSettings?.modules.trackingExtras?.addedLater,
+  ])
 
   const handleHomeBackupNow = async () => {
     setIsBackingUp(true)
@@ -260,15 +334,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }
 
-  useEffect(() => {
-    loadState()
-  }, [appSettings?.formWindowEnd, appSettings?.formWindowStart, appSettings?.windowEndHour, appSettings?.windowStartHour])
-
   const handleUseStarterPack = async () => {
     try {
       await importFormPack(starterPackRaw as unknown as FormPack)
       showToast('Starter form pack imported successfully!')
-      loadState()
+      await loadState()
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Error importing pack')
     }
@@ -289,9 +359,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }
 
-  const openFormForDate = (targetDate: string) => {
+  const openFormForDate = (targetDate: string, partId?: string) => {
     setModalDate(targetDate)
+    setModalInitialPartId(partId)
     setIsModalOpen(true)
+  }
+
+  const handleOpenReadingView = (targetDate: string, isClosed: boolean) => {
+    if (onNavigateToDay) {
+      onNavigateToDay(targetDate)
+    } else if (onNavigateToProfileBrowse) {
+      onNavigateToProfileBrowse(targetDate)
+    } else if (!isClosed) {
+      openFormForDate(targetDate)
+    }
   }
 
   const handleSaveChapterTitle = async (newTitle: string) => {
@@ -312,61 +393,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setActiveChapter(updated)
     void syncChapterPlannedEndDate(updated.plannedEndDate)
     showToast('Chapter end date updated!')
-    loadState()
+    await loadState()
   }
 
-  const handleStartCycle = async (dateStr: string) => {
-    await cycleRepo.startCycle(dateStr)
-    showToast('Period start logged')
-    loadState()
-  }
-
-  const handleEndCycle = async (cycleId: string, dateStr: string) => {
-    await cycleRepo.endCycle(cycleId, dateStr)
-    showToast('Period ended')
-    loadState()
-  }
-
-  const handleUpdateCycle = async (c: Cycle) => {
-    await cycleRepo.updateCycle(c)
-    showToast('Cycle updated')
-    loadState()
-  }
-
-  const handleDeleteCycle = async (cycleId: string) => {
-    await cycleRepo.deleteCycle(cycleId)
-    showToast('Cycle record removed')
-    loadState()
-  }
-
-  const handleSavePastCycle = async (startDate: string, endDate: string) => {
-    await cycleRepo.createCompletedCycle(startDate, endDate)
-    showToast('Past cycle backfilled successfully')
-    loadState()
-  }
-
-  const handleHeatmapSelectDate = (targetDate: string) => {
-    const canBackfillDate =
-      targetDate < todayStr && targetDate >= addDays(todayStr, -3)
-    const dayExists = chapterDays.some((d) => d.date === targetDate)
-    if (dayExists) {
-      if (onNavigateToDay) onNavigateToDay(targetDate)
-      else if (onNavigateToProfileBrowse) onNavigateToProfileBrowse(targetDate)
-      else openFormForDate(targetDate)
-    } else if (canBackfillDate || targetDate === todayStr) {
-      openFormForDate(targetDate)
-    } else if (onNavigateToDay) {
-      onNavigateToDay(targetDate)
-    }
-  }
+  const historySpanDays = useMemo(() => {
+    if (allUserDays.length === 0) return 0
+    const earliest = allUserDays.map((d) => d.date).sort()[0]
+    return earliest ? Math.max(0, daysBetween(earliest, todayStr)) : 0
+  }, [allUserDays, todayStr])
 
   const progress = activeChapter
     ? getChapterProgress(activeChapter, todayStr)
     : { currentDayNumber: 1, totalDays: 28, daysRemaining: 27 }
-
-  const isFinalTwoDays = progress.daysRemaining <= 2
-  const chapterWorkingName =
-    activeChapter?.title || `Chapter ${allChaptersCount}`
+  const isDayOne = progress.currentDayNumber <= 1 && chapterDays.length === 0
 
   const todaySticker = todayDay?.stickerId
     ? getStickerById(todayDay.stickerId, customStickers)
@@ -375,100 +414,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const ambientMood: 'normal' | 'sleepy' | 'excited' =
     todayDay?.dayRating === 5 || loggingStreak >= 7
       ? 'excited'
-      : !windowOpen || now.getHours() >= 1 && now.getHours() < 6
+      : !windowOpen || (now.getHours() >= 1 && now.getHours() < 6)
         ? 'sleepy'
         : 'normal'
 
   return (
     <div className="space-y-4 pb-20">
-      {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-surface)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-surface)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg"
+        >
           {toastMessage}
         </div>
       )}
 
-      {/* Chapter Banner */}
+      {/* 1. Thin Swipeable Banner Region (Chapter banner, Cycle banner slot in Feature 14) */}
       {activeChapter && (
-        <>
-          {isFinalTwoDays && !isPreCloseDismissed ? (
-            <div className="p-4 bg-[var(--color-warn)] text-white rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center space-x-2.5">
-                  <ShieldAlert size={20} className="text-white shrink-0" />
-                  <div>
-                    <h4 className="font-extrabold text-sm leading-tight">
-                      {chapterWorkingName} wraps up {progress.daysRemaining === 0 ? 'today' : `in ${progress.daysRemaining} day${progress.daysRemaining === 1 ? '' : 's'}`}!
-                    </h4>
-                    <p className="text-xs text-white/90 mt-0.5">
-                      Prepare your closing ceremony: finish reflections, pick up to 10 photos, and review your title.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setIsPreCloseDismissed(true)
-                  }}
-                  className="p-1 hover:bg-black/10 rounded text-white/80 hover:text-white transition-colors shrink-0"
-                  title="Dismiss countdown card"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/30">
-                <button
-                  type="button"
-                  onClick={() => setIsReflectionsOpen(true)}
-                  className="px-3 py-1.5 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
-                >
-                  <Sparkles size={13} className="text-[var(--color-warn)]" />
-                  <span>Finish reflections</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsChapterDetailsOpen(true)}
-                  className="px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
-                >
-                  <Sliders size={13} />
-                  <span>Review chapter details</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => setIsChapterDetailsOpen(true)}
-              className={`cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 shadow-xs hover:border-[var(--color-accent)] ${
-                isFinalTwoDays
-                  ? 'bg-[var(--color-warn)]/15 border-[var(--color-warn)]'
-                  : 'bg-[var(--color-surface)] border-[var(--color-line)]'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1">
-                  {isFinalTwoDays && <ShieldAlert size={12} className="text-[var(--color-warn)]" />}
-                  Day {progress.currentDayNumber}/{progress.totalDays}
-                </span>
-
-                <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 truncate">
-                  {chapterWorkingName}
-                </span>
-
-                <span
-                  className={`text-xs font-bold shrink-0 ${
-                    isFinalTwoDays ? 'text-[var(--color-warn)]' : 'text-[var(--color-accent)]'
-                  }`}
-                >
-                  {progress.daysRemaining} days to go
-                </span>
-              </div>
-            </div>
-          )}
-        </>
+        <HomeBannerCarousel
+          activeChapter={activeChapter}
+          allChaptersCount={allChaptersCount}
+          todayLogicalDate={todayStr}
+          isPreCloseDismissed={isPreCloseDismissed}
+          onDismissPreClose={() => setIsPreCloseDismissed(true)}
+          onOpenChapterDetails={() => setIsChapterDetailsOpen(true)}
+          onOpenReflections={() => setIsReflectionsOpen(true)}
+        />
       )}
 
       {/* Sunday Insights Prompt Banner */}
@@ -505,285 +476,93 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Empty State: No Form Configured Yet */}
-      {!hasFormSections && (
-        <div className="sticker-card p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-bold text-[var(--color-ink)]">Set up your form</h2>
-            <p className="text-xs text-[var(--color-ink-soft)] mt-1">
-              Build your personalized nightly journal or import a form pack JSON.
-            </p>
-          </div>
+      {/* 2. Tonight's Form Card + Backfill Banner */}
+      <TonightFormCard
+        hasFormSections={hasFormSections}
+        isCompletelyEmpty={isCompletelyEmpty}
+        isSeedingDemo={isSeedingDemo}
+        todayDay={todayDay}
+        todaySticker={todaySticker}
+        todayStr={todayStr}
+        windowOpen={windowOpen}
+        windowStartStr={windowStartStr}
+        timeFormat={timeFormat}
+        missingDays={missingDays}
+        isDayOne={isDayOne}
+        onOpenFormForDate={(d) => openFormForDate(d)}
+        onOpenImport={() => setIsImportOpen(true)}
+        onOpenFormEditor={() => setIsFormEditorOpen(true)}
+        onUseStarterPack={handleUseStarterPack}
+        onSeeAppScopeDemo={handleSeeAppScopeDemo}
+      />
 
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setIsImportOpen(true)}
-              className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-semibold text-sm sticker-button"
-            >
-              <FileText size={16} />
-              <span>Import a form</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsFormEditorOpen(true)}
-              className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)] font-medium text-sm active:scale-95"
-            >
-              <Sliders size={16} className="text-[var(--color-accent)]" />
-              <span>Build one</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleUseStarterPack}
-              className="w-full text-center py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:underline"
-            >
-              Use sample starter pack
-            </button>
-
-            {isCompletelyEmpty && (
-              <div className="pt-2 border-t border-[var(--color-line)]">
-                <button
-                  type="button"
-                  disabled={isSeedingDemo}
-                  onClick={handleSeeAppScopeDemo}
-                  className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent2)]/20 border-2 border-[var(--color-accent2)] text-[var(--color-ink)] font-bold text-xs active:scale-95 disabled:opacity-50"
-                >
-                  <Sparkles size={14} className="text-[var(--color-accent)] shrink-0" />
-                  <span>
-                    {isSeedingDemo
-                      ? 'Preparing demo journal...'
-                      : 'See the scope of the app using fresh demo data'}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Tonight's Form Card */}
-      {hasFormSections && (
-        <div className="sticker-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Clock size={18} className="text-[var(--color-accent)]" />
-              <h3 className="font-semibold text-sm text-[var(--color-ink)]">Tonight's journal</h3>
-            </div>
-            <span
-              className={`text-xs px-2.5 py-0.5 rounded-full border ${
-                todayDay
-                  ? 'bg-[var(--color-success)]/15 text-[var(--color-success)] border-[var(--color-success)]/40 font-bold'
-                  : windowOpen
-                    ? 'bg-[var(--color-accent)] text-white border-transparent font-bold'
-                    : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
-              }`}
-            >
-              {todayDay
-                ? 'Completed'
-                : windowOpen
-                  ? 'Open now'
-                  : `Opens at ${formatTimeByPreference(windowStartStr, timeFormat)}`}
-            </span>
-          </div>
-
-          {todayDay ? (
-            <div className="flex items-center justify-between gap-3 p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)]">
-              <div className="flex items-center space-x-2.5 min-w-0">
-                {todaySticker ? (
-                  <img
-                    src={todaySticker.url}
-                    alt={todaySticker.name}
-                    className="w-8 h-8 object-contain shrink-0"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] flex items-center justify-center text-[var(--color-accent)] shrink-0">
-                    <Sparkles size={15} />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-[var(--color-ink)] truncate">
-                    {todayDay.title || todayDay.highlights || 'Tonight logged'}
-                  </p>
-                  <div className="flex items-center space-x-1.5 text-[10px] text-[var(--color-ink-soft)]">
-                    <span className="font-semibold">Logged</span>
-                    {todayDay.dayRating !== undefined && (
-                      <span>· {DAY_RATING_LABELS[todayDay.dayRating]}</span>
-                    )}
-                    {todayDay.editedAt && <span>· Edited</span>}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openFormForDate(todayStr)}
-                className="px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] flex items-center space-x-1 shrink-0 active:scale-95"
-              >
-                <Pencil size={12} />
-                <span>Edit</span>
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-[var(--color-ink-soft)]">
-                {windowOpen
-                  ? 'Form is open for tonight!'
-                  : `Window opens at ${formatTimeByPreference(windowStartStr, timeFormat)}.`}
-              </p>
-
-              <div className="flex items-center space-x-2 pt-1">
-                {windowOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => openFormForDate(todayStr)}
-                    className="flex-1 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1.5 active:scale-95 shadow-md"
-                  >
-                    <Sparkles size={14} />
-                    <span>Fill tonight's form</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openFormForDate(todayStr)}
-                    className="flex-1 py-2 px-3 rounded-[var(--radius-pill)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] font-semibold text-xs flex items-center justify-center space-x-1.5 active:scale-95"
-                  >
-                    <Eye size={14} className="text-[var(--color-accent)]" />
-                    <span>Preview form</span>
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Backfill Banner */}
-      {hasFormSections && missingDays.length > 0 && (
-        <div className="p-3 bg-[var(--color-warn)]/15 rounded-[var(--radius-m)] border border-[var(--color-warn)]/50 flex items-center justify-between text-xs text-[var(--color-ink)] shadow-xs">
-          <div className="flex items-center space-x-2">
-            <AlertCircle size={16} className="text-[var(--color-warn)] shrink-0" />
-            <span>
-              <strong>{missingDays[0]}</strong> was not filled.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => openFormForDate(missingDays[0])}
-            className="px-3 py-1 rounded-full bg-[var(--color-warn)] text-white font-bold text-[11px] shrink-0 active:scale-95"
-          >
-            Backfill
-          </button>
-        </div>
-      )}
-
-      {/* Character Stage with Live Greeting */}
+      {/* 3. Greeting & Animated Character Stage */}
       <CharacterStage
-        characterId={activeCharacterId}
+        characterId={effectiveSettings.characterId}
         greetingText={greetingText}
         ambientMood={ambientMood}
       />
 
-      {/* Unified Calendar Container */}
+      {/* 4. QOTD Card Slot (Feature 15) */}
+
+      {/* 5. Home Carousel: Chapter Heatmap + up to 5 Pinned Charts (Feature 11) */}
       {activeChapter && (
-        <UnifiedCalendarCard
+        <HomeCarousel
           chapter={activeChapter}
-          days={chapterDays}
+          chapterDays={chapterDays}
+          allUserDays={allUserDays}
+          answers={chapterAnswers}
+          answerLinks={chapterLinks}
+          sections={sections}
+          questions={questions}
+          parts={parts}
+          libraries={libraries}
+          items={items}
+          cycles={cycles}
+          homeCharts={homeCharts}
           todayLogicalDate={todayStr}
           weekStart={weekStart}
-          cycles={cycles}
-          activeCycle={activeCycle}
-          onSelectDate={handleHeatmapSelectDate}
-          onStartCycle={handleStartCycle}
-          onEndCycle={handleEndCycle}
-          onUpdateCycle={handleUpdateCycle}
-          onDeleteCycle={handleDeleteCycle}
-          onSavePastCycle={handleSavePastCycle}
+          windowStart={windowStartStr}
+          windowEnd={windowEndStr}
+          dayBoundaryMinutes={dayBoundaryMinutes}
+          timeFormat={timeFormat}
+          heatmapMarker={effectiveSettings.heatmapMarker}
+          addedLaterEnabled={Boolean(effectiveSettings.modules.trackingExtras?.addedLater)}
+          trackingExtras={effectiveSettings.modules.trackingExtras}
+          allUserAnswers={allUserAnswers}
+          dayIdentifiers={effectiveSettings.dayIdentifiers}
+          customStickers={customStickers}
+          wordNameMap={wordNameMap}
+          onOpenReadingView={handleOpenReadingView}
+          onFillDate={openFormForDate}
         />
       )}
 
-      {/* Compact Reflections Row (PRD 5.2) */}
-      {activeChapter && (
-        <button
-          type="button"
-          onClick={() => setIsReflectionsOpen(true)}
-          className="w-full sticker-card p-3.5 flex items-center justify-between text-left hover:border-[var(--color-accent)] transition-colors active:scale-[0.99]"
-        >
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-full bg-[var(--color-accent)]/15 flex items-center justify-center text-[var(--color-accent)]">
-              <BookOpen size={15} />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Chapter Reflections
-              </span>
-              <span className="text-[11px] text-[var(--color-ink-soft)]">
-                {reflectionProgress.total > 0
-                  ? `${reflectionProgress.answered} of ${reflectionProgress.total} answered · Open all chapter`
-                  : 'Add chapter thoughts and custom prompts'}
-              </span>
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-[var(--color-ink-soft)] shrink-0" />
-        </button>
-      )}
+      {/* 6. Standalone Month Calendar Card (Feature 8) */}
+      <MonthCalendarCard
+        todayLogicalDate={todayStr}
+        weekStart={weekStart}
+        chapters={allChapters}
+        parts={parts}
+        questions={questions}
+        dayIdentifiers={effectiveSettings.dayIdentifiers}
+        cycleEnabled={Boolean(effectiveSettings.modules.cycle)}
+        defaultLayerMode={effectiveSettings.calendarLayer}
+        customStickers={customStickers}
+        wordNameMap={wordNameMap}
+        refreshToken={refreshToken}
+        onOpenReadingView={handleOpenReadingView}
+      />
 
-      {/* Backup Nudge & Honest Backup Status (B3 / B4) */}
-      {backupStatus && (
-        backupStatus.shouldNudge && !isBackupNudgeDismissed ? (
-          <div className="p-3 bg-amber-500/10 border-2 border-amber-500/35 rounded-[var(--radius-m)] flex items-center justify-between gap-2 shadow-xs">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-700 shrink-0">
-                <HardDrive size={16} />
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-xs font-bold text-amber-800">Back up your journal</h4>
-                <p className="text-[11px] text-[var(--color-ink-soft)]">
-                  {backupStatus.lastBackupDate
-                    ? `Last backup: ${backupStatus.lastBackupDate}, ${backupStatus.nightsSinceBackup} night${backupStatus.nightsSinceBackup === 1 ? '' : 's'} since`
-                    : `No backup yet · ${backupStatus.totalActiveDays} night${backupStatus.totalActiveDays === 1 ? '' : 's'} saved locally`}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-1 shrink-0">
-              <button
-                type="button"
-                disabled={isBackingUp}
-                onClick={handleHomeBackupNow}
-                className="px-2.5 py-1 bg-amber-500 text-white rounded-lg text-xs font-bold hover:opacity-90 flex items-center gap-1 disabled:opacity-50"
-              >
-                <Download size={12} />
-                <span>{isBackingUp ? 'Verifying...' : 'Back up now'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsBackupNudgeDismissed(true)}
-                className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                title="Dismiss reminder"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="px-3 py-2 rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-[var(--color-line)] flex items-center justify-between text-[11px] text-[var(--color-ink-soft)]">
-            <span className="flex items-center gap-1.5">
-              <HardDrive size={12} className="text-[var(--color-accent)] shrink-0" />
-              {backupStatus.lastBackupDate
-                ? `Last backup: ${backupStatus.lastBackupDate}, ${backupStatus.nightsSinceBackup} night${backupStatus.nightsSinceBackup === 1 ? '' : 's'} since`
-                : 'Last backup: Never backed up'}
-            </span>
-            <button
-              type="button"
-              disabled={isBackingUp}
-              onClick={handleHomeBackupNow}
-              className="font-semibold text-[var(--color-accent)] hover:underline disabled:opacity-50"
-            >
-              {isBackingUp ? 'Verifying...' : 'Back up now'}
-            </button>
-          </div>
-        )
-      )}
+      {/* 7. Prominent Backup Warning (shown only when >2 weeks without backup) */}
+      <HomeBackupBar
+        backupStatus={backupStatus}
+        historySpanDays={historySpanDays}
+        isNudgeDismissed={isBackupNudgeDismissed}
+        isBackingUp={isBackingUp}
+        onBackupNow={handleHomeBackupNow}
+        onDismissNudge={() => setIsBackupNudgeDismissed(true)}
+      />
 
       {/* Nightly Form Modal */}
       {isModalOpen && (
@@ -792,12 +571,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           date={modalDate}
           chapterId={activeChapter?.id || ''}
           todayLogicalDate={todayStr}
+          initialPartId={modalInitialPartId}
           timeFormat={timeFormat}
-          onClose={() => setIsModalOpen(false)}
+          onClose={() => {
+            setIsModalOpen(false)
+            setModalInitialPartId(undefined)
+          }}
           onSaved={() => {
             showToast('Night saved successfully!')
-            loadState()
-            checkFirstNightPrompt()
+            void loadState()
+            void checkFirstNightPrompt()
           }}
         />
       )}
@@ -826,7 +609,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           chapter={activeChapter}
           onClose={() => {
             setIsReflectionsOpen(false)
-            loadState()
+            void loadState()
           }}
         />
       )}
@@ -841,7 +624,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             setIsChapterGateOpen(false)
             setActiveChapter(next)
             showToast(`Chapter closed! Welcome to ${next.title || 'Next Chapter'}`)
-            loadState()
+            void loadState()
           }}
         />
       )}
@@ -853,7 +636,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onClose={() => setIsImportOpen(false)}
           onSuccess={() => {
             showToast('Imported successfully!')
-            loadState()
+            void loadState()
           }}
         />
       )}
@@ -864,7 +647,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           isOpen={isFormEditorOpen}
           onClose={() => {
             setIsFormEditorOpen(false)
-            loadState()
+            void loadState()
           }}
         />
       )}
@@ -878,7 +661,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span>Enable daily reminders?</span>
             </div>
             <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-              Piqsie can send a gentle nudge at {formatTimeByPreference(windowStartStr, timeFormat)} when tonight's journal is open. Zero journal content ever leaves your device.
+              Piqsie can send a gentle nudge at {formatTimeByPreference(windowStartStr, timeFormat)}{' '}
+              when tonight&apos;s journal is open. Zero journal content ever leaves your device.
             </p>
             <div className="flex items-center space-x-2 pt-1">
               <button
@@ -901,7 +685,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     chapterPlannedEndDate: activeChapter?.plannedEndDate,
                   })
                   if (res.success) {
-                    showToast(`Daily reminder set for ${formatTimeByPreference(windowStartStr, timeFormat)}`)
+                    showToast(
+                      `Daily reminder set for ${formatTimeByPreference(windowStartStr, timeFormat)}`
+                    )
                   } else {
                     showToast(res.error || 'Notifications could not be enabled')
                   }

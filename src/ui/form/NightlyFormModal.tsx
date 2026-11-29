@@ -14,6 +14,7 @@ interface NightlyFormModalProps {
   todayLogicalDate: string
   readOnly?: boolean
   lockedClosed?: boolean
+  initialPartId?: string
   timeFormat?: '12h' | '24h'
   onClose: () => void
   onSaved: () => void
@@ -26,6 +27,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   todayLogicalDate,
   readOnly = false,
   lockedClosed = false,
+  initialPartId,
   timeFormat = '12h',
   onClose,
   onSaved,
@@ -41,6 +43,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     todayLogicalDate,
     readOnly,
     lockedClosed,
+    initialPartId,
     onSaved,
     onClose,
   })

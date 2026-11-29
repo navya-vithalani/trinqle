@@ -39,6 +39,7 @@ export interface UseNightlyFormParams {
   todayLogicalDate: string
   readOnly?: boolean
   lockedClosed?: boolean
+  initialPartId?: string
   onSaved: () => void
   onClose: () => void
 }
@@ -54,6 +55,7 @@ export function useNightlyForm({
   todayLogicalDate,
   readOnly = false,
   lockedClosed = false,
+  initialPartId,
   onSaved,
   onClose,
 }: UseNightlyFormParams) {
@@ -246,6 +248,31 @@ export function useNightlyForm({
       }
       if (!cancelled) {
         setIsLoading(false)
+        if (initialPartId) {
+          const targetPart = allParts.find((p) => p.id === initialPartId)
+          if (targetPart) {
+            const targetQ = allQs.find((q) => q.id === targetPart.questionId)
+            const topQ = targetQ?.parentId
+              ? allQs.find((q) => q.id === targetQ.parentId) || targetQ
+              : targetQ
+            if (topQ?.sectionId) {
+              setActiveSectionId(topQ.sectionId)
+            }
+            setStep('questions')
+            setPulsingPartId(initialPartId)
+            requestAnimationFrame(() => {
+              setTimeout(() => {
+                document.getElementById(`part-tile-${initialPartId}`)?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'center',
+                })
+              }, 80)
+            })
+            setTimeout(() => {
+              setPulsingPartId((prev) => (prev === initialPartId ? null : prev))
+            }, 1500)
+          }
+        }
       }
     }
 
@@ -253,7 +280,7 @@ export function useNightlyForm({
     return () => {
       cancelled = true
     }
-  }, [isOpen, date, chapterId, formRepo, dayRepo, cycleRepo, chapterRepo, libraryRepo])
+  }, [isOpen, date, chapterId, initialPartId, formRepo, dayRepo, cycleRepo, chapterRepo, libraryRepo])
 
   // Ephemeral crash-recovery draft autosave for unsaved entries
   useEffect(() => {

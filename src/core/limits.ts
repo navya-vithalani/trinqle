@@ -2,6 +2,11 @@
  * Central character limits for all open text fields.
  * Shared by UI inputs, repository writes, and form-pack / ZIP validators.
  */
+/**
+ * Maximum number of charts that can be pinned to the Home carousel.
+ */
+export const MAX_HOME_CHARTS = 5
+
 export const LIMITS = {
   DAY_TITLE: 80,
   DAY_HIGHLIGHTS: 5000,

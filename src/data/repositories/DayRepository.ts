@@ -31,10 +31,34 @@ export class DayRepository {
       .toArray()
   }
 
+  async getAnswersInDateRange(startDate: string, endDate: string): Promise<Answer[]> {
+    return this.db.answers
+      .where('date')
+      .between(startDate, endDate, true, true)
+      .and((a) => !a.deletedAt)
+      .toArray()
+  }
+
+  async getAnswersForPart(partId: string): Promise<Answer[]> {
+    return this.db.answers
+      .where('partId')
+      .equals(partId)
+      .and((a) => !a.deletedAt)
+      .toArray()
+  }
+
   async getAnswerLinksForDate(date: string): Promise<AnswerLink[]> {
     return this.db.answerLinks
       .where('date')
       .equals(date)
+      .and((l) => !l.deletedAt)
+      .toArray()
+  }
+
+  async getAnswerLinksInDateRange(startDate: string, endDate: string): Promise<AnswerLink[]> {
+    return this.db.answerLinks
+      .where('date')
+      .between(startDate, endDate, true, true)
       .and((l) => !l.deletedAt)
       .toArray()
   }

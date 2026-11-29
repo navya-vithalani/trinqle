@@ -80,8 +80,8 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Fill tonight/i }).click()
     const titleInput = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
     await expect(titleInput).toBeVisible()
-    await expect(page.getByRole('button', { name: /Word of the day/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Day colour/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Word of the day/i }).last()).toBeVisible()
+    await expect(page.getByRole('button', { name: /Day colour/i }).last()).toBeVisible()
     await titleInput.fill('Quiet evening check-in')
     await page.getByRole('button', { name: /Rate day Good/i }).click()
     await page.getByRole('button', { name: /Continue to form/i }).first().click()
@@ -172,11 +172,15 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await completeBtn.click()
 
     await expect(page.getByText(/Quiet evening check-in/i)).toBeVisible({ timeout: 10_000 })
+    // Backup warning must stay hidden when journal history is under 2 weeks
+    await expect(page.getByRole('region', { name: 'Backup overdue warning' })).toHaveCount(0)
 
-    // Feature 2: open today's logged day from calendar -> ReadingView -> Edit -> Save -> return
+    // Feature 2 & 11: expand collapsed Chapter heatmap carousel, tap today's heatmap tile -> opens Day Strip -> tap Open -> ReadingView -> Edit -> Save -> return
+    await page.getByRole('button', { name: /Expand Chapter heatmap and pinned charts/i }).click()
     const loggedCell = page.locator('button[data-date][aria-label*=", logged"]').last()
     await expect(loggedCell).toBeVisible()
     await loggedCell.click()
+    await page.getByRole('button', { name: /^Open$/i }).first().click()
 
     await expect(page.getByRole('heading', { name: /Quiet evening check-in/i })).toBeVisible()
     // Bottom nav must be hidden on ReadingView
@@ -415,13 +419,129 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     const homeBtn = page.getByRole('button', { name: /Add Sleep > Slept from \/ until to Home/i })
     await homeBtn.click()
+    await expect(page.getByText(/Added "Sleep > Slept from \/ until" to Home/i)).toBeVisible()
     await expect(page.getByRole('button', { name: /Remove Sleep > Slept from \/ until from Home/i })).toBeVisible()
 
     // Expand card into MetricDetailModal
-    await page.getByText(/Sleep > Slept from \/ until/i).click()
+    await page.getByRole('heading', { name: 'Sleep > Slept from / until' }).click()
     await expect(page.getByRole('dialog', { name: /Sleep > Slept from \/ until/i })).toBeVisible()
     await page.getByRole('button', { name: 'Close chart detail' }).click()
 
+    // Clear search and test >5 Home limit error popup with remove option
+    await page.getByPlaceholder(/Search charts/i).fill('')
+    const pinButtons = page.locator('button[aria-label^="Add "][aria-label$=" to Home"]')
+    const pinnedButtons = page.locator('button[aria-label^="Remove "][aria-label$=" from Home"]')
+    for (let i = 0; i < 4; i++) {
+      await pinButtons.first().click()
+      await expect(pinnedButtons).toHaveCount(i + 2)
+    }
+    // 6th pin triggers error alertdialog
+    await pinButtons.first().click()
+    const limitDialog = page.getByRole('alertdialog', { name: /Home limit reached/i })
+    await expect(limitDialog).toBeVisible()
+    await limitDialog.getByRole('button', { name: /^Remove$/i }).first().click()
+    await limitDialog.getByRole('button', { name: /Add to Home/i }).click()
+    await expect(limitDialog).toHaveCount(0)
+
     await assertNoHorizontalOverflow(page, 'Dashboard Features 9 & 10')
+  })
+
+  test('6. Complete Home (Features 7, 8, 11 & 20): collapsible carousel & calendar swipe, backup threshold, calm targets & streaks', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Home clean-up: stale reflections block removed; prominent backup warning shown on >2 weeks unbacked-up history
+    await expect(page.getByText(/Add chapter reflections/i)).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Backup overdue warning' })).toBeVisible()
+
+    // Both carousel and calendar start collapsed by default
+    const expandCarouselBtn = page.getByRole('button', {
+      name: /Expand Chapter heatmap and pinned charts/i,
+    })
+    const expandCalendarBtn = page.getByRole('button', { name: /Expand Monthly calendar/i })
+    await expect(expandCarouselBtn).toBeVisible()
+    await expect(expandCalendarBtn).toBeVisible()
+
+    // Dashboard shows Feature 20 calm streak / target labels (enabled automatically by Demo seed) & lets us pin 2 charts
+    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByText(/Hit on \d+ of \d+ days/i).first()).toBeVisible()
+    await expect(page.getByText(/Goal: ≥ 8 glasses/i).first()).toBeVisible()
+    const addHomeBtns = page.locator('button[aria-label^="Add "][aria-label$=" to Home"]')
+    const removeHomeBtns = page.locator('button[aria-label^="Remove "][aria-label$=" from Home"]')
+    await addHomeBtns.first().click()
+    await expect(removeHomeBtns).toHaveCount(1)
+    await addHomeBtns.first().click()
+    await expect(removeHomeBtns).toHaveCount(2)
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+
+    // Expand Carousel -> shows Heatmap + 2 chart pagination dots
+    await page.getByRole('button', { name: /Expand Chapter heatmap and pinned charts/i }).click()
+    await expect(page.getByText(/Chapter activity heatmap/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Carousel slide 2' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Carousel slide 3' })).toBeVisible()
+
+    // Tap a filled heatmap day -> opens Day Strip with Open button
+    const firstLoggedHeatmapTile = page
+      .locator('button[data-date][aria-label*=", logged"]')
+      .first()
+    await firstLoggedHeatmapTile.click()
+    const openBtns = page.getByRole('button', { name: /^Open$/i })
+    await expect(openBtns.first()).toBeVisible()
+
+    // Expand Month Calendar -> verify title, layers, swipe gesture across months, & Day Read-only
+    await page.getByRole('button', { name: /Expand Monthly calendar/i }).click()
+    await expect(page.getByRole('heading', { name: 'Monthly calendar' })).toBeVisible()
+
+    const calGrid = page.getByTestId('month-calendar-grid')
+    await expect(calGrid).toBeVisible()
+    await calGrid.scrollIntoViewIfNeeded()
+    const monthLabelEl = page
+      .locator('div[aria-label="Monthly calendar"] > div')
+      .first()
+      .locator('span')
+      .first()
+    const currentMonthHeader = await monthLabelEl.textContent()
+
+    // Simulate horizontal swipe left-to-right on calendar grid to go to previous month
+    const box = await calGrid.boundingBox()
+    if (box) {
+      await page.mouse.move(box.x + 20, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2, { steps: 6 })
+      await page.mouse.up()
+    }
+    if (currentMonthHeader) {
+      await expect(monthLabelEl).not.toHaveText(currentMonthHeader)
+    }
+
+    await page.getByRole('button', { name: /^Sticker$/i }).click()
+    await expect(page.getByText(/Showing sticker per day/i)).toBeVisible()
+    const prevMonthLogged = page
+      .locator('button[data-cal-date][aria-label*=", entry present"]')
+      .first()
+    if ((await prevMonthLogged.count()) > 0) {
+      await prevMonthLogged.click()
+      await page.getByRole('button', { name: /^Open$/i }).last().click()
+      await expect(page.getByRole('button', { name: /^Back$/i })).toBeVisible()
+      await page.getByRole('button', { name: /^Back$/i }).click()
+    }
+
+    // Verify Settings -> Tracking extras switches exist and toggle cleanly
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Settings/i }).click()
+    const streaksSwitch = page.getByRole('switch', { name: 'Streaks and counts' })
+    await expect(streaksSwitch).toHaveAttribute('aria-checked', 'true')
+    await streaksSwitch.click()
+    await expect(streaksSwitch).toHaveAttribute('aria-checked', 'false')
+    await streaksSwitch.click()
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+
+    await assertNoHorizontalOverflow(page, 'Home Features 7, 8, 11 & 20')
   })
 })

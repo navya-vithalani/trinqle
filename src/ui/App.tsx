@@ -20,7 +20,12 @@ import {
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../data/types'
 import { ChapterRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
-import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../core/settings'
+import {
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  subscribeSettings,
+  type AppSettings,
+} from '../core/settings'
 import { requestPersistentStorage } from '../core/export'
 import { logicalDate } from '../core/logicalDay'
 import { ArrowLeft, Lock } from 'lucide-react'
@@ -107,6 +112,9 @@ export const App: React.FC = () => {
     migrateLegacyLibraryAnswersIfNeeded().catch(() => {})
     requestPersistentStorage().catch(() => {})
     refreshSettings()
+    return subscribeSettings(() => {
+      void refreshSettings()
+    })
   }, [refreshSettings])
 
   // Manage monochrome archive theme vs full-colour Home in archive mode
@@ -288,6 +296,7 @@ export const App: React.FC = () => {
                     windowEnd={appSettings.formWindowEnd}
                     windowEndHour={appSettings.windowEndHour}
                     timeFormat={appSettings.timeFormat}
+                    trackingExtras={appSettings.modules.trackingExtras}
                     onNavigateToProfileBrowse={handleInspectDay}
                   />
                 ))}
