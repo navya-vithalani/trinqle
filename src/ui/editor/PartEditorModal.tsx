@@ -19,7 +19,18 @@ import {
   Sun,
   Award,
 } from 'lucide-react'
-import type { Part, PartKind, PartLevel, PartConfig, Library } from '../../data/types'
+import type {
+  Part,
+  PartKind,
+  PartLevel,
+  PartConfig,
+  ScaleConfig,
+  NumberConfig,
+  TextConfig,
+  TimeRangeConfig,
+  LibraryConfig,
+  Library,
+} from '../../data/types'
 import { LIMITS } from '../../core/limits'
 
 interface PartEditorModalProps {
@@ -77,51 +88,51 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
   const [level, setLevel] = useState<PartLevel>(part?.level || 'core')
   const [gate, setGate] = useState<boolean>(part?.gate || false)
 
+  const initScale = (part?.config || {}) as Partial<ScaleConfig>
+  const initNumber = (part?.config || {}) as Partial<NumberConfig>
+  const initText = (part?.config || {}) as Partial<TextConfig>
+  const initTimeRange = (part?.config || {}) as Partial<TimeRangeConfig>
+  const initLibrary = (part?.config || {}) as Partial<LibraryConfig>
+
   // Config fields
-  const [scaleDivisions, setScaleDivisions] = useState<number>(
-    (part?.config as any)?.divisions ?? 10
-  )
+  const [scaleDivisions, setScaleDivisions] = useState<number>(initScale.divisions ?? 10)
   const [scaleDisplay, setScaleDisplay] = useState<'slider' | 'stars' | 'blocks' | 'faces'>(
-    (part?.config as any)?.display || 'slider'
+    initScale.display || 'slider'
   )
-  const [scaleIcon, setScaleIcon] = useState<string>(
-    (part?.config as any)?.icon || 'Sparkles'
-  )
+  const [scaleIcon, setScaleIcon] = useState<string>(initScale.icon || 'Sparkles')
 
-  const [numberUnit, setNumberUnit] = useState<string>((part?.config as any)?.unit || '')
+  const [numberUnit, setNumberUnit] = useState<string>(initNumber.unit || '')
   const [numberAggregate, setNumberAggregate] = useState<'sum' | 'mean'>(
-    (part?.config as any)?.aggregate || 'sum'
+    initNumber.aggregate || 'sum'
   )
 
-  const [textMultiline, setTextMultiline] = useState<boolean>(
-    (part?.config as any)?.multiline ?? false
-  )
+  const [textMultiline, setTextMultiline] = useState<boolean>(initText.multiline ?? false)
 
   const [libraryId, setLibraryId] = useState<string>(
-    (part?.config as any)?.libraryId || libraries[0]?.id || ''
+    initLibrary.libraryId || libraries[0]?.id || ''
   )
-  const [libraryMulti, setLibraryMulti] = useState<boolean>(
-    (part?.config as any)?.multi ?? true
-  )
-  const [libraryCreatable, setLibraryCreatable] = useState<boolean>(
-    (part?.config as any)?.creatable ?? true
-  )
+  const [libraryMulti, setLibraryMulti] = useState<boolean>(initLibrary.multi ?? true)
+  const [libraryCreatable, setLibraryCreatable] = useState<boolean>(initLibrary.creatable ?? true)
 
   React.useEffect(() => {
     if (isOpen) {
+      const sCfg = (part?.config || {}) as Partial<ScaleConfig>
+      const nCfg = (part?.config || {}) as Partial<NumberConfig>
+      const tCfg = (part?.config || {}) as Partial<TextConfig>
+      const lCfg = (part?.config || {}) as Partial<LibraryConfig>
       setKind(part?.kind || 'yesno')
       setLabel(part?.label || '')
       setLevel(part?.level || 'core')
       setGate(Boolean(part?.gate))
-      setScaleDivisions((part?.config as any)?.divisions ?? 10)
-      setScaleDisplay((part?.config as any)?.display || 'slider')
-      setScaleIcon((part?.config as any)?.icon || 'Sparkles')
-      setNumberUnit((part?.config as any)?.unit || '')
-      setNumberAggregate((part?.config as any)?.aggregate || 'sum')
-      setTextMultiline(Boolean((part?.config as any)?.multiline))
-      setLibraryId((part?.config as any)?.libraryId || libraries[0]?.id || '')
-      setLibraryMulti((part?.config as any)?.multi ?? true)
-      setLibraryCreatable((part?.config as any)?.creatable ?? true)
+      setScaleDivisions(sCfg.divisions ?? 10)
+      setScaleDisplay(sCfg.display || 'slider')
+      setScaleIcon(sCfg.icon || 'Sparkles')
+      setNumberUnit(nCfg.unit || '')
+      setNumberAggregate(nCfg.aggregate || 'sum')
+      setTextMultiline(Boolean(tCfg.multiline))
+      setLibraryId(lCfg.libraryId || libraries[0]?.id || '')
+      setLibraryMulti(lCfg.multi ?? true)
+      setLibraryCreatable(lCfg.creatable ?? true)
     }
   }, [isOpen, part, libraries])
 
@@ -153,7 +164,7 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
         break
       case 'timerange':
         config = {
-          snapMinutes: (part?.config as any)?.snapMinutes ?? 5,
+          snapMinutes: initTimeRange.snapMinutes ?? 5,
         }
         break
       case 'library':

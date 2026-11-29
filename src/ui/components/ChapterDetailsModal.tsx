@@ -88,8 +88,8 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
       setTimeout(() => {
         onClose()
       }, 400)
-    } catch (err: any) {
-      setError(err?.message || 'Failed to update end date')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update end date')
       setSavingDate(false)
     }
   }
@@ -109,8 +109,8 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
       }
       try {
         await onSavePlannedEndDate(selectedDate)
-      } catch (err: any) {
-        setError(err?.message || 'Failed to update end date')
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to update end date')
         return
       }
     }

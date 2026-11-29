@@ -1,106 +1,96 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { clayTheme } from '../themes/clay'
+import { describe, it, expect } from 'vitest'
+import { clayLightTheme, clayDarkTheme } from '../themes/clay'
+import { cutesyLightTheme, cutesyDarkTheme } from '../themes/cutesy'
 import { cyberpunkTheme } from '../themes/cyberpunk'
 import {
+  DEFAULT_THEME_ID,
   getTheme,
+  getAllThemes,
+  resolveThemeId,
   themeRegistry,
-  saveThemePreference,
-  loadThemePreference,
 } from '../themes/registry'
 
-// Mock localStorage for Node test environment
-const mockStore: Record<string, string> = {}
-if (typeof globalThis.localStorage === 'undefined') {
-  globalThis.localStorage = {
-    getItem: (key: string) => mockStore[key] ?? null,
-    setItem: (key: string, value: string) => {
-      mockStore[key] = String(value)
-    },
-    removeItem: (key: string) => {
-      delete mockStore[key]
-    },
-    clear: () => {
-      Object.keys(mockStore).forEach((k) => delete mockStore[k])
-    },
-    key: (i: number) => Object.keys(mockStore)[i] ?? null,
-    length: 0,
-  } as unknown as Storage
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '')
+  const num = parseInt(clean, 16)
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
 }
 
-describe('Theme System', () => {
-  beforeEach(() => {
-    localStorage.clear()
+function relativeLuminance(hex: string): number {
+  const channels = hexToRgb(hex).map((c) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+  })
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+function contrastRatio(hex1: string, hex2: string): number {
+  const l1 = relativeLuminance(hex1)
+  const l2 = relativeLuminance(hex2)
+  const lighter = Math.max(l1, l2)
+  const darker = Math.min(l1, l2)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+describe('Theme System (F2)', () => {
+  it('registers exactly the 8 canonical single-look themes without sports', () => {
+    const all = getAllThemes()
+    const ids = all.map((t) => t.id)
+    expect(ids).toEqual([
+      'cutesy-light',
+      'cutesy-dark',
+      'clay-light',
+      'clay-dark',
+      'retro',
+      'royal',
+      'newspaper',
+      'cyberpunk',
+    ])
+    expect(themeRegistry['sports']).toBeUndefined()
+    expect(cutesyLightTheme.isDark).toBe(false)
+    expect(cutesyDarkTheme.isDark).toBe(true)
+    expect(clayLightTheme.isDark).toBe(false)
+    expect(clayDarkTheme.isDark).toBe(true)
+    expect(cyberpunkTheme.isDark).toBe(true)
   })
 
-  it('registers cutesy, baked clay, and cyberpunk themes correctly', () => {
-    expect(themeRegistry['cutesy']).toBeDefined()
-    expect(getTheme('cutesy').name).toBe('Cutesy')
-
-    expect(themeRegistry['clay']).toBeDefined()
-    expect(getTheme('clay').name).toBe('Baked Clay')
-
-    expect(themeRegistry['cyberpunk']).toBeDefined()
-    expect(getTheme('cyberpunk').name).toBe('Cyberpunk')
+  it('resolves legacy theme aliases and unknown IDs cleanly', () => {
+    expect(resolveThemeId('cutesy')).toBe('cutesy-light')
+    expect(resolveThemeId('clay')).toBe('clay-light')
+    expect(resolveThemeId('sports')).toBe('cutesy-light')
+    expect(resolveThemeId('cutesy', true)).toBe('cutesy-dark')
+    expect(resolveThemeId('clay', true)).toBe('clay-dark')
+    expect(resolveThemeId('unknown-theme')).toBe(DEFAULT_THEME_ID)
+    expect(resolveThemeId('')).toBe(DEFAULT_THEME_ID)
+    expect(getTheme('cutesy').id).toBe('cutesy-light')
+    expect(getTheme('sports').id).toBe('cutesy-light')
   })
 
-  it('provides complete light, dark, and archive tokens for cyberpunk theme with tech typography', () => {
-    const theme = cyberpunkTheme
-
-    // Check high contrast colors in light and dark
-    expect(theme.tokens.light.color.bg).toBe('#e8ecf2')
-    expect(theme.tokens.dark.color.bg).toBe('#07080d')
-    expect(theme.tokens.dark.color.accent).toBe('#00f0ff')
-    expect(theme.tokens.dark.color.accent2).toBe('#ff0055')
-
-    // Check tech typography
-    expect(theme.tokens.light.type.fontDisplay).toContain('Orbitron')
-    expect(theme.tokens.light.type.fontBody).toContain('Rajdhani')
-
-    // Check sharp angular shape tokens
-    expect(theme.tokens.light.shape.radiusPill).toBe('4px')
-    expect(theme.tokens.light.shape.buttonShape).toBe('sharp')
-
-    // Check archive tokens
-    expect(theme.archive.color.bg).toBeDefined()
-    expect(theme.archive.color.ink).toBeDefined()
+  it('ensures all 8 themes pass WCAG AA contrast checks for ink and inkSoft', () => {
+    for (const theme of getAllThemes()) {
+      const { bg, surface, ink, inkSoft } = theme.tokens.color
+      expect(contrastRatio(ink, bg), `${theme.id} ink vs bg`).toBeGreaterThanOrEqual(7.0)
+      expect(contrastRatio(ink, surface), `${theme.id} ink vs surface`).toBeGreaterThanOrEqual(7.0)
+      expect(contrastRatio(inkSoft, bg), `${theme.id} inkSoft vs bg`).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(inkSoft, surface), `${theme.id} inkSoft vs surface`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
-  it('provides complete light, dark, and archive tokens for baked clay theme with comfortaa typography', () => {
-    const theme = clayTheme
+  it('provides complete tokens for cyberpunk and clay twins with typography', () => {
+    expect(cyberpunkTheme.tokens.color.bg).toBe('#07080d')
+    expect(cyberpunkTheme.tokens.color.accent).toBe('#00f0ff')
+    expect(cyberpunkTheme.tokens.type.fontDisplay).toContain('Orbitron')
+    expect(cyberpunkTheme.tokens.type.fontBody).toContain('Rajdhani')
+    expect(cyberpunkTheme.tokens.shape.radiusPill).toBe('4px')
 
-    // Check light colors
-    expect(theme.tokens.light.color.bg).toMatch(/^#[0-9a-fA-F]{6}$/)
-    expect(theme.tokens.light.color.accent).toMatch(/^#[0-9a-fA-F]{6}$/)
-    expect(theme.tokens.light.color.ink).toMatch(/^#[0-9a-fA-F]{6}$/)
-
-    // Check dark colors
-    expect(theme.tokens.dark.color.bg).toMatch(/^#[0-9a-fA-F]{6}$/)
-    expect(theme.tokens.dark.color.surface).toMatch(/^#[0-9a-fA-F]{6}$/)
-
-    // Check typography
-    expect(theme.tokens.light.type.fontDisplay).toContain('Comfortaa')
-
-    // Check archive tokens (monochrome)
-    expect(theme.archive.color.bg).toBeDefined()
-    expect(theme.archive.color.ink).toBeDefined()
-    expect(theme.archive.color.accent).toBeDefined()
-
-    // Shapes & Depths
-    expect(theme.tokens.light.shape.radiusL).toBeDefined()
-    expect(theme.tokens.light.shape.radiusPill).toBeDefined()
-    expect(theme.tokens.light.depth.shadowCard).toBeDefined()
-    expect(theme.tokens.light.depth.shadowButton).toBeDefined()
-  })
-
-  it('persists theme and dark mode preferences across reloads', () => {
-    expect(loadThemePreference()).toEqual({ themeId: 'cutesy', isDark: false })
-
-    saveThemePreference('clay', true)
-    expect(loadThemePreference()).toEqual({ themeId: 'clay', isDark: true })
+    expect(clayLightTheme.tokens.type.fontDisplay).toContain('Comfortaa')
+    expect(clayDarkTheme.tokens.type.fontDisplay).toContain('Comfortaa')
+    expect(clayLightTheme.tokens.shape).toEqual(clayDarkTheme.tokens.shape)
+    expect(cutesyLightTheme.tokens.shape).toEqual(cutesyDarkTheme.tokens.shape)
   })
 
   it('maps all required semantic icon keys without emojis', () => {
-    const iconSet = clayTheme.iconSet
+    const iconSet = clayLightTheme.iconSet
     expect(iconSet.home).toBe('Home')
     expect(iconSet.dashboard).toBe('LayoutDashboard')
     expect(iconSet.insights).toBe('Sparkles')

@@ -21,6 +21,12 @@ import type {
   AnswerValue,
   AnswerLink,
   Cycle,
+  ScaleConfig,
+  NumberConfig,
+  TextConfig,
+  TimeRangeConfig,
+  LibraryConfig,
+  TimeRangeValue,
 } from '../../data/types'
 import {
   FormRepository,
@@ -363,7 +369,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
         })
 
         if (part.kind === 'library') {
-          const libId = (part.config as any)?.libraryId || ''
+          const libId = (part.config as Partial<LibraryConfig> | undefined)?.libraryId || ''
           const idList = Array.isArray(val)
             ? val
             : typeof val === 'string' && val.trim()
@@ -798,9 +804,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                         <div key={p.id}>
                                           <LibraryWidget
                                             label={p.label}
-                                            value={val as any}
+                                            value={val as string | string[] | undefined}
                                             disabled={isReadOnly}
-                                            config={p.config as any}
+                                            config={p.config as LibraryConfig | undefined}
                                             onChange={(v) => handleAnswerChange(p.id, instance, v)}
                                           />
                                         </div>
@@ -842,7 +848,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                             value={val as number}
                                             required={isCore}
                                             disabled={isReadOnly}
-                                            config={p.config as any}
+                                            config={p.config as ScaleConfig | undefined}
                                             onChange={(v) => handleAnswerChange(p.id, instance, v)}
                                           />
                                         )}
@@ -851,7 +857,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                             label={p.label}
                                             value={val as number}
                                             disabled={isReadOnly}
-                                            config={p.config as any}
+                                            config={p.config as NumberConfig | undefined}
                                             onChange={(v) => handleAnswerChange(p.id, instance, v)}
                                           />
                                         )}
@@ -860,7 +866,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                             label={p.label}
                                             value={(val as string) ?? ''}
                                             maxLength={
-                                              (p.config as any)?.multiline
+                                              (p.config as Partial<TextConfig> | undefined)?.multiline
                                                 ? LIMITS.LONG_TEXT
                                                 : LIMITS.SHORT_TEXT
                                             }
@@ -871,10 +877,12 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                         {p.kind === 'timerange' && (
                                           <TimeRangeWidget
                                             label={p.label}
-                                            value={val as any}
+                                            value={val as TimeRangeValue | undefined}
                                             date={date}
                                             timeFormat={timeFormat}
-                                            snapMinutes={(p.config as any)?.snapMinutes ?? 5}
+                                            snapMinutes={
+                                              (p.config as Partial<TimeRangeConfig> | undefined)?.snapMinutes ?? 5
+                                            }
                                             disabled={isReadOnly}
                                             onChange={(v) => handleAnswerChange(p.id, instance, v)}
                                           />
@@ -882,9 +890,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                         {!hasMultipleLibraryParts && p.kind === 'library' && (
                                           <LibraryWidget
                                             label={p.label}
-                                            value={val as any}
+                                            value={val as string | string[] | undefined}
                                             disabled={isReadOnly}
-                                            config={p.config as any}
+                                            config={p.config as LibraryConfig | undefined}
                                             onChange={(v) => handleAnswerChange(p.id, instance, v)}
                                           />
                                         )}
@@ -975,7 +983,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                                       value={spVal as number}
                                                       required={sp.level === 'core'}
                                                       disabled={isReadOnly}
-                                                      config={sp.config as any}
+                                                      config={sp.config as ScaleConfig | undefined}
                                                       onChange={(v) => handleAnswerChange(sp.id, instance, v)}
                                                     />
                                                   )}
@@ -984,7 +992,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                                       label={sp.label}
                                                       value={spVal as number}
                                                       disabled={isReadOnly}
-                                                      config={sp.config as any}
+                                                      config={sp.config as NumberConfig | undefined}
                                                       onChange={(v) => handleAnswerChange(sp.id, instance, v)}
                                                     />
                                                   )}
@@ -993,7 +1001,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                                       label={sp.label}
                                                       value={(spVal as string) ?? ''}
                                                       maxLength={
-                                                        (sp.config as any)?.multiline
+                                                        (sp.config as Partial<TextConfig> | undefined)?.multiline
                                                           ? LIMITS.LONG_TEXT
                                                           : LIMITS.SHORT_TEXT
                                                       }
@@ -1004,10 +1012,12 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                                   {sp.kind === 'timerange' && (
                                                     <TimeRangeWidget
                                                       label={sp.label}
-                                                      value={spVal as any}
+                                                      value={spVal as TimeRangeValue | undefined}
                                                       date={date}
                                                       timeFormat={timeFormat}
-                                                      snapMinutes={(sp.config as any)?.snapMinutes ?? 5}
+                                                      snapMinutes={
+                                                        (sp.config as Partial<TimeRangeConfig> | undefined)?.snapMinutes ?? 5
+                                                      }
                                                       disabled={isReadOnly}
                                                       onChange={(v) => handleAnswerChange(sp.id, instance, v)}
                                                     />
@@ -1015,9 +1025,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                                   {sp.kind === 'library' && (
                                                     <LibraryWidget
                                                       label={sp.label}
-                                                      value={spVal as any}
+                                                      value={spVal as string | string[] | undefined}
                                                       disabled={isReadOnly}
-                                                      config={sp.config as any}
+                                                      config={sp.config as LibraryConfig | undefined}
                                                       onChange={(v) => handleAnswerChange(sp.id, instance, v)}
                                                     />
                                                   )}

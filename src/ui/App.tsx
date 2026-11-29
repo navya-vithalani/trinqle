@@ -11,7 +11,6 @@ import { ArchiveHomeScreen } from './archive/ArchiveHomeScreen'
 import { FrozenDashboardView } from './archive/FrozenDashboardView'
 import { NightlyFormModal } from './form/NightlyFormModal'
 import {
-  loadThemePreference,
   applyThemeById,
   applyArchiveTheme,
   restoreLiveTheme,
@@ -19,9 +18,9 @@ import {
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../data/types'
 import { ChapterRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
-import { loadAppSettings, type AppSettings } from '../core/settings'
+import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../core/settings'
 import { requestPersistentStorage } from '../core/export'
-import { logicalDate, DEFAULT_WINDOW } from '../core/logicalDay'
+import { logicalDate } from '../core/logicalDay'
 import { ArrowLeft, Lock } from 'lucide-react'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
@@ -42,15 +41,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>(getInitialTabFromUrl)
   const [refreshTick, setRefreshTick] = useState(0)
 
-  const [appSettings, setAppSettings] = useState<AppSettings>({
-    userName: '',
-    formWindowStart: '21:00',
-    formWindowEnd: '03:00',
-    windowStartHour: DEFAULT_WINDOW.startHour,
-    windowEndHour: DEFAULT_WINDOW.endHour,
-    weekStart: 'Monday',
-    timeFormat: '12h',
-  })
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
 
   // Global Day Inspector Modal state (opens over any tab without detouring to Profile)
   const [inspectTarget, setInspectTarget] = useState<{
@@ -68,14 +59,14 @@ export const App: React.FC = () => {
     try {
       const loaded = await loadAppSettings()
       setAppSettings(loaded)
+      applyThemeById(loaded.themeId)
     } catch {
       // Ignore DB read errors during early boot/SSR
     }
   }, [])
 
   useEffect(() => {
-    const { themeId, isDark } = loadThemePreference()
-    applyThemeById(themeId, isDark)
+    applyThemeById(DEFAULT_APP_SETTINGS.themeId)
     migrateLegacyLibraryAnswersIfNeeded().catch(() => {})
     requestPersistentStorage().catch(() => {})
     refreshSettings()
@@ -85,14 +76,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (archiveViewingChapter) {
       if (activeTab === 'home') {
-        applyThemeById(archiveViewingChapter.themeId, false, false)
+        applyThemeById(archiveViewingChapter.themeId)
       } else {
         applyArchiveTheme(archiveViewingChapter.themeId)
       }
     } else {
-      restoreLiveTheme()
+      restoreLiveTheme(appSettings.themeId)
     }
-  }, [archiveViewingChapter, activeTab])
+  }, [archiveViewingChapter, activeTab, appSettings.themeId])
 
   const handleSelectArchiveChapter = async (chapter: Chapter) => {
     setArchiveViewingChapter(chapter)
@@ -111,7 +102,7 @@ export const App: React.FC = () => {
     setArchiveViewingChapter(null)
     setArchiveFrozen(undefined)
     setArchivePhotos([])
-    restoreLiveTheme()
+    restoreLiveTheme(appSettings.themeId)
   }
 
   const handleInspectDay = async (date: string) => {

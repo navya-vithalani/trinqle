@@ -15,8 +15,7 @@ import {
 } from '../../core/fullBackup'
 import { createSafetySnapshot } from '../../core/snapshots'
 import { readZipArchiveAsync } from '../../core/zip'
-import { db } from '../../data/db'
-import { ChapterRepository } from '../../data/repositories'
+import { ChapterRepository, DayRepository } from '../../data/repositories'
 
 interface ImportDialogProps {
   isOpen: boolean
@@ -127,17 +126,19 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
         await importFormPack(pack, mode)
       } else if (zipBytes && fullBackupPreview) {
         if (fullBackupMode === 'replace') {
-          const hasData = (await db.chapters.count()) > 0 || (await db.days.count()) > 0
+          const chapterRepo = new ChapterRepository()
+          const dayRepo = new DayRepository()
+          const hasData = (await chapterRepo.getChaptersCount()) > 0 || (await dayRepo.getTotalDaysCount()) > 0
           if (hasData) {
-            await createSafetySnapshot('before_import_replace', 'Before Full Backup Restore', db)
+            await createSafetySnapshot('before_import_replace', 'Before Full Backup Restore')
           }
         }
-        await importFullBackupZip(zipBytes, db, { mode: fullBackupMode })
+        await importFullBackupZip(zipBytes, undefined, { mode: fullBackupMode })
       } else if (zipBytes) {
         if (zipConflictExists && zipConflictMode === 'replace') {
-          await createSafetySnapshot('before_import_replace', 'Before Chapter Overwrite Import', db)
+          await createSafetySnapshot('before_import_replace', 'Before Chapter Overwrite Import')
         }
-        await importChapterZip(zipBytes, db, { conflictMode: zipConflictMode })
+        await importChapterZip(zipBytes, undefined, { conflictMode: zipConflictMode })
       } else {
         return
       }

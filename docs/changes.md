@@ -34,3 +34,31 @@ This file tracks major implementation milestones after v1.0.0.
 - `src/ui/screens/ArchiveScreen.tsx`, `src/ui/archive/ArchiveHomeScreen.tsx`, `src/ui/archive/FrozenDashboardView.tsx`, `src/ui/App.tsx`: Updated filters/views for `dayRating` and `chapterFrozen` (`STOPGAP`) until Feature 19.
 - `src/ui/screens/ChapterGate.tsx`, `src/ui/screens/ReflectionsSheet.tsx`, `src/ui/screens/HomeScreen.tsx`: Switched to `Chapter.reflections`, `getChapterPhotos()`, and `getChapterFrozen()` (`STOPGAP`) until Feature 17.
 - `src/ui/editor/FormEditorScreen.tsx` & `src/ui/editor/PartEditorModal.tsx`: Adapted scale editor (`display`/`divisions`) and temporary form time-cost estimate (`STOPGAP`) until Feature 3/F1.
+
+---
+
+## Foundations (F1–F3)
+
+### F1: Typed Settings & Module Toggles
+- **Typed Schema & Hook (`src/core/settings.ts`, `src/ui/hooks/useSetting.ts`):**
+  - Replaced partial `AppSettings` with the complete v2 typed settings schema (`DEFAULT_APP_SETTINGS`, `SETTING_DB_KEYS`), moving `themeId`, `characterId`, `characterName`, `firstNightPromptShown`, `dayIdentifiers`, `modules`, `dateFormat`, `haptics`, `heatmapMarker`, `calendarLayer`, `backupSchedule`, `qotdThemes`, `qotdReminderTime`, `onboardingDone`, and device-local PIN fields into `db.settings`.
+  - Automatically migrates legacy `localStorage` preferences (`trinqle_theme_id`, `trinqle_dark_mode`, `trinqle_character_id`, `trinqle_custom_characters`, `trinqle_first_night_prompt_shown`) into IndexedDB and clears the legacy keys.
+  - Marked all device-local PIN and push/token keys (`DEVICE_LOCAL_SETTING_KEYS`, `isDeviceLocalSettingKey`) and excluded them from full backups (`src/core/fullBackup.ts`).
+  - Removed out-of-scope custom character import (`CharacterImportDialog.tsx`, `custom_characters` storage).
+  - Confirmed defaults applied: `dayIdentifiers` (`sticker: true`, `word: false`, `colour: false`) and `modules` (`cycle: false`, `qotd: true`, `trackingExtras` all `false`).
+
+### F2: Single-Look Theme System
+- **Eight Single-Look Themes (`src/themes/`):**
+  - Split twins from shared bases (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`), kept `retro`, `royal`, `newspaper` light-only, kept `cyberpunk` dark-only, and deleted `sports.ts` and all Sports references.
+  - Added optional `BookSkin` type on `Theme` (`src/themes/types.ts`) ready for Feature 16.
+  - Added `THEME_ALIASES` + `resolveThemeId()` in `src/themes/registry.ts` mapping legacy `cutesy` -> `cutesy-light`, `clay` -> `clay-light`, `sports` -> `cutesy-light` (preserving dark preference during migration).
+  - Updated `applyArchiveTheme()` to derive monochrome tokens generically from each theme's base tokens without duplicated archive token objects.
+  - Removed the Light/Dark toggle from `src/ui/screens/ProfileScreen.tsx` and removed `localStorage` theme reads from UI components (`App.tsx`, `Navbar.tsx`, `ProfileScreen.tsx`).
+
+### F3: ESLint Layering Rules, Type Cleanups & Code Map
+- **ESLint Rules (`eslint.config.js`):**
+  - Added `no-restricted-imports` under `src/ui/**` blocking direct imports of `dexie` and `src/data/db`.
+  - Switched `@typescript-eslint/no-explicit-any` to `'error'` for non-test files and replaced all ~42 `any` usages across `FrozenDashboardView.tsx`, `ChapterDetailsModal.tsx`, `EndDateModal.tsx`, `PartEditorModal.tsx`, and `NightlyFormModal.tsx`.
+  - Added `getChaptersCount()` (`ChapterRepository.ts`) and `getTotalDaysCount()` (`DayRepository.ts`) so `HomeScreen.tsx`, `ImportDialog.tsx`, and `ProfileScreen.tsx` no longer import `db`.
+- **Documentation (`docs/code-map.md`):**
+  - Created folder-level codebase and layering map.

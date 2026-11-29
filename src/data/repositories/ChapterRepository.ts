@@ -92,7 +92,7 @@ export class ChapterRepository {
       startDate: params.startDate,
       plannedEndDate,
       status: 'open',
-      themeId: params.themeId || 'cutesy',
+      themeId: params.themeId || 'cutesy-light',
       characterId: params.characterId || 'white-cat',
       formSnapshotStart,
       createdAt: now,
@@ -101,6 +101,10 @@ export class ChapterRepository {
 
     await this.db.chapters.add(chapter)
     return chapter
+  }
+
+  async getChaptersCount(): Promise<number> {
+    return this.db.chapters.count()
   }
 
   async updateChapter(chapter: Chapter): Promise<Chapter> {

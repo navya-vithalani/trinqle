@@ -1,53 +1,56 @@
-import { cutesyTheme } from './cutesy'
-import { clayTheme } from './clay'
-import { cyberpunkTheme } from './cyberpunk'
+import { cutesyLightTheme, cutesyDarkTheme } from './cutesy'
+import { clayLightTheme, clayDarkTheme } from './clay'
 import { retroTheme } from './retro'
 import { royalTheme } from './royal'
 import { newspaperTheme } from './newspaper'
-import { sportsTheme } from './sports'
+import { cyberpunkTheme } from './cyberpunk'
 import type { Theme, ThemeTokens } from './types'
 
+export const DEFAULT_THEME_ID = 'cutesy-light'
+
 export const themeRegistry: Record<string, Theme> = {
-  cutesy: cutesyTheme,
-  clay: clayTheme,
-  cyberpunk: cyberpunkTheme,
+  'cutesy-light': cutesyLightTheme,
+  'cutesy-dark': cutesyDarkTheme,
+  'clay-light': clayLightTheme,
+  'clay-dark': clayDarkTheme,
   retro: retroTheme,
   royal: royalTheme,
   newspaper: newspaperTheme,
-  sports: sportsTheme,
+  cyberpunk: cyberpunkTheme,
 }
 
-const STORAGE_THEME_KEY = 'trinqle_theme_id'
-const STORAGE_DARK_KEY = 'trinqle_dark_mode'
+/**
+ * Legacy v1 theme ID aliases so existing chapters and backups resolve cleanly.
+ */
+export const THEME_ALIASES: Record<string, string> = {
+  cutesy: 'cutesy-light',
+  clay: 'clay-light',
+  sports: 'cutesy-light',
+}
 
-export function getTheme(themeId: string = 'cutesy'): Theme {
-  return themeRegistry[themeId] || cutesyTheme
+/**
+ * Resolves any stored or legacy theme ID (plus optional legacy isDark flag)
+ * to a canonical v2 theme ID, falling back to `DEFAULT_THEME_ID`.
+ */
+export function resolveThemeId(themeId?: string | null, legacyIsDark = false): string {
+  const raw = typeof themeId === 'string' ? themeId.trim() : ''
+  if (!raw) return DEFAULT_THEME_ID
+
+  if (legacyIsDark) {
+    if (raw === 'cutesy' || raw === 'cutesy-light') return 'cutesy-dark'
+    if (raw === 'clay' || raw === 'clay-light') return 'clay-dark'
+  }
+
+  const aliased = THEME_ALIASES[raw] ?? raw
+  return themeRegistry[aliased] ? aliased : DEFAULT_THEME_ID
+}
+
+export function getTheme(themeId: string = DEFAULT_THEME_ID): Theme {
+  return themeRegistry[resolveThemeId(themeId)] || cutesyLightTheme
 }
 
 export function getAllThemes(): Theme[] {
   return Object.values(themeRegistry)
-}
-
-export function loadThemePreference(): { themeId: string; isDark: boolean } {
-  try {
-    const savedTheme = localStorage.getItem(STORAGE_THEME_KEY) || 'cutesy'
-    const savedDark = localStorage.getItem(STORAGE_DARK_KEY) === 'true'
-    return {
-      themeId: themeRegistry[savedTheme] ? savedTheme : 'cutesy',
-      isDark: savedDark,
-    }
-  } catch {
-    return { themeId: 'cutesy', isDark: false }
-  }
-}
-
-export function saveThemePreference(themeId: string, isDark: boolean): void {
-  try {
-    localStorage.setItem(STORAGE_THEME_KEY, themeId)
-    localStorage.setItem(STORAGE_DARK_KEY, String(isDark))
-  } catch {
-    // Ignore localStorage errors
-  }
 }
 
 export function applyThemeTokens(tokens: ThemeTokens, isDark: boolean = false): void {
@@ -112,16 +115,15 @@ export function applyThemeTokens(tokens: ThemeTokens, isDark: boolean = false): 
   }
 }
 
-export function applyThemeById(themeId: string, isDark: boolean, persist = true): void {
+export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
   const theme = getTheme(themeId)
-  const tokens = isDark ? theme.tokens.dark : theme.tokens.light
-  applyThemeTokens(tokens, isDark)
+  applyThemeTokens(theme.tokens, theme.isDark)
 
   const root = document.documentElement
-  root.setAttribute('data-theme', themeId)
+  root.setAttribute('data-theme', theme.id)
 
   // Theme-specific tab variations
-  if (themeId === 'clay') {
+  if (theme.id === 'clay-light' || theme.id === 'clay-dark') {
     root.style.setProperty('--tab-home-lift', '-6px')
     root.style.setProperty('--tab-home-radius', '18px')
     root.style.setProperty(
@@ -130,7 +132,7 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
     )
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
-  } else if (themeId === 'cyberpunk') {
+  } else if (theme.id === 'cyberpunk') {
     root.style.setProperty('--tab-home-lift', '-4px')
     root.style.setProperty('--tab-home-radius', '4px')
     root.style.setProperty(
@@ -139,7 +141,7 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
     )
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
-  } else if (themeId === 'royal') {
+  } else if (theme.id === 'royal') {
     // Big Shiny Home Button for Royal Theme
     root.style.setProperty('--tab-home-lift', '-14px')
     root.style.setProperty('--tab-home-radius', '9999px')
@@ -157,7 +159,7 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
     )
     root.style.setProperty('--tab-home-active-color', '#29153b')
     root.style.setProperty('--tab-home-inactive-color', '#4a154b')
-  } else if (themeId === 'retro') {
+  } else if (theme.id === 'retro') {
     // Tactile beveled button
     root.style.setProperty('--tab-home-lift', '-4px')
     root.style.setProperty('--tab-home-radius', '4px')
@@ -167,21 +169,11 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
     )
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
-  } else if (themeId === 'newspaper') {
+  } else if (theme.id === 'newspaper') {
     // Broadsheet square framing
     root.style.setProperty('--tab-home-lift', '0px')
     root.style.setProperty('--tab-home-radius', '0px')
     root.style.setProperty('--tab-home-shadow', 'none')
-    root.style.setProperty('--tab-home-bg', 'transparent')
-    root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
-  } else if (themeId === 'sports') {
-    // Stadium athletic badge
-    root.style.setProperty('--tab-home-lift', '-8px')
-    root.style.setProperty('--tab-home-radius', '12px')
-    root.style.setProperty(
-      '--tab-home-shadow',
-      '0 4px 14px rgba(0, 135, 68, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6)'
-    )
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
   } else {
@@ -191,9 +183,77 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
   }
+}
 
-  if (persist) {
-    saveThemePreference(themeId, isDark)
+/**
+ * Generates a monochrome Archive token set generically from any theme's tokens.
+ * Removed in Feature 19.
+ */
+function buildGenericArchiveTokens(theme: Theme): ThemeTokens {
+  const base = theme.tokens
+  if (theme.isDark) {
+    return {
+      ...base,
+      color: {
+        bg: '#0e1014',
+        surface: '#181b22',
+        ink: '#e2e5eb',
+        inkSoft: '#88919e',
+        line: '#282d38',
+        accent: '#8a95a3',
+        accent2: '#68727d',
+        accent3: '#525b65',
+        accent4: '#3f454d',
+        success: '#6c7a72',
+        warn: '#85806d',
+        danger: '#856d6d',
+        star: '#8a95a3',
+        chart1: '#a0a8b3',
+        chart2: '#7a828c',
+        chart3: '#5e656e',
+        chart4: '#8a95a3',
+        chart5: '#68727d',
+        chart6: '#525b65',
+        chart7: '#9098a3',
+        chart8: '#454c54',
+      },
+      depth: {
+        shadowCard: '0 0 0 1px #282d38',
+        shadowButton: '0 2px 0 #282d38',
+        shadowPressed: '0 0 0 #282d38',
+      },
+    }
+  }
+  return {
+    ...base,
+    color: {
+      bg: '#f5f4f2',
+      surface: '#ffffff',
+      ink: '#2d2b30',
+      inkSoft: '#75707a',
+      line: '#e0ddd8',
+      accent: '#595561',
+      accent2: '#757080',
+      accent3: '#918b9e',
+      accent4: '#adabb5',
+      success: '#556159',
+      warn: '#665f52',
+      danger: '#665252',
+      star: '#757080',
+      chart1: '#3a3840',
+      chart2: '#595561',
+      chart3: '#757080',
+      chart4: '#918b9e',
+      chart5: '#4a4752',
+      chart6: '#67626e',
+      chart7: '#837d8c',
+      chart8: '#a19ca8',
+    },
+    depth: {
+      shadowCard: '0 4px 0 #e0ddd8',
+      shadowButton: '0 3px 0 #45403a',
+      shadowPressed: '0 1px 0 #45403a',
+    },
   }
 }
 
@@ -203,19 +263,18 @@ export function applyThemeById(themeId: string, isDark: boolean, persist = true)
  */
 export function applyArchiveTheme(themeId: string): void {
   const theme = getTheme(themeId)
-  applyThemeTokens(theme.archive, false)
+  applyThemeTokens(buildGenericArchiveTokens(theme), theme.isDark)
 
   const root = document.documentElement
-  root.setAttribute('data-theme', themeId)
+  root.setAttribute('data-theme', theme.id)
   root.setAttribute('data-archive', 'true')
 }
 
 /**
  * Restores live mode theme tokens and clears archive attribute.
  */
-export function restoreLiveTheme(): void {
+export function restoreLiveTheme(themeId: string = DEFAULT_THEME_ID): void {
   const root = document.documentElement
   root.removeAttribute('data-archive')
-  const { themeId, isDark } = loadThemePreference()
-  applyThemeById(themeId, isDark)
+  applyThemeById(themeId)
 }

@@ -94,13 +94,25 @@ export type IconKey =
   | 'download'
   | 'upload'
 
+/**
+ * Storybook visual skin extension (populated in Feature 16).
+ */
+export interface BookSkin {
+  coverGradients: [string, string]
+  shapes: string[]
+  pattern: 'dots' | 'grid' | 'stars' | 'stripes' | 'plain'
+  pageBg: string
+  borderStyle: string
+  texture?: string
+  fontTitle: string
+  fontBody: string
+}
+
 export interface Theme {
   id: string
   name: string
-  tokens: {
-    light: ThemeTokens
-    dark: ThemeTokens
-  }
-  archive: ThemeTokens
+  isDark: boolean
+  tokens: ThemeTokens
   iconSet: Record<IconKey, string>
+  book?: BookSkin
 }

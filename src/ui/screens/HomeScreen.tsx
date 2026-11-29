@@ -32,14 +32,12 @@ import {
   FormRepository,
   SettingsRepository,
 } from '../../data/repositories'
-import { db } from '../../data/db'
 import { downloadOrShareFile } from '../../core/export'
 import { exportFullBackupZip, getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
 import { importFormPack } from '../../data/formPack/importer'
 import starterPackRaw from '../../content/starter-form-pack.json'
 import { seedFreshDemoExperience } from '../../tools/demoData'
 import { isDevToolsEnabled } from '../../core/devFlag'
-import { loadCharacterPreference } from '../../characters/registry'
 import { getStickerById, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import {
   logicalDate,
@@ -47,7 +45,12 @@ import {
   addDays,
   DEFAULT_WINDOW,
 } from '../../core/logicalDay'
-import { formatTimeByPreference, type AppSettings } from '../../core/settings'
+import {
+  formatTimeByPreference,
+  loadAppSettings,
+  saveAppSetting,
+  type AppSettings,
+} from '../../core/settings'
 import {
   isChapterHardLocked,
   getChapterProgress,
@@ -137,11 +140,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setTimeout(() => setToastMessage(null), 3000)
   }
 
-  const checkFirstNightPrompt = () => {
-    if (typeof window === 'undefined') return
+  const checkFirstNightPrompt = async () => {
     try {
-      const alreadyShown = localStorage.getItem('trinqle_first_night_prompt_shown')
-      if (alreadyShown === 'true') return
+      const settings = await loadAppSettings()
+      if (settings.firstNightPromptShown) return
       if (!isPushSupported() || getNotificationPermission() !== 'default') return
       setShowFirstNightPrompt(true)
     } catch {
@@ -150,7 +152,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }
 
   const loadState = async () => {
-    setActiveCharacterId(loadCharacterPreference())
+    const settings = await loadAppSettings()
+    setActiveCharacterId(settings.characterId)
 
     // 1. Chapters
     const allChapters = await chapterRepo.getAllChapters()
@@ -184,7 +187,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setCustomStickers(loadedCustomStickers)
 
     setHasFormSections(allSecs.length > 0)
-    const totalDaysCount = await db.days.count()
+    const totalDaysCount = await dayRepo.getTotalDaysCount()
     setIsCompletelyEmpty(allSecs.length === 0 && totalDaysCount === 0 && allChapters.length <= 1)
 
     const blocks = chapter.reflections?.blocks || []
@@ -231,7 +234,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
 
     try {
-      setBackupStatus(await getBackupStatus(db))
+      setBackupStatus(await getBackupStatus())
     } catch {
       // Ignore status errors
     }
@@ -240,14 +243,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const handleHomeBackupNow = async () => {
     setIsBackingUp(true)
     try {
-      const { filename, blob } = await exportFullBackupZip(db)
+      const { filename, blob } = await exportFullBackupZip()
       const outcome = await downloadOrShareFile(filename, blob)
       if (outcome === 'cancelled') {
         showToast('Backup share cancelled')
         return
       }
       await settingsRepo.setSetting('last_backup_timestamp', Date.now())
-      setBackupStatus(await getBackupStatus(db))
+      setBackupStatus(await getBackupStatus())
       setIsBackupNudgeDismissed(false)
       showToast('Verified full backup created!')
     } catch (e: unknown) {
@@ -274,7 +277,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const handleSeeAppScopeDemo = async () => {
     setIsSeedingDemo(true)
     try {
-      const stats = await seedFreshDemoExperience(db)
+      const stats = await seedFreshDemoExperience()
       showToast(
         `Demo ready: ${stats.chaptersCount} chapters, ${stats.daysCount} days, ${stats.insightsCount} insights!`
       )
@@ -881,11 +884,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  try {
-                    localStorage.setItem('trinqle_first_night_prompt_shown', 'true')
-                  } catch {
-                    // Ignore
-                  }
+                  saveAppSetting('firstNightPromptShown', true).catch(() => {})
                   setShowFirstNightPrompt(false)
                 }}
                 className="flex-1 py-2 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-line)]/50 active:scale-95"
@@ -895,11 +894,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={async () => {
-                  try {
-                    localStorage.setItem('trinqle_first_night_prompt_shown', 'true')
-                  } catch {
-                    // Ignore
-                  }
+                  saveAppSetting('firstNightPromptShown', true).catch(() => {})
                   setShowFirstNightPrompt(false)
                   const res = await subscribeDeviceToPush(undefined, {
                     ...loadNotificationPrefs(),

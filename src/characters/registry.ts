@@ -17,7 +17,6 @@ export interface CharacterItem {
   description: string
   limbs?: number
   featuredMonth?: number // 1..12
-  isCustom?: boolean
 }
 
 export const CHARACTERS: CharacterItem[] = [
@@ -77,73 +76,22 @@ export const CHARACTERS: CharacterItem[] = [
     svg: rabbitSvg,
     sideSvg: rabbitSideSvg,
     hasMultiView: true,
-    description: 'Cream bunny with twitching ears, cottontail, and multi-view hopping arc',
+    description: 'Soft bunny with twitching ears and multi-view hopping arc',
     limbs: 4,
     featuredMonth: 4,
   },
 ]
 
-const STORAGE_CHAR_KEY = 'trinqle_character_id'
-const STORAGE_CUSTOM_CHARS_KEY = 'trinqle_custom_characters'
-
-export function getCustomCharacters(): CharacterItem[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_CUSTOM_CHARS_KEY)
-    if (raw) {
-      return JSON.parse(raw) as CharacterItem[]
-    }
-  } catch {
-    // Ignore storage parse errors
-  }
-  return []
-}
-
-export function saveCustomCharacter(char: CharacterItem): void {
-  try {
-    const list = getCustomCharacters().filter((c) => c.id !== char.id)
-    list.push({ ...char, isCustom: true })
-    localStorage.setItem(STORAGE_CUSTOM_CHARS_KEY, JSON.stringify(list))
-  } catch {
-    // Ignore
-  }
-}
-
-export function deleteCustomCharacter(charId: string): void {
-  try {
-    const list = getCustomCharacters().filter((c) => c.id !== charId)
-    localStorage.setItem(STORAGE_CUSTOM_CHARS_KEY, JSON.stringify(list))
-  } catch {
-    // Ignore
-  }
-}
-
 export function getAllCharacters(): CharacterItem[] {
-  return [...CHARACTERS, ...getCustomCharacters()]
+  return CHARACTERS
 }
 
 export function getCharacter(id = 'white-cat'): CharacterItem {
-  const all = getAllCharacters()
-  return all.find((c) => c.id === id) || CHARACTERS[0]
+  return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]
 }
 
 export function getCharacterOfTheMonth(): CharacterItem {
   const currentMonth = new Date().getMonth() + 1
   const match = CHARACTERS.find((c) => c.featuredMonth === currentMonth)
   return match || CHARACTERS[0]
-}
-
-export function loadCharacterPreference(): string {
-  try {
-    return localStorage.getItem(STORAGE_CHAR_KEY) || 'white-cat'
-  } catch {
-    return 'white-cat'
-  }
-}
-
-export function saveCharacterPreference(id: string): void {
-  try {
-    localStorage.setItem(STORAGE_CHAR_KEY, id)
-  } catch {
-    // Ignore
-  }
 }

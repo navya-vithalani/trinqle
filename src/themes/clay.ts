@@ -1,29 +1,6 @@
-import type { Theme, ThemeTokens } from './types'
+import type { IconKey, Theme, ThemeTokens } from './types'
 
-const clayLightTokens: ThemeTokens = {
-  color: {
-    bg: '#f9f4ed', // warm biscuit dough
-    surface: '#fffefc',
-    ink: '#3d2b22', // baked chocolate (contrast > 10:1)
-    inkSoft: '#785f4e', // warm mocha (contrast > 5.5:1)
-    line: '#e6d6c4', // cookie crumb border
-    accent: '#c95e2d', // warm baked terracotta (high contrast)
-    accent2: '#dba874', // toasted almond
-    accent3: '#bf8152', // warm caramel
-    accent4: '#e8c497', // golden biscuit
-    success: '#6d9761', // soft matcha
-    warn: '#d48d28', // warm honey
-    danger: '#bf4740', // baked berry
-    star: '#d48d28',
-    chart1: '#c95e2d',
-    chart2: '#dba874',
-    chart3: '#bf8152',
-    chart4: '#e8c497',
-    chart5: '#d48d28',
-    chart6: '#7ea872',
-    chart7: '#9c7359',
-    chart8: '#d6a06e',
-  },
+const clayBaseShapeAndMotion: Pick<ThemeTokens, 'shape' | 'type' | 'space' | 'motion'> = {
   shape: {
     radiusS: '10px',
     radiusM: '18px',
@@ -31,11 +8,6 @@ const clayLightTokens: ThemeTokens = {
     radiusPill: '20px',
     borderW: '2.5px',
     buttonShape: 'rounded-2xl',
-  },
-  depth: {
-    shadowCard: 'inset 0 2px 4px rgba(255, 255, 255, 0.7), inset 0 -3px 6px rgba(0, 0, 0, 0.06), 0 8px 18px rgba(70, 45, 30, 0.1)',
-    shadowButton: 'inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 4px rgba(0, 0, 0, 0.2), 0 5px 10px rgba(140, 65, 30, 0.25)',
-    shadowPressed: 'inset 0 3px 6px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(140, 65, 30, 0.15)',
   },
   type: {
     fontBody: "'Comfortaa', 'Fredoka', system-ui, sans-serif",
@@ -67,19 +39,52 @@ const clayLightTokens: ThemeTokens = {
   },
 }
 
-const clayDarkTokens: ThemeTokens = {
-  ...clayLightTokens,
+const clayBaseColors = {
+  accent: '#c95e2d', // warm baked terracotta
+  accent2: '#dba874', // toasted almond
+  accent3: '#bf8152', // warm caramel
+  accent4: '#e8c497', // golden biscuit
+  success: '#6d9761', // soft matcha
+  warn: '#d48d28', // warm honey
+  danger: '#bf4740', // baked berry
+  star: '#d48d28',
+  chart1: '#c95e2d',
+  chart2: '#dba874',
+  chart3: '#bf8152',
+  chart4: '#e8c497',
+  chart5: '#d48d28',
+  chart6: '#7ea872',
+  chart7: '#9c7359',
+  chart8: '#d6a06e',
+}
+
+const clayLightTokens: ThemeTokens = {
+  ...clayBaseShapeAndMotion,
   color: {
-    ...clayLightTokens.color,
+    ...clayBaseColors,
+    bg: '#f9f4ed', // warm biscuit dough
+    surface: '#fffefc',
+    ink: '#3d2b22', // baked chocolate (contrast > 10:1)
+    inkSoft: '#785f4e', // warm mocha (contrast > 5.5:1)
+    line: '#e6d6c4',
+  },
+  depth: {
+    shadowCard: 'inset 0 2px 4px rgba(255, 255, 255, 0.7), inset 0 -3px 6px rgba(0, 0, 0, 0.06), 0 8px 18px rgba(70, 45, 30, 0.1)',
+    shadowButton: 'inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 4px rgba(0, 0, 0, 0.2), 0 5px 10px rgba(140, 65, 30, 0.25)',
+    shadowPressed: 'inset 0 3px 6px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(140, 65, 30, 0.15)',
+  },
+}
+
+const clayDarkTokens: ThemeTokens = {
+  ...clayBaseShapeAndMotion,
+  color: {
+    ...clayBaseColors,
     bg: '#241a15', // dark roast espresso
     surface: '#33241d',
     ink: '#fdf7f2', // crisp oat milk (contrast > 12:1)
     inkSoft: '#c4aea0', // warm cream (contrast > 5.5:1)
     line: '#4a372c',
     accent: '#e67d47',
-    accent2: '#dba874',
-    accent3: '#bf8152',
-    accent4: '#e8c497',
     star: '#e8a642',
   },
   depth: {
@@ -89,63 +94,48 @@ const clayDarkTokens: ThemeTokens = {
   },
 }
 
-const clayArchiveTokens: ThemeTokens = {
-  ...clayLightTokens,
-  color: {
-    ...clayLightTokens.color,
-    bg: '#f5f4f2',
-    surface: '#ffffff',
-    ink: '#302d2a',
-    inkSoft: '#7b7670',
-    line: '#dedbd7',
-    accent: '#635d56',
-    accent2: '#807971',
-    accent3: '#9e968d',
-    accent4: '#bcbaa3',
-    star: '#7b7670',
-  },
-  depth: {
-    shadowCard: '0 6px 0 #dedbd7',
-    shadowButton: '0 4px 0 #45403a',
-    shadowPressed: '0 1px 0 #45403a',
-  },
+const clayIconSet: Record<IconKey, string> = {
+  home: 'Home',
+  dashboard: 'LayoutDashboard',
+  insights: 'Sparkles',
+  archive: 'BookOpen',
+  profile: 'User',
+  plus: 'Plus',
+  edit: 'Pencil',
+  delete: 'Trash2',
+  search: 'Search',
+  'chevron-left': 'ChevronLeft',
+  'chevron-right': 'ChevronRight',
+  settings: 'Settings',
+  star: 'Star',
+  calendar: 'Calendar',
+  check: 'Check',
+  x: 'X',
+  moon: 'Moon',
+  sun: 'Sun',
+  sparkles: 'Sparkles',
+  'book-open': 'BookOpen',
+  'file-text': 'FileText',
+  clock: 'Clock',
+  heart: 'Heart',
+  activity: 'Activity',
+  share: 'Share2',
+  download: 'Download',
+  upload: 'Upload',
 }
 
-export const clayTheme: Theme = {
-  id: 'clay',
-  name: 'Baked Clay',
-  tokens: {
-    light: clayLightTokens,
-    dark: clayDarkTokens,
-  },
-  archive: clayArchiveTokens,
-  iconSet: {
-    home: 'Home',
-    dashboard: 'LayoutDashboard',
-    insights: 'Sparkles',
-    archive: 'BookOpen',
-    profile: 'User',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+export const clayLightTheme: Theme = {
+  id: 'clay-light',
+  name: 'Clay Light',
+  isDark: false,
+  tokens: clayLightTokens,
+  iconSet: clayIconSet,
+}
+
+export const clayDarkTheme: Theme = {
+  id: 'clay-dark',
+  name: 'Clay Dark',
+  isDark: true,
+  tokens: clayDarkTokens,
+  iconSet: clayIconSet,
 }

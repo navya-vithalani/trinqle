@@ -17,6 +17,45 @@ interface FrozenDashboardViewProps {
   onExitArchive: () => void
 }
 
+interface FrozenLineSeries {
+  name?: string
+  unit?: string
+  data?: Array<number | null>
+  min?: number
+  max?: number
+  mean?: number
+}
+
+interface FrozenStreakSeries {
+  name?: string
+  currentStreak?: number
+  longestStreak?: number
+  completionRate?: number
+  totalDone?: number
+  history?: Array<{ date: string; done: boolean | 'skipped' }>
+}
+
+interface FrozenTimeDistSeries {
+  name?: string
+  hourBins?: number[]
+  totalMinutes?: number
+}
+
+interface FrozenLibrarySeries {
+  name?: string
+  uniqueItemCount?: number
+  totalUsages?: number
+  topItems?: Array<{ name: string; count: number; firstUsed?: string; lastUsed?: string }>
+}
+
+interface FrozenTextSeries {
+  name?: string
+  totalEntries?: number
+  completionRate?: number
+  currentStreak?: number
+  longestStreak?: number
+}
+
 // STOPGAP: Archive mode removed in Feature 19
 export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
   chapter,
@@ -59,7 +98,7 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
       ) : (
         chartModels.map((chart) => {
           if (chart.type === 'line') {
-            const series = (chart.series[0] as any) || {}
+            const series: FrozenLineSeries = (chart.series[0] as FrozenLineSeries | undefined) || {}
             const data: Array<number | null> = series.data || []
             const valid = data.filter((v): v is number => v !== null)
             const min = series.min ?? (valid.length > 0 ? Math.min(...valid) : 0)
@@ -116,7 +155,8 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
           }
 
           if (chart.type === 'heatmap_streak') {
-            const series = (chart.series[0] as any) || {}
+            const series: FrozenStreakSeries =
+              (chart.series[0] as FrozenStreakSeries | undefined) || {}
             const history: Array<{ date: string; done: boolean | 'skipped' }> =
               series.history || []
 
@@ -175,7 +215,8 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
           }
 
           if (chart.type === 'time_distribution') {
-            const series = (chart.series[0] as any) || {}
+            const series: FrozenTimeDistSeries =
+              (chart.series[0] as FrozenTimeDistSeries | undefined) || {}
             const hourBins: number[] = series.hourBins || new Array(24).fill(0)
             const maxMins = Math.max(...hourBins, 1)
 
@@ -224,9 +265,9 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
           }
 
           if (chart.type === 'library_frequency') {
-            const series = (chart.series[0] as any) || {}
-            const topItems: Array<{ name: string; count: number; firstUsed?: string; lastUsed?: string }> =
-              series.topItems || []
+            const series: FrozenLibrarySeries =
+              (chart.series[0] as FrozenLibrarySeries | undefined) || {}
+            const topItems = series.topItems || []
             const maxCount = Math.max(...topItems.map((it) => it.count), 1)
 
             return (
@@ -270,7 +311,8 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
           }
 
           if (chart.type === 'text_summary') {
-            const series = (chart.series[0] as any) || {}
+            const series: FrozenTextSeries =
+              (chart.series[0] as FrozenTextSeries | undefined) || {}
             return (
               <div key={chart.chartId} className="sticker-card p-4 space-y-3">
                 <div className="flex items-center justify-between">

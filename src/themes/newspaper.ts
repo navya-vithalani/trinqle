@@ -1,6 +1,6 @@
 import type { Theme, ThemeTokens } from './types'
 
-const newspaperLightTokens: ThemeTokens = {
+const newspaperTokens: ThemeTokens = {
   color: {
     bg: '#f5efe4', // morning newsprint paper
     surface: '#faf7f0',
@@ -33,7 +33,7 @@ const newspaperLightTokens: ThemeTokens = {
     buttonShape: 'rectangle',
   },
   depth: {
-    shadowCard: 'none', // line separators instead of drop shadows
+    shadowCard: 'none',
     shadowButton: '2px 2px 0px #1a1918',
     shadowPressed: '0px 0px 0px #1a1918',
   },
@@ -67,61 +67,11 @@ const newspaperLightTokens: ThemeTokens = {
   },
 }
 
-const newspaperDarkTokens: ThemeTokens = {
-  ...newspaperLightTokens,
-  color: {
-    ...newspaperLightTokens.color,
-    bg: '#1a1918', // microfiche dark room
-    surface: '#242220',
-    ink: '#eae5dc', // newsprint white
-    inkSoft: '#a8a39b',
-    line: '#4a4641',
-    accent: '#ff6b57', // glowing red stamp
-    accent2: '#74b3de',
-    accent3: '#dfaa7e',
-    accent4: '#a8bd97',
-    star: '#ff6b57',
-  },
-  depth: {
-    shadowCard: 'none',
-    shadowButton: '2px 2px 0px #000000',
-    shadowPressed: '0px 0px 0px #000000',
-  },
-}
-
-const newspaperArchiveTokens: ThemeTokens = {
-  ...newspaperLightTokens,
-  color: {
-    ...newspaperLightTokens.color,
-    bg: '#eee8dd',
-    surface: '#f5f0e6',
-    ink: '#262422',
-    inkSoft: '#6b6660',
-    line: '#3a3733',
-    accent: '#5e4e42',
-    accent2: '#47535c',
-    accent3: '#61544a',
-    accent4: '#51574d',
-    star: '#5e4e42',
-    chart1: '#262422',
-    chart2: '#4a443e',
-    chart3: '#6b6660',
-    chart4: '#5e4e42',
-    chart5: '#47535c',
-    chart6: '#61544a',
-    chart7: '#756b63',
-    chart8: '#51574d',
-  },
-}
-
 export const newspaperTheme: Theme = {
   id: 'newspaper',
-  name: 'Morning Broadsheet',
-  tokens: {
-    light: newspaperLightTokens,
-    dark: newspaperDarkTokens,
-  },
-  archive: newspaperArchiveTokens,
+  name: 'Newspaper',
+  isDark: false,
+  tokens: newspaperTokens,
   iconSet: {
     home: 'Newspaper',
     dashboard: 'FileSpreadsheet',

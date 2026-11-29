@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import { TrinqleDB } from '../data/db'
 import { ChapterRepository, DayRepository, SettingsRepository } from '../data/repositories'
+import { loadAppSettings } from '../core/settings'
 import { deleteAllData } from '../data/reset'
 import type { Day, Answer, ChapterFrozen } from '../data/types'
 
@@ -160,11 +161,12 @@ describe('Repositories & Closed Chapter Write Protection', () => {
     expect(chapters.length).toBe(0)
 
     // Default settings are re-seeded
-    const timeFormat = await settingsRepo.getSetting('timeFormat')
-    expect(timeFormat).toBe('12h')
-    const weekStart = await settingsRepo.getSetting('weekStart')
-    expect(weekStart).toBe(1)
-    const characterName = await settingsRepo.getSetting('characterName')
-    expect(characterName).toBe('Piqsie')
+    const appSettings = await loadAppSettings(testDb)
+    expect(appSettings.timeFormat).toBe('12h')
+    expect(appSettings.weekStart).toBe('Monday')
+    expect(appSettings.characterName).toBe('Piqsie')
+    expect(await settingsRepo.getSetting('time_format')).toBe('12h')
+    expect(await settingsRepo.getSetting('week_start')).toBe(1)
+    expect(await settingsRepo.getSetting('characterName')).toBe('Piqsie')
   })
 })

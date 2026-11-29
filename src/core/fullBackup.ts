@@ -32,11 +32,11 @@ import {
   mimeForFilename,
   validateImportedImageBinary,
 } from './export'
+import { isDeviceLocalSettingKey } from './settings'
 
 export const FULL_BACKUP_FORMAT_VERSION = 3
 const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_IMPORT_STICKER_BYTES = 2 * 1024 * 1024
-const SENSITIVE_SETTING_RE = /(token|vapid|secret|push)/i
 
 function isBlobLike(val: unknown): val is Blob {
   return Boolean(
@@ -174,7 +174,7 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
     db.chapterFrozen.toArray(),
   ])
 
-  const settings = allSettings.filter((s) => !SENSITIVE_SETTING_RE.test(s.key))
+  const settings = allSettings.filter((s) => !isDeviceLocalSettingKey(s.key))
 
   const photoMeta: BackupPhotoMeta[] = []
   const binaryFiles: ZipFileInput[] = []
@@ -377,7 +377,7 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
     ? (assertArrayRecords(JSON.parse(textMap.get('settings.json')!), 'settings.json') as Setting[])
     : []
   const settings = settingsRaw.filter(
-    (s) => s && typeof s.key === 'string' && !SENSITIVE_SETTING_RE.test(s.key)
+    (s) => s && typeof s.key === 'string' && !isDeviceLocalSettingKey(s.key)
   )
 
   const qotdEntries = textMap.get('qotdEntries.json')

@@ -48,8 +48,8 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
     try {
       await onSave(selectedDate)
       onClose()
-    } catch (err: any) {
-      setError(err?.message || 'Failed to update end date')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update end date')
     } finally {
       setSaving(false)
     }

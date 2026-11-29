@@ -5,12 +5,6 @@ import {
   Sparkles,
   BookOpen,
   User,
-  // Sports Theme Icons
-  Trophy,
-  Timer,
-  Flame,
-  Medal,
-  Dumbbell,
   // Royal Theme Icons
   Crown,
   Gem,
@@ -21,7 +15,7 @@ import {
   TrendingUp,
   Archive,
   PenTool,
-  // Retro Pixel Theme Icons
+  // Retro Theme Icons
   Monitor,
   Terminal,
   Radio,
@@ -29,7 +23,7 @@ import {
   Cpu,
 } from 'lucide-react'
 import type { TabId } from '../types'
-import { loadThemePreference, getTheme } from '../../themes/registry'
+import { DEFAULT_THEME_ID, getTheme } from '../../themes/registry'
 import type { IconKey } from '../../themes/types'
 
 interface NavbarProps {
@@ -57,11 +51,6 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: 
   Sparkles,
   BookOpen,
   User,
-  Trophy,
-  Timer,
-  Flame,
-  Medal,
-  Dumbbell,
   Crown,
   Gem,
   Shield,
@@ -95,15 +84,15 @@ function getNavIcon(tabId: TabId, themeId: string): React.ComponentType<{ size?:
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
   const [currentTheme, setCurrentTheme] = useState(() => {
     if (typeof document !== 'undefined') {
-      return document.documentElement.getAttribute('data-theme') || loadThemePreference().themeId
+      return document.documentElement.getAttribute('data-theme') || DEFAULT_THEME_ID
     }
-    return 'cutesy'
+    return DEFAULT_THEME_ID
   })
 
   useEffect(() => {
     if (typeof document === 'undefined') return
     const updateTheme = () => {
-      const t = document.documentElement.getAttribute('data-theme') || loadThemePreference().themeId
+      const t = document.documentElement.getAttribute('data-theme') || DEFAULT_THEME_ID
       setCurrentTheme(t)
     }
     updateTheme()

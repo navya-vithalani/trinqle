@@ -1,6 +1,7 @@
 import type { TrinqleDB } from './db'
 import { db as defaultDb } from './db'
-import { CURRENT_SCHEMA_VERSION, WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
+import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
+import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
 import { createSafetySnapshot } from '../core/snapshots'
 
 export async function deleteAllData(
@@ -29,13 +30,15 @@ export async function deleteAllData(
 
   // Re-seed essential default settings
   await db.settings.bulkPut([
-    { key: 'schemaVersion', value: CURRENT_SCHEMA_VERSION },
-    { key: 'timeFormat', value: '12h' },
-    { key: 'weekStart', value: 1 }, // 1 = Monday
-    { key: 'windowStartHour', value: 21 },
-    { key: 'windowEndHour', value: 3 },
-    { key: 'themeId', value: 'cutesy' },
-    { key: 'characterName', value: 'Piqsie' },
-    { key: 'characterId', value: 'white-cat' },
+    { key: SETTING_DB_KEYS.schemaVersion, value: DEFAULT_APP_SETTINGS.schemaVersion },
+    { key: SETTING_DB_KEYS.timeFormat, value: DEFAULT_APP_SETTINGS.timeFormat },
+    { key: SETTING_DB_KEYS.weekStart, value: 1 }, // 1 = Monday
+    { key: SETTING_DB_KEYS.windowStartHour, value: DEFAULT_APP_SETTINGS.windowStartHour },
+    { key: SETTING_DB_KEYS.windowEndHour, value: DEFAULT_APP_SETTINGS.windowEndHour },
+    { key: SETTING_DB_KEYS.formWindowStart, value: DEFAULT_APP_SETTINGS.formWindowStart },
+    { key: SETTING_DB_KEYS.formWindowEnd, value: DEFAULT_APP_SETTINGS.formWindowEnd },
+    { key: SETTING_DB_KEYS.themeId, value: DEFAULT_APP_SETTINGS.themeId },
+    { key: SETTING_DB_KEYS.characterName, value: DEFAULT_APP_SETTINGS.characterName },
+    { key: SETTING_DB_KEYS.characterId, value: DEFAULT_APP_SETTINGS.characterId },
   ])
 }

@@ -121,4 +121,8 @@ export class DayRepository {
   async getAllDays(): Promise<Day[]> {
     return this.db.days.filter((d) => !d.deletedAt).toArray()
   }
+
+  async getTotalDaysCount(): Promise<number> {
+    return this.db.days.count()
+  }
 }

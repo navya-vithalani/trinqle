@@ -1,6 +1,6 @@
 import type { Theme, ThemeTokens } from './types'
 
-const royalLightTokens: ThemeTokens = {
+const royalTokens: ThemeTokens = {
   color: {
     bg: '#faf6ee', // royal ivory parchment
     surface: '#ffffff',
@@ -67,61 +67,11 @@ const royalLightTokens: ThemeTokens = {
   },
 }
 
-const royalDarkTokens: ThemeTokens = {
-  ...royalLightTokens,
-  color: {
-    ...royalLightTokens.color,
-    bg: '#12091c', // midnight velvet throne
-    surface: '#1e112e',
-    ink: '#fbf7ff', // high contrast radiant ivory
-    inkSoft: '#c4b1d6',
-    line: '#422b5c',
-    accent: '#ffd700', // radiant shimmering gold
-    accent2: '#e2a4ff',
-    accent3: '#ff5e7e',
-    accent4: '#70c4ff',
-    star: '#ffd700',
-  },
-  depth: {
-    shadowCard: '0 8px 30px rgba(0, 0, 0, 0.6), inset 0 0 1px #ffd700',
-    shadowButton: '0 0 20px rgba(255, 215, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.5)',
-    shadowPressed: '0 0 8px rgba(255, 215, 0, 0.6)',
-  },
-}
-
-const royalArchiveTokens: ThemeTokens = {
-  ...royalLightTokens,
-  color: {
-    ...royalLightTokens.color,
-    bg: '#f3efe8',
-    surface: '#faf7f2',
-    ink: '#26222a',
-    inkSoft: '#6b6672',
-    line: '#ded6c7',
-    accent: '#7a6a4f',
-    accent2: '#685973',
-    accent3: '#735050',
-    accent4: '#51616e',
-    star: '#7a6a4f',
-    chart1: '#4a4237',
-    chart2: '#685973',
-    chart3: '#735050',
-    chart4: '#51616e',
-    chart5: '#877864',
-    chart6: '#637568',
-    chart7: '#705c75',
-    chart8: '#5c6e80',
-  },
-}
-
 export const royalTheme: Theme = {
   id: 'royal',
-  name: 'Royal Velvet',
-  tokens: {
-    light: royalLightTokens,
-    dark: royalDarkTokens,
-  },
-  archive: royalArchiveTokens,
+  name: 'Royal',
+  isDark: false,
+  tokens: royalTokens,
   iconSet: {
     home: 'Crown',
     dashboard: 'Gem',

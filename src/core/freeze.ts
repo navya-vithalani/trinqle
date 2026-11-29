@@ -390,7 +390,7 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
   const resolvedThemeId = chapter.bookThemeId || chapter.themeId
   const theme = getTheme(resolvedThemeId)
   const resolvedThemeTokens =
-    themeTokens || (theme.tokens.light as unknown as Record<string, unknown>)
+    themeTokens || (theme.tokens as unknown as Record<string, unknown>)
 
   return {
     chapterId: chapter.id,
@@ -478,7 +478,7 @@ export function readChapterFrozen(record: unknown): ChapterFrozen | undefined {
   const totalDays =
     startDate && endDate ? calculateChapterDuration(startDate, endDate) : daysFilled
 
-  const themeId = raw.themeId || legacy.themeId || 'cutesy'
+  const themeId = raw.themeId || legacy.themeId || 'cutesy-light'
   const theme = getTheme(themeId)
   const daysPerRating: Record<DayRating, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
 
@@ -533,6 +533,6 @@ export function readChapterFrozen(record: unknown): ChapterFrozen | undefined {
     formSnapshotStart: formSnapshot,
     formSnapshotEnd: formSnapshot,
     formDiff: [],
-    themeTokens: theme.tokens.light as unknown as Record<string, unknown>,
+    themeTokens: theme.tokens as unknown as Record<string, unknown>,
   }
 }

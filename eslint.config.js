@@ -21,11 +21,39 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       'no-useless-assignment': 'warn',
       'no-loss-of-precision': 'warn',
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [
         'warn',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+    },
+  },
+  {
+    files: ['src/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'dexie',
+              message: 'UI components must use repositories instead of importing Dexie directly.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/data/db', '**/data/db.*'],
+              message: 'UI components must use repositories instead of importing src/data/db directly.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/test/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
     },
   }
 )

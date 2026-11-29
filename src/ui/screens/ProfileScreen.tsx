@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react'
 import {
-  Moon,
-  Sun,
   Trash2,
   Download,
   Upload,
@@ -38,18 +36,16 @@ import {
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
 import {
+  DEFAULT_THEME_ID,
   themeRegistry,
-  loadThemePreference,
   applyThemeById,
 } from '../../themes/registry'
 import {
   CHARACTERS,
   getAllCharacters,
   getCharacterOfTheMonth,
-  loadCharacterPreference,
-  saveCharacterPreference,
 } from '../../characters/registry'
-import { CharacterImportDialog } from '../dialogs/CharacterImportDialog'
+import { loadAppSettings, saveAppSetting } from '../../core/settings'
 import {
   BUILTIN_STICKERS,
   loadCustomStickerItems,
@@ -78,7 +74,6 @@ import { FormEditorScreen } from '../editor/FormEditorScreen'
 import { generateDemoData } from '../../tools/demoData'
 import analyticPackRaw from '../../content/analytic-form-pack.json'
 import { isDevToolsEnabled } from '../../core/devFlag'
-import { db } from '../../data/db'
 import { LIMITS } from '../../core/limits'
 import type { FormPack } from '../../data/types'
 import {
@@ -101,8 +96,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onInspectDate,
   onSettingsChanged,
 }) => {
-  const [selectedThemeId, setSelectedThemeId] = useState('cutesy')
-  const [isDark, setIsDark] = useState(false)
+  const [selectedThemeId, setSelectedThemeId] = useState(DEFAULT_THEME_ID)
   const [selectedCharacterId, setSelectedCharacterId] = useState('white-cat')
 
   // Core user settings (Item 28)
@@ -121,7 +115,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [isImportOpen, setIsImportOpen] = useState(false)
-  const [isCharacterImportOpen, setIsCharacterImportOpen] = useState(false)
   const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
   const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
   const [isGeneratingDemo, setIsGeneratingDemo] = useState(false)
@@ -148,26 +141,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const dayRepo = new DayRepository()
 
   useEffect(() => {
-    const { themeId, isDark: dark } = loadThemePreference()
-    setSelectedThemeId(themeId)
-    setIsDark(dark)
-    setSelectedCharacterId(loadCharacterPreference())
     loadProfileData()
   }, [])
 
   // Load saved settings & open chapter days
   const loadProfileData = async () => {
-    const savedName = await settingsRepo.getSetting<string>('user_name', '')
-    const savedStart = await settingsRepo.getSetting<string>('form_window_start', '21:00')
-    const savedEnd = await settingsRepo.getSetting<string>('form_window_end', '03:00')
-    const savedWeek = await settingsRepo.getSetting<'Monday' | 'Sunday'>('week_start', 'Monday')
-    const savedTimeFmt = await settingsRepo.getSetting<'12-hour' | '24-hour'>('time_format', '12-hour')
-
-    setUserName(savedName || '')
-    setFormWindowStart(savedStart || '21:00')
-    setFormWindowEnd(savedEnd || '03:00')
-    setWeekStart(savedWeek || 'Monday')
-    setTimeFormat(savedTimeFmt || '12-hour')
+    const loaded = await loadAppSettings()
+    setSelectedThemeId(loaded.themeId)
+    setSelectedCharacterId(loaded.characterId)
+    setUserName(loaded.userName)
+    setFormWindowStart(loaded.formWindowStart)
+    setFormWindowEnd(loaded.formWindowEnd)
+    setWeekStart(loaded.weekStart)
+    setTimeFormat(loaded.timeFormat === '24h' ? '24-hour' : '12-hour')
 
     const ch = await chapterRepo.getOpenChapter()
     setOpenChapter(ch || null)
@@ -201,21 +187,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       })
     }
 
-    const status = await getBackupStatus(db)
+    const status = await getBackupStatus()
     setBackupStatus(status)
   }
 
   const handleBackupNow = async () => {
     setIsBackingUp(true)
     try {
-      const { filename, blob } = await exportFullBackupZip(db)
+      const { filename, blob } = await exportFullBackupZip()
       const outcome = await downloadOrShareFile(filename, blob)
       if (outcome === 'cancelled') {
         showToast('Backup share cancelled')
         return
       }
       await settingsRepo.setSetting('last_backup_timestamp', Date.now())
-      setBackupStatus(await getBackupStatus(db))
+      setBackupStatus(await getBackupStatus())
       showToast('Verified full backup created successfully')
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Failed to create backup')
@@ -288,20 +274,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     onSettingsChanged?.()
   }
 
-  const handleThemeChange = (themeId: string) => {
+  const handleThemeChange = async (themeId: string) => {
     setSelectedThemeId(themeId)
-    applyThemeById(themeId, isDark)
+    applyThemeById(themeId)
+    await saveAppSetting('themeId', themeId)
+    onSettingsChanged?.()
     showToast(`Switched theme to ${themeRegistry[themeId].name}`)
   }
 
-  const handleDarkToggle = (dark: boolean) => {
-    setIsDark(dark)
-    applyThemeById(selectedThemeId, dark)
-  }
-
-  const handleCharacterChange = (charId: string) => {
+  const handleCharacterChange = async (charId: string) => {
     setSelectedCharacterId(charId)
-    saveCharacterPreference(charId)
+    await saveAppSetting('characterId', charId)
+    onSettingsChanged?.()
     const char = CHARACTERS.find((c) => c.id === charId)
     showToast(`Selected character: ${char?.name || charId}`)
   }
@@ -408,7 +392,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setDemoAlert(null)
     try {
       const parsedSeed = demoSeedInput.trim() ? Number(demoSeedInput.trim()) : undefined
-      const stats = await generateDemoData(db, {
+      const stats = await generateDemoData(undefined, {
         seed: parsedSeed && Number.isFinite(parsedSeed) ? parsedSeed : undefined,
       })
       showToast(
@@ -427,7 +411,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const handleLoadAnalyticPack = async () => {
     setDemoAlert(null)
     try {
-      await importFormPack(analyticPackRaw as unknown as FormPack, 'replace', db)
+      await importFormPack(analyticPackRaw as unknown as FormPack, 'replace')
       showToast('Loaded Analytic Habits & Metrics pack')
       loadProfileData()
     } catch (err: unknown) {
@@ -814,44 +798,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <div className="sticker-card p-4 space-y-3">
         <h2 className="text-base font-bold text-[var(--color-ink)]">Appearance</h2>
         <p className="text-xs text-[var(--color-ink-soft)]">
-          Theme and mode selections persist across reload. No emojis are used anywhere.
+          Theme selections persist across reload and backups. No emojis are used anywhere.
         </p>
 
-        {/* Light / Dark selector */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => handleDarkToggle(false)}
-            className={`flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 text-xs font-semibold transition-all ${
-              !isDark
-                ? 'border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs font-bold'
-                : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-            }`}
-          >
-            <Sun size={16} />
-            <span>Light mode</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDarkToggle(true)}
-            className={`flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 text-xs font-semibold transition-all ${
-              isDark
-                ? 'border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs font-bold'
-                : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-            }`}
-          >
-            <Moon size={16} />
-            <span>Dark mode</span>
-          </button>
-        </div>
-
         {/* Visual Themes Grid */}
-        <div className="space-y-1.5 pt-2 border-t border-[var(--color-line)]">
+        <div className="space-y-1.5 pt-1">
           <span className="text-xs font-semibold text-[var(--color-ink)] block">
             Visual Theme
           </span>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {Object.values(themeRegistry).map((t) => {
               const isSelected = selectedThemeId === t.id
               return (
@@ -876,21 +831,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {/* Character Selection */}
       <div className="sticker-card p-4 space-y-3">
-        <div className="flex items-center justify-between pb-1 border-b border-[var(--color-line)]">
+        <div className="pb-1 border-b border-[var(--color-line)]">
           <div className="space-y-0.5">
             <h2 className="text-base font-bold text-[var(--color-ink)]">Character persona</h2>
             <p className="text-[11px] text-[var(--color-ink-soft)]">
               Choose your companion. Multi-view characters support dynamic front & side animations.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsCharacterImportOpen(true)}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 transition-all shrink-0"
-          >
-            <Upload size={12} />
-            <span>Import SVG</span>
-          </button>
         </div>
 
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
@@ -1328,18 +1275,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <FormEditorScreen
           isOpen={isFormEditorOpen}
           onClose={() => setIsFormEditorOpen(false)}
-        />
-      )}
-
-      {/* Character Import Dialog */}
-      {isCharacterImportOpen && (
-        <CharacterImportDialog
-          isOpen={isCharacterImportOpen}
-          onClose={() => setIsCharacterImportOpen(false)}
-          onSuccess={(newId) => {
-            handleCharacterChange(newId)
-            showToast('Custom character imported and active!')
-          }}
         />
       )}
 
