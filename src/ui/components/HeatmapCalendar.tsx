@@ -122,6 +122,8 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
             <button
               key={date}
               type="button"
+              data-date={date}
+              aria-label={`Day ${dayNumber}, ${date}${day ? ', logged' : ''}`}
               disabled={isFuture}
               onClick={() => onSelectDate(date)}
               className={`aspect-square rounded-[var(--radius-s)] flex flex-col items-center justify-center relative text-xs p-1 transition-all active:scale-95 ${bgClass} ${ringClass}`}

@@ -25,6 +25,7 @@ import {
 import {
   checkCompleteness,
   checkOverlappingTimeRanges,
+  isQuestionVisible,
   type ChapterBounds,
 } from '../../core/formEngine'
 import { loadCustomStickerItems, type StickerItem } from '../../core/stickers'
@@ -57,6 +58,7 @@ export function useNightlyForm({
   onClose,
 }: UseNightlyFormParams) {
   const [step, setStep] = useState<'header' | 'questions'>('header')
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null)
   const [isReadOnly, setIsReadOnly] = useState<boolean>(readOnly || lockedClosed)
 
   // Day header state
@@ -128,6 +130,7 @@ export function useNightlyForm({
       setWordItems(words)
       setValidationMessage(null)
       setPulsingPartId(null)
+      setActiveSectionId(null)
 
       if (ch) {
         const chap = ch as Chapter
@@ -297,6 +300,41 @@ export function useNightlyForm({
     return out
   }, [answersMap, parts, date])
 
+  const visibleSectionGroups = useMemo(() => {
+    const snapshot = { sections, questions, parts }
+    const sortedSections = [...sections].sort((a, b) => a.order - b.order)
+    const visibleTopQuestions = questions
+      .filter(
+        (q) =>
+          !q.parentId &&
+          isQuestionVisible(q, snapshot, currentAnswerArray, date, cycleActive, 0, new Set(), chapterBounds)
+      )
+      .sort((a, b) => a.order - b.order)
+
+    const sectionOrder = new Set(sortedSections.map((s) => s.id))
+    const groups = sortedSections
+      .map((sec) => ({
+        id: sec.id,
+        name: sec.name,
+        questions: visibleTopQuestions.filter((q) => q.sectionId === sec.id),
+      }))
+      .filter((g) => g.questions.length > 0)
+
+    const orphanQs = visibleTopQuestions.filter((q) => !sectionOrder.has(q.sectionId))
+    if (orphanQs.length > 0) {
+      groups.push({ id: '__other__', name: 'Other', questions: orphanQs })
+    }
+    return groups
+  }, [sections, questions, parts, currentAnswerArray, date, cycleActive, chapterBounds])
+
+  const resolvedActiveSectionId = useMemo(() => {
+    if (visibleSectionGroups.length === 0) return null
+    if (activeSectionId && visibleSectionGroups.some((g) => g.id === activeSectionId)) {
+      return activeSectionId
+    }
+    return visibleSectionGroups[0].id
+  }, [visibleSectionGroups, activeSectionId])
+
   const completeness = useMemo(
     () =>
       checkCompleteness(
@@ -417,6 +455,16 @@ export function useNightlyForm({
     setPulsingPartId(partId)
     setStep('questions')
     const missingPart = parts.find((p) => p.id === partId)
+    if (missingPart) {
+      const partQ = questions.find((q) => q.id === missingPart.questionId)
+      const topQ = partQ?.parentId ? questions.find((q) => q.id === partQ.parentId) || partQ : partQ
+      if (topQ) {
+        const targetGroup = visibleSectionGroups.find((g) => g.questions.some((q) => q.id === topQ.id))
+        if (targetGroup) {
+          setActiveSectionId(targetGroup.id)
+        }
+      }
+    }
     setValidationMessage(
       missingPart ? `Please fill "${missingPart.label}" before saving.` : 'Please answer core parts before saving.'
     )
@@ -424,12 +472,12 @@ export function useNightlyForm({
       setTimeout(() => {
         const el = document.getElementById(`part-tile-${partId}`)
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }, 40)
+      }, 60)
     })
     setTimeout(() => {
       setPulsingPartId((prev) => (prev === partId ? null : prev))
     }, 1500)
-  }, [parts])
+  }, [parts, questions, visibleSectionGroups])
 
   const attemptSave = useCallback(async () => {
     if (isReadOnly) {
@@ -573,6 +621,9 @@ export function useNightlyForm({
     sections,
     questions,
     parts,
+    visibleSectionGroups,
+    activeSectionId: resolvedActiveSectionId,
+    setActiveSectionId,
     chapterBounds,
     cycleActive,
     handleStartCycle,

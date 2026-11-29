@@ -10,6 +10,7 @@ import { ProfileScreen } from './screens/ProfileScreen'
 import { ArchiveHomeScreen } from './archive/ArchiveHomeScreen'
 import { FrozenDashboardView } from './archive/FrozenDashboardView'
 import { NightlyFormModal } from './form/NightlyFormModal'
+import { ReadingView } from './reading/ReadingView'
 import {
   applyThemeById,
   applyArchiveTheme,
@@ -37,17 +38,51 @@ function getInitialTabFromUrl(): TabId {
   return 'home'
 }
 
+function getInitialDateFromUrl(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const dateParam = params.get('date')
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) return dateParam
+  } catch {
+    // Ignore URL errors
+  }
+  return null
+}
+
+function syncUrlDateParam(date: string | null): void {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return
+  try {
+    const url = new URL(window.location.href)
+    if (date) {
+      url.searchParams.set('date', date)
+    } else {
+      url.searchParams.delete('date')
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  } catch {
+    // Ignore history API errors
+  }
+}
+
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>(getInitialTabFromUrl)
   const [refreshTick, setRefreshTick] = useState(0)
 
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
 
-  // Global Day Inspector Modal state (opens over any tab without detouring to Profile)
-  const [inspectTarget, setInspectTarget] = useState<{
+  // Global Reading View + Edit modal state
+  const [readingTarget, setReadingTarget] = useState<{
+    date: string
+    lockedClosed: boolean
+  } | null>(() => {
+    const initialDate = getInitialDateFromUrl()
+    return initialDate ? { date: initialDate, lockedClosed: false } : null
+  })
+  const [readingReloadTick, setReadingReloadTick] = useState(0)
+  const [editTarget, setEditTarget] = useState<{
     date: string
     chapterId: string
-    lockedClosed: boolean
   } | null>(null)
 
   // STOPGAP: Archive Mode State removed in Feature 19
@@ -105,19 +140,28 @@ export const App: React.FC = () => {
     restoreLiveTheme(appSettings.themeId)
   }
 
-  const handleInspectDay = async (date: string) => {
-    const chapterRepo = new ChapterRepository()
-    const targetChapter =
-      (await chapterRepo.getChapterForDate(date)) || (await chapterRepo.getOpenChapter())
-    const isClosed =
-      Boolean(archiveViewingChapter) || targetChapter?.status === 'closed'
+  const handleInspectDay = useCallback(
+    async (date: string) => {
+      const chapterRepo = new ChapterRepository()
+      const targetChapter =
+        (await chapterRepo.getChapterForDate(date)) || (await chapterRepo.getOpenChapter())
+      const isClosed =
+        Boolean(archiveViewingChapter) || targetChapter?.status === 'closed'
 
-    setInspectTarget({
-      date,
-      chapterId: targetChapter?.id || archiveViewingChapter?.id || '',
-      lockedClosed: isClosed,
-    })
-  }
+      syncUrlDateParam(date)
+      setReadingTarget({
+        date,
+        lockedClosed: isClosed,
+      })
+    },
+    [archiveViewingChapter]
+  )
+
+  const handleCloseReadingView = useCallback(() => {
+    syncUrlDateParam(null)
+    setReadingTarget(null)
+    setEditTarget(null)
+  }, [])
 
   const todayLogicalStr = logicalDate(
     new Date(),
@@ -132,125 +176,144 @@ export const App: React.FC = () => {
       <div className="w-full max-w-[440px] min-h-screen bg-[var(--color-bg)] flex flex-col relative">
         <PWAUpdateBanner />
 
-        {/* Top bar with safe area inset */}
-        <header className="sticky top-0 z-20 bg-[var(--color-surface)]/90 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <span className="text-lg font-bold tracking-tight text-[var(--color-accent)]">
-              Trinqle
-            </span>
-            {appSettings.userName && (
-              <span className="text-xs font-medium text-[var(--color-ink-soft)] truncate max-w-[140px]">
-                · {appSettings.userName}
-              </span>
+        {readingTarget ? (
+          <>
+            <ReadingView
+              date={readingTarget.date}
+              todayLogicalDate={todayLogicalStr}
+              lockedClosed={readingTarget.lockedClosed}
+              timeFormat={appSettings.timeFormat}
+              dateFormat={appSettings.dateFormat}
+              reloadTick={readingReloadTick}
+              onBack={handleCloseReadingView}
+              onEdit={(editDate, chapterId) =>
+                setEditTarget({ date: editDate, chapterId })
+              }
+            />
+
+            {editTarget && (
+              <NightlyFormModal
+                isOpen={true}
+                date={editTarget.date}
+                chapterId={editTarget.chapterId}
+                todayLogicalDate={todayLogicalStr}
+                readOnly={false}
+                lockedClosed={false}
+                timeFormat={appSettings.timeFormat}
+                onClose={() => setEditTarget(null)}
+                onSaved={() => {
+                  setEditTarget(null)
+                  setReadingReloadTick((t) => t + 1)
+                  setRefreshTick((t) => t + 1)
+                }}
+              />
             )}
-          </div>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--color-line)] text-[var(--color-ink)] font-medium">
-            v1.0.0
-          </span>
-        </header>
+          </>
+        ) : (
+          <>
+            {/* Top bar with safe area inset */}
+            <header className="sticky top-0 z-20 bg-[var(--color-surface)]/90 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <span className="text-lg font-bold tracking-tight text-[var(--color-accent)]">
+                  Trinqle
+                </span>
+                {appSettings.userName && (
+                  <span className="text-xs font-medium text-[var(--color-ink-soft)] truncate max-w-[140px]">
+                    · {appSettings.userName}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--color-line)] text-[var(--color-ink)] font-medium">
+                v1.0.0
+              </span>
+            </header>
 
-        {/* Archive Mode Persistent Header Banner */}
-        {archiveViewingChapter && (
-          <div className="sticky top-[53px] z-20 bg-neutral-900 text-white px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md">
-            <div className="flex items-center gap-1.5 truncate max-w-[270px]">
-              <Lock size={12} className="text-amber-400 shrink-0" />
-              <span className="truncate">Archive: {archiveViewingChapter.title}</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleExitArchiveMode}
-              className="text-amber-300 hover:underline flex items-center gap-1 font-bold shrink-0"
-            >
-              <ArrowLeft size={12} />
-              <span>Exit</span>
-            </button>
-          </div>
-        )}
+            {/* Archive Mode Persistent Header Banner */}
+            {archiveViewingChapter && (
+              <div className="sticky top-[53px] z-20 bg-neutral-900 text-white px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md">
+                <div className="flex items-center gap-1.5 truncate max-w-[270px]">
+                  <Lock size={12} className="text-amber-400 shrink-0" />
+                  <span className="truncate">Archive: {archiveViewingChapter.title}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExitArchiveMode}
+                  className="text-amber-300 hover:underline flex items-center gap-1 font-bold shrink-0"
+                >
+                  <ArrowLeft size={12} />
+                  <span>Exit</span>
+                </button>
+              </div>
+            )}
 
-        {/* Main Content Area */}
-        <main className="flex-1 p-4 overflow-y-auto">
-          {activeTab === 'home' &&
-            (archiveViewingChapter ? (
-              <ArchiveHomeScreen
-                chapter={archiveViewingChapter}
-                frozen={archiveFrozen}
-                photos={archivePhotos}
-                onExitArchive={handleExitArchiveMode}
-                onNavigateToDay={handleInspectDay}
-              />
-            ) : (
-              <HomeScreen
-                key={`home-${refreshTick}`}
-                appSettings={appSettings}
-                onNavigateToDay={handleInspectDay}
-                onNavigateToInsights={() => setActiveTab('insights')}
-              />
-            ))}
+            {/* Main Content Area */}
+            <main className="flex-1 p-4 overflow-y-auto">
+              {activeTab === 'home' &&
+                (archiveViewingChapter ? (
+                  <ArchiveHomeScreen
+                    chapter={archiveViewingChapter}
+                    frozen={archiveFrozen}
+                    photos={archivePhotos}
+                    onExitArchive={handleExitArchiveMode}
+                    onNavigateToDay={handleInspectDay}
+                  />
+                ) : (
+                  <HomeScreen
+                    key={`home-${refreshTick}`}
+                    appSettings={appSettings}
+                    onNavigateToDay={handleInspectDay}
+                    onNavigateToInsights={() => setActiveTab('insights')}
+                  />
+                ))}
 
-          {activeTab === 'dashboard' &&
-            (archiveViewingChapter ? (
-              <FrozenDashboardView
-                chapter={archiveViewingChapter}
-                frozen={archiveFrozen}
-                onExitArchive={handleExitArchiveMode}
-              />
-            ) : (
-              <DashboardScreen
-                key={`dash-${refreshTick}`}
-                windowStart={appSettings.formWindowStart}
-                windowEnd={appSettings.formWindowEnd}
-                windowEndHour={appSettings.windowEndHour}
-                onNavigateToProfileBrowse={handleInspectDay}
-              />
-            ))}
+              {activeTab === 'dashboard' &&
+                (archiveViewingChapter ? (
+                  <FrozenDashboardView
+                    chapter={archiveViewingChapter}
+                    frozen={archiveFrozen}
+                    onExitArchive={handleExitArchiveMode}
+                  />
+                ) : (
+                  <DashboardScreen
+                    key={`dash-${refreshTick}`}
+                    windowStart={appSettings.formWindowStart}
+                    windowEnd={appSettings.formWindowEnd}
+                    windowEndHour={appSettings.windowEndHour}
+                    onNavigateToProfileBrowse={handleInspectDay}
+                  />
+                ))}
 
-          {activeTab === 'insights' && (
-            <InsightsScreen
-              key={`ins-${refreshTick}`}
-              frozenChapter={archiveViewingChapter || undefined}
-              frozenData={archiveFrozen}
-              onExitArchive={handleExitArchiveMode}
-              onNavigateToProfileBrowse={handleInspectDay}
-            />
-          )}
+              {activeTab === 'insights' && (
+                <InsightsScreen
+                  key={`ins-${refreshTick}`}
+                  frozenChapter={archiveViewingChapter || undefined}
+                  frozenData={archiveFrozen}
+                  onExitArchive={handleExitArchiveMode}
+                  onNavigateToProfileBrowse={handleInspectDay}
+                />
+              )}
 
-          {activeTab === 'archive' && (
-            <ArchiveScreen
-              key={`arch-${refreshTick}`}
-              onSelectArchiveChapter={handleSelectArchiveChapter}
-              onNavigateToDay={handleInspectDay}
-            />
-          )}
+              {activeTab === 'archive' && (
+                <ArchiveScreen
+                  key={`arch-${refreshTick}`}
+                  onSelectArchiveChapter={handleSelectArchiveChapter}
+                  onNavigateToDay={handleInspectDay}
+                />
+              )}
 
-          {activeTab === 'profile' && (
-            <ProfileScreen
-              archiveReadOnly={Boolean(archiveViewingChapter)}
-              onExitArchive={handleExitArchiveMode}
-              onInspectDate={handleInspectDay}
-              onSettingsChanged={refreshSettings}
-            />
-          )}
-        </main>
+              {activeTab === 'profile' && (
+                <ProfileScreen
+                  archiveReadOnly={Boolean(archiveViewingChapter)}
+                  onExitArchive={handleExitArchiveMode}
+                  onInspectDate={handleInspectDay}
+                  onSettingsChanged={refreshSettings}
+                />
+              )}
+            </main>
 
-        {/* Bottom Navigation Bar */}
-        <Navbar activeTab={activeTab} onSelectTab={setActiveTab} />
-
-        {/* Global Day Inspector / Editor Modal */}
-        {inspectTarget && (
-          <NightlyFormModal
-            isOpen={true}
-            date={inspectTarget.date}
-            chapterId={inspectTarget.chapterId}
-            todayLogicalDate={todayLogicalStr}
-            readOnly={true}
-            lockedClosed={inspectTarget.lockedClosed}
-            timeFormat={appSettings.timeFormat}
-            onClose={() => setInspectTarget(null)}
-            onSaved={() => {
-              setInspectTarget(null)
-              setRefreshTick((t) => t + 1)
-            }}
-          />
+            {/* Bottom Navigation Bar */}
+            <Navbar activeTab={activeTab} onSelectTab={setActiveTab} />
+          </>
         )}
       </div>
     </div>

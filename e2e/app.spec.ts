@@ -74,65 +74,116 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Rate day Good/i }).click()
     await page.getByRole('button', { name: /Continue to form/i }).first().click()
 
-    // Pressing Save while missing core parts nudges/scrolls without closing modal
-    await page.getByRole('button', { name: /Save tonight/i }).click()
+    // Section tabs are visible
+    const sectionTabs = page.locator('[role="tab"]')
+    const tabCount = await sectionTabs.count()
+    expect(tabCount).toBeGreaterThan(0)
+
+    // Advance via Next to reach Complete on last section, then press Complete with missing core parts
+    let navGuard = 0
+    while (navGuard < 10) {
+      const nextBtn = page.getByRole('button', { name: /^Next$/i })
+      if (!(await nextBtn.isVisible().catch(() => false))) break
+      await nextBtn.click()
+      navGuard++
+    }
+    const completeBtn = page.getByRole('button', { name: /^Complete$/i })
+    await expect(completeBtn).toBeVisible()
+    await completeBtn.click()
     await expect(page.getByText(/Please fill/i)).toBeVisible()
 
-    // Test repeating session carousel containment (F2) on Sleep
-    const addSessionBtn = page.getByRole('button', { name: /Add Session/i }).first()
-    await expect(addSessionBtn).toBeVisible()
-    await addSessionBtn.click()
-    const carousel = page.locator('.snap-x.snap-mandatory').first()
-    await expect(carousel).toBeVisible()
-    const carouselBox = await carousel.boundingBox()
-    expect(carouselBox).not.toBeNull()
-    if (carouselBox) {
-      expect(carouselBox.width).toBeLessThanOrEqual(390)
-    }
+    // Fill every section tab cleanly from the first tab onward
+    await sectionTabs.first().click()
+    for (let t = 0; t < tabCount; t++) {
+      if (t > 0) {
+        const nextBtn = page.getByRole('button', { name: /^Next$/i })
+        if (await nextBtn.isVisible().catch(() => false)) {
+          await nextBtn.click()
+        } else {
+          await sectionTabs.nth(t).click()
+        }
+      }
 
-    // Cycle every blank core yes/no gate twice (blank -> Yes -> No) so F1 No-on-gate submit is tested
-    for (const gateLabel of ['Studied today', 'Coded today', 'Went out', 'Exercised today', 'Took a bath']) {
-      const labelEl = page.getByText(gateLabel, { exact: true }).last()
-      if (await labelEl.isVisible().catch(() => false)) {
-        await labelEl.click() // -> Yes
-        await labelEl.click() // -> No
+      // Test repeating session carousel containment (F2) on Sleep if present on this tab
+      const addSessionBtn = page.getByRole('button', { name: /Add Session/i }).first()
+      if (await addSessionBtn.isVisible().catch(() => false)) {
+        await addSessionBtn.click()
+        const carousel = page.locator('.snap-x.snap-mandatory').first()
+        await expect(carousel).toBeVisible()
+        const carouselBox = await carousel.boundingBox()
+        expect(carouselBox).not.toBeNull()
+        if (carouselBox) {
+          expect(carouselBox.width).toBeLessThanOrEqual(390)
+        }
+      }
+
+      // Cycle every visible core yes/no gate twice (blank -> Yes -> No) so F1 No-on-gate submit is tested
+      for (const gateLabel of ['Studied today', 'Coded today', 'Went out', 'Exercised today', 'Took a bath']) {
+        const labelEl = page.getByText(gateLabel, { exact: true }).last()
+        if (await labelEl.isVisible().catch(() => false)) {
+          await labelEl.click() // -> Yes
+          await labelEl.click() // -> No
+        }
+      }
+
+      // Fill visible TimeRange widgets via Dual-Clock OK
+      let guard = 0
+      while (guard < 5) {
+        const trBtn = page.getByRole('button', { name: /Set time range for/i }).first()
+        if (!(await trBtn.isVisible().catch(() => false))) break
+        await trBtn.click()
+        await page.getByRole('button', { name: /^OK$/i }).click()
+        guard++
+      }
+
+      // Fill visible numeric parts
+      const numInputs = page.locator('input[type="number"]')
+      const numCount = await numInputs.count()
+      for (let i = 0; i < numCount; i++) {
+        await numInputs.nth(i).fill('5')
+      }
+
+      // Fill visible star scales & range sliders
+      const starBtns = page.locator('button[aria-label*="Rate 4 "]')
+      const starCount = await starBtns.count()
+      for (let i = 0; i < starCount; i++) {
+        await starBtns.nth(i).click()
+      }
+      const sliders = page.locator('input[type="range"]')
+      const sliderCount = await sliders.count()
+      for (let i = 0; i < sliderCount; i++) {
+        await sliders.nth(i).fill('7')
       }
     }
 
-    // Fill all required TimeRange widgets via Dual-Clock OK
-    let guard = 0
-    while (guard < 5) {
-      const trBtn = page.getByRole('button', { name: /Set time range for/i }).first()
-      if (!(await trBtn.isVisible().catch(() => false))) break
-      await trBtn.click()
-      await page.getByRole('button', { name: /^OK$/i }).click()
-      guard++
-    }
-
-    // Answer required numeric parts
-    const numInputs = page.locator('input[type="number"]')
-    const numCount = await numInputs.count()
-    for (let i = 0; i < numCount; i++) {
-      await numInputs.nth(i).fill('5')
-    }
-
-    // Answer required star scales & range sliders
-    const starBtns = page.locator('button[aria-label*="Rate 4 "]')
-    const starCount = await starBtns.count()
-    for (let i = 0; i < starCount; i++) {
-      await starBtns.nth(i).click()
-    }
-    const sliders = page.locator('input[type="range"]')
-    const sliderCount = await sliders.count()
-    for (let i = 0; i < sliderCount; i++) {
-      await sliders.nth(i).fill('7')
-    }
-
-    const saveBtn = page.getByRole('button', { name: /Save tonight/i })
-    await expect(saveBtn).toBeEnabled()
-    await saveBtn.click()
+    await expect(completeBtn).toBeEnabled()
+    await completeBtn.click()
 
     await expect(page.getByText(/Quiet evening check-in/i)).toBeVisible({ timeout: 10_000 })
+
+    // Feature 2: open today's logged day from calendar -> ReadingView -> Edit -> Save -> return
+    const loggedCell = page.locator('button[data-date][aria-label*=", logged"]').last()
+    await expect(loggedCell).toBeVisible()
+    await loggedCell.click()
+
+    await expect(page.getByRole('heading', { name: /Quiet evening check-in/i })).toBeVisible()
+    // Bottom nav must be hidden on ReadingView
+    await expect(page.getByRole('button', { name: 'Dashboard' })).toHaveCount(0)
+
+    const editBtn = page.getByRole('button', { name: /^Edit$/i })
+    await expect(editBtn).toBeVisible()
+    await editBtn.click()
+
+    const editTitleInput = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
+    await expect(editTitleInput).toBeVisible()
+    await editTitleInput.fill('Quiet evening check-in (edited)')
+    await page.getByRole('button', { name: /^Save$/i }).click()
+
+    await expect(page.getByRole('heading', { name: /Quiet evening check-in \(edited\)/i })).toBeVisible({
+      timeout: 10_000,
+    })
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await expect(page.getByRole('button', { name: 'Dashboard' })).toBeVisible()
   })
 
   test('3. Chapter end-date bounds (F3), Full Backup, Delete All, and Restore round-trip', async ({
@@ -159,6 +210,17 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       await page.getByRole('button', { name: /Update End Date/i }).click()
     }
     await page.getByRole('button', { name: /^Done$/i }).click()
+
+    // Open a closed-chapter memorable day via Archive and verify ReadingView hides Edit
+    await page.getByRole('button', { name: 'Archive' }).click()
+    await page.getByRole('button', { name: /^Memorable$/i }).click()
+    const memorableCard = page.getByText(/Inspect/i).first()
+    if (await memorableCard.isVisible().catch(() => false)) {
+      await memorableCard.click()
+      await expect(page.getByText(/Closed chapter/i)).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Edit$/i })).toHaveCount(0)
+      await page.getByRole('button', { name: /^Back$/i }).click()
+    }
 
     // Full Backup export in Profile
     await page.getByRole('button', { name: 'Profile' }).click()

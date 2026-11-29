@@ -143,6 +143,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               sections={form.sections}
               questions={form.questions}
               parts={form.parts}
+              visibleSectionGroups={form.visibleSectionGroups}
+              activeSectionId={form.activeSectionId}
+              onSelectSection={form.setActiveSectionId}
               currentAnswerArray={form.currentAnswerArray}
               answersMap={form.answersMap}
               repeatingSessions={form.repeatingSessions}
@@ -166,36 +169,63 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
 
         {/* Bottom Action Bar */}
         <div className="p-3 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
-          {form.step === 'questions' ? (
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => form.setStep('header')}
-                className="py-2.5 px-4 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-xs text-[var(--color-ink)] flex items-center space-x-1 active:scale-95"
-              >
-                <ChevronLeft size={16} />
-                <span>Back</span>
-              </button>
+          {form.step === 'questions' ? (() => {
+            const currentSectionIdx = form.visibleSectionGroups.findIndex(
+              (g) => g.id === form.activeSectionId
+            )
+            const hasPrevSection = currentSectionIdx > 0
+            const hasNextSection =
+              currentSectionIdx >= 0 && currentSectionIdx < form.visibleSectionGroups.length - 1
 
-              {form.isReadOnly ? (
+            return (
+              <div className="flex items-center space-x-2">
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs sticker-button active:scale-95"
+                  onClick={() => {
+                    if (hasPrevSection) {
+                      form.setActiveSectionId(form.visibleSectionGroups[currentSectionIdx - 1].id)
+                    } else {
+                      form.setStep('header')
+                    }
+                  }}
+                  className="py-2.5 px-4 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-xs text-[var(--color-ink)] flex items-center space-x-1 active:scale-95"
                 >
-                  Done
+                  <ChevronLeft size={16} />
+                  <span>Back</span>
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={form.attemptSave}
-                  className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button active:scale-95"
-                >
-                  {form.existingDayRecord ? 'Save changes' : 'Save tonight'}
-                </button>
-              )}
-            </div>
-          ) : (
+
+                {hasNextSection ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      form.setActiveSectionId(form.visibleSectionGroups[currentSectionIdx + 1].id)
+                    }
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
+                  >
+                    <span>Next</span>
+                    <ChevronRight size={16} />
+                  </button>
+                ) : form.isReadOnly ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs sticker-button active:scale-95"
+                  >
+                    Done
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={form.attemptSave}
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
+                  >
+                    <Check size={15} />
+                    <span>Complete</span>
+                  </button>
+                )}
+              </div>
+            )
+          })() : (
             <div className="flex items-center space-x-2">
               {form.existingDayRecord && !form.isReadOnly && (
                 <button

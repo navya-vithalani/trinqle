@@ -199,6 +199,22 @@ export function parseHourFromHHMM(hhmm: string | undefined, fallback: number): n
   return h
 }
 
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function formatDateByPreset(
+  dateStr: string,
+  preset: DateFormatPreset = 'dmy'
+): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr
+  const [y, mStr, dStr] = dateStr.split('-')
+  const mIdx = parseInt(mStr, 10) - 1
+  const dNum = parseInt(dStr, 10)
+  const monthName = MONTH_ABBR[mIdx] || mStr
+  if (preset === 'ymd') return dateStr
+  if (preset === 'mdy') return `${monthName} ${dNum}, ${y}`
+  return `${dNum} ${monthName} ${y}`
+}
+
 export function formatTimeByPreference(t: string, timeFormat: '12h' | '24h' = '12h'): string {
   if (!t || !t.includes(':')) return t
   if (timeFormat === '24h') {

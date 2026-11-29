@@ -1,13 +1,22 @@
 import React from 'react'
 import { Droplets } from 'lucide-react'
 import type { Section, Question, Part, Answer, AnswerValue } from '../../data/types'
-import { isQuestionVisible, type ChapterBounds } from '../../core/formEngine'
+import type { ChapterBounds } from '../../core/formEngine'
 import { QuestionBox } from './QuestionBox'
+
+export interface VisibleSectionGroup {
+  id: string
+  name: string
+  questions: Question[]
+}
 
 interface FormBentoGridProps {
   sections: Section[]
   questions: Question[]
   parts: Part[]
+  visibleSectionGroups: VisibleSectionGroup[]
+  activeSectionId: string | null
+  onSelectSection: (sectionId: string) => void
   currentAnswerArray: Answer[]
   answersMap: Record<string, Record<number, AnswerValue>>
   repeatingSessions: Record<string, number[]>
@@ -31,6 +40,9 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
   sections,
   questions,
   parts,
+  visibleSectionGroups,
+  activeSectionId,
+  onSelectSection,
   currentAnswerArray,
   answersMap,
   repeatingSessions,
@@ -50,25 +62,8 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
   onStartCycle,
 }) => {
   const snapshot = { sections, questions, parts }
-  const sortedSections = [...sections].sort((a, b) => a.order - b.order)
-
-  const visibleTopQuestions = questions
-    .filter(
-      (q) =>
-        !q.parentId &&
-        isQuestionVisible(q, snapshot, currentAnswerArray, date, cycleActive, 0, new Set(), chapterBounds)
-    )
-    .sort((a, b) => a.order - b.order)
-
-  const sectionOrder = new Map(sortedSections.map((s) => [s.id, s]))
-  const grouped = sortedSections
-    .map((sec) => ({
-      section: sec,
-      qs: visibleTopQuestions.filter((q) => q.sectionId === sec.id),
-    }))
-    .filter((g) => g.qs.length > 0)
-
-  const orphanQs = visibleTopQuestions.filter((q) => !sectionOrder.has(q.sectionId))
+  const activeGroup =
+    visibleSectionGroups.find((g) => g.id === activeSectionId) || visibleSectionGroups[0] || null
 
   const renderQuestion = (q: Question) => (
     <QuestionBox
@@ -97,19 +92,43 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
 
   return (
     <div className="space-y-3">
-      {grouped.map(({ section, qs }) => (
-        <div key={section.id} className="space-y-2">
-          <div className="flex items-center gap-2 px-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-              {section.name}
-            </span>
-            <div className="h-[1px] flex-1 bg-[var(--color-line)]" />
-          </div>
-          <div className="space-y-2.5">{qs.map(renderQuestion)}</div>
+      {/* Tappable Section Tabs */}
+      {visibleSectionGroups.length > 0 && (
+        <div
+          role="tablist"
+          aria-label="Form sections"
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5"
+        >
+          {visibleSectionGroups.map((group) => {
+            const isActive = group.id === activeGroup?.id
+            return (
+              <button
+                key={group.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onSelectSection(group.id)}
+                className={`px-3 py-1.5 rounded-[var(--radius-pill)] text-xs font-semibold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                  isActive
+                    ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                    : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                {group.name}
+              </button>
+            )
+          })}
         </div>
-      ))}
+      )}
 
-      {orphanQs.length > 0 && <div className="space-y-2.5">{orphanQs.map(renderQuestion)}</div>}
+      {/* Active Section Questions */}
+      {activeGroup ? (
+        <div className="space-y-2.5">{activeGroup.questions.map(renderQuestion)}</div>
+      ) : (
+        <div className="p-6 text-center text-xs text-[var(--color-ink-soft)] rounded-[var(--radius-m)] border border-dashed border-[var(--color-line)]">
+          No questions scheduled for this day.
+        </div>
+      )}
 
       {showCycleChip && !cycleActive && !isReadOnly && (
         <div className="flex justify-end pt-1">
