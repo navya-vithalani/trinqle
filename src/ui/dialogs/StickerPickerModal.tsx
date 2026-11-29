@@ -84,23 +84,22 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
           {allStickers.map((s: StickerItem) => {
             const isSelected = selectedStickerId === s.id
             return (
-              <button
+                <button
                 key={s.id}
                 type="button"
+                aria-label={s.name}
+                title={s.name}
                 onClick={() => {
                   onSelectSticker(s.id)
                   onClose()
                 }}
-                className={`flex flex-col items-center justify-center p-2 rounded-[var(--radius-m)] border-2 transition-transform active:scale-95 relative ${
+                className={`aspect-square flex items-center justify-center p-2 rounded-[var(--radius-m)] border-2 transition-transform active:scale-95 relative ${
                   isSelected
                     ? 'border-[var(--color-accent)] bg-[var(--color-bg)]'
                     : 'border-[var(--color-line)] bg-[var(--color-surface)] hover:border-[var(--color-ink-soft)]'
                 }`}
               >
-                <img src={s.url} alt={s.name} className="w-10 h-10 object-contain" />
-                <span className="text-[10px] text-[var(--color-ink-soft)] mt-1 truncate max-w-full">
-                  {s.name}
-                </span>
+                <img src={s.url} alt={s.name} className="w-11 h-11 object-contain" />
                 {isSelected && (
                   <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--color-accent)] text-white flex items-center justify-center text-[10px]">
                     <Check size={10} />

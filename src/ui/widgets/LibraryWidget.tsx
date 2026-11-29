@@ -10,6 +10,8 @@ interface LibraryWidgetProps {
   config?: LibraryConfig
   onChange: (val: string[]) => void
   disabled?: boolean
+  isCore?: boolean
+  isPulsing?: boolean
 }
 
 export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
@@ -18,6 +20,8 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   config,
   onChange,
   disabled,
+  isCore,
+  isPulsing,
 }) => {
   const libraryId = config?.libraryId || ''
   const isMulti = config?.multi ?? false
@@ -120,9 +124,16 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
     .map((id) => itemById.get(id))
     .filter((it): it is Item => Boolean(it && !selectedIds.includes(it.id)))
 
+  const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
+    isPulsing ? 'core-label-nudge' : ''
+  }`
+
   return (
-    <div className="py-2.5 space-y-1.5" ref={containerRef}>
-      <span className="text-sm font-semibold text-[var(--color-ink)]">{label}</span>
+    <div
+      className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 h-full flex flex-col justify-between"
+      ref={containerRef}
+    >
+      <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
 
       {/* Selected Items Chips */}
       {selectedIds.length > 0 && (

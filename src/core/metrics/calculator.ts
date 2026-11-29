@@ -604,9 +604,6 @@ export function buildDailyMetricsTable(
         if (ansList.length > 0) {
           const val = ansList[0].value
           rowValues[k] = val === true || val === 1 ? 1 : 0
-        } else if (day) {
-          // Core yes/no default is 0 if day was saved
-          rowValues[k] = part.level === 'core' ? 0 : null
         } else {
           rowValues[k] = null
         }
@@ -684,15 +681,6 @@ export function buildDailyMetricsTable(
           const words = textVal.trim().split(/\s+/).filter(Boolean).length
           rowValues[kWords] = words
           rowTexts[baseKey] = textVal
-        } else if (day) {
-          // If part was core, and day was filled, written = 0, words = 0
-          if (part.level === 'core') {
-            rowValues[kWritten] = 0
-            rowValues[kWords] = 0
-          } else {
-            rowValues[kWritten] = null
-            rowValues[kWords] = null
-          }
         } else {
           rowValues[kWritten] = null
           rowValues[kWords] = null
@@ -710,7 +698,7 @@ export function buildDailyMetricsTable(
           }
           rowValues[k] = count
         } else {
-          rowValues[k] = day && part.level === 'core' ? 0 : null
+          rowValues[k] = null
         }
       }
     }

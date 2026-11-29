@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   isQuestionVisible,
+  isPartReachable,
   visibleQuestions,
   checkCompleteness,
   checkOverlappingTimeRanges,
@@ -386,5 +387,107 @@ describe('Form Engine (Phase 2)', () => {
     const resSubYes = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', subGateYes, false)
     expect(resSubYes.complete).toBe(false)
     expect(resSubYes.missingPartIds).toEqual(['p_dream_vivid'])
+  })
+
+  it('evaluates cycleActive, exact date, and chapterBounds updates including part-level showWhen', () => {
+    const q: Question = {
+      id: 'q_end_check',
+      sectionId: 's',
+      label: 'Chapter End',
+      order: 0,
+      repeats: false,
+      showWhen: { chapterDay: { from: 'end', days: [2] } },
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const qCyc: Question = {
+      id: 'q_cyc',
+      sectionId: 's',
+      label: 'Cycle Care',
+      order: 1,
+      repeats: false,
+      showWhen: { cycleActive: true },
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const qExact: Question = {
+      id: 'q_exact',
+      sectionId: 's',
+      label: 'One-off',
+      order: 2,
+      repeats: false,
+      showWhen: { date: '2026-10-20' },
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const qParent: Question = {
+      id: 'q_parent',
+      sectionId: 's',
+      label: 'Activity',
+      order: 3,
+      repeats: true,
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const pGate: Part = {
+      id: 'p_g',
+      questionId: 'q_parent',
+      kind: 'yesno',
+      label: 'Did activity',
+      order: 0,
+      level: 'core',
+      gate: true,
+      config: {},
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const pCond: Part = {
+      id: 'p_cond',
+      questionId: 'q_parent',
+      kind: 'text',
+      label: 'Cycle reflection',
+      order: 1,
+      level: 'core',
+      showWhen: { cycleActive: true },
+      config: {},
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const snap = { questions: [q, qCyc, qExact, qParent], parts: [pGate, pCond] }
+
+    // Initial chapter endDate 2026-10-28 -> 2 days from end is 2026-10-27
+    expect(
+      isQuestionVisible(q, snap, [], '2026-10-27', false, 0, new Set(), {
+        startDate: '2026-10-01',
+        endDate: '2026-10-28',
+      })
+    ).toBe(true)
+    // Changing plannedEndDate shifts evaluation dynamically to 2026-10-29
+    expect(
+      isQuestionVisible(q, snap, [], '2026-10-27', false, 0, new Set(), {
+        startDate: '2026-10-01',
+        endDate: '2026-10-30',
+      })
+    ).toBe(false)
+    expect(
+      isQuestionVisible(q, snap, [], '2026-10-29', false, 0, new Set(), {
+        startDate: '2026-10-01',
+        endDate: '2026-10-30',
+      })
+    ).toBe(true)
+
+    expect(isQuestionVisible(qCyc, snap, [], '2026-10-20', true)).toBe(true)
+    expect(isQuestionVisible(qCyc, snap, [], '2026-10-20', false)).toBe(false)
+    expect(isQuestionVisible(qExact, snap, [], '2026-10-20', false)).toBe(true)
+    expect(isQuestionVisible(qExact, snap, [], '2026-10-21', false)).toBe(false)
+
+    // Conditional core part pCond required ONLY when gate is true AND cycleActive is true
+    const gateTrue: Answer[] = [
+      { id: 'ag', date: '2026-10-20', questionId: 'q_parent', partId: 'p_g', instance: 0, value: true, createdAt: 0, updatedAt: 0 },
+    ]
+    expect(isPartReachable(pCond, snap, gateTrue, '2026-10-20', false)).toBe(false)
+    expect(isPartReachable(pCond, snap, gateTrue, '2026-10-20', true)).toBe(true)
+    expect(checkCompleteness(snap, '2026-10-20', gateTrue, false).complete).toBe(true)
+    expect(checkCompleteness(snap, '2026-10-20', gateTrue, true).missingPartIds).toEqual(['p_cond'])
   })
 })

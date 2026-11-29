@@ -71,7 +71,12 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     const titleInput = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
     await expect(titleInput).toBeVisible()
     await titleInput.fill('Quiet evening check-in')
-    await page.getByRole('button', { name: /Continue to questions/i }).first().click()
+    await page.getByRole('button', { name: /Rate day Good/i }).click()
+    await page.getByRole('button', { name: /Continue to form/i }).first().click()
+
+    // Pressing Save while missing core parts nudges/scrolls without closing modal
+    await page.getByRole('button', { name: /Save tonight/i }).click()
+    await expect(page.getByText(/Please fill/i)).toBeVisible()
 
     // Test repeating session carousel containment (F2) on Sleep
     const addSessionBtn = page.getByRole('button', { name: /Add Session/i }).first()

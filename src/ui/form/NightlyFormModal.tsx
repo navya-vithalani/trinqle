@@ -1,60 +1,15 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import {
-  X,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  AlertTriangle,
-  Smile,
-  Plus,
-  Trash2,
-  Droplets,
-  Pencil,
-} from 'lucide-react'
-import type {
-  Section,
-  Question,
-  Part,
-  Day,
-  DayRating,
-  Answer,
-  AnswerValue,
-  AnswerLink,
-  Cycle,
-  ScaleConfig,
-  NumberConfig,
-  TextConfig,
-  TimeRangeConfig,
-  LibraryConfig,
-  TimeRangeValue,
-} from '../../data/types'
-import {
-  FormRepository,
-  DayRepository,
-  CycleRepository,
-} from '../../data/repositories'
-import {
-  checkCompleteness,
-  checkOverlappingTimeRanges,
-  isQuestionVisible,
-} from '../../core/formEngine'
-import { DAY_RATING_LABELS } from '../../core/colors'
-import { getStickerById, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
-import { generateUUIDv7 } from '../../core/ids'
-import { getLocalTimeZone } from '../../core/logicalDay'
-import { LIMITS } from '../../core/limits'
-
-import { YesNoWidget } from '../widgets/YesNoWidget'
-import { ScaleWidget } from '../widgets/ScaleWidget'
-import { NumberWidget } from '../widgets/NumberWidget'
-import { TextWidget } from '../widgets/TextWidget'
-import { TimeRangeWidget } from '../widgets/TimeRangeWidget'
-import { LibraryWidget } from '../widgets/LibraryWidget'
+import React, { useState } from 'react'
+import { X, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import { getStickerById } from '../../core/stickers'
+import { useSetting } from '../hooks/useSetting'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
+import { useNightlyForm } from './useNightlyForm'
+import { DayHeaderStep } from './DayHeaderStep'
+import { FormBentoGrid } from './FormBentoGrid'
 
 interface NightlyFormModalProps {
   isOpen: boolean
-  date: string // Logical date YYYY-MM-DD
+  date: string
   chapterId: string
   todayLogicalDate: string
   readOnly?: boolean
@@ -68,389 +23,52 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   isOpen,
   date,
   chapterId,
-  todayLogicalDate: _todayLogicalDate,
+  todayLogicalDate,
   readOnly = false,
   lockedClosed = false,
   timeFormat = '12h',
   onClose,
   onSaved,
 }) => {
-  // STOPGAP: NightlyFormModal redesigned in Feature 1
-  const [step, setStep] = useState<'header' | 'questions'>('header')
-  const [isReadOnly, setIsReadOnly] = useState<boolean>(readOnly || lockedClosed)
-
-  // Day header state
-  const [title, setTitle] = useState('')
-  const [highlights, setHighlights] = useState('')
-  const [stickerId, setStickerId] = useState<string | undefined>(undefined)
-  const [dayRating, setDayRating] = useState<DayRating | undefined>(undefined)
   const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false)
-  const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
+  const [dayIdentifiers] = useSetting('dayIdentifiers')
+  const [modules] = useSetting('modules')
 
-  // Form schema state
-  const [sections, setSections] = useState<Section[]>([])
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [parts, setParts] = useState<Part[]>([])
-
-  // Cycle state
-  const [activeCycle, setActiveCycle] = useState<Cycle | null>(null)
-
-  // Answers state: partId -> instance -> AnswerValue
-  const [answersMap, setAnswersMap] = useState<Record<string, Record<number, AnswerValue>>>({})
-  const [existingAnswerMeta, setExistingAnswerMeta] = useState<
-    Record<string, Record<number, { id: string; createdAt: number }>>
-  >({})
-  const [repeatingSessions, setRepeatingSessions] = useState<Record<string, number[]>>({}) // questionId -> instance numbers
-  const [activeSessionIndex, setActiveSessionIndex] = useState<Record<string, number>>({}) // questionId -> active dot index
-
-  // Existing day check & change diff tracking
-  const [existingDayRecord, setExistingDayRecord] = useState<Day | null>(null)
-  const [initialSnapshotJson, setInitialSnapshotJson] = useState<string>('')
-
-  const isBackfill = date < _todayLogicalDate
-
-  const formRepo = useMemo(() => new FormRepository(), [])
-  const dayRepo = useMemo(() => new DayRepository(), [])
-  const cycleRepo = useMemo(() => new CycleRepository(), [])
-
-  useEffect(() => {
-    setIsReadOnly(readOnly || lockedClosed)
-  }, [readOnly, lockedClosed])
-
-  // 1. Load schema and existing entry or draft
-  useEffect(() => {
-    if (!isOpen) return
-
-    async function loadData() {
-      const [allSecs, allQs, allParts, cycle, customSts] = await Promise.all([
-        formRepo.getSections(date),
-        formRepo.getQuestions(date),
-        formRepo.getParts(date),
-        cycleRepo.getActiveCycle(),
-        loadCustomStickerItems(),
-      ])
-      setCustomStickers(customSts)
-
-      setSections(allSecs)
-      setQuestions(allQs)
-      setParts(allParts)
-      setActiveCycle(cycle || null)
-
-      const initSessions: Record<string, number[]> = {}
-      allQs.forEach((q) => {
-        if (q.repeats) initSessions[q.id] = [0]
-      })
-
-      const existingDay = await dayRepo.getDay(date)
-      if (existingDay) {
-        setExistingDayRecord(existingDay)
-        setTitle(existingDay.title || '')
-        setHighlights(existingDay.highlights || '')
-        setStickerId(existingDay.stickerId)
-        setDayRating(existingDay.dayRating)
-
-        const existingAnswers = await dayRepo.getAnswersForDate(date)
-        const loadedAnswers: Record<string, Record<number, AnswerValue>> = {}
-        const loadedMeta: Record<string, Record<number, { id: string; createdAt: number }>> = {}
-        const loadedSessions: Record<string, Set<number>> = {}
-
-        existingAnswers.forEach((a) => {
-          if (!loadedAnswers[a.partId]) loadedAnswers[a.partId] = {}
-          loadedAnswers[a.partId][a.instance] = a.value
-
-          if (!loadedMeta[a.partId]) loadedMeta[a.partId] = {}
-          loadedMeta[a.partId][a.instance] = { id: a.id, createdAt: a.createdAt }
-
-          if (!loadedSessions[a.questionId]) loadedSessions[a.questionId] = new Set()
-          loadedSessions[a.questionId].add(a.instance)
-        })
-
-        setAnswersMap(loadedAnswers)
-        setExistingAnswerMeta(loadedMeta)
-        const sessionsRecord: Record<string, number[]> = {}
-        Object.entries(loadedSessions).forEach(([qId, insts]) => {
-          sessionsRecord[qId] = Array.from(insts).sort((a, b) => a - b)
-        })
-        setRepeatingSessions({ ...initSessions, ...sessionsRecord })
-        setActiveSessionIndex({})
-
-        // Save baseline snapshot to detect actual edits
-        setInitialSnapshotJson(
-          JSON.stringify({
-            answers: loadedAnswers,
-            title: existingDay.title || '',
-            highlights: existingDay.highlights || '',
-            dayRating: existingDay.dayRating,
-          })
-        )
-      } else {
-        setExistingDayRecord(null)
-        setExistingAnswerMeta({})
-        setInitialSnapshotJson('')
-        const draftKey = `trinqle_draft_${date}`
-        const savedDraft = localStorage.getItem(draftKey)
-        const applyFreshDefaults = () => {
-          // Core yes/no parts start blank (undefined) so user explicitly chooses Yes or No
-          setAnswersMap({})
-          setRepeatingSessions(initSessions)
-          setActiveSessionIndex({})
-          setStep('header')
-        }
-
-        if (savedDraft) {
-          try {
-            const parsed = JSON.parse(savedDraft)
-            setTitle(parsed.title || '')
-            setHighlights(parsed.highlights || '')
-            setStickerId(parsed.stickerId)
-            setDayRating(parsed.dayRating)
-            setAnswersMap(parsed.answers || {})
-            if (parsed.sessions) setRepeatingSessions(parsed.sessions)
-          } catch {
-            applyFreshDefaults()
-          }
-        } else {
-          applyFreshDefaults()
-        }
-      }
-    }
-
-    loadData()
-  }, [isOpen, date, formRepo, dayRepo, cycleRepo])
-
-  // 2. Draft autosaving (only when not editing an existing record)
-  useEffect(() => {
-    if (!isOpen || existingDayRecord || isReadOnly) return
-    const draftKey = `trinqle_draft_${date}`
-    const draft = {
-      title,
-      highlights,
-      stickerId,
-      dayRating,
-      answers: answersMap,
-      sessions: repeatingSessions,
-    }
-    localStorage.setItem(draftKey, JSON.stringify(draft))
-  }, [
+  const form = useNightlyForm({
     isOpen,
-    existingDayRecord,
-    isReadOnly,
     date,
-    title,
-    highlights,
-    stickerId,
-    dayRating,
-    answersMap,
-    repeatingSessions,
-  ])
+    chapterId,
+    todayLogicalDate,
+    readOnly,
+    lockedClosed,
+    onSaved,
+    onClose,
+  })
 
   if (!isOpen) return null
 
-  // Flatten answers map into Answer[]
-  const currentAnswerArray: Answer[] = []
-  Object.entries(answersMap).forEach(([partId, instMap]) => {
-    const part = parts.find((p) => p.id === partId)
-    if (!part) return
-    Object.entries(instMap).forEach(([instStr, val]) => {
-      const inst = parseInt(instStr, 10)
-      currentAnswerArray.push({
-        id: generateUUIDv7(),
-        date,
-        questionId: part.questionId,
-        partId,
-        instance: inst,
-        value: val,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      })
-    })
-  })
-
-  // Completeness verification
-  const completeness = checkCompleteness(
-    { sections, questions, parts },
-    date,
-    currentAnswerArray,
-    Boolean(activeCycle)
-  )
-
-  // Check overlapping time ranges per question (not across unrelated questions)
-  const overlappingQuestionIds = new Set<string>()
-  const timeRangesByQuestion = new Map<string, { start: string; end: string; crossesMidnight: boolean }[]>()
-  for (const a of currentAnswerArray) {
-    if (a.value && typeof a.value === 'object' && 'start' in a.value && 'end' in a.value) {
-      const val = a.value as { start: string; end: string; crossesMidnight?: boolean }
-      const list = timeRangesByQuestion.get(a.questionId) || []
-      list.push({
-        start: val.start,
-        end: val.end,
-        crossesMidnight: Boolean(val.crossesMidnight),
-      })
-      timeRangesByQuestion.set(a.questionId, list)
-    }
-  }
-  for (const [qId, list] of timeRangesByQuestion.entries()) {
-    if (checkOverlappingTimeRanges(list)) {
-      overlappingQuestionIds.add(qId)
-    }
-  }
-
-  const handleAnswerChange = (partId: string, instance: number, value: AnswerValue) => {
-    if (isReadOnly) return
-    setAnswersMap((prev) => ({
-      ...prev,
-      [partId]: {
-        ...(prev[partId] || {}),
-        [instance]: value,
-      },
-    }))
-  }
-
-  const addSession = (qId: string) => {
-    if (isReadOnly) return
-    setRepeatingSessions((prev) => {
-      const existing = prev[qId] || [0]
-      const nextInst = existing.length > 0 ? Math.max(...existing) + 1 : 0
-      return { ...prev, [qId]: [...existing, nextInst] }
-    })
-  }
-
-  const removeSession = (qId: string, instance: number) => {
-    if (isReadOnly) return
-    setRepeatingSessions((prev) => {
-      const existing = prev[qId] || [0]
-      if (existing.length <= 1) return prev
-      return { ...prev, [qId]: existing.filter((i) => i !== instance) }
-    })
-
-    setAnswersMap((prev) => {
-      const updated = { ...prev }
-      const qParts = parts.filter((p) => p.questionId === qId)
-      qParts.forEach((p) => {
-        if (updated[p.id]) {
-          const nextInstMap = { ...updated[p.id] }
-          delete nextInstMap[instance]
-          updated[p.id] = nextInstMap
-        }
-      })
-      return updated
-    })
-  }
-
-  const handleSave = async () => {
-    if (isReadOnly) {
-      onClose()
-      return
-    }
-
-    const now = Date.now()
-    const finalAnswers: Answer[] = []
-    const finalLinks: AnswerLink[] = []
-
-    Object.entries(answersMap).forEach(([partId, instMap]) => {
-      const part = parts.find((p) => p.id === partId)
-      if (!part) return
-
-      Object.entries(instMap).forEach(([instStr, val]) => {
-        const inst = parseInt(instStr, 10)
-        if (val === undefined || val === null) return
-
-        const priorMeta = existingAnswerMeta[partId]?.[inst]
-        const ansId = priorMeta?.id || generateUUIDv7(now)
-        finalAnswers.push({
-          id: ansId,
-          date,
-          questionId: part.questionId,
-          partId,
-          instance: inst,
-          value: val,
-          createdAt: priorMeta?.createdAt ?? now,
-          updatedAt: now,
-        })
-
-        if (part.kind === 'library') {
-          const libId = (part.config as Partial<LibraryConfig> | undefined)?.libraryId || ''
-          const idList = Array.isArray(val)
-            ? val
-            : typeof val === 'string' && val.trim()
-              ? [val.trim()]
-              : []
-          idList.forEach((itemId) => {
-            if (typeof itemId === 'string' && itemId) {
-              finalLinks.push({
-                id: generateUUIDv7(now),
-                answerId: ansId,
-                date,
-                libraryId: libId,
-                itemId,
-                createdAt: now,
-                updatedAt: now,
-              })
-            }
-          })
-        }
-      })
-    })
-
-    // Check if actual diffs occurred
-    const currentSnapshotJson = JSON.stringify({
-      answers: answersMap,
-      title: title.trim(),
-      highlights: highlights.trim(),
-      dayRating,
-    })
-    const hasActualChanges =
-      Boolean(existingDayRecord) &&
-      initialSnapshotJson !== '' &&
-      initialSnapshotJson !== currentSnapshotJson
-
-    const dayRecord: Day = {
-      date,
-      chapterId,
-      title: title.trim() || undefined,
-      highlights: highlights.trim() || undefined,
-      stickerId,
-      dayRating,
-      backfilled: existingDayRecord ? existingDayRecord.backfilled : isBackfill,
-      filledAt: existingDayRecord ? existingDayRecord.filledAt : now,
-      editedAt: hasActualChanges ? now : existingDayRecord?.editedAt,
-      updatedAt: now,
-      tz: getLocalTimeZone(),
-    }
-
-    await dayRepo.saveDay(dayRecord, finalAnswers, finalLinks)
-    localStorage.removeItem(`trinqle_draft_${date}`)
-    onSaved()
-    onClose()
-  }
-
-  const allVisibleQuestions = questions.filter(
-    (q) =>
-      !q.parentId &&
-      isQuestionVisible(q, { sections, questions, parts }, currentAnswerArray, date, Boolean(activeCycle))
-  )
-
-  const selectedSticker = stickerId ? getStickerById(stickerId, customStickers) : undefined
+  const selectedSticker = form.stickerId
+    ? getStickerById(form.stickerId, form.customStickers)
+    : undefined
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-5 bg-black/60 backdrop-blur-xs">
       <div className="w-full max-w-md max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl animate-scale-up">
-        {/* Modal Top Bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           <div className="flex items-center space-x-2">
             <span className="text-sm font-bold text-[var(--color-ink)]">{date}</span>
-            {isBackfill && (
+            {form.isBackfill && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 font-bold border border-amber-400">
                 Backfill
               </span>
             )}
-            {/* Edited tag: ONLY show if previously modified and saved (Item 6) */}
-            {existingDayRecord?.editedAt && (
+            {form.existingDayRecord?.editedAt && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-accent2)]/20 text-[var(--color-ink)] font-bold border border-[var(--color-accent2)]">
                 Edited
               </span>
             )}
-            {isReadOnly && (
+            {form.isReadOnly && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-line)] text-[var(--color-ink-soft)] font-semibold">
                 {lockedClosed ? 'Archived (Read-Only)' : 'Browse Mode'}
               </span>
@@ -458,27 +76,22 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           </div>
 
           <div className="flex items-center space-x-1.5">
-            {/* Small Edit button to switch from Browse into Edit Mode (hidden if chapter closed) */}
-            {isReadOnly && !lockedClosed && (
+            {form.isReadOnly && !lockedClosed && (
               <button
                 type="button"
-                onClick={() => setIsReadOnly(false)}
+                onClick={() => form.setIsReadOnly(false)}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 shadow-xs"
-                title="Switch to Edit Mode"
               >
                 <Pencil size={11} />
                 <span>Edit</span>
               </button>
             )}
 
-            {/* Direct Save Button in Header when in Edit Mode */}
-            {!isReadOnly && existingDayRecord && (
+            {!form.isReadOnly && form.existingDayRecord && (
               <button
                 type="button"
-                disabled={!completeness.complete}
-                onClick={handleSave}
-                className="flex items-center space-x-1 px-3 py-1 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95 shadow-xs disabled:opacity-50"
-                title="Save changes"
+                onClick={form.attemptSave}
+                className="flex items-center space-x-1 px-3 py-1 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95 shadow-xs"
               >
                 <Check size={12} />
                 <span>Save</span>
@@ -488,6 +101,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close form"
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] active:scale-95"
             >
               <X size={20} />
@@ -495,610 +109,75 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           </div>
         </div>
 
-        {/* Step Navigation Tabs (Summary vs Questions) */}
-        <div className="flex items-center border-b border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-1.5 gap-2">
-          <button
-            type="button"
-            onClick={() => setStep('header')}
-            className={`py-1 px-3 rounded-full text-xs font-bold transition-all ${
-              step === 'header'
-                ? 'bg-[var(--color-bg)] text-[var(--color-accent)] border border-[var(--color-line)]'
-                : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-            }`}
-          >
-            Day Summary
-          </button>
-          <button
-            type="button"
-            onClick={() => setStep('questions')}
-            className={`py-1 px-3 rounded-full text-xs font-bold transition-all ${
-              step === 'questions'
-                ? 'bg-[var(--color-bg)] text-[var(--color-accent)] border border-[var(--color-line)]'
-                : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-            }`}
-          >
-            Questions ({sections.length} sections)
-          </button>
-        </div>
+        {/* Validation nudge banner when Save is pressed with incomplete core parts */}
+        {form.validationMessage && (
+          <div className="px-4 py-1.5 bg-[var(--color-accent)]/12 border-b border-[var(--color-accent)]/30 text-[11px] font-semibold text-[var(--color-accent)]">
+            {form.validationMessage}
+          </div>
+        )}
 
-        {/* Modal Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {step === 'header' ? (
-            /* STEP 1: DAY HEADER */
-            <div className="space-y-4">
-              <div className="text-center space-y-1">
-                <h2 className="text-base font-bold text-[var(--color-ink)]">
-                  {isReadOnly ? 'Day Summary' : 'How was your day?'}
-                </h2>
-                <p className="text-xs text-[var(--color-ink-soft)]">
-                  {isReadOnly
-                    ? 'Reviewing recorded journal entry for this date.'
-                    : 'Fill the day header and pick your logging mode.'}
-                </p>
-              </div>
-
-              {/* Title & One-liner Input */}
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                      Day Headline
-                    </label>
-                    {title.length >= Math.floor(LIMITS.DAY_TITLE * 0.85) && (
-                      <span className="text-[10px] text-[var(--color-ink-soft)]">
-                        {title.length}/{LIMITS.DAY_TITLE}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.DAY_TITLE}
-                    placeholder="e.g. Rainy cafe morning & deep focus"
-                    value={title}
-                    disabled={isReadOnly}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] font-semibold text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                      Highlights
-                    </label>
-                    {highlights.length >= Math.floor(LIMITS.DAY_HIGHLIGHTS * 0.85) && (
-                      <span className="text-[10px] text-[var(--color-ink-soft)]">
-                        {highlights.length}/{LIMITS.DAY_HIGHLIGHTS}
-                      </span>
-                    )}
-                  </div>
-                  <textarea
-                    rows={3}
-                    maxLength={LIMITS.DAY_HIGHLIGHTS}
-                    placeholder="What happened today?"
-                    value={highlights}
-                    disabled={isReadOnly}
-                    onChange={(e) => setHighlights(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
-                  />
-                </div>
-              </div>
-
-              {/* STOPGAP: 5-block Day Rating (Feature 1 replaces with sticker faces) */}
-              <div className="p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border border-[var(--color-line)] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[var(--color-ink)]">
-                    Day Rating
-                  </span>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs font-bold text-[var(--color-accent)]">
-                      {dayRating !== undefined ? DAY_RATING_LABELS[dayRating] : 'Unrated'}
-                    </span>
-                    {dayRating !== undefined && !isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => setDayRating(undefined)}
-                        className="text-[10px] text-[var(--color-ink-soft)] hover:underline"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {([1, 2, 3, 4, 5] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => setDayRating(r)}
-                      className={`py-2 rounded-[var(--radius-m)] border text-[11px] font-semibold transition-all ${
-                        dayRating === r
-                          ? 'bg-[var(--color-accent)] text-white border-transparent'
-                          : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      {DAY_RATING_LABELS[r]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Sticker Picker */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                  Daily Sticker
-                </label>
-                <button
-                  type="button"
-                  disabled={isReadOnly}
-                  onClick={() => setIsStickerPickerOpen(true)}
-                  className="w-full h-12 flex items-center justify-center rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] disabled:opacity-75"
-                >
-                  {selectedSticker ? (
-                    <div className="flex items-center space-x-2">
-                      <img
-                        src={selectedSticker.url}
-                        alt={selectedSticker.name}
-                        className="w-7 h-7 object-contain"
-                      />
-                      <span className="text-xs font-bold text-[var(--color-accent)]">
-                        {selectedSticker.name}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center space-x-1">
-                      <Smile size={16} />
-                      <span>Pick sticker</span>
-                    </div>
-                  )}
-                </button>
-              </div>
-
-              {/* Continue button */}
-              <button
-                type="button"
-                onClick={() => setStep('questions')}
-                className="w-full py-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-sm sticker-button"
-              >
-                Continue to questions
-              </button>
-            </div>
+        {/* Main Scrollable Content */}
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+          {form.step === 'header' ? (
+            <DayHeaderStep
+              isReadOnly={form.isReadOnly}
+              title={form.title}
+              setTitle={form.setTitle}
+              highlights={form.highlights}
+              setHighlights={form.setHighlights}
+              selectedSticker={selectedSticker}
+              onOpenStickerPicker={() => setIsStickerPickerOpen(true)}
+              dayRating={form.dayRating}
+              setDayRating={form.setDayRating}
+              showWordChip={dayIdentifiers.word}
+              showColourChip={dayIdentifiers.colour}
+              wordItemId={form.wordItemId}
+              setWordItemId={form.setWordItemId}
+              wordItems={form.wordItems}
+              onCreateWord={form.addWordItem}
+              colorKey={form.colorKey}
+              setColorKey={form.setColorKey}
+            />
           ) : (
-            /* STEP 2: QUESTIONS */
-            <div className="space-y-4">
-              {/* Render Question Cards */}
-              <div className="space-y-3">
-                {allVisibleQuestions.map((q) => {
-                  const qParts = parts.filter((p) => p.questionId === q.id)
-                  const gatePart = qParts.find((p) => p.gate)
-                  const gateValue = answersMap[gatePart?.id || '']?.[0]
-                  const isGateOn = gateValue === true
-
-                  const sessions = q.repeats ? repeatingSessions[q.id] || [0] : [0]
-                  const hasOverlap = overlappingQuestionIds.has(q.id)
-
-                  const hasCorePart = qParts.some((p) => p.level === 'core')
-                  const libraryParts = qParts.filter(
-                    (p) => !p.gate && p.kind === 'library'
-                  )
-                  const otherParts = qParts.filter(
-                    (p) => !p.gate && p.kind !== 'library'
-                  )
-                  const hasMultipleLibraryParts = libraryParts.length > 1
-
-                  return (
-                    <div
-                      id={`question-${q.id}`}
-                      key={q.id}
-                      className={`sticker-card p-4 space-y-3 min-w-0 overflow-hidden ${
-                        hasCorePart ? 'border-l-4 border-l-[var(--color-accent)]' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2">
-                          <h4 className="font-bold text-sm text-[var(--color-ink)]">
-                            {q.label}
-                          </h4>
-                          {hasCorePart && (
-                            <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--color-accent)]/15 text-[var(--color-accent)] tracking-wider uppercase">
-                              Core
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Large readable Add Session Button (Item 9) */}
-                        {q.repeats && (!gatePart || isGateOn) && !isReadOnly && (
-                          <button
-                            type="button"
-                            onClick={() => addSession(q.id)}
-                            className="flex items-center space-x-1 px-3 py-1 rounded-full bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-xs font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 shadow-xs"
-                          >
-                            <Plus size={12} />
-                            <span>Add Session</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {hasOverlap && (
-                        <div className="flex items-center space-x-1.5 p-2 rounded-lg bg-[var(--color-warn)]/15 border border-[var(--color-warn)] text-[var(--color-ink)] text-[11px]">
-                          <AlertTriangle size={14} className="text-[var(--color-warn)] shrink-0" />
-                          <span>Note: Time ranges for this question overlap.</span>
-                        </div>
-                      )}
-
-                      {/* Render Gate Part if present */}
-                      {gatePart && (
-                        <div
-                          className={
-                            completeness.missingPartIds.includes(gatePart.id)
-                              ? 'rounded-lg p-1 bg-[var(--color-danger)]/10 border border-[var(--color-danger)]'
-                              : ''
-                          }
-                        >
-                          <YesNoWidget
-                            label={gatePart.label}
-                            value={typeof gateValue === 'boolean' ? gateValue : undefined}
-                            required={gatePart.level === 'core'}
-                            disabled={isReadOnly}
-                            onChange={(val) => handleAnswerChange(gatePart.id, 0, val ?? false)}
-                          />
-                        </div>
-                      )}
-
-                      {/* Horizontally Swipeable Sessions (F2: snap + no overflow + active dots) */}
-                      {(!gatePart || isGateOn) && (
-                        <div className="space-y-1.5 min-w-0">
-                          <div
-                            onScroll={(e) => {
-                              if (!q.repeats || sessions.length <= 1) return
-                              const el = e.currentTarget
-                              const width = el.clientWidth || 1
-                              const idx = Math.min(
-                                sessions.length - 1,
-                                Math.max(0, Math.round(el.scrollLeft / width))
-                              )
-                              setActiveSessionIndex((prev) =>
-                                prev[q.id] === idx ? prev : { ...prev, [q.id]: idx }
-                              )
-                            }}
-                            className="flex flex-row w-full overflow-x-auto snap-x snap-mandatory gap-3 pb-2 scrollbar-thin"
-                          >
-                            {sessions.map((instance, sIdx) => (
-                              <div
-                                key={instance}
-                                className={
-                                  q.repeats && sessions.length > 1
-                                    ? 'w-full flex-none min-w-0 snap-center overflow-hidden p-3 bg-[var(--color-bg)]/60 rounded-[var(--radius-m)] border border-[var(--color-line)] space-y-2 shadow-xs'
-                                    : 'w-full min-w-0 space-y-2'
-                                }
-                              >
-                                {/* Session Top Bar: Plain numeral in top-left (Item 8) */}
-                                {q.repeats && sessions.length > 1 && (
-                                  <div className="flex items-center justify-between pb-1 border-b border-[var(--color-line)]">
-                                    <span className="w-5 h-5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-extrabold text-[var(--color-accent)] flex items-center justify-center">
-                                      {sIdx + 1}
-                                    </span>
-                                    <span className="text-[10px] text-[var(--color-ink-soft)] font-medium">
-                                      Session {sIdx + 1} of {sessions.length}
-                                    </span>
-                                    {!isReadOnly && (
-                                      <button
-                                        type="button"
-                                        onClick={() => removeSession(q.id, instance)}
-                                        className="text-red-400 hover:text-red-600 p-0.5 active:scale-90"
-                                        title="Remove session"
-                                      >
-                                        <Trash2 size={13} />
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-
-                                {/* Two-Column Split Layout for Multiple Library Parts (Item 11) */}
-                                {hasMultipleLibraryParts && (
-                                  <div className="grid grid-cols-2 gap-2 pt-1">
-                                    {libraryParts.map((p) => {
-                                      const val = answersMap[p.id]?.[instance]
-                                      return (
-                                        <div key={p.id}>
-                                          <LibraryWidget
-                                            label={p.label}
-                                            value={val as string | string[] | undefined}
-                                            disabled={isReadOnly}
-                                            config={p.config as LibraryConfig | undefined}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        </div>
-                                      )
-                                    })}
-                                  </div>
-                                )}
-
-                                {/* Other Parts (or single library part) */}
-                                {(hasMultipleLibraryParts ? otherParts : qParts.filter((p) => !p.gate))
-                                  .map((p) => {
-                                    const val = answersMap[p.id]?.[instance]
-                                    const isMissing = completeness.missingPartIds.includes(p.id)
-                                    const isCore = p.level === 'core'
-
-                                    return (
-                                      <div
-                                        key={p.id}
-                                        className={`space-y-1 ${
-                                          isMissing
-                                            ? 'rounded-lg p-2 bg-[var(--color-danger)]/10 border border-[var(--color-danger)]'
-                                            : ''
-                                        }`}
-                                      >
-                                        {p.kind === 'yesno' && (
-                                          <YesNoWidget
-                                            label={p.label}
-                                            value={typeof val === 'boolean' ? val : undefined}
-                                            required={isCore}
-                                            disabled={isReadOnly}
-                                            onChange={(v) =>
-                                              handleAnswerChange(p.id, instance, v ?? false)
-                                            }
-                                          />
-                                        )}
-                                        {p.kind === 'scale' && (
-                                          <ScaleWidget
-                                            label={p.label}
-                                            value={val as number}
-                                            required={isCore}
-                                            disabled={isReadOnly}
-                                            config={p.config as ScaleConfig | undefined}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        )}
-                                        {p.kind === 'number' && (
-                                          <NumberWidget
-                                            label={p.label}
-                                            value={val as number}
-                                            disabled={isReadOnly}
-                                            config={p.config as NumberConfig | undefined}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        )}
-                                        {p.kind === 'text' && (
-                                          <TextWidget
-                                            label={p.label}
-                                            value={(val as string) ?? ''}
-                                            maxLength={
-                                              (p.config as Partial<TextConfig> | undefined)?.multiline
-                                                ? LIMITS.LONG_TEXT
-                                                : LIMITS.SHORT_TEXT
-                                            }
-                                            disabled={isReadOnly}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        )}
-                                        {p.kind === 'timerange' && (
-                                          <TimeRangeWidget
-                                            label={p.label}
-                                            value={val as TimeRangeValue | undefined}
-                                            date={date}
-                                            timeFormat={timeFormat}
-                                            snapMinutes={
-                                              (p.config as Partial<TimeRangeConfig> | undefined)?.snapMinutes ?? 5
-                                            }
-                                            disabled={isReadOnly}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        )}
-                                        {!hasMultipleLibraryParts && p.kind === 'library' && (
-                                          <LibraryWidget
-                                            label={p.label}
-                                            value={val as string | string[] | undefined}
-                                            disabled={isReadOnly}
-                                            config={p.config as LibraryConfig | undefined}
-                                            onChange={(v) => handleAnswerChange(p.id, instance, v)}
-                                          />
-                                        )}
-                                      </div>
-                                    )
-                                  })}
-
-                                {/* Nested Sub-questions per session instance (PRD F7, e.g. Dream per Sleep block) */}
-                                {questions
-                                  .filter(
-                                    (sq) =>
-                                      sq.parentId === q.id &&
-                                      isQuestionVisible(
-                                        sq,
-                                        { sections, questions, parts },
-                                        currentAnswerArray,
-                                        date,
-                                        Boolean(activeCycle),
-                                        instance
-                                      )
-                                  )
-                                  .map((sq) => {
-                                    const sqParts = parts.filter((sp) => sp.questionId === sq.id)
-                                    if (sqParts.length === 0) return null
-                                    const sqGate = sqParts.find((sp) => sp.gate)
-                                    const sqGateOn = !sqGate || answersMap[sqGate.id]?.[instance] === true
-
-                                    return (
-                                      <div
-                                        key={`${sq.id}-${instance}`}
-                                        className="mt-2 pt-2 pl-3 border-l-2 border-[var(--color-accent)]/40 space-y-2"
-                                      >
-                                        <span className="text-xs font-bold text-[var(--color-ink)] block">
-                                          {sq.label}
-                                        </span>
-                                        {sqGate && (
-                                          <div
-                                            className={
-                                              completeness.missingPartIds.includes(sqGate.id)
-                                                ? 'rounded-lg p-1 bg-[var(--color-danger)]/10 border border-[var(--color-danger)]'
-                                                : ''
-                                            }
-                                          >
-                                            <YesNoWidget
-                                              label={sqGate.label}
-                                              value={
-                                                typeof answersMap[sqGate.id]?.[instance] === 'boolean'
-                                                  ? (answersMap[sqGate.id][instance] as boolean)
-                                                  : undefined
-                                              }
-                                              required={sqGate.level === 'core'}
-                                              disabled={isReadOnly}
-                                              onChange={(v) =>
-                                                handleAnswerChange(sqGate.id, instance, v ?? false)
-                                              }
-                                            />
-                                          </div>
-                                        )}
-                                        {sqGateOn &&
-                                          sqParts
-                                            .filter((sp) => !sp.gate)
-                                            .map((sp) => {
-                                              const spVal = answersMap[sp.id]?.[instance]
-                                              const spMissing = completeness.missingPartIds.includes(sp.id)
-                                              return (
-                                                <div
-                                                  key={sp.id}
-                                                  className={
-                                                    spMissing
-                                                      ? 'rounded-lg p-2 bg-[var(--color-danger)]/10 border border-[var(--color-danger)]'
-                                                      : ''
-                                                  }
-                                                >
-                                                  {sp.kind === 'yesno' && (
-                                                    <YesNoWidget
-                                                      label={sp.label}
-                                                      value={typeof spVal === 'boolean' ? spVal : undefined}
-                                                      required={sp.level === 'core'}
-                                                      disabled={isReadOnly}
-                                                      onChange={(v) =>
-                                                        handleAnswerChange(sp.id, instance, v ?? false)
-                                                      }
-                                                    />
-                                                  )}
-                                                  {sp.kind === 'scale' && (
-                                                    <ScaleWidget
-                                                      label={sp.label}
-                                                      value={spVal as number}
-                                                      required={sp.level === 'core'}
-                                                      disabled={isReadOnly}
-                                                      config={sp.config as ScaleConfig | undefined}
-                                                      onChange={(v) => handleAnswerChange(sp.id, instance, v)}
-                                                    />
-                                                  )}
-                                                  {sp.kind === 'number' && (
-                                                    <NumberWidget
-                                                      label={sp.label}
-                                                      value={spVal as number}
-                                                      disabled={isReadOnly}
-                                                      config={sp.config as NumberConfig | undefined}
-                                                      onChange={(v) => handleAnswerChange(sp.id, instance, v)}
-                                                    />
-                                                  )}
-                                                  {sp.kind === 'text' && (
-                                                    <TextWidget
-                                                      label={sp.label}
-                                                      value={(spVal as string) ?? ''}
-                                                      maxLength={
-                                                        (sp.config as Partial<TextConfig> | undefined)?.multiline
-                                                          ? LIMITS.LONG_TEXT
-                                                          : LIMITS.SHORT_TEXT
-                                                      }
-                                                      disabled={isReadOnly}
-                                                      onChange={(v) => handleAnswerChange(sp.id, instance, v)}
-                                                    />
-                                                  )}
-                                                  {sp.kind === 'timerange' && (
-                                                    <TimeRangeWidget
-                                                      label={sp.label}
-                                                      value={spVal as TimeRangeValue | undefined}
-                                                      date={date}
-                                                      timeFormat={timeFormat}
-                                                      snapMinutes={
-                                                        (sp.config as Partial<TimeRangeConfig> | undefined)?.snapMinutes ?? 5
-                                                      }
-                                                      disabled={isReadOnly}
-                                                      onChange={(v) => handleAnswerChange(sp.id, instance, v)}
-                                                    />
-                                                  )}
-                                                  {sp.kind === 'library' && (
-                                                    <LibraryWidget
-                                                      label={sp.label}
-                                                      value={spVal as string | string[] | undefined}
-                                                      disabled={isReadOnly}
-                                                      config={sp.config as LibraryConfig | undefined}
-                                                      onChange={(v) => handleAnswerChange(sp.id, instance, v)}
-                                                    />
-                                                  )}
-                                                </div>
-                                              )
-                                            })}
-                                      </div>
-                                    )
-                                  })}
-                              </div>
-                            ))}
-                          </div>
-                          {/* Swipe indicator dots for repeating sessions */}
-                          {q.repeats && sessions.length > 1 && (
-                            <div className="flex items-center justify-center space-x-1.5 py-0.5">
-                              {sessions.map((_, dotIdx) => {
-                                const isActiveDot = (activeSessionIndex[q.id] ?? 0) === dotIdx
-                                return (
-                                  <span
-                                    key={dotIdx}
-                                    className={`h-1.5 rounded-full transition-all ${
-                                      isActiveDot
-                                        ? 'w-4 bg-[var(--color-accent)]'
-                                        : 'w-1.5 bg-[var(--color-accent)]/35'
-                                    }`}
-                                  />
-                                )
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-
-              {/* Forgot to log period start quick-action chip (Section 6, 3B) */}
-              {!activeCycle && !isReadOnly && (
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const newC = await cycleRepo.startCycle(date)
-                      setActiveCycle(newC)
-                    }}
-                    className="flex items-center space-x-1 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold active:scale-95 shadow-xs"
-                  >
-                    <Droplets size={12} className="text-rose-500" />
-                    <span>Forgot to log period start?</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <FormBentoGrid
+              sections={form.sections}
+              questions={form.questions}
+              parts={form.parts}
+              currentAnswerArray={form.currentAnswerArray}
+              answersMap={form.answersMap}
+              repeatingSessions={form.repeatingSessions}
+              activeSessionIndex={form.activeSessionIndex}
+              setActiveSessionIndex={form.setActiveSessionIndex}
+              date={date}
+              cycleActive={form.cycleActive}
+              chapterBounds={form.chapterBounds}
+              timeFormat={timeFormat}
+              isReadOnly={form.isReadOnly}
+              showCycleChip={modules.cycle}
+              overlappingQuestionIds={form.overlappingQuestionIds}
+              pulsingPartId={form.pulsingPartId}
+              onAnswerChange={form.handleAnswerChange}
+              onAddSession={form.addSession}
+              onRemoveSession={form.removeSession}
+              onStartCycle={form.handleStartCycle}
+            />
           )}
         </div>
 
-        {/* Modal Bottom Action Bar */}
+        {/* Bottom Action Bar */}
         <div className="p-3 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
-          {step === 'questions' ? (
+          {form.step === 'questions' ? (
             <div className="flex items-center space-x-2">
               <button
                 type="button"
-                onClick={() => setStep('header')}
+                onClick={() => form.setStep('header')}
                 className="py-2.5 px-4 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-xs text-[var(--color-ink)] flex items-center space-x-1 active:scale-95"
               >
                 <ChevronLeft size={16} />
                 <span>Back</span>
               </button>
 
-              {isReadOnly ? (
+              {form.isReadOnly ? (
                 <button
                   type="button"
                   onClick={onClose}
@@ -1109,36 +188,30 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               ) : (
                 <button
                   type="button"
-                  disabled={!completeness.complete}
-                  onClick={handleSave}
-                  className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button disabled:opacity-50 disabled:shadow-none"
+                  onClick={form.attemptSave}
+                  className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button active:scale-95"
                 >
-                  {completeness.complete
-                    ? existingDayRecord
-                      ? 'Save changes'
-                      : 'Save tonight'
-                    : 'Answer required core questions'}
+                  {form.existingDayRecord ? 'Save changes' : 'Save tonight'}
                 </button>
               )}
             </div>
           ) : (
             <div className="flex items-center space-x-2">
-              {existingDayRecord && !isReadOnly && (
+              {form.existingDayRecord && !form.isReadOnly && (
                 <button
                   type="button"
-                  disabled={!completeness.complete}
-                  onClick={handleSave}
-                  className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button active:scale-95 disabled:opacity-50"
+                  onClick={form.attemptSave}
+                  className="py-2.5 px-4 rounded-[var(--radius-pill)] border-2 border-[var(--color-accent)] bg-[var(--color-surface)] font-bold text-xs text-[var(--color-accent)] active:scale-95"
                 >
                   Save changes
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setStep('questions')}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-xs text-[var(--color-ink)] flex items-center justify-center space-x-1 active:scale-95"
+                onClick={() => form.setStep('questions')}
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
               >
-                <span>Continue to questions</span>
+                <span>Continue to form</span>
                 <ChevronRight size={16} />
               </button>
             </div>
@@ -1146,17 +219,17 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
         </div>
       </div>
 
-      {/* Sticker Picker Modal */}
+      {/* Image-only Sticker Picker Modal */}
       <StickerPickerModal
         isOpen={isStickerPickerOpen}
-        selectedStickerId={stickerId}
+        selectedStickerId={form.stickerId}
         onClose={() => {
           setIsStickerPickerOpen(false)
-          loadCustomStickerItems().then(setCustomStickers).catch(() => {})
+          form.reloadStickers()
         }}
         onSelectSticker={(id) => {
-          setStickerId(id)
-          loadCustomStickerItems().then(setCustomStickers).catch(() => {})
+          form.setStickerId(id)
+          form.reloadStickers()
         }}
       />
     </div>

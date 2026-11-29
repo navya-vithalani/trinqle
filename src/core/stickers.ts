@@ -8,8 +8,13 @@ import moon from '../assets/stickers/moon.svg'
 import mushroom from '../assets/stickers/mushroom.svg'
 import rainbow from '../assets/stickers/rainbow.svg'
 import sparkle from '../assets/stickers/sparkle.svg'
-import star from '../assets/stickers/star.svg'
+import sparkStar from '../assets/stickers/star.svg'
 import sun from '../assets/stickers/sun.svg'
+import face1 from '../assets/stickers/face-1.svg'
+import face2 from '../assets/stickers/face-2.svg'
+import face3 from '../assets/stickers/face-3.svg'
+import face4 from '../assets/stickers/face-4.svg'
+import face5 from '../assets/stickers/face-5.svg'
 
 import { db as defaultDb, type TrinqleDB } from '../data/db'
 import type { Sticker } from '../data/types'
@@ -35,8 +40,23 @@ export const BUILTIN_STICKERS: StickerItem[] = [
   { id: 'mushroom', name: 'Mushroom', url: mushroom, builtin: true },
   { id: 'rainbow', name: 'Rainbow', url: rainbow, builtin: true },
   { id: 'sparkle', name: 'Sparkle', url: sparkle, builtin: true },
-  { id: 'star', name: 'Star', url: star, builtin: true },
+  { id: 'star', name: 'Star', url: sparkStar, builtin: true },
   { id: 'sun', name: 'Sun', url: sun, builtin: true },
+]
+
+export interface RatingFaceSticker {
+  rating: 1 | 2 | 3 | 4 | 5
+  id: string
+  label: string
+  url: string
+}
+
+export const RATING_FACE_STICKERS: RatingFaceSticker[] = [
+  { rating: 1, id: 'face-1', label: 'Awful', url: face1 },
+  { rating: 2, id: 'face-2', label: 'Low', url: face2 },
+  { rating: 3, id: 'face-3', label: 'Okay', url: face3 },
+  { rating: 4, id: 'face-4', label: 'Good', url: face4 },
+  { rating: 5, id: 'face-5', label: 'Great', url: face5 },
 ]
 
 export function stickerRecordToItem(record: Sticker): StickerItem | null {

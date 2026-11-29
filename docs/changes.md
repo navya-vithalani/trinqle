@@ -62,3 +62,23 @@ This file tracks major implementation milestones after v1.0.0.
   - Added `getChaptersCount()` (`ChapterRepository.ts`) and `getTotalDaysCount()` (`DayRepository.ts`) so `HomeScreen.tsx`, `ImportDialog.tsx`, and `ProfileScreen.tsx` no longer import `db`.
 - **Documentation (`docs/code-map.md`):**
   - Created folder-level codebase and layering map.
+
+---
+
+## Feature 1: Form Engine & Nightly Form
+
+### Engine, Metrics & Face Stickers
+- **5 Face Rating Stickers (`src/assets/stickers/face-1.svg`..`face-5.svg`, `src/core/stickers.ts`):**
+  - Created 5 custom SVG rating faces matching the sticker art style (`Awful`, `Low`, `Okay`, `Good`, `Great`), exported as `RATING_FACE_STICKERS` for both Day Header ratings and `ScaleWidget` (`faces`).
+- **Metrics Engine (`src/core/metrics/calculator.ts`):**
+  - Deleted rules in `buildDailyMetricsTable` that converted unanswered `core` parts (`yesno`, `text`, `library`) into `0` on saved days — unanswered parts consistently stay `null` (`isMissing: true`).
+- **Per-Date Cycle & Chapter Bounds Evaluation (`src/ui/form/useNightlyForm.ts`):**
+  - Evaluates `cycleActive` strictly for the form's logical `date` across recorded cycles and passes active `chapterBounds` (`startDate` and `plannedEndDate` or `endDate`) to visibility and completeness checks.
+
+### Modular Nightly Form & Bento Layout (`src/ui/form/`, `src/ui/widgets/`)
+- Split monolithic `NightlyFormModal.tsx` (~1,160 lines) into focused modules:
+  - `useNightlyForm.ts`: loading, ephemeral unsaved draft recovery, completeness + overlap checking, scroll-and-pulse missing core part validation on Save, and transactional persistence (`Day` including `wordItemId`/`colorKey`, `Answer[]`, `AnswerLink[]`).
+  - `DayHeaderStep.tsx`: 1/4 sticker tile (image-only `StickerPickerModal` without captions) + 3/4 headline input, larger journal-styled Highlights box (5,000 chars), 5-face Day Rating row (selected face enlarges while others dim), optional **Word** chip (Words library search + inline `"Add new word"`) and **Colour** chip (12 named swatches) shown when enabled in Settings, and a single **Continue to form** button (removed duplicate step navigation tabs).
+  - `FormPartTile.tsx`, `QuestionBox.tsx`, `FormBentoGrid.tsx`: 6-column CSS grid dense Bento layout (`timerange` tall vertical 24h bar anchored at `03:00` or earlier start hour rounded down; `yesno` & `number` small; `scale` medium with `stars`, `blocks`, `faces`, `slider` normalized `0..10`; `library` half width; `text` wide), nested sub-question boxes, and compact section dividers.
+  - Core part glow & save guidance (`src/index.css`, widgets): Core part labels use accent color + semibold weight with subtle 3s pulsing glow (`text-shadow: 0 0 8px`, static under `prefers-reduced-motion`); removed `"Required"`, `"Tap to check"`, and red/amber required borders. Pressing Save with missing core parts scrolls to and pulses the first missing part label.
+- **Dev Tools (`src/ui/screens/ProfileScreen.tsx`):** Added temporary dev toggles for `Word chip`, `Colour chip`, and `Cycle module` inside the Dev Tools card (until Feature 5 Settings UI).

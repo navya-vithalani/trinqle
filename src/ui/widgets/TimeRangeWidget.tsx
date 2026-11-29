@@ -11,6 +11,8 @@ interface TimeRangeWidgetProps {
   snapMinutes?: number
   onChange: (val: TimeRangeValue) => void
   disabled?: boolean
+  isCore?: boolean
+  isPulsing?: boolean
 }
 
 /**
@@ -604,6 +606,8 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   snapMinutes = 5,
   onChange,
   disabled,
+  isCore,
+  isPulsing,
 }) => {
   const hasValue = Boolean(value && value.start && value.end)
   const [start, setStart] = useState(value?.start || '16:00')
@@ -639,102 +643,91 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   }
 
   // Dynamic 24-hour vertical axis:
-  // Standard axis runs 3:00 AM to 3:00 AM (180 min from midnight).
-  // If start is before 3:00 AM on previous day (e.g. 21:00 = 9:00 PM),
-  // shift the 24-hour window anchor to start time.
+  // Starts at 03:00 (180 min) by default; if session starts earlier, rounds down to hour.
   const sMin = timeToMinutes(start)
-  let axisStartMin = 180 // 3:00 AM
-  if (startDayOffset < 0 || sMin < 180) {
-    axisStartMin = sMin // Shift axis anchor dynamically
+  let axisStartMin = 180 // 03:00
+  if (hasValue && (startDayOffset < 0 || sMin < 180)) {
+    axisStartMin = Math.floor(sMin / 60) * 60
   }
 
-  // Calculate relative top & height percentage on vertical bar
   let normStartMin = sMin - axisStartMin
   if (normStartMin < 0) normStartMin += 1440
   const topPct = (normStartMin / 1440) * 100
   const heightPct = Math.min(100 - topPct, (durationMinutes / 1440) * 100)
 
-  const startDayLabel = getDayAbbrev(date, startDayOffset)
-  const endDayLabel = getDayAbbrev(date, 0)
+  const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
+    isPulsing ? 'core-label-nudge' : ''
+  }`
 
   return (
-    <div className="py-2.5 space-y-2 min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-[var(--color-ink)]">{label}</span>
-        {hasValue ? (
-          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
+    <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col justify-between gap-1.5 min-w-0">
+      <div className="min-w-0 space-y-0.5">
+        <span className={`text-xs leading-tight block truncate ${labelClass}`}>{label}</span>
+        {hasValue && (
+          <span className="text-[10px] font-bold text-[var(--color-accent)] block">
             {formatMinutesToHours(durationMinutes)}
-          </span>
-        ) : (
-          <span className="text-[11px] font-medium text-[var(--color-ink-soft)] shrink-0">
-            Not set
           </span>
         )}
       </div>
 
-      {/* Vertical Summary Bar (Clickable to open Dual-Clock pop-up) */}
+      {/* Tall vertical 24-hour bar tile (tapping opens clock editor) */}
       {!hasValue ? (
-        <div
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          disabled={disabled}
           aria-label={`Set time range for ${label}`}
           onClick={() => !disabled && setIsModalOpen(true)}
-          className="w-full flex items-center justify-center gap-2 p-4 rounded-[var(--radius-m)] bg-[var(--color-bg)]/60 border-2 border-dashed border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)] cursor-pointer hover:border-[var(--color-accent)]/60 transition-all select-none active:scale-[0.99]"
+          className="flex-1 min-h-[7rem] flex items-center justify-center gap-2 p-2 rounded-[var(--radius-s)] bg-[var(--color-surface)]/70 border border-dashed border-[var(--color-line)] hover:border-[var(--color-accent)]/60 transition-all active:scale-[0.98]"
         >
-          <Clock size={15} className="text-[var(--color-accent)]" />
-          <span>Tap to set time range</span>
-        </div>
+          <div className="relative w-3.5 h-24 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] shrink-0">
+            <div className="absolute top-[25%] left-0 right-0 h-[1px] bg-[var(--color-line)]" />
+            <div className="absolute top-[50%] left-0 right-0 h-[1px] bg-[var(--color-line)]" />
+            <div className="absolute top-[75%] left-0 right-0 h-[1px] bg-[var(--color-line)]" />
+          </div>
+          <div className="text-left space-y-1">
+            <Clock size={13} className="text-[var(--color-accent)]" />
+            <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] block leading-tight">
+              Tap to set
+            </span>
+          </div>
+        </button>
       ) : (
-        <div
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          disabled={disabled}
           aria-label={`Time range: ${formatTime12h(start)} to ${formatTime12h(end)}. Click to change.`}
           onClick={() => !disabled && setIsModalOpen(true)}
-          className="w-full flex items-center p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border-2 border-[var(--color-line)] cursor-pointer hover:border-[var(--color-accent)]/60 transition-all select-none active:scale-[0.99]"
+          className="flex-1 min-h-[7rem] flex items-center gap-2 p-2 rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] hover:border-[var(--color-accent)]/60 transition-all active:scale-[0.98] text-left"
         >
-          {/* Dynamic Vertical Bar */}
-          <div className="relative w-8 h-28 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] shrink-0 overflow-hidden shadow-inner">
-            {/* Tick markers */}
-            <div className="absolute top-[25%] left-0 right-0 h-[1px] bg-[var(--color-line)]/50" />
-            <div className="absolute top-[50%] left-0 right-0 h-[1px] bg-[var(--color-line)]/80" />
-            <div className="absolute top-[75%] left-0 right-0 h-[1px] bg-[var(--color-line)]/50" />
-
-            {/* Filled active span */}
+          <div className="relative w-3.5 h-24 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] shrink-0 overflow-hidden">
+            <div className="absolute top-[25%] left-0 right-0 h-[1px] bg-[var(--color-line)]/70" />
+            <div className="absolute top-[50%] left-0 right-0 h-[1px] bg-[var(--color-line)]" />
+            <div className="absolute top-[75%] left-0 right-0 h-[1px] bg-[var(--color-line)]/70" />
             <div
-              className="absolute left-0.5 right-0.5 rounded-full bg-gradient-to-b from-[var(--color-accent)] to-[var(--color-accent2)] shadow-sm"
+              className="absolute left-0.5 right-0.5 rounded-full bg-gradient-to-b from-[var(--color-accent)] to-[var(--color-accent2)]"
               style={{
                 top: `${Math.max(2, topPct)}%`,
-                height: `${Math.max(6, heightPct)}%`,
+                height: `${Math.max(8, heightPct)}%`,
               }}
             />
           </div>
 
-          {/* Visual Readout labels on the right */}
-          <div className="flex-1 ml-4 flex flex-col justify-between h-28 py-0.5 min-w-0">
-            <div className="space-y-0.5">
-              <span className="text-[10px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider block">
-                Start ({startDayLabel})
+          <div className="flex-1 h-24 flex flex-col justify-between min-w-0 text-[10px] leading-tight">
+            <div>
+              <span className="text-[var(--color-ink-soft)] block">
+                {String(Math.floor(axisStartMin / 60)).padStart(2, '0')}:00
               </span>
-              <span className="text-sm font-bold text-[var(--color-ink)]">
+              <span className="font-bold text-[var(--color-ink)] block truncate">
                 {formatTimeByPreference(start, timeFormat)}
               </span>
             </div>
-
-            <div className="flex items-center space-x-1.5 text-[11px] text-[var(--color-ink-soft)] font-medium">
-              <Clock size={12} className="text-[var(--color-accent)]" />
-              <span>Tap bar to scrub or type times</span>
-            </div>
-
-            <div className="space-y-0.5">
-              <span className="text-[10px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider block">
-                End ({endDayLabel})
-              </span>
-              <span className="text-sm font-bold text-[var(--color-ink)]">
+            <div>
+              <span className="font-bold text-[var(--color-ink)] block truncate">
                 {formatTimeByPreference(end, timeFormat)}
               </span>
             </div>
           </div>
-        </div>
+        </button>
       )}
 
       {/* Dual Clock Modal Pop-up */}

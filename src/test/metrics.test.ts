@@ -5,8 +5,9 @@ import {
   calculateStreak,
   calculateScaleNumberStats,
   calculateLibraryStats,
+  buildDailyMetricsTable,
 } from '../core/metrics'
-import type { AnswerLink, Item } from '../data/types'
+import type { AnswerLink, Item, Day, Question, Part } from '../data/types'
 
 describe('Metrics Engine: TimeRange & Hour Bins', () => {
   it('correctly splits an 11 PM to 1 AM session across midnight', () => {
@@ -131,5 +132,42 @@ describe('Metrics Engine: Library Item Stats', () => {
     expect(stats.topItems[0].lastUsed).toBe('2026-05-03')
     expect(stats.topItems[1].name).toBe('Running')
     expect(stats.topItems[1].count).toBe(1)
+  })
+
+  it('keeps unanswered core parts as null (never 0) on saved days', () => {
+    const days: Day[] = [
+      {
+        date: '2026-05-01',
+        chapterId: 'ch_1',
+        backfilled: false,
+        filledAt: 1000,
+        updatedAt: 1000,
+        tz: 'UTC',
+      },
+    ]
+    const questions: Question[] = [
+      {
+        id: 'q1',
+        sectionId: 's1',
+        label: 'Test',
+        order: 0,
+        repeats: false,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+    const parts: Part[] = [
+      { id: 'p_yn', questionId: 'q1', kind: 'yesno', label: 'Core YN', order: 0, level: 'core', config: {}, createdAt: 0, updatedAt: 0 },
+      { id: 'p_txt', questionId: 'q1', kind: 'text', label: 'Core Txt', order: 1, level: 'core', config: {}, createdAt: 0, updatedAt: 0 },
+      { id: 'p_lib', questionId: 'q1', kind: 'library', label: 'Core Lib', order: 2, level: 'core', config: { libraryId: 'l1', multi: true, creatable: true }, createdAt: 0, updatedAt: 0 },
+    ]
+
+    const table = buildDailyMetricsTable(days, [], questions, parts)
+    expect(table.rows).toHaveLength(1)
+    expect(table.rows[0].values['q1.p_yn.done']).toBeNull()
+    expect(table.rows[0].values['q1.p_txt.written']).toBeNull()
+    expect(table.rows[0].values['q1.p_txt.words']).toBeNull()
+    expect(table.rows[0].values['q1.p_lib.count']).toBeNull()
+    expect(table.byMetricKey['q1.p_yn.done'][0].isMissing).toBe(true)
   })
 })

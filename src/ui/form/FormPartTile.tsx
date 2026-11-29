@@ -1,0 +1,141 @@
+import React from 'react'
+import type {
+  Part,
+  AnswerValue,
+  ScaleConfig,
+  NumberConfig,
+  TextConfig,
+  TimeRangeConfig,
+  LibraryConfig,
+  TimeRangeValue,
+} from '../../data/types'
+import { LIMITS } from '../../core/limits'
+import { YesNoWidget } from '../widgets/YesNoWidget'
+import { ScaleWidget } from '../widgets/ScaleWidget'
+import { NumberWidget } from '../widgets/NumberWidget'
+import { TextWidget } from '../widgets/TextWidget'
+import { TimeRangeWidget } from '../widgets/TimeRangeWidget'
+import { LibraryWidget } from '../widgets/LibraryWidget'
+
+/**
+ * Returns Tailwind 6-column Bento grid span classes for each part kind:
+ * - timerange: tall (1/3 width, 2 rows)
+ * - yesno, number: small (1/3 width)
+ * - scale: medium (2/3 width)
+ * - library: half (1/2 width)
+ * - text: wide (full width)
+ */
+function getBentoSpanClass(kind: Part['kind']): string {
+  switch (kind) {
+    case 'timerange':
+      return 'col-span-2 row-span-2'
+    case 'yesno':
+    case 'number':
+      return 'col-span-2'
+    case 'scale':
+      return 'col-span-4'
+    case 'library':
+      return 'col-span-3'
+    case 'text':
+      return 'col-span-6'
+  }
+}
+
+interface FormPartTileProps {
+  part: Part
+  value: AnswerValue | undefined
+  date: string
+  timeFormat: '12h' | '24h'
+  isReadOnly: boolean
+  isPulsing: boolean
+  onChange: (val: AnswerValue) => void
+}
+
+export const FormPartTile: React.FC<FormPartTileProps> = ({
+  part,
+  value,
+  date,
+  timeFormat,
+  isReadOnly,
+  isPulsing,
+  onChange,
+}) => {
+  const isCore = part.level === 'core'
+  const spanClass = getBentoSpanClass(part.kind)
+
+  return (
+    <div id={`part-tile-${part.id}`} className={`${spanClass} min-w-0`}>
+      {part.kind === 'yesno' && (
+        <YesNoWidget
+          label={part.label}
+          value={typeof value === 'boolean' ? value : undefined}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          disabled={isReadOnly}
+          onChange={(v) => onChange(v ?? false)}
+        />
+      )}
+      {part.kind === 'scale' && (
+        <ScaleWidget
+          label={part.label}
+          value={typeof value === 'number' ? value : undefined}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          disabled={isReadOnly}
+          config={part.config as ScaleConfig | undefined}
+          onChange={onChange}
+        />
+      )}
+      {part.kind === 'number' && (
+        <NumberWidget
+          label={part.label}
+          value={typeof value === 'number' ? value : undefined}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          disabled={isReadOnly}
+          config={part.config as NumberConfig | undefined}
+          onChange={onChange}
+        />
+      )}
+      {part.kind === 'text' && (
+        <TextWidget
+          label={part.label}
+          value={typeof value === 'string' ? value : ''}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          maxLength={
+            (part.config as Partial<TextConfig> | undefined)?.multiline
+              ? LIMITS.LONG_TEXT
+              : LIMITS.SHORT_TEXT
+          }
+          disabled={isReadOnly}
+          onChange={onChange}
+        />
+      )}
+      {part.kind === 'timerange' && (
+        <TimeRangeWidget
+          label={part.label}
+          value={value as TimeRangeValue | undefined}
+          date={date}
+          timeFormat={timeFormat}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          snapMinutes={(part.config as Partial<TimeRangeConfig> | undefined)?.snapMinutes ?? 5}
+          disabled={isReadOnly}
+          onChange={onChange}
+        />
+      )}
+      {part.kind === 'library' && (
+        <LibraryWidget
+          label={part.label}
+          value={value as string | string[] | undefined}
+          isCore={isCore}
+          isPulsing={isPulsing}
+          disabled={isReadOnly}
+          config={part.config as LibraryConfig | undefined}
+          onChange={onChange}
+        />
+      )}
+    </div>
+  )
+}

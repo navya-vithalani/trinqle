@@ -287,28 +287,43 @@ html[data-theme="newspaper"] body {
   background-size: 20px 100%;
 }
 
-/* ==========================================================================
-   VARSITY SPORTS THEME (Phase 9)
-   High-energy athletic turf, stadium rules, and equipment icons
-   ========================================================================== */
-[data-theme="sports"] .sticker-card {
-  box-shadow: var(--shadow-card);
-  border: var(--border-w) solid var(--color-line);
-  background-color: var(--color-surface);
-  border-radius: var(--radius-m);
-  position: relative;
+/* Core part label gentle 3-second glow & save validation pulse */
+@keyframes core-glow-pulse {
+  0%, 100% {
+    text-shadow: 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+  50% {
+    text-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 42%, transparent);
+  }
 }
 
-[data-theme="sports"] .sticker-button {
-  box-shadow: var(--shadow-button);
-  border-radius: var(--radius-pill);
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 900;
+.core-label-glow {
+  color: var(--color-accent);
+  font-weight: 600;
+  animation: core-glow-pulse 3s ease-in-out infinite;
 }
 
-[data-theme="sports"] .sticker-button:active {
-  transform: translateY(3px);
-  box-shadow: var(--shadow-pressed);
+@keyframes core-nudge-flash {
+  0%, 100% {
+    transform: scale(1);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  }
+  35% {
+    transform: scale(1.04);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 85%, transparent);
+  }
+}
+
+.core-label-nudge {
+  animation: core-nudge-flash 0.7s ease-in-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .core-label-glow {
+    animation: none;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  }
+  .core-label-nudge {
+    animation: none;
+  }
 }

@@ -74,6 +74,7 @@ import { FormEditorScreen } from '../editor/FormEditorScreen'
 import { generateDemoData } from '../../tools/demoData'
 import analyticPackRaw from '../../content/analytic-form-pack.json'
 import { isDevToolsEnabled } from '../../core/devFlag'
+import { useSetting } from '../hooks/useSetting'
 import { LIMITS } from '../../core/limits'
 import type { FormPack } from '../../data/types'
 import {
@@ -98,6 +99,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [selectedThemeId, setSelectedThemeId] = useState(DEFAULT_THEME_ID)
   const [selectedCharacterId, setSelectedCharacterId] = useState('white-cat')
+  const [dayIdentifiers, setDayIdentifiers] = useSetting('dayIdentifiers')
+  const [modules, setModules] = useSetting('modules')
 
   // Core user settings (Item 28)
   const [userName, setUserName] = useState('')
@@ -1122,6 +1125,60 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <RefreshCw size={14} className={isGeneratingDemo ? 'animate-spin' : ''} />
             <span>{isGeneratingDemo ? 'Seeding Data...' : 'Generate Demo Data (Current Form)'}</span>
           </button>
+
+          {/* Temporary Feature 1 Dev Toggles (until Feature 5 Settings UI) */}
+          <div className="pt-2 border-t border-indigo-200 space-y-2">
+            <span className="text-[11px] font-bold text-indigo-900 block">
+              v2 Day Identifiers & Module Toggles (Dev)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = { ...dayIdentifiers, word: !dayIdentifiers.word }
+                  await setDayIdentifiers(next)
+                  onSettingsChanged?.()
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                  dayIdentifiers.word
+                    ? 'bg-indigo-600 text-white border-transparent'
+                    : 'bg-white text-indigo-800 border-indigo-200'
+                }`}
+              >
+                Word chip: {dayIdentifiers.word ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = { ...dayIdentifiers, colour: !dayIdentifiers.colour }
+                  await setDayIdentifiers(next)
+                  onSettingsChanged?.()
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                  dayIdentifiers.colour
+                    ? 'bg-indigo-600 text-white border-transparent'
+                    : 'bg-white text-indigo-800 border-indigo-200'
+                }`}
+              >
+                Colour chip: {dayIdentifiers.colour ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = { ...modules, cycle: !modules.cycle }
+                  await setModules(next)
+                  onSettingsChanged?.()
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                  modules.cycle
+                    ? 'bg-indigo-600 text-white border-transparent'
+                    : 'bg-white text-indigo-800 border-indigo-200'
+                }`}
+              >
+                Cycle module: {modules.cycle ? 'On' : 'Off'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
