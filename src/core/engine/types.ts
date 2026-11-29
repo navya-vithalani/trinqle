@@ -1,4 +1,6 @@
-import type { PartKind } from '../../data/types'
+import type { PartKind, SavedChartSpec } from '../../data/types'
+
+export type InsightCategory = 'numeric' | 'text' | 'target'
 
 export type CandidateTestType =
   | 'binary_outcome' // Mann-Whitney U test (binary driver vs numeric outcome)
@@ -12,16 +14,21 @@ export type CandidateTestType =
   | 'changepoint' // Step shift in mean / CUSUM
   | 'streak_record' // Longest active or all-time streak
   | 'best_days' // Top-quartile days vs rest
+  | 'session_metric' // Repeating time-range sessions & within-session links
+  | 'phrase_frequency' // Repeated 2-to-4 word phrase pattern
+  | 'phrase_driver' // Top repeated phrase driving numeric outcome
+  | 'days_alike' // Same-label entries reading closely alike
+  | 'target_factor' // Target meet rate vs day rating, weekday, or factor
 
 export interface CandidateTest {
   id: string
   testType: CandidateTestType
   driverKey: string
   driverLabel: string
-  driverKind: PartKind | 'derived' | 'item' | 'weekday' | 'cycle'
+  driverKind: PartKind | 'derived' | 'item' | 'weekday' | 'cycle' | 'phrase' | 'session' | 'target'
   outcomeKey: string
   outcomeLabel: string
-  outcomeKind: 'scale' | 'number' | 'timerange' | 'rating'
+  outcomeKind: 'scale' | 'number' | 'timerange' | 'rating' | 'target'
   unit?: string
   lag: number // 0..3
   metadata?: Record<string, unknown>
@@ -35,9 +42,35 @@ export interface EvidenceDay {
   outcomeValue?: number
 }
 
+export interface OutcomeSeries {
+  key: string
+  label: string
+  kind: 'scale' | 'number' | 'timerange' | 'rating'
+  unit?: string
+  values: (number | null)[]
+  detrendedValues: (number | null)[]
+  isWeekdayDetrended: boolean
+}
+
+export interface RawCandidate {
+  test: CandidateTest
+  kind?: InsightCategory
+  n: number
+  pValue: number
+  effectSize: number
+  direction: 'positive' | 'negative' | 'neutral'
+  headline: string
+  facts: string[]
+  evidenceDays: EvidenceDay[]
+  highlightPhrase?: string
+  chartSpec?: SavedChartSpec
+  surprise: number
+  signature: string
+}
+
 export interface CandidateResult {
   test: CandidateTest
-  kind: 'numeric' | 'text'
+  kind: InsightCategory
   n: number
   pValue: number
   qValue: number // FDR corrected
@@ -46,6 +79,8 @@ export interface CandidateResult {
   headline: string
   facts: string[]
   evidenceDays: EvidenceDay[]
+  highlightPhrase?: string
+  chartSpec?: SavedChartSpec
   sureness: number // 0..10
   surprise: number // 0..10
   score: number // sqrt(sureness * surprise)
@@ -59,6 +94,12 @@ export interface EngineOptions {
   maxTests?: number // default 50000
   discardedSignatures?: string[]
   knownSignatures?: string[]
+  dayBoundaryMinutes?: number
+  trackingExtras?: {
+    streaks?: boolean
+    targets?: boolean
+    addedLater?: boolean
+  }
 }
 
 export interface EngineRunOutput {

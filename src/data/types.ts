@@ -385,10 +385,13 @@ export interface Run extends BaseRecord {
 export interface Insight extends BaseRecord {
   runId: string
   signature: string
-  kind: 'numeric' | 'text'
+  kind: 'numeric' | 'text' | 'target'
   payload: {
+    headline?: string
     facts: string[]
     evidenceDays: { date: string; title?: string; highlights?: string }[]
+    highlightPhrase?: string
+    chartSpec?: SavedChartSpec
   }
   sureness: number
   surprise: number

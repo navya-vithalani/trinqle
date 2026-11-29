@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
 import {
   clockToMinutesSinceBoundary,
@@ -26,6 +26,19 @@ function shortDate(d: string): string {
   return d.length >= 10 ? d.slice(5) : d
 }
 
+function getSvgPoint(
+  e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>,
+  viewBoxW: number,
+  viewBoxH: number
+): { vx: number; vy: number } | null {
+  const rect = e.currentTarget.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  return {
+    vx: ((e.clientX - rect.left) / rect.width) * viewBoxW,
+    vy: ((e.clientY - rect.top) / rect.height) * viewBoxH,
+  }
+}
+
 export const ChartRenderer: React.FC<ChartRendererProps> = ({
   model,
   expanded = false,
@@ -36,6 +49,15 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
   onSelectLibraryItem,
   onSelectDate,
 }) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverModelKey, setHoverModelKey] = useState<string>('')
+  const currentKey = `${model.kind}:${'spec' in model ? JSON.stringify(model.spec) : ''}`
+  const activeHoverIdx = hoverModelKey === currentKey ? hoverIdx : null
+
+  const setSafeHoverIdx = (idx: number | null) => {
+    setHoverModelKey(currentKey)
+    setHoverIdx(idx)
+  }
   if (model.kind === 'polar_clock' || model.kind === 'day_lines') {
     return (
       <PolarClockVisual
@@ -180,18 +202,88 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     const lastDate =
       model.points.length > 0 ? shortDate(model.points[model.points.length - 1].date) : ''
 
+    const inspectedPt =
+      activeHoverIdx !== null && activeHoverIdx >= 0 && activeHoverIdx < model.points.length
+        ? model.points[activeHoverIdx]
+        : null
+
+    const pickNearestIdx = (e: React.PointerEvent<SVGSVGElement>) => {
+      const coords = getSvgPoint(e, width, height)
+      if (!coords || model.points.length === 0) return
+      let best = 0
+      let bestDist = Infinity
+      for (let i = 0; i < model.points.length; i++) {
+        const d = Math.abs(getX(i) - coords.vx)
+        if (d < bestDist) {
+          bestDist = d
+          best = i
+        }
+      }
+      setSafeHoverIdx(best)
+    }
+
+    const vGridIndices =
+      total >= 5
+        ? [0, Math.floor((total - 1) * 0.25), Math.floor((total - 1) * 0.5), Math.floor((total - 1) * 0.75), total - 1]
+        : total >= 2
+          ? [0, total - 1]
+          : [0]
+
     return (
       <div className="space-y-2">
+        {/* Hover / tap exact value legend bar */}
+        <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
+          {inspectedPt ? (
+            <>
+              <span className="font-bold text-[var(--color-ink)]">{inspectedPt.date}</span>
+              <span className="font-bold text-[var(--color-accent)]">
+                {inspectedPt.value !== null
+                  ? `${inspectedPt.value}${model.unit ? ` ${model.unit}` : ''}`
+                  : 'Not logged'}
+                {inspectedPt.rollingAvg !== null ? ` · 7d avg ${inspectedPt.rollingAvg}` : ''}
+              </span>
+            </>
+          ) : (
+            <span className="text-[var(--color-ink-soft)]">Hover or tap chart for exact date &amp; value</span>
+          )}
+        </div>
+
         <div className="bg-[var(--color-bg)] rounded-2xl p-2 border border-[var(--color-line)]">
           {validPoints.length === 0 ? (
             <div className="h-[114px] flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
               No values logged yet in this chapter
             </div>
           ) : (
-            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-32 overflow-visible">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-32 overflow-visible touch-pan-y cursor-crosshair"
+              onPointerMove={pickNearestIdx}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                pickNearestIdx(e)
+              }}
+              onPointerLeave={() => setSafeHoverIdx(null)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Vertical background grid lines */}
+              {Array.from(new Set(vGridIndices)).map((gIdx) => (
+                <line
+                  key={`vg-${gIdx}`}
+                  x1={getX(gIdx)}
+                  y1={padT}
+                  x2={getX(gIdx)}
+                  y2={height - padB}
+                  stroke="var(--color-line)"
+                  strokeOpacity="0.45"
+                  strokeWidth="0.8"
+                  strokeDasharray="2 3"
+                />
+              ))}
+
               {/* Grid lines & Y-axis ticks */}
-              {[effYMax, midYVal, effYMin].map((tickVal, idx) => {
+              {[effYMax, Math.round(((effYMax + midYVal) / 2) * 10) / 10, midYVal, Math.round(((effYMin + midYVal) / 2) * 10) / 10, effYMin].map((tickVal, idx) => {
                 const y = getY(tickVal)
+                const isMajor = idx === 0 || idx === 2 || idx === 4
                 return (
                   <g key={`${tickVal}-${idx}`}>
                     <line
@@ -200,19 +292,22 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                       x2={width - padR}
                       y2={y}
                       stroke="var(--color-line)"
-                      strokeWidth="1"
-                      strokeDasharray={idx === 2 ? undefined : '3 3'}
+                      strokeWidth={isMajor ? '1' : '0.7'}
+                      strokeOpacity={isMajor ? '1' : '0.5'}
+                      strokeDasharray={idx === 4 ? undefined : '3 3'}
                     />
-                    <text
-                      x={padL - 4}
-                      y={y + 3}
-                      textAnchor="end"
-                      fontSize="8.5"
-                      fontWeight="600"
-                      fill="var(--color-ink-soft)"
-                    >
-                      {tickVal}
-                    </text>
+                    {isMajor && (
+                      <text
+                        x={padL - 4}
+                        y={y + 3}
+                        textAnchor="end"
+                        fontSize="8.5"
+                        fontWeight="600"
+                        fill="var(--color-ink-soft)"
+                      >
+                        {tickVal}
+                      </text>
+                    )}
                   </g>
                 )
               })}
@@ -249,6 +344,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   const yTop = getY(pt.value)
                   const yBase = getY(effYMin)
                   const barH = Math.max(2, yBase - yTop)
+                  const isHov = activeHoverIdx === idx
                   return (
                     <rect
                       key={pt.date}
@@ -258,7 +354,9 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                       height={barH}
                       rx="2"
                       fill="var(--color-accent)"
-                      fillOpacity="0.82"
+                      fillOpacity={isHov ? '1' : '0.82'}
+                      stroke={isHov ? 'var(--color-ink)' : 'none'}
+                      strokeWidth={isHov ? '1.2' : '0'}
                     />
                   )
                 })
@@ -280,9 +378,9 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                         key={pt.date}
                         cx={getX(idx)}
                         cy={getY(pt.value)}
-                        r="2.8"
-                        fill="var(--color-surface)"
-                        stroke="var(--color-accent)"
+                        r={activeHoverIdx === idx ? '4.2' : '2.8'}
+                        fill={activeHoverIdx === idx ? 'var(--color-accent)' : 'var(--color-surface)'}
+                        stroke={activeHoverIdx === idx ? 'var(--color-ink)' : 'var(--color-accent)'}
                         strokeWidth="1.75"
                       />
                     ) : null
@@ -297,6 +395,19 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   stroke="var(--color-ink-soft)"
                   strokeWidth="1.5"
                   strokeDasharray="4 3"
+                />
+              )}
+
+              {/* Active vertical crosshair */}
+              {activeHoverIdx !== null && (
+                <line
+                  x1={getX(activeHoverIdx)}
+                  y1={padT}
+                  x2={getX(activeHoverIdx)}
+                  y2={height - padB}
+                  stroke="var(--color-accent)"
+                  strokeWidth="1.2"
+                  strokeDasharray="2 2"
                 />
               )}
 
@@ -404,15 +515,74 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     const lastDate =
       model.points.length > 0 ? shortDate(model.points[model.points.length - 1].date) : ''
 
+    const inspectedTimePt =
+      activeHoverIdx !== null && activeHoverIdx >= 0 && activeHoverIdx < model.points.length
+        ? model.points[activeHoverIdx]
+        : null
+
+    const pickNearestTimeIdx = (e: React.PointerEvent<SVGSVGElement>) => {
+      const coords = getSvgPoint(e, width, height)
+      if (!coords || model.points.length === 0) return
+      let best = 0
+      let bestDist = Infinity
+      for (let i = 0; i < model.points.length; i++) {
+        const d = Math.abs(getX(i) - coords.vx)
+        if (d < bestDist) {
+          bestDist = d
+          best = i
+        }
+      }
+      setSafeHoverIdx(best)
+    }
+
     return (
       <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
+          {inspectedTimePt ? (
+            <>
+              <span className="font-bold text-[var(--color-ink)] shrink-0">{inspectedTimePt.date}</span>
+              <span className="font-bold text-[var(--color-accent)] truncate">
+                {inspectedTimePt.startMinutes !== null && inspectedTimePt.endMinutes !== null
+                  ? `${minutesSinceBoundaryToClock(inspectedTimePt.startMinutes, model.boundaryMinutes, model.timeFormat)} – ${minutesSinceBoundaryToClock(inspectedTimePt.endMinutes, model.boundaryMinutes, model.timeFormat)} (${formatDurationMinutes(inspectedTimePt.totalMinutes)})`
+                  : 'No session'}
+              </span>
+            </>
+          ) : (
+            <span className="text-[var(--color-ink-soft)]">Hover or tap chart for exact session window</span>
+          )}
+        </div>
+
         <div className="bg-[var(--color-bg)] rounded-2xl p-2 border border-[var(--color-line)]">
           {activePoints.length === 0 ? (
             <div className="h-[114px] flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
               No sessions recorded yet in this chapter
             </div>
           ) : (
-            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-32 overflow-visible">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-32 overflow-visible touch-pan-y cursor-crosshair"
+              onPointerMove={pickNearestTimeIdx}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                pickNearestTimeIdx(e)
+              }}
+              onPointerLeave={() => setSafeHoverIdx(null)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {[0, Math.floor((total - 1) * 0.5), total - 1].map((gIdx, idx) => (
+                <line
+                  key={`tvg-${idx}`}
+                  x1={getX(Math.max(0, gIdx))}
+                  y1={padT}
+                  x2={getX(Math.max(0, gIdx))}
+                  y2={height - padB}
+                  stroke="var(--color-line)"
+                  strokeOpacity="0.45"
+                  strokeWidth="0.8"
+                  strokeDasharray="2 3"
+                />
+              ))}
+
               {[maxM, Math.round((minM + maxM) / 2), minM].map((mVal, idx) => {
                 const y = getY(mVal)
                 return (
@@ -566,6 +736,18 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                     />
                   ))}
                 </>
+              )}
+
+              {activeHoverIdx !== null && (
+                <line
+                  x1={getX(activeHoverIdx)}
+                  y1={padT}
+                  x2={getX(activeHoverIdx)}
+                  y2={height - padB}
+                  stroke="var(--color-accent)"
+                  strokeWidth="1.2"
+                  strokeDasharray="2 2"
+                />
               )}
 
               <text x={padL} y={height - 3} fontSize="8" fill="var(--color-ink-soft)">
@@ -812,66 +994,212 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     })
   }
 
+  const inspectedCustom =
+    activeHoverIdx !== null && activeHoverIdx >= 0 && activeHoverIdx < pts.length
+      ? pts[activeHoverIdx]
+      : null
+
+  const pickNearestCustomIdx = (e: React.PointerEvent<SVGSVGElement>) => {
+    const coords = getSvgPoint(e, width, height)
+    if (!coords || pts.length === 0) return
+    let best = 0
+    let bestDist = Infinity
+    for (let i = 0; i < pts.length; i++) {
+      const px = getX(pts[i].x)
+      const py = getY(pts[i].y)
+      const dist =
+        model.mode === 'scatter'
+          ? Math.hypot(px - coords.vx, py - coords.vy)
+          : Math.abs(px - coords.vx)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    }
+    setSafeHoverIdx(best)
+  }
+
+  const trendLine =
+    model.correlation && pts.length >= 2 && xMax > xMin
+      ? {
+          x1: getX(xMin),
+          y1: Math.max(padT, Math.min(height - padB, getY(model.correlation.slope * xMin + model.correlation.intercept))),
+          x2: getX(xMax),
+          y2: Math.max(padT, Math.min(height - padB, getY(model.correlation.slope * xMax + model.correlation.intercept))),
+        }
+      : null
+
   return (
-    <div className="bg-[var(--color-bg)] rounded-2xl p-2 border border-[var(--color-line)]">
-      {pts.length === 0 ? (
-        <div className="h-[114px] flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
-          Not enough points to plot
-        </div>
-      ) : (
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-32 overflow-visible">
-          {[yMax, yMin].map((v, i) => (
-            <g key={`${v}-${i}`}>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
+        {inspectedCustom ? (
+          <>
+            <span className="font-bold text-[var(--color-ink)] shrink-0">{inspectedCustom.date}</span>
+            <span className="font-bold text-[var(--color-accent)] truncate">
+              {model.mode === 'scatter' && model.factorLabel
+                ? `${model.factorIsBinary ? (inspectedCustom.x > 0 ? 'Yes' : 'No') : Math.round(inspectedCustom.x * 10) / 10} → ${Math.round(inspectedCustom.y * 10) / 10}${model.outcomeUnit ? ` ${model.outcomeUnit}` : ''}`
+                : `${Math.round(inspectedCustom.y * 10) / 10}${model.outcomeUnit ? ` ${model.outcomeUnit}` : ''}`}
+            </span>
+          </>
+        ) : (
+          <span className="text-[var(--color-ink-soft)]">
+            Hover or tap point for exact date &amp; value
+          </span>
+        )}
+      </div>
+
+      <div className="bg-[var(--color-bg)] rounded-2xl p-2 border border-[var(--color-line)]">
+        {pts.length === 0 ? (
+          <div className="h-[114px] flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+            Not enough points to plot
+          </div>
+        ) : (
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            className="w-full h-32 overflow-visible touch-pan-y cursor-crosshair"
+            onPointerMove={pickNearestCustomIdx}
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              pickNearestCustomIdx(e)
+            }}
+            onPointerLeave={() => setSafeHoverIdx(null)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Vertical grid lines */}
+            {[xMin, (xMin + xMax) / 2, xMax].map((xv, i) => (
               <line
-                x1={padL}
-                y1={getY(v)}
-                x2={width - padR}
-                y2={getY(v)}
+                key={`cx-${i}`}
+                x1={getX(xv)}
+                y1={padT}
+                x2={getX(xv)}
+                y2={height - padB}
                 stroke="var(--color-line)"
-                strokeWidth="1"
+                strokeOpacity="0.45"
+                strokeWidth="0.8"
+                strokeDasharray="2 3"
               />
-              <text x={padL - 4} y={getY(v) + 3} textAnchor="end" fontSize="8" fill="var(--color-ink-soft)">
-                {Math.round(v * 10) / 10}
-              </text>
-            </g>
-          ))}
-          {model.mode === 'line' && displayModeOverride === 'bar' ? (
-            pts.map((p, idx) => {
-              const barW = Math.max(3, Math.min(16, (plotW / Math.max(pts.length, 1)) * 0.65))
-              const x = getX(p.x) - barW / 2
-              const yTop = getY(p.y)
-              const yBase = getY(yMin)
-              return (
-                <rect
-                  key={`${p.date}-${idx}`}
-                  x={x}
-                  y={yTop}
-                  width={barW}
-                  height={Math.max(2, yBase - yTop)}
-                  rx="2"
-                  fill="var(--color-accent)"
-                  fillOpacity="0.82"
+            ))}
+
+            {[yMax, Math.round(((yMin + yMax) / 2) * 10) / 10, yMin].map((v, i) => (
+              <g key={`${v}-${i}`}>
+                <line
+                  x1={padL}
+                  y1={getY(v)}
+                  x2={width - padR}
+                  y2={getY(v)}
+                  stroke="var(--color-line)"
+                  strokeWidth="1"
+                  strokeDasharray={i === 2 ? undefined : '3 3'}
                 />
-              )
-            })
-          ) : (
-            <>
-              {model.mode === 'line' && linePath && (
-                <path d={linePath} fill="none" stroke="var(--color-accent)" strokeWidth="2.2" />
-              )}
-              {pts.map((p, idx) => (
-                <circle
-                  key={`${p.date}-${idx}`}
-                  cx={getX(p.x)}
-                  cy={getY(p.y)}
-                  r={model.mode === 'scatter' ? 3.5 : 2.5}
-                  fill="var(--color-accent)"
-                  fillOpacity={model.mode === 'scatter' ? 0.75 : 1}
+                <text x={padL - 4} y={getY(v) + 3} textAnchor="end" fontSize="8" fill="var(--color-ink-soft)">
+                  {Math.round(v * 10) / 10}
+                </text>
+              </g>
+            ))}
+
+            {trendLine && (
+              <line
+                x1={trendLine.x1}
+                y1={trendLine.y1}
+                x2={trendLine.x2}
+                y2={trendLine.y2}
+                stroke="var(--color-ink-soft)"
+                strokeWidth="1.5"
+                strokeDasharray="4 3"
+              />
+            )}
+
+            {model.mode === 'line' && displayModeOverride === 'bar' ? (
+              pts.map((p, idx) => {
+                const barW = Math.max(3, Math.min(16, (plotW / Math.max(pts.length, 1)) * 0.65))
+                const x = getX(p.x) - barW / 2
+                const yTop = getY(p.y)
+                const yBase = getY(yMin)
+                const isHov = activeHoverIdx === idx
+                return (
+                  <rect
+                    key={`${p.date}-${idx}`}
+                    x={x}
+                    y={yTop}
+                    width={barW}
+                    height={Math.max(2, yBase - yTop)}
+                    rx="2"
+                    fill="var(--color-accent)"
+                    fillOpacity={isHov ? '1' : '0.82'}
+                    stroke={isHov ? 'var(--color-ink)' : 'none'}
+                    strokeWidth={isHov ? '1.2' : '0'}
+                  />
+                )
+              })
+            ) : (
+              <>
+                {model.mode === 'line' && linePath && (
+                  <path d={linePath} fill="none" stroke="var(--color-accent)" strokeWidth="2.2" />
+                )}
+                {pts.map((p, idx) => {
+                  const isHov = activeHoverIdx === idx
+                  return (
+                    <circle
+                      key={`${p.date}-${idx}`}
+                      cx={getX(p.x)}
+                      cy={getY(p.y)}
+                      r={isHov ? 4.5 : model.mode === 'scatter' ? 3.5 : 2.5}
+                      fill={isHov ? 'var(--color-ink)' : 'var(--color-accent)'}
+                      fillOpacity={isHov ? 1 : model.mode === 'scatter' ? 0.75 : 1}
+                    />
+                  )
+                })}
+              </>
+            )}
+
+            {inspectedCustom && (
+              <>
+                <line
+                  x1={getX(inspectedCustom.x)}
+                  y1={padT}
+                  x2={getX(inspectedCustom.x)}
+                  y2={height - padB}
+                  stroke="var(--color-accent)"
+                  strokeWidth="1.1"
+                  strokeDasharray="2 2"
                 />
-              ))}
-            </>
-          )}
-        </svg>
+                {model.mode === 'scatter' && (
+                  <line
+                    x1={padL}
+                    y1={getY(inspectedCustom.y)}
+                    x2={width - padR}
+                    y2={getY(inspectedCustom.y)}
+                    stroke="var(--color-accent)"
+                    strokeWidth="1.1"
+                    strokeDasharray="2 2"
+                  />
+                )}
+              </>
+            )}
+
+            <text x={padL} y={height - 3} fontSize="8" fill="var(--color-ink-soft)">
+              {model.mode === 'scatter'
+                ? model.factorIsBinary
+                  ? 'No (0)'
+                  : Math.round(xMin * 10) / 10
+                : shortDate(pts[0]?.date || '')}
+            </text>
+            <text x={width - padR} y={height - 3} textAnchor="end" fontSize="8" fill="var(--color-ink-soft)">
+              {model.mode === 'scatter'
+                ? model.factorIsBinary
+                  ? 'Yes (1)'
+                  : Math.round(xMax * 10) / 10
+                : shortDate(pts[pts.length - 1]?.date || '')}
+            </text>
+          </svg>
+        )}
+      </div>
+
+      {model.correlation && (
+        <div className="flex items-center justify-between text-[10px] text-[var(--color-ink-soft)] px-0.5">
+          <span>Trend / correlation line</span>
+          <span className="font-semibold text-[var(--color-ink)]">{model.correlation.label}</span>
+        </div>
       )}
     </div>
   )

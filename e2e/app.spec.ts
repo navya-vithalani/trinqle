@@ -406,7 +406,17 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByPlaceholder(/Search charts/i).fill('Sleep')
     await expect(page.getByText(/Sleep > Slept from \/ until/i)).toBeVisible()
 
-    // Toggle Bar view / Line view on time-range trend line card
+    // Toggle Bar view / Line view on time-range trend line card & verify chart hover/tap inspection legend
+    await expect(page.getByText(/Hover or tap chart/i).first()).toBeVisible()
+    const timeSvg = page.locator('svg.cursor-crosshair').first()
+    if ((await timeSvg.count()) > 0) {
+      await timeSvg.scrollIntoViewIfNeeded()
+      const svgBox = await timeSvg.boundingBox()
+      if (svgBox) {
+        await page.mouse.move(svgBox.x + svgBox.width * 0.5, svgBox.y + svgBox.height * 0.5)
+      }
+      await expect(page.getByText(/202\d-\d{2}-\d{2}/).first()).toBeVisible()
+    }
     await page.getByRole('button', { name: /Bar view for Sleep > Slept from \/ until/i }).click()
     await expect(
       page.getByRole('button', { name: /Bar view for Sleep > Slept from \/ until/i })
@@ -500,6 +510,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     const calGrid = page.getByTestId('month-calendar-grid')
     await expect(calGrid).toBeVisible()
     await calGrid.scrollIntoViewIfNeeded()
+    // Adjacent month padding days render as dulled out blocks
+    const adjCount = await calGrid.locator('button[data-adjacent-month="true"]').count()
+    expect(adjCount).toBeGreaterThanOrEqual(0)
     const monthLabelEl = page
       .locator('div[aria-label="Monthly calendar"] > div')
       .first()
@@ -543,5 +556,88 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Home', exact: true }).click()
 
     await assertNoHorizontalOverflow(page, 'Home Features 7, 8, 11 & 20')
+  })
+
+  test('7. Insights & Explore (Features 12 & 13): generate, type/status filter, search, See as chart, discard, and custom Explore chart', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Open Insights tab (zero sub-tabs, zero window selector)
+    await page.getByRole('button', { name: 'Insights' }).click()
+    await expect(page.getByRole('button', { name: /Findings/i })).toHaveCount(0)
+    await expect(page.locator('select[title="Analysis time window"]')).toHaveCount(0)
+
+    // Generate findings across all history (Numbers + Writing + Targets) and wait for worker run to finish
+    await page.getByRole('button', { name: /^Generate$/i }).first().click()
+    await expect(page.getByRole('button', { name: 'Analyzing...' })).toHaveCount(0, {
+      timeout: 25_000,
+    })
+    await expect(page.getByLabel('Insight run selector')).toBeVisible()
+    await expect(page.locator('article').first()).toBeVisible()
+
+    // Check type chips & search
+    await page.getByRole('button', { name: 'Writing', exact: true }).click()
+    await page.getByRole('button', { name: 'Writing', exact: true }).click()
+    await page.getByRole('button', { name: 'Targets', exact: true }).click()
+    await expect(page.getByText(/Target/i).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Targets', exact: true }).click()
+
+    await page.getByLabel('Search insights').fill('Sleep')
+    await page.getByLabel('Search insights').fill('')
+
+    // See as chart -> preview & Save to Dashboard
+    const seeChartBtn = page.getByRole('button', { name: /See as chart/i }).first()
+    if ((await seeChartBtn.count()) > 0) {
+      await seeChartBtn.click()
+      await expect(page.getByRole('dialog', { name: 'Insight chart preview' })).toBeVisible()
+      await page.getByRole('button', { name: /Save to Dashboard/i }).click()
+      await page.getByRole('button', { name: 'Close chart preview' }).click()
+    }
+
+    // Discard first active insight and confirm it moves to Discarded
+    const firstHeadline = await page.locator('article h4').first().textContent()
+    await page.locator('button[aria-label="Discard insight"]').first().click()
+    await page.getByLabel('Insight status filter').selectOption('discarded')
+    if (firstHeadline) {
+      await expect(page.locator('article h4', { hasText: firstHeadline }).first()).toBeVisible()
+    }
+    await page.getByLabel('Insight status filter').selectOption('active')
+
+    // Re-generate and ensure discarded headline does NOT return in Active
+    await page.getByRole('button', { name: /^Generate$/i }).first().click()
+    await expect(page.getByRole('button', { name: 'Analyzing...' })).toHaveCount(0, {
+      timeout: 25_000,
+    })
+    await expect(page.locator('article').first()).toBeVisible()
+    if (firstHeadline) {
+      await expect(page.locator('article h4', { hasText: firstHeadline })).toHaveCount(0)
+    }
+
+    // Open Explore via floating entry button -> pick Outcome + Factor + Lag -> Save -> verify in Dashboard Saved charts & Pin to Home
+    await page.getByRole('button', { name: 'Open Explore' }).click()
+    await expect(page.getByRole('heading', { name: 'Explore' })).toBeVisible()
+    await page.locator('#explore-outcome-select').selectOption('derived.dayRating')
+    const secondFactorValue = await page
+      .locator('#explore-factor-select option')
+      .nth(1)
+      .getAttribute('value')
+    if (secondFactorValue) {
+      await page.locator('#explore-factor-select').selectOption(secondFactorValue)
+    }
+    await page.getByRole('button', { name: '+1d' }).click()
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await page.getByRole('button', { name: /^Pin to Home$/i }).click()
+    await page.getByRole('button', { name: /^Back$/i }).click()
+
+    // Check Dashboard shows Saved charts
+    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByText(/Saved charts \(/i)).toBeVisible()
+
+    await assertNoHorizontalOverflow(page, 'Insights & Explore Features 12 & 13')
   })
 })

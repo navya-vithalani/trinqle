@@ -349,7 +349,7 @@ export async function runV1ToV2Upgrade(tx: Transaction): Promise<void> {
   const insights = (await insightsTable.toArray()) as Array<{
     id: string
     windows?: unknown
-    kind?: 'numeric' | 'text'
+    kind?: 'numeric' | 'text' | 'target'
     payload?: {
       facts?: string[]
       evidenceDays?: Array<{ date: string; title?: string; oneliner?: string; highlights?: string }>

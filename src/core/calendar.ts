@@ -19,6 +19,7 @@ export interface CalendarLayerOption {
 export interface MonthCalendarCell {
   date: string
   dayOfMonth: number
+  isAdjacentMonth?: boolean
   isToday: boolean
   isFuture: boolean
   day?: Day
@@ -209,6 +210,7 @@ export function buildMonthLayerCells(params: {
   chapters: Chapter[]
   cycles: Cycle[]
   activeLayer: CalendarLayerOption
+  weekStart?: 'Monday' | 'Sunday'
 }): MonthCalendarCell[] {
   const {
     yearMonth,
@@ -219,9 +221,12 @@ export function buildMonthLayerCells(params: {
     chapters,
     cycles,
     activeLayer,
+    weekStart,
   } = params
 
-  const { startDate, daysInMonth } = getMonthBounds(yearMonth)
+  const { startDate, daysInMonth, firstWeekdaySun0 } = getMonthBounds(yearMonth)
+  const leadingCount = weekStart ? getLeadingBlanks(firstWeekdaySun0, weekStart) : 0
+  const trailingCount = weekStart ? (7 - ((leadingCount + daysInMonth) % 7)) % 7 : 0
   const dayMap = new Map(days.filter((d) => !d.deletedAt).map((d) => [d.date, d]))
 
   const answersByDate = new Map<string, Answer[]>()
@@ -270,8 +275,12 @@ export function buildMonthLayerCells(params: {
     })
 
   const cells: MonthCalendarCell[] = []
-  for (let i = 0; i < daysInMonth; i++) {
-    const date = addDays(startDate, i)
+  const totalSlots = leadingCount + daysInMonth + trailingCount
+  for (let slot = 0; slot < totalSlots; slot++) {
+    const offset = slot - leadingCount
+    const date = addDays(startDate, offset)
+    const isAdjacentMonth = offset < 0 || offset >= daysInMonth
+    const dayOfMonth = Number(date.slice(8, 10)) || 1
     const day = dayMap.get(date)
     const ch = findChapterForDate(date)
     const isClosed = ch?.status === 'closed'
@@ -338,7 +347,8 @@ export function buildMonthLayerCells(params: {
 
     cells.push({
       date,
-      dayOfMonth: i + 1,
+      dayOfMonth,
+      isAdjacentMonth,
       isToday: date === todayLogicalDate,
       isFuture: date > todayLogicalDate,
       day,

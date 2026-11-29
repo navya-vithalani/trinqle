@@ -12,7 +12,6 @@ import { CycleRepository, DayRepository } from '../../data/repositories'
 import {
   buildMonthLayerCells,
   formatMonthYearFromDate,
-  getLeadingBlanks,
   getMonthBounds,
   getMonthLabel,
   listCalendarLayers,
@@ -20,6 +19,7 @@ import {
   type CalendarLayerOption,
   type MonthCalendarCell,
 } from '../../core/calendar'
+import { addDays } from '../../core/logicalDay'
 import { getStickerById, type StickerItem } from '../../core/stickers'
 import type { CalendarLayerMode, DayIdentifierToggles } from '../../core/settings'
 import { saveAppSetting } from '../../core/settings'
@@ -165,11 +165,13 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
   useEffect(() => {
     let cancelled = false
     const { startDate, endDate } = getMonthBounds(visibleMonth)
+    const rangeStart = addDays(startDate, -7)
+    const rangeEnd = addDays(endDate, 7)
 
     const loadMonth = async () => {
       const [daysInMonth, answersInMonth, allCycles] = await Promise.all([
-        dayRepo.getDaysInDateRange(startDate, endDate),
-        dayRepo.getAnswersInDateRange(startDate, endDate),
+        dayRepo.getDaysInDateRange(rangeStart, rangeEnd),
+        dayRepo.getAnswersInDateRange(rangeStart, rangeEnd),
         cycleRepo.getAllCycles(),
       ])
 
@@ -192,8 +194,6 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     }
   }, [visibleMonth, activeLayer.id, activeLayer.kind, activeLayer.part, refreshToken, dayRepo, cycleRepo])
 
-  const { firstWeekdaySun0 } = useMemo(() => getMonthBounds(visibleMonth), [visibleMonth])
-  const leadingBlanks = getLeadingBlanks(firstWeekdaySun0, weekStart)
   const weekdayHeaders =
     weekStart === 'Monday'
       ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
@@ -210,8 +210,9 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
         chapters,
         cycles,
         activeLayer,
+        weekStart,
       }),
-    [visibleMonth, todayLogicalDate, monthDays, monthAnswers, allPartAnswers, chapters, cycles, activeLayer]
+    [visibleMonth, todayLogicalDate, monthDays, monthAnswers, allPartAnswers, chapters, cycles, activeLayer, weekStart]
   )
 
   const selectedCell: MonthCalendarCell | undefined = useMemo(
@@ -280,6 +281,38 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     <div
       className="sticker-card p-3.5 space-y-3"
       aria-label="Monthly calendar"
+      style={{ touchAction: 'pan-y' }}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'touch') return
+        beginSwipe('pointer', e.clientX, e.clientY)
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType === 'touch') return
+        moveSwipe('pointer', e.clientX, e.clientY)
+      }}
+      onPointerUp={(e) => {
+        if (e.pointerType === 'touch') return
+        finishSwipe('pointer', e.clientX, e.clientY)
+      }}
+      onPointerCancel={(e) => {
+        if (e.pointerType === 'touch') return
+        finishSwipe('pointer')
+      }}
+      onTouchStart={(e) => {
+        const t = e.touches[0]
+        if (t) beginSwipe('touch', t.clientX, t.clientY)
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0]
+        if (t) moveSwipe('touch', t.clientX, t.clientY)
+      }}
+      onTouchEnd={(e) => {
+        const t = e.changedTouches[0]
+        finishSwipe('touch', t?.clientX, t?.clientY)
+      }}
+      onTouchCancel={() => {
+        finishSwipe('touch')
+      }}
     >
       {/* Card Header: Title + Collapse toggle + Month Switcher */}
       <div className="space-y-2 border-b border-[var(--color-line)] pb-2.5">
@@ -327,7 +360,11 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
       </div>
 
       {/* Layer Chips Row */}
-      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5"
+        onPointerDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
         <Layers size={12} className="text-[var(--color-ink-soft)] shrink-0" />
         {availableLayers.map((layer) => {
           const active = activeLayer.id === layer.id
@@ -362,43 +399,8 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
       <div
         data-testid="month-calendar-grid"
         style={{ touchAction: 'pan-y' }}
-        onPointerDown={(e) => {
-          if (e.pointerType === 'touch') return
-          beginSwipe('pointer', e.clientX, e.clientY)
-        }}
-        onPointerMove={(e) => {
-          if (e.pointerType === 'touch') return
-          moveSwipe('pointer', e.clientX, e.clientY)
-        }}
-        onPointerUp={(e) => {
-          if (e.pointerType === 'touch') return
-          finishSwipe('pointer', e.clientX, e.clientY)
-        }}
-        onPointerCancel={(e) => {
-          if (e.pointerType === 'touch') return
-          finishSwipe('pointer')
-        }}
-        onTouchStart={(e) => {
-          const t = e.touches[0]
-          if (t) beginSwipe('touch', t.clientX, t.clientY)
-        }}
-        onTouchMove={(e) => {
-          const t = e.touches[0]
-          if (t) moveSwipe('touch', t.clientX, t.clientY)
-        }}
-        onTouchEnd={(e) => {
-          const t = e.changedTouches[0]
-          finishSwipe('touch', t?.clientX, t?.clientY)
-        }}
-        onTouchCancel={() => {
-          finishSwipe('touch')
-        }}
         className="grid grid-cols-7 gap-1 select-none"
       >
-        {Array.from({ length: leadingBlanks }).map((_, i) => (
-          <div key={`blank-${i}`} className="aspect-square" />
-        ))}
-
         {cells.map((cell) => {
           const isSelected = selectedDate === cell.date
           const disp = cell.layerDisplay
@@ -461,21 +463,34 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             <button
               key={cell.date}
               type="button"
+              draggable={false}
               data-cal-date={cell.date}
-              aria-label={`${cell.date}${cell.day ? ', entry present' : ''}`}
+              data-adjacent-month={cell.isAdjacentMonth ? 'true' : undefined}
+              aria-label={`${cell.date}${cell.isAdjacentMonth ? ' (outside month)' : cell.day ? ', entry present' : ''}`}
               aria-pressed={isSelected}
               onClick={() => {
                 if (suppressNextClick.current) return
+                if (cell.isAdjacentMonth) {
+                  setVisibleMonth(formatMonthYearFromDate(cell.date))
+                  setSelectedDate(cell.date)
+                  return
+                }
                 setSelectedDate((curr) => (curr === cell.date ? null : cell.date))
               }}
-              style={customStyle}
+              style={{ ...customStyle, touchAction: 'pan-y' }}
               className={`aspect-square rounded-[var(--radius-s)] border flex flex-col items-center justify-center p-0.5 text-[10px] font-bold transition-all active:scale-95 ${extraClass} ${edgeClass} ${
                 isSelected
                   ? 'ring-2 ring-[var(--color-accent)] ring-offset-1'
                   : cell.isToday
                     ? 'ring-2 ring-[var(--color-ink)] ring-offset-1'
                     : ''
-              } ${cell.isFuture && disp.kind === 'empty' ? 'opacity-45' : ''}`}
+              } ${
+                cell.isAdjacentMonth
+                  ? 'opacity-35 saturate-50'
+                  : cell.isFuture && disp.kind === 'empty'
+                    ? 'opacity-45'
+                    : ''
+              }`}
             >
               <span className="leading-none">{cell.dayOfMonth}</span>
               {subSymbol && <div className="mt-0.5">{subSymbol}</div>}

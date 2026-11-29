@@ -6,10 +6,21 @@
  * Zero emojis.
  */
 
-import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle } from '../../data/types'
+import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle, QotdEntry, SavedChartSpec } from '../../data/types'
 import { buildDailyMetricsTable } from '../metrics/calculator'
 import { dayRatingToEngineScore } from '../colors'
-import type { CandidateTest, CandidateResult, EngineOptions, EngineRunOutput, EvidenceDay } from './types'
+import { calculateAdaptiveBaseline, calculateCycleStats } from '../cycle'
+import type {
+  CandidateResult,
+  EngineOptions,
+  EngineRunOutput,
+  EvidenceDay,
+  OutcomeSeries,
+  RawCandidate,
+} from './types'
+import { buildSessionInsightCandidates } from './sessionTests'
+import { buildTextInsightCandidates } from './textAnalysis'
+import { buildTargetInsightCandidates } from './targetTests'
 import {
   mannWhitneyU,
   spearmanCorrelation,
@@ -44,20 +55,8 @@ export interface GenerateInsightsInput {
   items?: Item[]
   libraries?: Library[]
   cycles?: Cycle[]
+  qotdEntries?: QotdEntry[]
   options?: EngineOptions
-}
-
-interface RawCandidate {
-  test: CandidateTest
-  n: number
-  pValue: number
-  effectSize: number
-  direction: 'positive' | 'negative' | 'neutral'
-  headline: string
-  facts: string[]
-  evidenceDays: EvidenceDay[]
-  surprise: number
-  signature: string
 }
 
 export function generateInsights(input: GenerateInsightsInput): EngineRunOutput {
@@ -69,6 +68,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
     answerLinks = [],
     items = [],
     cycles = [],
+    qotdEntries = [],
     options = {},
   } = input
 
@@ -132,16 +132,9 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
 
   // Identify Outcomes:
   // Continuous metrics: scales, numbers, timerange minutes, dayRating (0..10)
-  interface OutcomeSeries {
-    key: string
-    label: string
-    kind: 'scale' | 'number' | 'timerange' | 'rating'
-    unit?: string
-    values: (number | null)[]
-    detrendedValues: (number | null)[]
-    isWeekdayDetrended: boolean
-  }
+  const outcomes: OutcomeSeries[] = []
 
+  // Add dayRating mapped to 0, 2.5, 5, 7.5, 10
   const pushOutcome = (
     key: string,
     label: string,
@@ -161,9 +154,6 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
     })
   }
 
-  const outcomes: OutcomeSeries[] = []
-
-  // Add dayRating mapped to 0, 2.5, 5, 7.5, 10
   const ratingVals = dates.map((d) => dayRatingToEngineScore(dayByDate.get(d)?.dayRating))
   if (ratingVals.some((v) => v !== null)) {
     pushOutcome('derived.dayRating', 'Day Rating', 'rating', ratingVals, '/10')
@@ -469,6 +459,27 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
         })
       }
     }
+  }
+
+  // 2.5 Session-Level Analysis (repeating time-range sessions + derived start/end/count)
+  if (testsEvaluated < maxTests) {
+    const sessOut = buildSessionInsightCandidates({
+      dates,
+      dayByDate,
+      answers,
+      answerLinks,
+      questions,
+      parts,
+      items,
+      outcomes,
+      dayBoundaryMinutes: options.dayBoundaryMinutes ?? 180,
+      discardedSet,
+      maxTests: maxTests - testsEvaluated,
+      effectiveMinN,
+    })
+    rawCandidates.push(...sessOut.candidates)
+    outcomes.push(...sessOut.derivedOutcomes)
+    testsEvaluated += sessOut.testsCount
   }
 
   // 3. Weekday Effects (Outcome across weekdays)
@@ -924,6 +935,12 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       .filter((c) => !c.deletedAt)
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
 
+    const cycleBaseline = calculateAdaptiveBaseline(activeCycles)
+    const cycleStats = calculateCycleStats(activeCycles)
+    const estLen = Math.round(cycleBaseline.averageLengthDays || 28)
+    const isCycleRegular =
+      cycleStats.hasEnoughData && cycleStats.stdDevDays !== null && cycleStats.stdDevDays <= 6
+
     const toUtcMs = (ymd: string) => new Date(ymd + 'T00:00:00Z').getTime()
     const dayDiff = (fromYmd: string, toYmd: string) =>
       Math.round((toUtcMs(toYmd) - toUtcMs(fromYmd)) / 86400000)
@@ -934,6 +951,8 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       { key: 'follicular', label: 'Post-period week' },
     ]
 
+    // Aligned on days since period start; pre-period anchors to actual next period when known
+    // and estimates late-luteal only when recent cycles are regular enough.
     const getDatePhase = (dStr: string): string | null => {
       for (let idx = 0; idx < activeCycles.length; idx++) {
         const c = activeCycles[idx]
@@ -947,6 +966,14 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
         }
         const daysUntilStart = dayDiff(dStr, c.startDate)
         if (daysUntilStart >= 1 && daysUntilStart <= 5) {
+          return 'luteal'
+        }
+        if (
+          idx === activeCycles.length - 1 &&
+          isCycleRegular &&
+          sinceStart >= Math.max(flowEndOffset + 8, estLen - 5) &&
+          sinceStart < estLen
+        ) {
           return 'luteal'
         }
       }
@@ -1182,6 +1209,42 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
     }
   }
 
+  // 7.7 Deterministic Local Text Insights (repeated phrases, top phrase drivers, days that read alike)
+  if (testsEvaluated < maxTests && sortedDays.length >= 6) {
+    const textOut = buildTextInsightCandidates({
+      dates,
+      days: sortedDays,
+      answers,
+      questions,
+      parts,
+      qotdEntries,
+      outcomes,
+      discardedSet,
+      maxTests: maxTests - testsEvaluated,
+    })
+    rawCandidates.push(...textOut.candidates)
+    testsEvaluated += textOut.testsCount
+  }
+
+  // 7.8 Target Meet-Rate Insights (3rd category: Targets vs day of week, outcomes, and habits)
+  if (options.trackingExtras?.targets && testsEvaluated < maxTests) {
+    const targetOut = buildTargetInsightCandidates({
+      dates,
+      dayByDate,
+      answers,
+      answerLinks,
+      questions,
+      parts,
+      outcomes,
+      binaryDrivers,
+      dayBoundaryMinutes: options.dayBoundaryMinutes ?? 180,
+      discardedSet,
+      maxTests: maxTests - testsEvaluated,
+    })
+    rawCandidates.push(...targetOut.candidates)
+    testsEvaluated += targetOut.testsCount
+  }
+
   // Early baseline & observational padding if under minShow (e.g. tiny data 2 to 5 days)
   if (rawCandidates.length < minShow) {
     for (const m of dailyTable.metrics) {
@@ -1262,6 +1325,41 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   const pValues = rawCandidates.map((c) => c.pValue)
   const qValues = benjaminiHochberg(pValues)
 
+  const deriveInsightChartSpec = (cand: RawCandidate): SavedChartSpec | undefined => {
+    if (cand.chartSpec) return cand.chartSpec
+    const { test } = cand
+    if (
+      (test.testType === 'binary_outcome' || test.testType === 'numeric_outcome') &&
+      test.driverKey &&
+      test.outcomeKey &&
+      !test.driverKey.startsWith('phrase:') &&
+      !test.driverKey.startsWith('weekday:') &&
+      test.driverKey !== 'day'
+    ) {
+      return {
+        chartType: 'scatter',
+        outcomeKey: test.outcomeKey,
+        factorKey: test.driverKey,
+        lag: test.lag,
+        range: 'all',
+      }
+    }
+    if (
+      test.outcomeKey &&
+      !test.outcomeKey.startsWith('writing.') &&
+      !test.outcomeKey.startsWith('part:') &&
+      test.outcomeKey !== 'highlights'
+    ) {
+      return {
+        chartType: 'line',
+        outcomeKey: test.outcomeKey,
+        lag: 0,
+        range: 'all',
+      }
+    }
+    return undefined
+  }
+
   const scoredCandidates: CandidateResult[] = rawCandidates.map((cand, idx) => {
     const qVal = qValues[idx]
     const n = cand.n
@@ -1269,22 +1367,18 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
     // Sureness calculation per TRD Section 7 & Plan Phase 7:
     // Monotonically increases with sample size n; strictly < 1.0 for n < 8,
     // < 2.0 for tiny data (2..5 days), and > 6.0 for large n (>= 90) with strong significance.
-    let sureness = 0
-
-    if (n < 8) {
-      sureness = Math.min(0.95, Math.max(0.1, (1.0 - qVal) * (n / 8.0) * 0.95))
-    } else {
-      const confidence = Math.max(0.0, 1.0 - qVal)
-      const sampleScale = Math.min(1.0, Math.sqrt(n / 60.0))
-      sureness = Math.min(10.0, Math.max(0.5, confidence * 10.0 * sampleScale))
-    }
+    const sureness =
+      n < 8
+        ? Math.min(0.95, Math.max(0.1, (1.0 - qVal) * (n / 8.0) * 0.95))
+        : Math.min(10.0, Math.max(0.5, Math.max(0.0, 1.0 - qVal) * 10.0 * Math.min(1.0, Math.sqrt(n / 60.0))))
 
     const surprise = cand.surprise
     const score = Math.min(10.0, Math.max(0.0, Math.sqrt(sureness * surprise)))
+    const chartSpec = deriveInsightChartSpec(cand)
 
     return {
       test: cand.test,
-      kind: 'numeric',
+      kind: cand.kind ?? 'numeric',
       n,
       pValue: cand.pValue,
       qValue: qVal,
@@ -1293,6 +1387,8 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       headline: cand.headline,
       facts: cand.facts,
       evidenceDays: cand.evidenceDays,
+      ...(cand.highlightPhrase ? { highlightPhrase: cand.highlightPhrase } : {}),
+      ...(chartSpec ? { chartSpec } : {}),
       sureness: Number(sureness.toFixed(1)),
       surprise: Number(surprise.toFixed(1)),
       score: Number(score.toFixed(1)),
@@ -1316,12 +1412,23 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   const aboveBar = allScored.filter((c) => c.score >= bar)
   const nAboveBar = aboveBar.length
 
-  // TRD 7: Display all with score >= bar (6.5), padded to minShow (20) by next best
+  // TRD 7: Display all with score >= bar (6.5), padded to minShow (20) by next best.
+  // Keep an internal cap (120) so huge datasets stay crisp and reserve space for text & targets.
+  const MAX_RETURNED = 120
   let selected = aboveBar
   if (selected.length < minShow) {
     const belowBar = allScored.filter((c) => c.score < bar)
     const needed = minShow - selected.length
     selected = [...selected, ...belowBar.slice(0, needed)]
+  }
+  if (selected.length > MAX_RETURNED) {
+    const textBucket = selected.filter((c) => c.kind === 'text').slice(0, 25)
+    const targetBucket = selected.filter((c) => c.kind === 'target').slice(0, 25)
+    const reserved = new Set([...textBucket, ...targetBucket].map((c) => c.signature))
+    const remaining = selected
+      .filter((c) => !reserved.has(c.signature))
+      .slice(0, MAX_RETURNED - reserved.size)
+    selected = [...textBucket, ...targetBucket, ...remaining].sort((a, b) => b.score - a.score)
   }
 
   return {

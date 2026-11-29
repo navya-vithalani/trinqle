@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { LayoutDashboard, Search, Star, RefreshCw, Bookmark } from 'lucide-react'
+import { LayoutDashboard, Search, Star, RefreshCw, Bookmark, Compass, Plus } from 'lucide-react'
 import {
   ChapterRepository,
   DayRepository,
@@ -50,6 +50,7 @@ interface DashboardScreenProps {
   timeFormat?: '12h' | '24h'
   trackingExtras?: { streaks?: boolean; targets?: boolean; addedLater?: boolean }
   onNavigateToProfileBrowse?: (date: string) => void
+  onOpenExplore?: (spec?: SavedChartSpec) => void
 }
 
 function modelMatchesQuery(model: CompiledChartModel, query: string): boolean {
@@ -80,6 +81,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   timeFormat = '12h',
   trackingExtras,
   onNavigateToProfileBrowse,
+  onOpenExplore,
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategories, setSelectedCategories] = useState<Set<DashboardChartCategory>>(
@@ -554,30 +556,44 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           )}
 
           {/* Custom Saved Charts section (Explore / Insights charts) */}
-          {customSavedModels.length > 0 && (
+          {(customSavedModels.length > 0 || onOpenExplore) && (
             <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 px-1 text-xs font-bold text-[var(--color-ink-soft)]">
-                <Bookmark size={13} className="text-[var(--color-accent)]" />
-                <span>Saved charts ({customSavedModels.length})</span>
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink-soft)]">
+                  <Bookmark size={13} className="text-[var(--color-accent)]" />
+                  <span>Saved charts ({customSavedModels.length})</span>
+                </div>
+                {onOpenExplore && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenExplore()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)]"
+                  >
+                    <Plus size={12} />
+                    <span>New chart</span>
+                  </button>
+                )}
               </div>
-              <div className="space-y-3">
-                {customSavedModels.map(({ saved, model }) => (
-                  <ChartCard
-                    key={saved.id}
-                    model={model}
-                    starred={saved.starred}
-                    onHome={saved.onHome}
-                    onToggleStar={() => handleToggleStar(model.title, saved.spec, saved)}
-                    onToggleHome={() =>
-                      handleToggleHome(model.title, saved.spec, 'custom', saved)
-                    }
-                    onExpand={() => setExpandedModel(model)}
-                    onSelectMiniClockDay={(d) => setInspectClockDate(d)}
-                    onSelectLibraryItem={(itemId) => setInspectItemId(itemId)}
-                    onNavigateToDay={onNavigateToProfileBrowse}
-                  />
-                ))}
-              </div>
+              {customSavedModels.length > 0 && (
+                <div className="space-y-3">
+                  {customSavedModels.map(({ saved, model }) => (
+                    <ChartCard
+                      key={saved.id}
+                      model={model}
+                      starred={saved.starred}
+                      onHome={saved.onHome}
+                      onToggleStar={() => handleToggleStar(model.title, saved.spec, saved)}
+                      onToggleHome={() =>
+                        handleToggleHome(model.title, saved.spec, 'custom', saved)
+                      }
+                      onExpand={() => setExpandedModel(model)}
+                      onSelectMiniClockDay={(d) => setInspectClockDate(d)}
+                      onSelectLibraryItem={(itemId) => setInspectItemId(itemId)}
+                      onNavigateToDay={onNavigateToProfileBrowse}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -668,6 +684,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         onPinIncoming={handleConfirmPinIncoming}
         onCancel={() => setReplacePrompt(null)}
       />
+
+      {/* Floating Explore Entry Icon */}
+      {onOpenExplore && (
+        <button
+          type="button"
+          onClick={() => onOpenExplore()}
+          aria-label="Open Explore"
+          title="Open Explore"
+          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-white shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
+        >
+          <Compass size={19} />
+        </button>
+      )}
     </div>
   )
 }

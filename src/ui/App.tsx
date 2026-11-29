@@ -5,6 +5,7 @@ import { PWAUpdateBanner } from './components/PWAUpdateBanner'
 import { HomeScreen } from './screens/HomeScreen'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InsightsScreen } from './screens/InsightsScreen'
+import { ExploreScreen } from './screens/ExploreScreen'
 import { ArchiveScreen } from './screens/ArchiveScreen'
 import { ProfileScreen } from './screens/ProfileScreen'
 import { ArchiveHomeScreen } from './archive/ArchiveHomeScreen'
@@ -17,7 +18,7 @@ import {
   applyArchiveTheme,
   restoreLiveTheme,
 } from '../themes/registry'
-import type { Chapter, ChapterFrozen, ChapterPhoto } from '../data/types'
+import type { Chapter, ChapterFrozen, ChapterPhoto, SavedChartSpec } from '../data/types'
 import { ChapterRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
 import {
@@ -28,6 +29,7 @@ import {
 } from '../core/settings'
 import { requestPersistentStorage } from '../core/export'
 import { logicalDate } from '../core/logicalDay'
+import { getDayBoundaryMinutes } from '../core/sessions'
 import { ArrowLeft, Lock } from 'lucide-react'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
@@ -91,6 +93,7 @@ export const App: React.FC = () => {
     chapterId: string
   } | null>(null)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [exploreState, setExploreState] = useState<{ initialSpec?: SavedChartSpec } | null>(null)
 
   // STOPGAP: Archive Mode State removed in Feature 19
   const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
@@ -225,6 +228,15 @@ export const App: React.FC = () => {
             onBack={() => setIsSettingsOpen(false)}
             onSettingsChanged={refreshSettings}
           />
+        ) : exploreState ? (
+          <ExploreScreen
+            windowStart={appSettings.formWindowStart}
+            windowEnd={appSettings.formWindowEnd}
+            timeFormat={appSettings.timeFormat}
+            initialSpec={exploreState.initialSpec}
+            onBack={() => setExploreState(null)}
+            onSaved={() => setRefreshTick((t) => t + 1)}
+          />
         ) : (
           <>
             {/* Top bar with safe area inset */}
@@ -298,6 +310,7 @@ export const App: React.FC = () => {
                     timeFormat={appSettings.timeFormat}
                     trackingExtras={appSettings.modules.trackingExtras}
                     onNavigateToProfileBrowse={handleInspectDay}
+                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
                   />
                 ))}
 
@@ -306,8 +319,15 @@ export const App: React.FC = () => {
                   key={`ins-${refreshTick}`}
                   frozenChapter={archiveViewingChapter || undefined}
                   frozenData={archiveFrozen}
+                  dayBoundaryMinutes={getDayBoundaryMinutes(
+                    appSettings.formWindowStart,
+                    appSettings.formWindowEnd ?? appSettings.windowEndHour
+                  )}
+                  timeFormat={appSettings.timeFormat}
+                  trackingExtras={appSettings.modules.trackingExtras}
                   onExitArchive={handleExitArchiveMode}
                   onNavigateToProfileBrowse={handleInspectDay}
+                  onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
                 />
               )}
 

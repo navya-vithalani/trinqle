@@ -12,6 +12,7 @@ import type {
   Section,
 } from '../../data/types'
 import { isActiveOnDate } from '../effectiveDating'
+import { dayRatingToEngineScore } from '../colors'
 import { addDays } from '../logicalDay'
 import { buildDailyMetricsTable, calculateScaleNumberStats } from '../metrics'
 import {
@@ -212,9 +213,24 @@ export type CompiledChartModel =
       subtitle: string
       mode: 'line' | 'scatter'
       outcomeLabel: string
+      outcomeUnit?: string
       factorLabel?: string
+      factorIsBinary?: boolean
       lag: number
       points: Array<{ date: string; x: number; y: number; label: string }>
+      correlation?: {
+        n: number
+        r: number
+        slope: number
+        intercept: number
+        label: string
+      }
+      binaryComparison?: {
+        yesMean: number
+        yesN: number
+        noMean: number
+        noN: number
+      }
     }
 
 export interface ChartDatasetInput {
@@ -782,6 +798,10 @@ export function compileChartSpec(
 
   // Custom line / scatter charts (Explore / Insights saved specs)
   if ((spec.chartType === 'line' || spec.chartType === 'scatter') && spec.outcomeKey) {
+    const useAllScope = spec.range === 'all' || spec.range === 'custom'
+    const baseDays = useAllScope && dataset.allUserDays ? dataset.allUserDays : dataset.days
+    const baseAns = useAllScope && dataset.allUserAnswers ? dataset.allUserAnswers : dataset.answers
+
     const scopeStart =
       spec.range === 'custom' && spec.startDate
         ? spec.startDate
@@ -795,56 +815,185 @@ export function compileChartSpec(
           ? '2099-12-31'
           : dataset.chapterEndDate
 
-    const scopedDays = dataset.days.filter(
-      (d) => !d.deletedAt && d.date >= scopeStart && d.date <= scopeEnd
-    )
-    const scopedAns = dataset.answers.filter(
+    const scopedDays = baseDays
+      .filter((d) => !d.deletedAt && d.date >= scopeStart && d.date <= scopeEnd)
+      .sort((a, b) => a.date.localeCompare(b.date))
+    const scopedAns = baseAns.filter(
       (a) => !a.deletedAt && a.date >= scopeStart && a.date <= scopeEnd
     )
     const table = buildDailyMetricsTable(scopedDays, scopedAns, dataset.questions, dataset.parts)
-    const outcomeDef = table.metrics.find((m) => m.key === spec.outcomeKey)
-    const factorDef = spec.factorKey ? table.metrics.find((m) => m.key === spec.factorKey) : undefined
-    const outcomeSeries = table.byMetricKey[spec.outcomeKey] || []
+    const scopedDates = table.dates
+    const dayByDate = new Map(scopedDays.map((d) => [d.date, d]))
 
-    if (spec.chartType === 'line') {
-      const stats = calculateScaleNumberStats(
-        outcomeSeries.map((p) => ({ date: p.date, value: p.isMissing ? null : p.value }))
-      )
+    const resolveSeries = (
+      key: string
+    ): { label: string; unit?: string; isBinary: boolean; values: Array<number | null> } | null => {
+      if (key === 'derived.dayRating') {
+        return {
+          label: 'Day rating (/10)',
+          isBinary: false,
+          values: scopedDates.map((d) => dayRatingToEngineScore(dayByDate.get(d)?.dayRating)),
+        }
+      }
+      if (key.startsWith('item:')) {
+        const itemId = key.slice(5)
+        const itName = itemMap.get(itemId)?.name || 'Item'
+        const usedDates = new Set<string>()
+        for (const l of dataset.answerLinks) {
+          if (!l.deletedAt && l.itemId === itemId && l.date >= scopeStart && l.date <= scopeEnd) {
+            usedDates.add(l.date)
+          }
+        }
+        for (const a of scopedAns) {
+          if (Array.isArray(a.value) && a.value.includes(itemId)) usedDates.add(a.date)
+        }
+        return {
+          label: itName,
+          isBinary: true,
+          values: scopedDates.map((d) => (usedDates.has(d) ? 1 : 0)),
+        }
+      }
+      const def = table.metrics.find((m) => m.key === key)
+      if (!def) return null
+      const pts = table.byMetricKey[key] || []
       return {
-        kind: 'custom_xy',
-        spec,
-        title: outcomeDef ? `${outcomeDef.questionLabel} > ${outcomeDef.label}` : spec.outcomeKey,
-        subtitle: spec.range === 'all' ? 'All data • Line' : 'Custom line chart',
-        mode: 'line',
-        outcomeLabel: outcomeDef?.label || spec.outcomeKey,
-        lag: spec.lag ?? 0,
-        points: stats.points
-          .filter((p) => !p.isMissing)
-          .map((p, idx) => ({ date: p.date, x: idx, y: p.value, label: p.date })),
+        label: `${def.questionLabel} > ${def.label}`,
+        unit: def.unit,
+        isBinary: def.partKind === 'yesno' || def.metric === 'done' || def.metric === 'written',
+        values: pts.map((p) => (p.isMissing ? null : p.value)),
       }
     }
 
-    if (spec.chartType === 'scatter' && spec.factorKey) {
-      const factorSeries = table.byMetricKey[spec.factorKey] || []
-      const lag = spec.lag ?? 0
-      const points: Array<{ date: string; x: number; y: number; label: string }> = []
-      for (let i = lag; i < outcomeSeries.length; i++) {
-        const out = outcomeSeries[i]
-        const fac = factorSeries[i - lag]
-        if (!out || !fac || out.isMissing || fac.isMissing) continue
-        points.push({ date: out.date, x: fac.value, y: out.value, label: out.date })
+    const outResolved = resolveSeries(spec.outcomeKey)
+    if (!outResolved) return null
+    const facResolved = spec.factorKey ? resolveSeries(spec.factorKey) : null
+    const lag = Math.max(0, Math.min(3, spec.lag ?? 0))
+    const rangeTag =
+      spec.range === 'all' ? 'All data' : spec.range === 'custom' ? `${scopeStart} to ${scopeEnd}` : 'Current chapter'
+
+    if (spec.chartType === 'line' || !facResolved) {
+      const stats = calculateScaleNumberStats(
+        scopedDates.map((d, idx) => ({ date: d, value: outResolved.values[idx] ?? null }))
+      )
+      const pts = stats.points
+        .filter((p) => !p.isMissing)
+        .map((p, idx) => ({ date: p.date, x: idx, y: p.value, label: p.date }))
+
+      let correlation:
+        | { n: number; r: number; slope: number; intercept: number; label: string }
+        | undefined
+      if (pts.length >= 2) {
+        const n = pts.length
+        const mx = pts.reduce((a, b) => a + b.x, 0) / n
+        const my = pts.reduce((a, b) => a + b.y, 0) / n
+        let num = 0
+        let denX = 0
+        let denY = 0
+        for (const p of pts) {
+          const dx = p.x - mx
+          const dy = p.y - my
+          num += dx * dy
+          denX += dx * dx
+          denY += dy * dy
+        }
+        const slope = denX > 0 ? num / denX : 0
+        const intercept = my - slope * mx
+        const r = denX > 0 && denY > 0 ? num / Math.sqrt(denX * denY) : 0
+        correlation = {
+          n,
+          r: Math.round(r * 100) / 100,
+          slope,
+          intercept,
+          label: `n = ${n} · trend r = ${r >= 0 ? '+' : ''}${r.toFixed(2)}`,
+        }
       }
+
       return {
         kind: 'custom_xy',
         spec,
-        title: `${factorDef?.label || spec.factorKey} → ${outcomeDef?.label || spec.outcomeKey}`,
-        subtitle: lag > 0 ? `Scatter (lag ${lag}d)` : 'Scatter',
-        mode: 'scatter',
-        outcomeLabel: outcomeDef?.label || spec.outcomeKey,
-        factorLabel: factorDef?.label || spec.factorKey,
+        title: outResolved.label,
+        subtitle: `${rangeTag} · Line`,
+        mode: 'line',
+        outcomeLabel: outResolved.label,
+        outcomeUnit: outResolved.unit,
         lag,
-        points,
+        points: pts,
+        correlation,
       }
+    }
+
+    const points: Array<{ date: string; x: number; y: number; label: string }> = []
+    for (let i = lag; i < scopedDates.length; i++) {
+      const yVal = outResolved.values[i]
+      const xVal = facResolved.values[i - lag]
+      if (yVal === null || xVal === null) continue
+      points.push({ date: scopedDates[i], x: xVal, y: yVal, label: scopedDates[i] })
+    }
+
+    let binaryComparison:
+      | { yesMean: number; yesN: number; noMean: number; noN: number }
+      | undefined
+    let correlation:
+      | { n: number; r: number; slope: number; intercept: number; label: string }
+      | undefined
+
+    if (facResolved.isBinary && points.length > 0) {
+      const y1 = points.filter((p) => p.x > 0).map((p) => p.y)
+      const y0 = points.filter((p) => p.x <= 0).map((p) => p.y)
+      if (y1.length > 0 && y0.length > 0) {
+        const m1 = y1.reduce((a, b) => a + b, 0) / y1.length
+        const m0 = y0.reduce((a, b) => a + b, 0) / y0.length
+        binaryComparison = {
+          yesMean: Math.round(m1 * 100) / 100,
+          yesN: y1.length,
+          noMean: Math.round(m0 * 100) / 100,
+          noN: y0.length,
+        }
+      }
+    }
+
+    if (points.length >= 2) {
+      const n = points.length
+      const mx = points.reduce((a, b) => a + b.x, 0) / n
+      const my = points.reduce((a, b) => a + b.y, 0) / n
+      let num = 0
+      let denX = 0
+      let denY = 0
+      for (const p of points) {
+        const dx = p.x - mx
+        const dy = p.y - my
+        num += dx * dy
+        denX += dx * dx
+        denY += dy * dy
+      }
+      const slope = denX > 0 ? num / denX : 0
+      const intercept = my - slope * mx
+      const r = denX > 0 && denY > 0 ? num / Math.sqrt(denX * denY) : 0
+      correlation = {
+        n,
+        r: Math.round(r * 100) / 100,
+        slope,
+        intercept,
+        label: binaryComparison
+          ? `n = ${n} · Yes (${binaryComparison.yesN}): ${binaryComparison.yesMean} vs No (${binaryComparison.noN}): ${binaryComparison.noMean}`
+          : `n = ${n} · r = ${r >= 0 ? '+' : ''}${r.toFixed(2)}`,
+      }
+    }
+
+    return {
+      kind: 'custom_xy',
+      spec,
+      title: `${facResolved.label} → ${outResolved.label}`,
+      subtitle: `${rangeTag} · Scatter${lag > 0 ? ` (lag ${lag}d)` : ''}`,
+      mode: 'scatter',
+      outcomeLabel: outResolved.label,
+      outcomeUnit: outResolved.unit,
+      factorLabel: facResolved.label,
+      factorIsBinary: facResolved.isBinary,
+      lag,
+      points,
+      correlation,
+      binaryComparison,
     }
   }
 
