@@ -1,81 +1,90 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import {
-  LayoutDashboard,
-  Search,
-  Filter,
-  Calendar,
-  Layers,
-  BookOpen,
-  CheckCircle2,
-  TrendingUp,
-  Clock,
-  Tag,
-  RefreshCw,
-} from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { LayoutDashboard, Search, Star, RefreshCw, Bookmark } from 'lucide-react'
 import {
   ChapterRepository,
   DayRepository,
   FormRepository,
   LibraryRepository,
+  SavedChartRepository,
 } from '../../data/repositories'
 import type {
-  Day,
   Answer,
   AnswerLink,
-  Section,
-  Question,
-  Part,
-  Library,
-  Item,
   Chapter,
+  Day,
+  Item,
+  Library,
+  Part,
+  Question,
+  SavedChart,
+  SavedChartSpec,
+  Section,
 } from '../../data/types'
+import { DEFAULT_WINDOW, logicalDate } from '../../core/logicalDay'
+import { deriveSessions, getDayBoundaryMinutes } from '../../core/sessions'
 import {
-  buildDailyMetricsTable,
-  calculateStreak,
-  calculateScaleNumberStats,
-  calculateTimeRangeStats,
-  calculateLibraryStats,
-  calculateDayRatingStats,
-  extractJournalEntries,
-} from '../../core/metrics'
-import type {
-  DateScope,
-  PartKindFilter,
-  MetricDefinition,
-  DayMetricPoint,
-  LibraryItemUsage,
-} from '../../core/metrics/types'
-import { YesNoMetricCard } from '../dashboard/YesNoMetricCard'
-import { ScaleMetricCard } from '../dashboard/ScaleMetricCard'
-import { TimeRangeMetricCard } from '../dashboard/TimeRangeMetricCard'
-import { TextJournalCard } from '../dashboard/TextJournalCard'
-import { LibraryMetricCard } from '../dashboard/LibraryMetricCard'
-import { MemorabilityCard } from '../dashboard/MemorabilityCard'
-import { LibrariesListView } from '../dashboard/LibrariesListView'
+  buildChapterDashboardModels,
+  compileChartSpec,
+  type ChartDatasetInput,
+  type CompiledChartModel,
+} from '../../core/charts/compiler'
+import {
+  DASHBOARD_CATEGORIES,
+  findSavedChartForSpec,
+  getSpecCategory,
+  getSpecKey,
+  toggleSavedChartHome,
+  toggleSavedChartStar,
+  type DashboardChartCategory,
+} from '../../core/charts/spec'
+import { ChartCard } from '../charts/ChartCard'
+import { ReplaceHomeChartModal } from '../charts/ReplaceHomeChartModal'
+import { DaySessionsModal } from '../charts/DaySessionsModal'
 import { MetricDetailModal } from '../dashboard/MetricDetailModal'
 import { ItemHistoryModal } from '../dashboard/ItemHistoryModal'
-import { addDays, logicalDate, DEFAULT_WINDOW } from '../../core/logicalDay'
 
 interface DashboardScreenProps {
   windowStart?: string
   windowEnd?: string
   windowEndHour?: number
+  timeFormat?: '12h' | '24h'
   onNavigateToProfileBrowse?: (date: string) => void
 }
 
-type DashboardTab = 'questions' | 'libraries'
+function modelMatchesQuery(model: CompiledChartModel, query: string): boolean {
+  if (!query) return true
+  const q = query.toLowerCase()
+  if (model.title.toLowerCase().includes(q) || model.subtitle.toLowerCase().includes(q)) {
+    return true
+  }
+  if (model.kind === 'library_part') {
+    return model.items.some((it) => it.name.toLowerCase().includes(q))
+  }
+  if (model.kind === 'library_item') {
+    return model.parts.some(
+      (p) =>
+        p.questionLabel.toLowerCase().includes(q) || p.partLabel.toLowerCase().includes(q)
+    )
+  }
+  if (model.kind === 'text_heatmap') {
+    return model.cells.some((c) => c.text.toLowerCase().includes(q))
+  }
+  return false
+}
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   windowStart,
   windowEnd,
   windowEndHour = DEFAULT_WINDOW.endHour,
+  timeFormat = '12h',
   onNavigateToProfileBrowse,
 }) => {
-  const [activeTab, setActiveTab] = useState<DashboardTab>('questions')
-  const [dateScope, setDateScope] = useState<DateScope>('chapter')
-  const [partKindFilter, setPartKindFilter] = useState<PartKindFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedSectionId, setSelectedSectionId] = useState<string>('ALL')
+  const [selectedCategories, setSelectedCategories] = useState<Set<DashboardChartCategory>>(
+    () => new Set()
+  )
+  const [starredOnly, setStarredOnly] = useState(false)
+  const [timeUseMode, setTimeUseMode] = useState<'polar_clock' | 'day_lines'>('polar_clock')
 
   const [isLoading, setIsLoading] = useState(true)
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
@@ -87,19 +96,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [parts, setParts] = useState<Part[]>([])
   const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
+  const [savedCharts, setSavedCharts] = useState<SavedChart[]>([])
 
-  // Modal inspection states
-  const [inspectMetric, setInspectMetric] = useState<{
-    metric: MetricDefinition
-    points: DayMetricPoint[]
+  const [expandedModel, setExpandedModel] = useState<CompiledChartModel | null>(null)
+  const [inspectClockDate, setInspectClockDate] = useState<string | null>(null)
+  const [inspectItemId, setInspectItemId] = useState<string | null>(null)
+  const [replacePrompt, setReplacePrompt] = useState<{
+    title: string
+    spec: SavedChartSpec
+    kind: 'premade' | 'custom'
+    existing?: SavedChart
+    currentHomeCharts: SavedChart[]
   } | null>(null)
 
-  const [inspectItem, setInspectItem] = useState<{
-    itemUsage: LibraryItemUsage
-    libraryName: string
-  } | null>(null)
+  const chartRepo = useMemo(() => new SavedChartRepository(), [])
 
-  // Load all repository data
   const loadData = async () => {
     setIsLoading(true)
     try {
@@ -108,38 +119,33 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       const formRepo = new FormRepository()
       const libraryRepo = new LibraryRepository()
 
-      const [, currentOpenCh, allSecs, allQs, allParts, allLibs] = await Promise.all([
-        chapterRepo.getAllChapters(),
-        chapterRepo.getOpenChapter(),
-        formRepo.getSections(),
-        formRepo.getQuestions(),
-        formRepo.getParts(),
-        libraryRepo.getLibraries(),
-      ])
+      const [currentOpenCh, allSecs, allQs, allParts, allLibs, allSavedCharts] =
+        await Promise.all([
+          chapterRepo.getOpenChapter(),
+          formRepo.getSections(),
+          formRepo.getQuestions(),
+          formRepo.getParts(),
+          libraryRepo.getLibraries(),
+          chartRepo.getAll(),
+        ])
 
       setOpenChapter(currentOpenCh || null)
       setSections(allSecs)
       setQuestions(allQs)
       setParts(allParts)
       setLibraries(allLibs)
+      setSavedCharts(allSavedCharts)
 
-      // Fetch all items across libraries
-      const itemPromises = allLibs.map((l) => libraryRepo.getItems(l.id))
-      const nestedItems = await Promise.all(itemPromises)
-      const flatItems = nestedItems.flat()
-      setItems(flatItems)
+      const nestedItems = await Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id)))
+      setItems(nestedItems.flat())
 
-      // Fetch all days and answers
       const allDays = await dayRepo.getDaysInDateRange('2000-01-01', '2099-12-31')
       setDays(allDays)
 
-      // Fetch all answers and links across those days
-      const ansPromises = allDays.map((d) => dayRepo.getAnswersForDate(d.date))
-      const linkPromises = allDays.map((d) => dayRepo.getAnswerLinksForDate(d.date))
-
-      const nestedAns = await Promise.all(ansPromises)
-      const nestedLinks = await Promise.all(linkPromises)
-
+      const [nestedAns, nestedLinks] = await Promise.all([
+        Promise.all(allDays.map((d) => dayRepo.getAnswersForDate(d.date))),
+        Promise.all(allDays.map((d) => dayRepo.getAnswerLinksForDate(d.date))),
+      ])
       setAnswers(nestedAns.flat())
       setAnswerLinks(nestedLinks.flat())
     } catch (err) {
@@ -150,499 +156,467 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }
 
   useEffect(() => {
-    loadData()
+    void loadData()
   }, [])
 
-  // Filter Days & Answers according to selected DateScope
-  const { filteredDays, filteredAnswers, filteredLinks } = useMemo(() => {
-    if (days.length === 0) {
-      return { filteredDays: [], filteredAnswers: [], filteredLinks: [] }
+  const boundaryMinutes = useMemo(
+    () => getDayBoundaryMinutes(windowStart, windowEnd ?? windowEndHour),
+    [windowStart, windowEnd, windowEndHour]
+  )
+
+  const todayStr = useMemo(
+    () => logicalDate(new Date(), undefined, windowEnd ?? windowEndHour, windowStart),
+    [windowStart, windowEnd, windowEndHour]
+  )
+
+  const { chapterStartDate, chapterEndDate } = useMemo(() => {
+    if (!openChapter) {
+      return { chapterStartDate: todayStr, chapterEndDate: todayStr }
     }
+    const start = openChapter.startDate
+    const rawEnd = openChapter.endDate || todayStr
+    const end = rawEnd < start ? start : rawEnd
+    return { chapterStartDate: start, chapterEndDate: end }
+  }, [openChapter, todayStr])
 
-    const todayStr = logicalDate(new Date(), undefined, windowEnd ?? windowEndHour, windowStart)
-    let minDate = '2000-01-01'
-    let maxDate = '2099-12-31'
+  const sessions = useMemo(
+    () =>
+      deriveSessions({
+        answers: answers.filter(
+          (a) => a.date >= chapterStartDate && a.date <= chapterEndDate
+        ),
+        answerLinks: answerLinks.filter(
+          (l) => l.date >= chapterStartDate && l.date <= chapterEndDate
+        ),
+        questions,
+        parts,
+        dayBoundaryMinutes: boundaryMinutes,
+      }),
+    [answers, answerLinks, questions, parts, chapterStartDate, chapterEndDate, boundaryMinutes]
+  )
 
-    if (dateScope === 'chapter') {
-      if (openChapter) {
-        minDate = openChapter.startDate
-        maxDate = openChapter.endDate || openChapter.plannedEndDate || todayStr
-      } else {
-        // Fallback to latest 28 days
-        minDate = addDays(todayStr, -28)
-      }
-    } else if (dateScope === '7days') {
-      minDate = addDays(todayStr, -7)
-    } else if (dateScope === '30days') {
-      minDate = addDays(todayStr, -30)
+  const dataset: ChartDatasetInput = useMemo(
+    () => ({
+      chapterStartDate,
+      chapterEndDate,
+      days,
+      answers,
+      answerLinks,
+      sections,
+      questions,
+      parts,
+      libraries,
+      items,
+      dayBoundaryMinutes: boundaryMinutes,
+      timeFormat,
+      sessions,
+    }),
+    [
+      chapterStartDate,
+      chapterEndDate,
+      days,
+      answers,
+      answerLinks,
+      sections,
+      questions,
+      parts,
+      libraries,
+      items,
+      boundaryMinutes,
+      timeFormat,
+      sessions,
+    ]
+  )
+
+  const premadeModels = useMemo(
+    () => buildChapterDashboardModels(dataset, { timeUseMode }),
+    [dataset, timeUseMode]
+  )
+
+  const filteredPremade = useMemo(() => {
+    const qClean = searchQuery.trim()
+    const enriched = premadeModels
+      .map((model) => {
+        const saved = findSavedChartForSpec(savedCharts, model.spec)
+        return {
+          key: getSpecKey(model.spec),
+          model,
+          saved,
+          starred: Boolean(saved?.starred),
+          onHome: Boolean(saved?.onHome),
+        }
+      })
+      .filter((entry) => {
+        if (starredOnly && !entry.starred) return false
+        if (selectedCategories.size > 0) {
+          const cat = getSpecCategory(entry.model.spec)
+          if (!selectedCategories.has(cat)) return false
+        }
+        return modelMatchesQuery(entry.model, qClean)
+      })
+
+    // Starred charts sort first, preserving form order inside each bucket
+    return enriched.sort((a, b) => Number(b.starred) - Number(a.starred))
+  }, [premadeModels, savedCharts, starredOnly, selectedCategories, searchQuery])
+
+  const customSavedModels = useMemo(() => {
+    const qClean = searchQuery.trim()
+    return savedCharts
+      .filter((c) => !c.deletedAt && c.kind === 'custom')
+      .map((saved) => ({
+        saved,
+        model: compileChartSpec(saved.spec, dataset),
+      }))
+      .filter(
+        (item): item is { saved: SavedChart; model: CompiledChartModel } =>
+          item.model !== null &&
+          (!starredOnly || item.saved.starred) &&
+          (selectedCategories.size === 0 ||
+            selectedCategories.has(getSpecCategory(item.saved.spec))) &&
+          modelMatchesQuery(item.model, qClean)
+      )
+      .sort((a, b) => Number(b.saved.starred) - Number(a.saved.starred))
+  }, [savedCharts, dataset, starredOnly, selectedCategories, searchQuery])
+
+  const partColorMap = useMemo(() => {
+    const map = new Map<string, number>()
+    const overview = premadeModels.find(
+      (m) => m.kind === 'polar_clock' || m.kind === 'day_lines'
+    )
+    if (overview && (overview.kind === 'polar_clock' || overview.kind === 'day_lines')) {
+      overview.blocks.forEach((b) => map.set(b.partId, b.colorIndex))
     }
+    return map
+  }, [premadeModels])
 
-    const filteredD = days.filter((d) => d.date >= minDate && d.date <= maxDate)
-    const allowedDates = new Set(filteredD.map((d) => d.date))
+  const inspectItemModalData = useMemo(() => {
+    if (!inspectItemId) return null
+    const item = items.find((it) => it.id === inspectItemId)
+    if (!item) return null
+    const lib = libraries.find((l) => l.id === item.libraryId)
+    const links = answerLinks.filter(
+      (l) =>
+        l.itemId === item.id &&
+        l.date >= chapterStartDate &&
+        l.date <= chapterEndDate
+    )
+    const dates = Array.from(new Set(links.map((l) => l.date))).sort()
+    const ansMap = new Map(answers.map((a) => [a.id, a]))
+    const qMap = new Map(questions.map((q) => [q.id, q]))
+    const pMap = new Map(parts.map((p) => [p.id, p]))
+    const dayMap = new Map(days.map((d) => [d.date, d]))
 
-    const filteredA = answers.filter((a) => allowedDates.has(a.date))
-    const filteredL = answerLinks.filter((l) => allowedDates.has(l.date))
+    const appearances = links
+      .map((link) => {
+        const ans = ansMap.get(link.answerId)
+        const q = ans ? qMap.get(ans.questionId) : undefined
+        const p = ans ? pMap.get(ans.partId) : undefined
+        const d = dayMap.get(link.date)
+        return {
+          date: link.date,
+          dayTitle: d?.title,
+          questionLabel: q?.label || 'Question',
+          partLabel: p?.label || lib?.name || 'Item',
+          dayRating: d?.dayRating,
+        }
+      })
+      .sort((a, b) => b.date.localeCompare(a.date))
 
     return {
-      filteredDays: filteredD,
-      filteredAnswers: filteredA,
-      filteredLinks: filteredL,
+      itemName: item.name,
+      libraryName: lib?.name || 'Library',
+      totalUses: links.length,
+      firstUsed: dates[0] || '',
+      lastUsed: dates[dates.length - 1] || '',
+      days: appearances,
     }
-  }, [days, answers, answerLinks, dateScope, openChapter, windowStart, windowEnd, windowEndHour])
+  }, [
+    inspectItemId,
+    items,
+    libraries,
+    answerLinks,
+    answers,
+    questions,
+    parts,
+    days,
+    chapterStartDate,
+    chapterEndDate,
+  ])
 
-  // Build Daily Table for the filtered dataset
-  const dailyTable = useMemo(() => {
-    return buildDailyMetricsTable(filteredDays, filteredAnswers, questions, parts)
-  }, [filteredDays, filteredAnswers, questions, parts])
+  const chapterDaysCount = useMemo(
+    () =>
+      days.filter(
+        (d) => d.date >= chapterStartDate && d.date <= chapterEndDate
+      ).length,
+    [days, chapterStartDate, chapterEndDate]
+  )
 
-  // Extract Journal text entries (filtered by section and search query)
-  const journalEntries = useMemo(() => {
-    const raw = extractJournalEntries(filteredDays, filteredAnswers, questions, parts)
-    const qMap = new Map(questions.map((q) => [q.id, q]))
-    const qClean = searchQuery.toLowerCase().trim()
-
-    return raw.filter((entry) => {
-      if (selectedSectionId !== 'ALL') {
-        const q = qMap.get(entry.questionId)
-        if (q?.sectionId !== selectedSectionId) return false
-      }
-      if (qClean) {
-        const matchText = entry.text.toLowerCase().includes(qClean)
-        const matchTitle = (entry.dayTitle || '').toLowerCase().includes(qClean)
-        const matchQ = entry.questionLabel.toLowerCase().includes(qClean)
-        const matchP = entry.partLabel.toLowerCase().includes(qClean)
-        if (!matchText && !matchTitle && !matchQ && !matchP) return false
-      }
-      return true
+  const toggleCategory = (cat: DashboardChartCategory) => {
+    setSelectedCategories((prev) => {
+      const next = new Set(prev)
+      if (next.has(cat)) next.delete(cat)
+      else next.add(cat)
+      return next
     })
-  }, [filteredDays, filteredAnswers, questions, parts, selectedSectionId, searchQuery])
+  }
 
-  // STOPGAP: Day rating summary (removed in Feature 9)
-  const dayRatingStats = useMemo(() => {
-    return calculateDayRatingStats(filteredDays)
-  }, [filteredDays])
+  const refreshSavedCharts = async () => {
+    setSavedCharts(await chartRepo.getAll())
+  }
 
-  // Filtered metrics definitions based on partKindFilter, selectedSectionId, and search query
-  const displayedMetrics = useMemo(() => {
-    const qClean = searchQuery.toLowerCase().trim()
+  const handleToggleStar = async (
+    title: string,
+    spec: SavedChartSpec,
+    existing?: SavedChart
+  ) => {
+    await toggleSavedChartStar(chartRepo, savedCharts, { title, spec, existing })
+    await refreshSavedCharts()
+  }
 
-    return dailyTable.metrics.filter((m) => {
-      // 1. Kind filter
-      if (partKindFilter === 'yesno' && m.partKind !== 'yesno') return false
-      if (
-        partKindFilter === 'scale_number' &&
-        m.partKind !== 'scale' &&
-        m.partKind !== 'number'
-      )
-        return false
-      if (partKindFilter === 'timerange' && m.partKind !== 'timerange') return false
-      if (partKindFilter === 'text' && m.partKind !== 'text') return false
-      if (partKindFilter === 'library' && m.partKind !== 'library') return false
-
-      // 2. Section filter
-      if (selectedSectionId !== 'ALL' && m.sectionId !== selectedSectionId) return false
-
-      // 3. Search query
-      if (qClean) {
-        const matchesLabel = m.label.toLowerCase().includes(qClean)
-        const matchesQ = m.questionLabel.toLowerCase().includes(qClean)
-        if (!matchesLabel && !matchesQ) return false
-      }
-
-      return true
+  const handleToggleHome = async (
+    title: string,
+    spec: SavedChartSpec,
+    kind: 'premade' | 'custom',
+    existing?: SavedChart
+  ) => {
+    const res = await toggleSavedChartHome(chartRepo, savedCharts, {
+      title,
+      spec,
+      kind,
+      existing,
     })
-  }, [dailyTable.metrics, partKindFilter, selectedSectionId, searchQuery])
-
-  // Quick lookup of distinct sections using real section labels
-  const sectionsList = useMemo(() => {
-    const secMap = new Map(sections.map((s) => [s.id, s.name]))
-    const usedIds = new Set<string>()
-    for (const q of questions) {
-      if (q.sectionId) usedIds.add(q.sectionId)
+    if (res.status === 'needs_replace') {
+      setReplacePrompt({
+        title,
+        spec,
+        kind,
+        existing,
+        currentHomeCharts: res.currentHomeCharts,
+      })
+      return
     }
-    return Array.from(usedIds).map((id) => ({
-      id,
-      name: secMap.get(id) || id.replace('s_', '').replace(/_/g, ' '),
-    }))
-  }, [sections, questions])
+    await refreshSavedCharts()
+  }
+
+  const handleConfirmReplaceHome = async (replaceChartId: string) => {
+    if (!replacePrompt) return
+    await toggleSavedChartHome(chartRepo, savedCharts, {
+      title: replacePrompt.title,
+      spec: replacePrompt.spec,
+      kind: replacePrompt.kind,
+      existing: replacePrompt.existing,
+      replaceChartId,
+    })
+    setReplacePrompt(null)
+    await refreshSavedCharts()
+  }
 
   return (
     <div className="space-y-4 pb-20">
-      {/* Top Segmented Toggle: Questions | Libraries */}
-      <div className="flex p-1 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] shadow-xs">
-        <button
-          type="button"
-          onClick={() => setActiveTab('questions')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-            activeTab === 'questions'
-              ? 'bg-[var(--color-accent)] text-white shadow-xs'
-              : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-          }`}
-        >
-          <Layers size={14} />
-          <span>Questions</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('libraries')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-            activeTab === 'libraries'
-              ? 'bg-[var(--color-accent)] text-white shadow-xs'
-              : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-          }`}
-        >
-          <Tag size={14} />
-          <span>Libraries</span>
-        </button>
-      </div>
-
-      {/* Date Scope & Search Bar */}
+      {/* Compact Header: Search + Starred toggle + Multi-select chart type chips */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          {/* Search Input */}
-          <div className="relative flex-1">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={
-                activeTab === 'questions' ? 'Search questions or journal...' : 'Search library tags...'
-              }
-              className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)] transition-colors"
-            />
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="min-w-0">
+            <h2 className="text-base font-extrabold text-[var(--color-ink)] truncate">
+              {openChapter?.title || 'Current Chapter'}
+            </h2>
+            <p className="text-[11px] text-[var(--color-ink-soft)]">
+              {chapterStartDate} to {chapterEndDate}
+            </p>
           </div>
-
-          {/* Date Scope Dropdown */}
-          <div className="relative">
-            <select
-              value={dateScope}
-              onChange={(e) => setDateScope(e.target.value as DateScope)}
-              aria-label="Date Scope"
-              className="text-xs font-semibold py-2 px-3 pr-7 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-hidden focus:border-[var(--color-accent)] appearance-none cursor-pointer"
-            >
-              <option value="chapter">Open Chapter</option>
-              <option value="7days">Last 7 Days</option>
-              <option value="30days">Last 30 Days</option>
-              <option value="all">All Time</option>
-            </select>
-            <Calendar
-              size={12}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)] pointer-events-none"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => setStarredOnly((v) => !v)}
+            aria-pressed={starredOnly}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors shrink-0 ${
+              starredOnly
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
+            }`}
+          >
+            <Star size={13} fill={starredOnly ? 'currentColor' : 'none'} />
+            <span>Starred</span>
+          </button>
         </div>
 
-        {/* Questions Tab Filters */}
-        {activeTab === 'questions' && (
-          <div className="space-y-2">
-            {/* Part Kind Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('all')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all ${
-                  partKindFilter === 'all'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                All Metrics
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('yesno')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all flex items-center gap-1 ${
-                  partKindFilter === 'yesno'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <CheckCircle2 size={12} /> Yes / No
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('scale_number')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all flex items-center gap-1 ${
-                  partKindFilter === 'scale_number'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <TrendingUp size={12} /> Scales & Numbers
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('timerange')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all flex items-center gap-1 ${
-                  partKindFilter === 'timerange'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <Clock size={12} /> Time Ranges
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('text')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all flex items-center gap-1 ${
-                  partKindFilter === 'text'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <BookOpen size={12} /> Journal (Text)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartKindFilter('library')}
-                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap transition-all flex items-center gap-1 ${
-                  partKindFilter === 'library'
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <Tag size={12} /> Tags
-              </button>
-            </div>
+        {/* Search box */}
+        <div className="relative">
+          <Search
+            size={14}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search charts, parts, items, or notes..."
+            className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)] transition-colors"
+          />
+        </div>
 
-            {/* Section Filter Dropdown */}
-            {sectionsList.length > 0 && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-[10px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1">
-                  <Filter size={11} /> Section:
-                </span>
-                <select
-                  value={selectedSectionId}
-                  onChange={(e) => setSelectedSectionId(e.target.value)}
-                  aria-label="Filter by Section"
-                  className="text-xs font-semibold py-1 px-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-hidden"
-                >
-                  <option value="ALL">All Sections</option>
-                  {sectionsList.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
+        {/* Multi-select chart category filter chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 scrollbar-none">
+          {DASHBOARD_CATEGORIES.map((cat) => {
+            const active = selectedCategories.has(cat.id)
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => toggleCategory(cat.id)}
+                aria-pressed={active}
+                className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap border transition-colors ${
+                  active
+                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                    : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       {isLoading ? (
-        <div className="sticker-card p-12 text-center space-y-3">
+        <div className="sticker-card p-10 text-center space-y-3">
           <RefreshCw size={24} className="mx-auto text-[var(--color-accent)] animate-spin" />
-          <p className="text-xs text-[var(--color-ink-soft)]">Computing metrics & trends...</p>
+          <p className="text-xs text-[var(--color-ink-soft)]">Building chapter charts...</p>
         </div>
-      ) : activeTab === 'libraries' ? (
-        /* Libraries View */
-        <LibrariesListView
-          libraries={libraries}
-          items={items}
-          answerLinks={filteredLinks}
-          answers={filteredAnswers}
-          days={filteredDays}
-          questions={questions}
-          parts={parts}
-          searchQuery={searchQuery}
-          onNavigateToDay={onNavigateToProfileBrowse}
-        />
-      ) : filteredDays.length === 0 ? (
-        /* Empty State */
-        <div className="sticker-card p-8 text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
-            <LayoutDashboard size={24} />
+      ) : !openChapter || (chapterDaysCount === 0 && premadeModels.length === 0) ? (
+        <div className="sticker-card p-8 text-center space-y-2.5">
+          <div className="w-11 h-11 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
+            <LayoutDashboard size={22} />
           </div>
-          <h2 className="text-base font-bold text-[var(--color-ink)]">No Data In This Scope</h2>
+          <h3 className="text-sm font-bold text-[var(--color-ink)]">
+            Chapter Day 1 Starts Here
+          </h3>
           <p className="text-xs text-[var(--color-ink-soft)] max-w-xs mx-auto">
-            No entries were found for the selected time scope. Fill tonight's form or choose "All
-            Time" or generate demo data in Profile.
+            Fill tonight&apos;s form to populate your current chapter&apos;s live charts.
           </p>
         </div>
       ) : (
-        /* Questions View */
         <div className="space-y-4">
-          {/* STOPGAP: Day rating card (removed in Feature 9) */}
-          {(partKindFilter === 'all' || partKindFilter === 'scale_number') &&
-            dayRatingStats.totalRatedDays > 0 && (
-              <MemorabilityCard
-                stats={dayRatingStats}
-                onNavigateToDay={onNavigateToProfileBrowse}
-              />
-            )}
+          {chapterDaysCount === 0 && (
+            <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-dashed border-[var(--color-line)] text-xs text-[var(--color-ink-soft)] text-center">
+              Brand-new chapter — charts will fill in as soon as you log your first evening.
+            </div>
+          )}
 
-          {/* Journal View (if text filter selected) */}
-          {partKindFilter === 'text' ? (
-            <div className="space-y-3">
-              <div className="text-xs font-bold text-[var(--color-ink-soft)] flex items-center justify-between px-1">
-                <span className="flex items-center gap-1">
-                  <BookOpen size={14} className="text-[var(--color-accent)]" /> Journal Stream
-                </span>
-                <span>{journalEntries.length} entries</span>
+          {/* Custom Saved Charts section (Explore / Insights charts) */}
+          {customSavedModels.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 px-1 text-xs font-bold text-[var(--color-ink-soft)]">
+                <Bookmark size={13} className="text-[var(--color-accent)]" />
+                <span>Saved charts ({customSavedModels.length})</span>
               </div>
-              {journalEntries.length === 0 ? (
-                <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-                  No text journal entries recorded in this time scope.
-                </div>
-              ) : (
-                journalEntries.map((entry) => (
-                  <TextJournalCard
-                    key={entry.id}
-                    entry={entry}
+              <div className="space-y-3">
+                {customSavedModels.map(({ saved, model }) => (
+                  <ChartCard
+                    key={saved.id}
+                    model={model}
+                    starred={saved.starred}
+                    onHome={saved.onHome}
+                    onToggleStar={() => handleToggleStar(model.title, saved.spec, saved)}
+                    onToggleHome={() =>
+                      handleToggleHome(model.title, saved.spec, 'custom', saved)
+                    }
+                    onExpand={() => setExpandedModel(model)}
+                    onSelectMiniClockDay={(d) => setInspectClockDate(d)}
+                    onSelectLibraryItem={(itemId) => setInspectItemId(itemId)}
                     onNavigateToDay={onNavigateToProfileBrowse}
                   />
-                ))
-              )}
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Chapter Charts */}
+          {filteredPremade.length === 0 ? (
+            <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+              {starredOnly
+                ? 'No starred charts match your current filters. Tap the star icon on any chart to pin it to the top.'
+                : 'No charts match your filter criteria.'}
             </div>
           ) : (
-            /* Generic Question / Part Metrics Cards */
-            <div className="space-y-4">
-              {displayedMetrics.length === 0 ? (
-                <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-                  No metrics match your filter criteria.
-                </div>
-              ) : (
-                displayedMetrics.map((metric) => {
-                  const points = dailyTable.byMetricKey[metric.key] || []
-
-                  if (metric.partKind === 'yesno') {
-                    const streakEntries = points.map((p) => ({
-                      date: p.date,
-                      done: p.value === 1,
-                      isSkipped: p.isMissing,
-                    }))
-                    const stats = calculateStreak(streakEntries)
-                    return (
-                      <YesNoMetricCard
-                        key={metric.key}
-                        metric={metric}
-                        stats={stats}
-                        onSelect={() => setInspectMetric({ metric, points })}
-                      />
+            <div className="space-y-3">
+              {filteredPremade.map((entry) => (
+                <ChartCard
+                  key={entry.key}
+                  model={entry.model}
+                  starred={entry.starred}
+                  onHome={entry.onHome}
+                  timeUseMode={timeUseMode}
+                  onChangeTimeUseMode={setTimeUseMode}
+                  onToggleStar={() =>
+                    handleToggleStar(entry.model.title, entry.model.spec, entry.saved)
+                  }
+                  onToggleHome={() =>
+                    handleToggleHome(
+                      entry.model.title,
+                      entry.model.spec,
+                      'premade',
+                      entry.saved
                     )
                   }
-
-                  if (metric.partKind === 'scale' || metric.partKind === 'number') {
-                    const stats = calculateScaleNumberStats(points)
-                    return (
-                      <ScaleMetricCard
-                        key={metric.key}
-                        metric={metric}
-                        stats={stats}
-                        onSelect={() => setInspectMetric({ metric, points })}
-                      />
-                    )
-                  }
-
-                  if (metric.partKind === 'timerange') {
-                    // Group answers for this question and part
-                    const answersMap = new Map<string, Answer[]>()
-                    for (const a of filteredAnswers) {
-                      if (a.questionId === metric.questionId && a.partId === metric.partId) {
-                        const list = answersMap.get(a.date) || []
-                        list.push(a)
-                        answersMap.set(a.date, list)
-                      }
-                    }
-                    const stats = calculateTimeRangeStats(answersMap)
-                    return (
-                      <TimeRangeMetricCard
-                        key={metric.key}
-                        metric={metric}
-                        stats={stats}
-                        onSelect={() => setInspectMetric({ metric, points })}
-                      />
-                    )
-                  }
-
-                  if (metric.partKind === 'library') {
-                    // Find links associated with this question & part
-                    const links = filteredLinks.filter((l) => {
-                      const ans = filteredAnswers.find((a) => a.id === l.answerId)
-                      return (
-                        ans &&
-                        ans.questionId === metric.questionId &&
-                        ans.partId === metric.partId
-                      )
-                    })
-                    const stats = calculateLibraryStats(links, items)
-                    return (
-                      <LibraryMetricCard
-                        key={metric.key}
-                        metric={metric}
-                        stats={stats}
-                        onSelectItem={(it) =>
-                          setInspectItem({
-                            itemUsage: it,
-                            libraryName: metric.label,
-                          })
-                        }
-                        onSelect={() => setInspectMetric({ metric, points })}
-                      />
-                    )
-                  }
-
-                  if (metric.partKind === 'text' && metric.metric === 'written') {
-                    const streakEntries = points.map((p) => ({
-                      date: p.date,
-                      done: p.value === 1,
-                      isSkipped: p.isMissing,
-                    }))
-                    const stats = calculateStreak(streakEntries)
-                    return (
-                      <YesNoMetricCard
-                        key={metric.key}
-                        metric={metric}
-                        stats={stats}
-                        onSelect={() => setInspectMetric({ metric, points })}
-                      />
-                    )
-                  }
-
-                  return null
-                })
-              )}
+                  onExpand={() => setExpandedModel(entry.model)}
+                  onSelectMiniClockDay={(d) => setInspectClockDate(d)}
+                  onSelectLibraryItem={(itemId) => setInspectItemId(itemId)}
+                  onNavigateToDay={onNavigateToProfileBrowse}
+                />
+              ))}
             </div>
           )}
         </div>
       )}
 
-      {/* Metric Detail Modal */}
-      {inspectMetric && (
-        <MetricDetailModal
-          isOpen={true}
-          metric={inspectMetric.metric}
-          points={inspectMetric.points}
-          onClose={() => setInspectMetric(null)}
+      {/* Expanded Chart Modal */}
+      <MetricDetailModal
+        isOpen={expandedModel !== null}
+        model={expandedModel}
+        onClose={() => setExpandedModel(null)}
+        onNavigateToDay={onNavigateToProfileBrowse}
+        onSelectMiniClockDay={(d) => setInspectClockDate(d)}
+        onSelectLibraryItem={(itemId) => setInspectItemId(itemId)}
+      />
+
+      {/* Day Sessions Modal (from mini clocks or day lines) */}
+      {inspectClockDate && (
+        <DaySessionsModal
+          date={inspectClockDate}
+          sessions={sessions.filter((s) => s.date === inspectClockDate)}
+          partColorMap={partColorMap}
+          items={items}
+          boundaryMinutes={boundaryMinutes}
+          timeFormat={timeFormat}
+          onClose={() => setInspectClockDate(null)}
           onNavigateToDay={onNavigateToProfileBrowse}
         />
       )}
 
-      {/* Item History Modal */}
-      {inspectItem && (
+      {/* Library Item History Modal */}
+      {inspectItemModalData && (
         <ItemHistoryModal
           isOpen={true}
-          itemName={inspectItem.itemUsage.name}
-          libraryName={inspectItem.libraryName}
-          totalUses={inspectItem.itemUsage.count}
-          firstUsed={inspectItem.itemUsage.firstUsed}
-          lastUsed={inspectItem.itemUsage.lastUsed}
-          days={inspectItem.itemUsage.dates.map((date) => ({
-            date,
-            questionLabel: inspectItem.libraryName,
-            partLabel: 'Activity',
-            mode: 'full',
-          }))}
-          onClose={() => setInspectItem(null)}
+          itemName={inspectItemModalData.itemName}
+          libraryName={inspectItemModalData.libraryName}
+          totalUses={inspectItemModalData.totalUses}
+          firstUsed={inspectItemModalData.firstUsed}
+          lastUsed={inspectItemModalData.lastUsed}
+          days={inspectItemModalData.days}
+          onClose={() => setInspectItemId(null)}
           onNavigateToDay={onNavigateToProfileBrowse}
         />
       )}
+
+      {/* 5-chart Home cap replacement modal */}
+      <ReplaceHomeChartModal
+        isOpen={replacePrompt !== null}
+        incomingTitle={replacePrompt?.title || 'Chart'}
+        currentHomeCharts={replacePrompt?.currentHomeCharts || []}
+        onReplace={handleConfirmReplaceHome}
+        onCancel={() => setReplacePrompt(null)}
+      />
     </div>
   )
 }

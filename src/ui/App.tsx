@@ -287,6 +287,7 @@ export const App: React.FC = () => {
                     windowStart={appSettings.formWindowStart}
                     windowEnd={appSettings.formWindowEnd}
                     windowEndHour={appSettings.windowEndHour}
+                    timeFormat={appSettings.timeFormat}
                     onNavigateToProfileBrowse={handleInspectDay}
                   />
                 ))}

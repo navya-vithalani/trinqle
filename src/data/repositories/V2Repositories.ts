@@ -59,7 +59,7 @@ export class SavedChartRepository {
       spec: params.spec,
       starred: params.starred ?? existing?.starred ?? false,
       onHome: params.onHome ?? existing?.onHome ?? false,
-      homeOrder: params.homeOrder ?? existing?.homeOrder,
+      homeOrder: 'homeOrder' in params ? params.homeOrder : existing?.homeOrder,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }

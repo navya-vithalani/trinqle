@@ -346,4 +346,82 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Override form/i }).click()
     await expect(page.getByRole('tab', { name: 'Evening Mind' })).toBeVisible({ timeout: 10_000 })
   })
+
+  test('5. Dashboard & Time-use (Features 9 & 10): filters, search, star, Home pin, text heatmap, polar clock & day lines', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByText(/Time use across the day/i)).toBeVisible()
+
+    // Old scope picker and Questions|Libraries toggle are gone
+    await expect(page.getByLabel('Date Scope')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Questions$/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Libraries$/i })).toHaveCount(0)
+
+    // Time-use card is collapsed to a single line by default; click to expand
+    const timeUseToggle = page.getByRole('button', { name: /Expand Time use across the day/i })
+    await expect(timeUseToggle).toHaveAttribute('aria-expanded', 'false')
+    await timeUseToggle.click()
+    await expect(page.getByRole('button', { name: 'Day lines' })).toBeVisible()
+
+    // Switch Time-use card to Day lines (shows last 7 days + All chapter days popup), then back to Clock
+    await page.getByRole('button', { name: 'Day lines' }).click()
+    await expect(page.getByRole('button', { name: /All chapter days \(/i })).toBeVisible()
+    await page.getByRole('button', { name: /All chapter days \(/i }).click()
+    await expect(page.getByRole('dialog', { name: /All chapter day lines/i })).toBeVisible()
+    await page.getByRole('button', { name: 'Close all day lines' }).click()
+
+    await page.getByRole('button', { name: 'Clock', exact: true }).click()
+    const miniClockBtn = page.locator('button[aria-label^="Inspect day "]').first()
+    await miniClockBtn.click()
+    await expect(page.getByText(/Day sessions \(/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Close day sessions' }).click()
+
+    // Multi-select filter chips: Text + Yes/No
+    await page.getByRole('button', { name: /^Text$/i }).click()
+    await page.getByRole('button', { name: /^Yes\/No$/i }).click()
+    await expect(page.getByText(/Tap a tile to read/i).first()).toBeVisible()
+    // Tap a filled text tile inside the first text card
+    const filledTextTile = page.locator('button[aria-label*="words"]').first()
+    if ((await filledTextTile.count()) > 0) {
+      await filledTextTile.click()
+      await expect(page.getByRole('button', { name: 'Close entry preview' })).toBeVisible()
+      await page.getByRole('button', { name: 'Close entry preview' }).click()
+    }
+
+    // Clear chips and test Star + Home pin + Expand modal
+    await page.getByRole('button', { name: /^Text$/i }).click()
+    await page.getByRole('button', { name: /^Yes\/No$/i }).click()
+
+    await page.getByPlaceholder(/Search charts/i).fill('Sleep')
+    await expect(page.getByText(/Sleep > Slept from \/ until/i)).toBeVisible()
+
+    // Toggle Bar view / Line view on time-range trend line card
+    await page.getByRole('button', { name: /Bar view for Sleep > Slept from \/ until/i }).click()
+    await expect(
+      page.getByRole('button', { name: /Bar view for Sleep > Slept from \/ until/i })
+    ).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /Line view for Sleep > Slept from \/ until/i }).click()
+
+    const starBtn = page.getByRole('button', { name: /Star Sleep > Slept from \/ until/i })
+    await starBtn.click()
+    await expect(page.getByRole('button', { name: /Unstar Sleep > Slept from \/ until/i })).toBeVisible()
+
+    const homeBtn = page.getByRole('button', { name: /Add Sleep > Slept from \/ until to Home/i })
+    await homeBtn.click()
+    await expect(page.getByRole('button', { name: /Remove Sleep > Slept from \/ until from Home/i })).toBeVisible()
+
+    // Expand card into MetricDetailModal
+    await page.getByText(/Sleep > Slept from \/ until/i).click()
+    await expect(page.getByRole('dialog', { name: /Sleep > Slept from \/ until/i })).toBeVisible()
+    await page.getByRole('button', { name: 'Close chart detail' }).click()
+
+    await assertNoHorizontalOverflow(page, 'Dashboard Features 9 & 10')
+  })
 })
