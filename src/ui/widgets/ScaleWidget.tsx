@@ -38,6 +38,7 @@ interface ScaleWidgetProps {
   required?: boolean
 }
 
+// STOPGAP: blocks & faces displays will be refined in Feature 1
 export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   label,
   value,
@@ -45,21 +46,19 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   onChange,
   disabled,
 }) => {
-  const min = config?.min ?? 0
-  const max = config?.max ?? 10
-  const step = config?.step ?? 0.5
+  const divisions = Math.max(2, Math.min(10, config?.divisions ?? 10))
   const display = config?.display ?? 'slider'
   const iconName = config?.icon || 'Sparkles'
   const IconComponent = SCALE_ICONS[iconName] || Sparkles
 
-  const currentVal = value ?? min
-  const pct = Math.max(0, Math.min(100, ((currentVal - min) / (max - min)) * 100))
+  const currentVal = value ?? 0
+  const pct = Math.max(0, Math.min(100, (currentVal / 10) * 100))
 
   // Dynamic icon size scaling linearly from 14px at 0% to 32px at 100%
   const dynamicIconSize = Math.round(14 + (pct / 100) * 18)
 
-  if (display === 'stars') {
-    const starCount = Math.min(Math.round(max - min), 10)
+  if (display === 'stars' || display === 'blocks' || display === 'faces') {
+    const count = display === 'faces' ? 5 : divisions
     return (
       <div className="py-2.5 space-y-1.5">
         <div className="flex items-center justify-between">
@@ -73,21 +72,22 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
             </div>
           </div>
           <span className="text-xs font-bold text-[var(--color-accent)]">
-            {value !== undefined ? `${value} / ${max}` : 'Not rated'}
+            {value !== undefined ? `${value.toFixed(1)} / 10` : 'Not rated'}
           </span>
         </div>
         <div className="flex items-center space-x-1 pt-1">
-          {Array.from({ length: starCount }).map((_, idx) => {
-            const starVal = min + idx + 1
-            const isFilled = value !== undefined && value >= starVal
+          {Array.from({ length: count }).map((_, idx) => {
+            const levelNum = idx + 1
+            const storedScore = Number((((levelNum - 1) / (count - 1)) * 10).toFixed(2))
+            const isFilled = value !== undefined && value >= storedScore - 0.01
             return (
               <button
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => onChange(starVal)}
+                onClick={() => onChange(storedScore)}
                 className="p-1 transition-transform active:scale-125 focus:outline-none"
-                aria-label={`Rate ${starVal} of ${max}`}
+                aria-label={`Rate ${levelNum} of ${count}`}
               >
                 <Star
                   size={26}
@@ -105,6 +105,8 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
     )
   }
 
+  const sliderStep = divisions <= 5 ? 2.5 : 0.5
+
   // Slider display with flowing gradient fill from left to pointer & scaling icon
   return (
     <div className="py-2.5 space-y-2">
@@ -119,17 +121,17 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
           </div>
         </div>
         <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-accent)]">
-          {value !== undefined ? value.toFixed(1) : `${min.toFixed(1)}`}
+          {value !== undefined ? value.toFixed(1) : '0.0'}
         </span>
       </div>
       <div className="flex items-center space-x-3 pt-1">
-        <span className="text-xs font-bold text-[var(--color-ink-soft)]">{min}</span>
+        <span className="text-xs font-bold text-[var(--color-ink-soft)]">0</span>
         <div className="relative flex-1 flex items-center">
           <input
             type="range"
-            min={min}
-            max={max}
-            step={step}
+            min={0}
+            max={10}
+            step={sliderStep}
             value={currentVal}
             disabled={disabled}
             onChange={(e) => onChange(parseFloat(e.target.value))}
@@ -139,7 +141,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
             className="w-full h-3 rounded-full appearance-none cursor-pointer accent-[var(--color-accent)] border border-[var(--color-line)]"
           />
         </div>
-        <span className="text-xs font-bold text-[var(--color-ink-soft)]">{max}</span>
+        <span className="text-xs font-bold text-[var(--color-ink-soft)]">10</span>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "kind": "form-pack",
   "name": "Analytic Habits & Metrics Pack",
   "aliases": {
@@ -15,17 +15,34 @@
     {
       "id": "lib_focus_topics",
       "name": "Focus topics",
-      "items": ["Architecture", "Research", "Writing", "Practice", "Review"]
+      "items": [
+        "Architecture",
+        "Research",
+        "Writing",
+        "Practice",
+        "Review"
+      ]
     },
     {
       "id": "lib_workout_modes",
       "name": "Workout modes",
-      "items": ["Run", "Strength", "Walk", "Mobility", "Cycling"]
+      "items": [
+        "Run",
+        "Strength",
+        "Walk",
+        "Mobility",
+        "Cycling"
+      ]
     },
     {
       "id": "lib_recovery_tags",
       "name": "Recovery habits",
-      "items": ["Breathwork", "Reading", "Sunwalk", "Early bed"]
+      "items": [
+        "Breathwork",
+        "Reading",
+        "Sunwalk",
+        "Early bed"
+      ]
     }
   ],
   "sections": [
@@ -33,29 +50,25 @@
       "id": "sec_ana_vitals",
       "name": "Sleep & Vitals",
       "icon": "moon",
-      "order": 1,
-      "scope": "daily"
+      "order": 1
     },
     {
       "id": "sec_ana_focus",
       "name": "Output & Activity",
       "icon": "zap",
-      "order": 2,
-      "scope": "daily"
+      "order": 2
     },
     {
       "id": "sec_ana_state",
       "name": "Inner State",
       "icon": "sparkles",
-      "order": 3,
-      "scope": "daily"
+      "order": 3
     },
     {
       "id": "sec_ana_reflect",
       "name": "Chapter Reflections",
       "icon": "book-open",
-      "order": 4,
-      "scope": "chapterEnd"
+      "order": 4
     }
   ],
   "questions": [
@@ -73,7 +86,9 @@
           "label": "Asleep window",
           "order": 1,
           "level": "core",
-          "config": { "snapMinutes": 5 }
+          "config": {
+            "snapMinutes": 5
+          }
         },
         {
           "id": "p_ana_sleep_qual",
@@ -81,7 +96,10 @@
           "label": "Restfulness",
           "order": 2,
           "level": "core",
-          "config": { "min": 1, "max": 10, "step": 1, "display": "slider" }
+          "config": {
+            "display": "slider",
+            "divisions": 10
+          }
         }
       ]
     },
@@ -99,7 +117,13 @@
           "label": "Steps",
           "order": 1,
           "level": "core",
-          "config": { "unit": "steps", "min": 0, "max": 40000, "step": 500, "aggregate": "sum" }
+          "config": {
+            "unit": "steps",
+            "min": 0,
+            "max": 40000,
+            "step": 500,
+            "aggregate": "sum"
+          }
         }
       ]
     },
@@ -117,7 +141,13 @@
           "label": "Water",
           "order": 1,
           "level": "core",
-          "config": { "unit": "glasses", "min": 0, "max": 20, "step": 1, "aggregate": "sum" }
+          "config": {
+            "unit": "glasses",
+            "min": 0,
+            "max": 20,
+            "step": 1,
+            "aggregate": "sum"
+          }
         },
         {
           "id": "p_ana_caffeine",
@@ -125,7 +155,13 @@
           "label": "Caffeine",
           "order": 2,
           "level": "extra",
-          "config": { "unit": "cups", "min": 0, "max": 10, "step": 1, "aggregate": "sum" }
+          "config": {
+            "unit": "cups",
+            "min": 0,
+            "max": 10,
+            "step": 1,
+            "aggregate": "sum"
+          }
         }
       ]
     },
@@ -143,7 +179,13 @@
           "label": "Hours",
           "order": 1,
           "level": "extra",
-          "config": { "unit": "hours", "min": 0, "max": 18, "step": 0.5, "aggregate": "sum" }
+          "config": {
+            "unit": "hours",
+            "min": 0,
+            "max": 18,
+            "step": 0.5,
+            "aggregate": "sum"
+          }
         }
       ]
     },
@@ -170,7 +212,11 @@
           "label": "Mode",
           "order": 2,
           "level": "core",
-          "config": { "libraryId": "lib_workout_modes", "multi": true, "creatable": true }
+          "config": {
+            "libraryId": "lib_workout_modes",
+            "multi": true,
+            "creatable": true
+          }
         },
         {
           "id": "p_ana_workout_mins",
@@ -178,7 +224,13 @@
           "label": "Duration",
           "order": 3,
           "level": "extra",
-          "config": { "unit": "min", "min": 5, "max": 240, "step": 5, "aggregate": "sum" }
+          "config": {
+            "unit": "min",
+            "min": 5,
+            "max": 240,
+            "step": 5,
+            "aggregate": "sum"
+          }
         }
       ]
     },
@@ -205,7 +257,9 @@
           "label": "Session window",
           "order": 2,
           "level": "core",
-          "config": { "snapMinutes": 5 }
+          "config": {
+            "snapMinutes": 5
+          }
         },
         {
           "id": "p_ana_focus_topic",
@@ -213,7 +267,11 @@
           "label": "Topic",
           "order": 3,
           "level": "core",
-          "config": { "libraryId": "lib_focus_topics", "multi": true, "creatable": true }
+          "config": {
+            "libraryId": "lib_focus_topics",
+            "multi": true,
+            "creatable": true
+          }
         },
         {
           "id": "p_ana_focus_flow",
@@ -221,7 +279,10 @@
           "label": "Flow quality",
           "order": 4,
           "level": "extra",
-          "config": { "min": 1, "max": 10, "step": 1, "display": "stars" }
+          "config": {
+            "display": "stars",
+            "divisions": 10
+          }
         }
       ]
     },
@@ -239,7 +300,11 @@
           "label": "Habits",
           "order": 1,
           "level": "extra",
-          "config": { "libraryId": "lib_recovery_tags", "multi": true, "creatable": true }
+          "config": {
+            "libraryId": "lib_recovery_tags",
+            "multi": true,
+            "creatable": true
+          }
         }
       ]
     },
@@ -257,7 +322,10 @@
           "label": "Mood",
           "order": 1,
           "level": "core",
-          "config": { "min": 1, "max": 10, "step": 0.5, "display": "slider" }
+          "config": {
+            "display": "slider",
+            "divisions": 10
+          }
         },
         {
           "id": "p_ana_energy",
@@ -265,7 +333,10 @@
           "label": "Energy",
           "order": 2,
           "level": "core",
-          "config": { "min": 1, "max": 10, "step": 0.5, "display": "slider" }
+          "config": {
+            "display": "slider",
+            "divisions": 10
+          }
         },
         {
           "id": "p_ana_stress",
@@ -273,7 +344,10 @@
           "label": "Stress",
           "order": 3,
           "level": "core",
-          "config": { "min": 1, "max": 10, "step": 0.5, "display": "slider" }
+          "config": {
+            "display": "slider",
+            "divisions": 10
+          }
         },
         {
           "id": "p_ana_note",
@@ -281,7 +355,9 @@
           "label": "Daily observation",
           "order": 4,
           "level": "extra",
-          "config": { "multiline": true }
+          "config": {
+            "multiline": true
+          }
         }
       ]
     },
@@ -292,7 +368,6 @@
       "icon": "book-open",
       "order": 1,
       "repeats": false,
-      "schedule": { "chapterEnd": true },
       "parts": [
         {
           "id": "p_ana_reflect_lesson",
@@ -300,7 +375,9 @@
           "label": "What metric mattered most this chapter?",
           "order": 1,
           "level": "extra",
-          "config": { "multiline": true }
+          "config": {
+            "multiline": true
+          }
         },
         {
           "id": "p_ana_reflect_sat",
@@ -308,9 +385,20 @@
           "label": "Overall chapter satisfaction",
           "order": 2,
           "level": "extra",
-          "config": { "min": 1, "max": 10, "step": 1, "display": "stars" }
+          "config": {
+            "display": "stars",
+            "divisions": 10
+          }
         }
-      ]
+      ],
+      "showWhen": {
+        "chapterDay": {
+          "from": "end",
+          "days": [
+            1
+          ]
+        }
+      }
     }
   ]
 }

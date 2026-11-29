@@ -8,8 +8,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import type { Chapter, Question, Part, CustomPrompt } from '../../data/types'
-import { ChapterRepository, FormRepository } from '../../data/repositories'
+import type { Chapter, ReflectionBlock } from '../../data/types'
+import { ChapterRepository } from '../../data/repositories'
 import { compressPhoto, type CompressedPhoto } from '../../core/photoCompression'
 import { LIMITS } from '../../core/limits'
 import { syncChapterPlannedEndDate } from '../../core/notifications/client'
@@ -17,7 +17,6 @@ import { createSafetySnapshot } from '../../core/snapshots'
 import { exportFullBackupZip } from '../../core/fullBackup'
 import { exportChapterZip, downloadOrShareFile } from '../../core/export'
 import { SettingsRepository } from '../../data/repositories'
-import { ScaleWidget } from '../widgets/ScaleWidget'
 import { TextWidget } from '../widgets/TextWidget'
 
 interface ChapterGateProps {
@@ -29,6 +28,7 @@ interface ChapterGateProps {
 
 type CeremonyStep = 'reflections' | 'title_summary' | 'photos' | 'confirm'
 
+// STOPGAP: Replaced by Storybook closing ceremony in Feature 17
 export const ChapterGate: React.FC<ChapterGateProps> = ({
   isOpen,
   chapter,
@@ -43,37 +43,19 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   const [exportChoice, setExportChoice] = useState<'full' | 'chapter' | 'skip'>('full')
 
   // Reflections state
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [parts, setParts] = useState<Part[]>([])
-  const [answersMap, setAnswersMap] = useState<Record<string, unknown>>({})
-  const customPrompts: CustomPrompt[] = chapter.customPrompts || []
+  const [reflectionBlocks, setReflectionBlocks] = useState<ReflectionBlock[]>(
+    chapter.reflections?.blocks || []
+  )
 
   const chapterRepo = new ChapterRepository()
-  const formRepo = new FormRepository()
   const settingsRepo = new SettingsRepository()
 
   useEffect(() => {
     if (!isOpen) return
 
     const loadReflections = async () => {
-      const snapshot = await formRepo.getSnapshot(chapter.startDate)
-      const secIds = new Set(
-        snapshot.sections.filter((s) => s.scope === 'chapterEnd').map((s) => s.id)
-      )
-      const qList = snapshot.questions.filter(
-        (q) => secIds.has(q.sectionId) || q.schedule?.chapterEnd
-      )
-      setQuestions(qList)
-
-      const qIds = new Set(qList.map((q) => q.id))
-      setParts(snapshot.parts.filter((p) => qIds.has(p.questionId)))
-
-      const existing = await chapterRepo.getChapterAnswers(chapter.id)
-      const map: Record<string, unknown> = {}
-      existing.forEach((ea) => {
-        map[ea.promptId] = ea.value
-      })
-      setAnswersMap(map)
+      const refs = await chapterRepo.getReflections(chapter.id)
+      setReflectionBlocks(refs.blocks)
     }
 
     loadReflections()
@@ -81,9 +63,13 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
   if (!isOpen) return null
 
-  const handleReflectChange = async (promptId: string, value: unknown) => {
-    setAnswersMap((prev) => ({ ...prev, [promptId]: value }))
-    await chapterRepo.saveChapterAnswer(chapter.id, promptId, value as any)
+  const handleReflectChange = async (blockId: string, text: string) => {
+    const now = Date.now()
+    const nextBlocks = reflectionBlocks.map((b) =>
+      b.id === blockId ? { ...b, text, updatedAt: now } : b
+    )
+    setReflectionBlocks(nextBlocks)
+    await chapterRepo.saveReflections(chapter.id, nextBlocks)
   }
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -180,49 +166,19 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 </p>
               </div>
 
-              {questions.map((q) => {
-                const qParts = parts.filter((p) => p.questionId === q.id)
-                return (
-                  <div
-                    key={q.id}
-                    className="p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2.5"
-                  >
-                    <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--color-ink)]">
-                      {q.label}
-                    </h4>
-                    {qParts.map((p) => (
-                      <div key={p.id}>
-                        {p.kind === 'scale' ? (
-                          <ScaleWidget
-                            label={p.label}
-                            value={answersMap[p.id] as number}
-                            config={p.config as any}
-                            onChange={(v) => handleReflectChange(p.id, v)}
-                          />
-                        ) : (
-                          <TextWidget
-                            label={p.label}
-                            value={(answersMap[p.id] as string) || ''}
-                            onChange={(v) => handleReflectChange(p.id, v)}
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )
-              })}
-
-              {customPrompts.length > 0 && (
+              {reflectionBlocks.length === 0 ? (
+                <p className="text-xs text-[var(--color-ink-soft)] italic">
+                  No reflection blocks added for this chapter.
+                </p>
+              ) : (
                 <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2.5">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--color-ink)]">
-                    Custom Prompts
-                  </h4>
-                  {customPrompts.map((cp) => (
+                  {reflectionBlocks.map((block) => (
                     <TextWidget
-                      key={cp.id}
-                      label={cp.label}
-                      value={(answersMap[cp.id] as string) || ''}
-                      onChange={(v) => handleReflectChange(cp.id, v)}
+                      key={block.id}
+                      label={block.title}
+                      value={block.text}
+                      maxLength={LIMITS.REFLECTION_TEXT}
+                      onChange={(v) => handleReflectChange(block.id, v)}
                     />
                   ))}
                 </div>

@@ -16,7 +16,7 @@ import {
   applyArchiveTheme,
   restoreLiveTheme,
 } from '../themes/registry'
-import type { Chapter, ChapterAnswer } from '../data/types'
+import type { Chapter, ChapterFrozen, ChapterPhoto } from '../data/types'
 import { ChapterRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
 import { loadAppSettings, type AppSettings } from '../core/settings'
@@ -59,9 +59,10 @@ export const App: React.FC = () => {
     lockedClosed: boolean
   } | null>(null)
 
-  // Archive Mode State (TRD 12 & PRD 5.6)
+  // STOPGAP: Archive Mode State removed in Feature 19
   const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
-  const [chapterAnswers, setChapterAnswers] = useState<ChapterAnswer[]>([])
+  const [archiveFrozen, setArchiveFrozen] = useState<ChapterFrozen | undefined>(undefined)
+  const [archivePhotos, setArchivePhotos] = useState<ChapterPhoto[]>([])
 
   const refreshSettings = useCallback(async () => {
     try {
@@ -98,12 +99,18 @@ export const App: React.FC = () => {
     setActiveTab('home')
 
     const chapterRepo = new ChapterRepository()
-    const answers = await chapterRepo.getChapterAnswers(chapter.id)
-    setChapterAnswers(answers)
+    const [frozen, photos] = await Promise.all([
+      chapterRepo.getChapterFrozen(chapter.id),
+      chapterRepo.getChapterPhotos(chapter.id),
+    ])
+    setArchiveFrozen(frozen)
+    setArchivePhotos(photos)
   }
 
   const handleExitArchiveMode = () => {
     setArchiveViewingChapter(null)
+    setArchiveFrozen(undefined)
+    setArchivePhotos([])
     restoreLiveTheme()
   }
 
@@ -175,7 +182,8 @@ export const App: React.FC = () => {
             (archiveViewingChapter ? (
               <ArchiveHomeScreen
                 chapter={archiveViewingChapter}
-                chapterAnswers={chapterAnswers}
+                frozen={archiveFrozen}
+                photos={archivePhotos}
                 onExitArchive={handleExitArchiveMode}
                 onNavigateToDay={handleInspectDay}
               />
@@ -192,6 +200,7 @@ export const App: React.FC = () => {
             (archiveViewingChapter ? (
               <FrozenDashboardView
                 chapter={archiveViewingChapter}
+                frozen={archiveFrozen}
                 onExitArchive={handleExitArchiveMode}
               />
             ) : (
@@ -208,6 +217,7 @@ export const App: React.FC = () => {
             <InsightsScreen
               key={`ins-${refreshTick}`}
               frozenChapter={archiveViewingChapter || undefined}
+              frozenData={archiveFrozen}
               onExitArchive={handleExitArchiveMode}
               onNavigateToProfileBrowse={handleInspectDay}
             />

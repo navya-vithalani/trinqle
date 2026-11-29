@@ -8,7 +8,7 @@ import { TrinqleDB } from '../data/db'
 
 function buildMinimalValidArchiveFiles(overrides: Record<string, string | Uint8Array> = {}) {
   const manifest = JSON.stringify({
-    formatVersion: 1,
+    formatVersion: 2,
     kind: 'chapter',
     chapterId: 'ch_sec_1',
     exportedAt: 1000,
@@ -19,9 +19,10 @@ function buildMinimalValidArchiveFiles(overrides: Record<string, string | Uint8A
     title: 'Security Chapter',
     startDate: '2026-11-01',
     plannedEndDate: '2026-11-25',
-    closed: true,
+    status: 'closed',
     endDate: '2026-11-25',
-    photos: [],
+    themeId: 'cutesy',
+    characterId: 'white-cat',
     createdAt: 1000,
     updatedAt: 1000,
   })
@@ -104,7 +105,7 @@ describe('ZIP & Import Security Boundaries (S6 & S7)', () => {
   it('rejects forged photo magic bytes on archive import', async () => {
     const fakeImageZip = buildMinimalValidArchiveFiles({
       'manifest.json': JSON.stringify({
-        formatVersion: 1,
+        formatVersion: 2,
         kind: 'chapter',
         chapterId: 'ch_sec_1',
         exportedAt: 1000,

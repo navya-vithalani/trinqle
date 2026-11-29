@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { X, BookOpen, Plus, Check } from 'lucide-react'
-import type { Chapter, Question, Part, CustomPrompt } from '../../data/types'
-import { ChapterRepository, FormRepository } from '../../data/repositories'
+import type { Chapter, ReflectionBlock } from '../../data/types'
+import { ChapterRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
-import { ScaleWidget } from '../widgets/ScaleWidget'
+import { generateUUIDv7 } from '../../core/ids'
 import { TextWidget } from '../widgets/TextWidget'
 
 interface ReflectionsSheetProps {
@@ -12,89 +12,67 @@ interface ReflectionsSheetProps {
   onClose: () => void
 }
 
+// STOPGAP: Replaced by Chapter screen in Feature 17
 export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
   isOpen,
   chapter,
   onClose,
 }) => {
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [parts, setParts] = useState<Part[]>([])
-  const [answersMap, setAnswersMap] = useState<Record<string, unknown>>({})
-  const [customPrompts, setCustomPrompts] = useState<CustomPrompt[]>(chapter.customPrompts || [])
+  const [blocks, setBlocks] = useState<ReflectionBlock[]>(chapter.reflections?.blocks || [])
   const [newPromptLabel, setNewPromptLabel] = useState('')
   const [isAddingPrompt, setIsAddingPrompt] = useState(false)
   const [savedBadge, setSavedBadge] = useState(false)
 
-  const chapterRepo = new ChapterRepository()
-  const formRepo = new FormRepository()
-
-  const loadReflections = async () => {
-    // 1. Get sections with scope: 'chapterEnd'
-    const snapshot = await formRepo.getSnapshot(chapter.startDate)
-    const chapterEndSections = snapshot.sections.filter((s) => s.scope === 'chapterEnd')
-    const secIds = new Set(chapterEndSections.map((s) => s.id))
-
-    // Chapter end questions
-    const qList = snapshot.questions.filter(
-      (q) => secIds.has(q.sectionId) || q.schedule?.chapterEnd
-    )
-    setQuestions(qList)
-
-    const qIds = new Set(qList.map((q) => q.id))
-    const pList = snapshot.parts.filter((p) => qIds.has(p.questionId))
-    setParts(pList)
-
-    // 2. Load existing chapter answers
-    const existing = await chapterRepo.getChapterAnswers(chapter.id)
-    const map: Record<string, unknown> = {}
-    existing.forEach((ea) => {
-      map[ea.promptId] = ea.value
-    })
-    setAnswersMap(map)
-
-    const refreshedChapter = await chapterRepo.getChapterById(chapter.id)
-    if (refreshedChapter?.customPrompts) {
-      setCustomPrompts(refreshedChapter.customPrompts)
-    }
-  }
+  const loadReflections = useCallback(async () => {
+    const chapterRepo = new ChapterRepository()
+    const loaded = await chapterRepo.getReflections(chapter.id)
+    setBlocks(loaded.blocks)
+  }, [chapter.id])
 
   useEffect(() => {
     if (isOpen) {
       loadReflections()
     }
-  }, [isOpen, chapter.id])
+  }, [isOpen, loadReflections])
 
-  const handleValueChange = async (promptId: string, value: unknown) => {
-    setAnswersMap((prev) => ({ ...prev, [promptId]: value }))
-    await chapterRepo.saveChapterAnswer(chapter.id, promptId, value as any)
+  const persistBlocks = async (nextBlocks: ReflectionBlock[]) => {
+    const chapterRepo = new ChapterRepository()
+    const saved = await chapterRepo.saveReflections(chapter.id, nextBlocks)
+    setBlocks(saved.blocks)
     setSavedBadge(true)
     setTimeout(() => setSavedBadge(false), 1500)
   }
 
-  const handleAddCustomPrompt = async () => {
-    if (!newPromptLabel.trim()) return
-    const newPrompt: CustomPrompt = {
-      id: `custom_${Date.now()}`,
-      label: newPromptLabel.trim(),
-      type: 'text',
+  const handleTextChange = async (blockId: string, text: string) => {
+    const now = Date.now()
+    const nextBlocks = blocks.map((b) =>
+      b.id === blockId ? { ...b, text, updatedAt: now } : b
+    )
+    setBlocks(nextBlocks)
+    await persistBlocks(nextBlocks)
+  }
+
+  const handleAddBlock = async () => {
+    if (!newPromptLabel.trim() || blocks.length >= LIMITS.MAX_REFLECTION_BLOCKS) return
+    const now = Date.now()
+    const newBlock: ReflectionBlock = {
+      id: generateUUIDv7(now),
+      kind: 'custom',
+      title: newPromptLabel.trim(),
+      text: '',
+      order: blocks.length,
+      createdAt: now,
+      updatedAt: now,
     }
-    const updated = await chapterRepo.addCustomPrompt(chapter.id, newPrompt)
-    setCustomPrompts(updated.customPrompts || [])
+    const nextBlocks = [...blocks, newBlock]
     setNewPromptLabel('')
     setIsAddingPrompt(false)
+    await persistBlocks(nextBlocks)
   }
 
   if (!isOpen) return null
 
-  // Progress count
-  const allPromptIds = [
-    ...parts.map((p) => p.id),
-    ...customPrompts.map((cp) => cp.id),
-  ]
-  const answeredCount = allPromptIds.filter((id) => {
-    const val = answersMap[id]
-    return val !== undefined && val !== null && val !== ''
-  }).length
+  const answeredCount = blocks.filter((b) => b.text.trim().length > 0).length
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -108,7 +86,7 @@ export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
                 Chapter Reflections
               </h2>
               <p className="text-[11px] text-[var(--color-ink-soft)]">
-                {answeredCount} of {allPromptIds.length} answered • Autosaved
+                {answeredCount} of {blocks.length} written • Autosaved
               </p>
             </div>
           </div>
@@ -130,59 +108,16 @@ export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
           </div>
         </div>
 
-        {/* Scrollable Prompts List */}
+        {/* Scrollable Reflections List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <p className="text-xs text-[var(--color-ink-soft)]">
-            Reflections can be filled gradually throughout this chapter. They will be frozen when the chapter closes.
+            Reflections can be written gradually throughout this chapter and will be frozen in the Storybook when the chapter closes.
           </p>
 
-          {/* Standard Chapter Reflections */}
-          {questions.map((q) => {
-            const qParts = parts.filter((p) => p.questionId === q.id)
-            return (
-              <div
-                key={q.id}
-                className="p-3.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-3"
-              >
-                <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--color-ink)]">
-                  {q.label}
-                </h4>
-
-                <div className="space-y-3">
-                  {qParts.map((p) => {
-                    const currentVal = answersMap[p.id]
-
-                    if (p.kind === 'scale') {
-                      return (
-                        <ScaleWidget
-                          key={p.id}
-                          label={p.label}
-                          value={currentVal as number}
-                          config={p.config as any}
-                          onChange={(v) => handleValueChange(p.id, v)}
-                        />
-                      )
-                    }
-
-                    return (
-                      <TextWidget
-                        key={p.id}
-                        label={p.label}
-                        value={(currentVal as string) || ''}
-                        onChange={(v) => handleValueChange(p.id, v)}
-                      />
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-
-          {/* Custom Prompts Section */}
           <div className="p-3.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--color-ink)]">
-                Custom Prompts & Notes
+                Reflection Blocks
               </h4>
               <button
                 type="button"
@@ -190,17 +125,23 @@ export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
                 className="flex items-center space-x-1 text-[11px] font-semibold text-[var(--color-accent)] active:scale-95"
               >
                 <Plus size={13} />
-                <span>Add Prompt</span>
+                <span>Add Reflection</span>
               </button>
             </div>
 
-            {/* Custom Prompts List */}
-            {customPrompts.map((cp) => (
+            {blocks.length === 0 && !isAddingPrompt && (
+              <p className="text-xs text-[var(--color-ink-soft)] italic">
+                No reflection blocks yet. Tap Add Reflection to start one.
+              </p>
+            )}
+
+            {blocks.map((block) => (
               <TextWidget
-                key={cp.id}
-                label={cp.label}
-                value={(answersMap[cp.id] as string) || ''}
-                onChange={(v) => handleValueChange(cp.id, v)}
+                key={block.id}
+                label={block.title}
+                value={block.text}
+                maxLength={LIMITS.REFLECTION_TEXT}
+                onChange={(v) => handleTextChange(block.id, v)}
               />
             ))}
 
@@ -208,8 +149,8 @@ export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
               <div className="p-2.5 rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] space-y-2">
                 <input
                   type="text"
-                  maxLength={LIMITS.CUSTOM_PROMPT_LABEL}
-                  placeholder="Enter custom prompt question..."
+                  maxLength={LIMITS.REFLECTION_TITLE}
+                  placeholder="Enter reflection title..."
                   value={newPromptLabel}
                   onChange={(e) => setNewPromptLabel(e.target.value)}
                   className="w-full p-2 text-xs rounded border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)]"
@@ -217,10 +158,10 @@ export const ReflectionsSheet: React.FC<ReflectionsSheetProps> = ({
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={handleAddCustomPrompt}
+                    onClick={handleAddBlock}
                     className="py-1 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-semibold"
                   >
-                    Save Prompt
+                    Save Block
                   </button>
                   <button
                     type="button"

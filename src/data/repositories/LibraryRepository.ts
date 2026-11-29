@@ -1,11 +1,32 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
-import type { Library, Item } from '../types'
+import {
+  WORDS_LIBRARY_ID,
+  WORDS_LIBRARY_NAME,
+  type Library,
+  type Item,
+} from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 
 export class LibraryRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
+
+  async ensureWordsLibrary(): Promise<Library> {
+    const existing = await this.db.libraries.get(WORDS_LIBRARY_ID)
+    if (existing && !existing.deletedAt && !existing.retired) {
+      return existing
+    }
+    const now = Date.now()
+    const lib: Library = {
+      id: WORDS_LIBRARY_ID,
+      name: WORDS_LIBRARY_NAME,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    await this.db.libraries.put(lib)
+    return lib
+  }
 
   async getLibraries(): Promise<Library[]> {
     return this.db.libraries.filter((l) => !l.deletedAt && !l.retired).toArray()
@@ -51,6 +72,9 @@ export class LibraryRepository {
   }
 
   async renameLibrary(libraryId: string, newName: string): Promise<void> {
+    if (libraryId === WORDS_LIBRARY_ID) {
+      throw new Error('The Words library cannot be renamed')
+    }
     const lib = await this.db.libraries.get(libraryId)
     if (lib) {
       await this.db.libraries.put({
@@ -62,6 +86,9 @@ export class LibraryRepository {
   }
 
   async retireLibrary(libraryId: string): Promise<void> {
+    if (libraryId === WORDS_LIBRARY_ID) {
+      throw new Error('The Words library cannot be retired or deleted')
+    }
     const lib = await this.db.libraries.get(libraryId)
     if (lib) {
       await this.db.libraries.put({
@@ -73,6 +100,9 @@ export class LibraryRepository {
   }
 
   async createItem(libraryId: string, name: string, id?: string): Promise<Item> {
+    if (libraryId === WORDS_LIBRARY_ID) {
+      await this.ensureWordsLibrary()
+    }
     const now = Date.now()
     const item: Item = {
       id: id || generateUUIDv7(now),
@@ -117,7 +147,6 @@ export class LibraryRepository {
         })
       }
 
-      // Update answer links referencing source item
       const links = await this.db.answerLinks.where('itemId').equals(sourceItemId).toArray()
       for (const link of links) {
         await this.db.answerLinks.put({

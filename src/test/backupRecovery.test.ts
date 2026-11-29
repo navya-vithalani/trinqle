@@ -20,7 +20,7 @@ import {
   fixDuplicateRecords,
   fixOrphanedAnswers,
 } from '../core/healthCheck'
-import type { Chapter } from '../data/types'
+import type { Chapter, Day } from '../data/types'
 
 function makeFakeJpegBlob(): Blob {
   // Valid JPEG SOI + APP0 header bytes
@@ -35,7 +35,6 @@ async function seedRichDatabase(db: TrinqleDB) {
       name: 'Daily Pulse',
       icon: 'sparkles',
       order: 0,
-      scope: 'daily',
       createdAt: 1000,
       updatedAt: 1000,
     })
@@ -55,7 +54,7 @@ async function seedRichDatabase(db: TrinqleDB) {
       label: 'Energy',
       order: 0,
       level: 'core',
-      config: { min: 1, max: 10, step: 1 },
+      config: { display: 'slider', divisions: 10 },
       createdAt: 1000,
       updatedAt: 1000,
     })
@@ -81,31 +80,19 @@ async function seedRichDatabase(db: TrinqleDB) {
       endDate: '2026-10-25',
       status: 'closed',
       summary: 'A memorable spring',
-      photos: [makeFakeJpegBlob()],
-      frozen: {
-        formSnapshot: {
-          sections: [],
-          questions: [],
-          parts: [],
-          libraries: [],
-        },
-        dashboard: [
+      reflections: {
+        version: 1,
+        blocks: [
           {
-            chartId: 'chart_mem',
-            type: 'bar',
-            series: [],
-            rendererVersion: 1,
+            id: 'blk_1',
+            kind: 'custom',
+            order: 0,
+            title: 'Reflection',
+            text: 'Learned consistency.',
+            createdAt: 2000,
+            updatedAt: 2000,
           },
         ],
-        insights: [],
-        themeId: 'cutesy',
-        characterId: 'white-cat',
-        metadata: {
-          daysFilled: 1,
-          quickCount: 0,
-          fullCount: 1,
-          memorableCount: 1,
-        },
       },
       themeId: 'cutesy',
       characterId: 'white-cat',
@@ -124,30 +111,72 @@ async function seedRichDatabase(db: TrinqleDB) {
       updatedAt: 2000,
     }
     await db.chapters.bulkPut([closedChapter, openChapter])
+    await db.chapterPhotos.put({
+      id: 'cp_closed_main',
+      chapterId: 'ch_closed',
+      order: 0,
+      isCover: true,
+      blob: makeFakeJpegBlob(),
+      createdAt: 2000,
+      updatedAt: 2000,
+    })
+    await db.chapterFrozen.put({
+      chapterId: 'ch_closed',
+      schemaVersion: 2,
+      rendererVersion: 1,
+      title: 'Spring Chapter',
+      summary: 'A memorable spring',
+      startDate: '2026-10-01',
+      endDate: '2026-10-25',
+      themeId: 'cutesy',
+      characterId: 'white-cat',
+      overviewStats: {
+        daysFilled: 1,
+        totalDays: 25,
+        completionRate: 4,
+        metricStats: {},
+      },
+      daysPerRating: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 },
+      highlights: [],
+      qotdEntries: [],
+      reflections: [],
+      insights: [],
+      charts: [
+        {
+          chartId: 'chart_mem',
+          type: 'bar',
+          series: [],
+          rendererVersion: 1,
+        },
+      ],
+      dayStrip: [],
+      dayLines: [],
+      formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
+      formSnapshotEnd: { sections: [], questions: [], parts: [], libraries: [] },
+      formDiff: [],
+      themeTokens: {},
+    })
 
     await db.days.bulkPut([
       {
         date: '2026-10-05',
         chapterId: 'ch_closed',
         title: 'Trail Run',
-        overallRating: 8,
-        memorability: 2,
-        mode: 'full',
-        expandedMore: false,
+        dayRating: 4,
         backfilled: false,
         filledAt: 5000,
+        updatedAt: 5000,
         tz: 'UTC',
       },
       {
         date: '2026-10-27',
         chapterId: 'ch_open',
         title: 'Fresh Start',
-        overallRating: 9,
-        memorability: 3,
-        mode: 'full',
-        expandedMore: false,
+        dayRating: 5,
+        colorKey: 'rose',
         backfilled: false,
         filledAt: 8000,
+        updatedAt: 8000,
         tz: 'UTC',
       },
     ])
@@ -171,11 +200,36 @@ async function seedRichDatabase(db: TrinqleDB) {
       createdAt: 8000,
       updatedAt: 8000,
     })
-    await db.chapterAnswers.put({
-      id: 'ca_1',
+    await db.qotdEntries.put({
+      id: 'qotd_1',
+      date: '2026-10-27',
+      promptText: 'What made today bright?',
+      theme: 'gratitude',
+      answer: 'Finished the trail.',
+      rerollCount: 0,
+      createdAt: 8000,
+      updatedAt: 8000,
+    })
+    await db.savedCharts.put({
+      id: 'sc_1',
+      kind: 'custom',
+      title: 'Energy Trend',
+      spec: {
+        chartType: 'line',
+        partId: 'p_mood_scale',
+        range: 'all',
+      },
+      starred: true,
+      onHome: false,
+      createdAt: 8000,
+      updatedAt: 8000,
+    })
+    await db.bookPicks.put({
+      id: 'bp_1',
       chapterId: 'ch_closed',
-      promptId: 'pr_1',
-      value: 'Learned consistency.',
+      type: 'highlight',
+      ref: '2026-10-05',
+      order: 0,
       createdAt: 2000,
       updatedAt: 2000,
     })
@@ -190,7 +244,6 @@ async function seedRichDatabase(db: TrinqleDB) {
       id: 'run_1',
       at: 9000,
       trigger: 'manual',
-      windowLabel: '28d',
       windowStart: '2026-10-01',
       windowEnd: '2026-10-27',
       nGenerated: 1,
@@ -203,7 +256,7 @@ async function seedRichDatabase(db: TrinqleDB) {
       id: 'ins_1',
       runId: 'run_1',
       signature: 'sig_run_energy',
-      windows: ['28d'],
+      kind: 'numeric',
       payload: {
         facts: ['+2.0 average energy on running days'],
         evidenceDays: [{ date: '2026-10-27', title: 'Fresh Start' }],
@@ -279,12 +332,16 @@ describe('Backup, Recovery Snapshots & Data Health Check (B1-B7)', () => {
     expect(await db.insights.count()).toBe(1)
     expect(await db.baselines.count()).toBe(1)
     expect(await db.stickers.count()).toBe(1)
+    expect(await db.qotdEntries.count()).toBe(1)
+    expect(await db.savedCharts.count()).toBe(1)
+    expect(await db.bookPicks.count()).toBe(1)
 
-    const restoredClosed = await db.chapters.get('ch_closed')
-    expect(restoredClosed?.frozen?.dashboard?.[0]?.rendererVersion).toBe(1)
-    expect(restoredClosed?.photos).toHaveLength(1)
-    expect(restoredClosed?.photos?.[0]).toBeInstanceOf(Blob)
-    expect(restoredClosed?.photos?.[0].size).toBe(14)
+    const restoredFrozen = await db.chapterFrozen.get('ch_closed')
+    const restoredPhotos = await db.chapterPhotos.where('chapterId').equals('ch_closed').toArray()
+    expect(restoredFrozen?.charts?.[0]?.rendererVersion).toBe(1)
+    expect(restoredPhotos).toHaveLength(1)
+    expect(restoredPhotos[0].blob).toBeInstanceOf(Blob)
+    expect(restoredPhotos[0].blob.size).toBe(14)
 
     // Non-sensitive setting preserved, sensitive push/token setting excluded
     expect((await db.settings.get('user_name'))?.value).toBe('Naves')
@@ -364,32 +421,35 @@ describe('Backup, Recovery Snapshots & Data Health Check (B1-B7)', () => {
         createdAt: 9000,
         updatedAt: 9000,
       })
-      // Duplicate answer for same (date, questionId, partId, instance)
-      await db.answers.put({
-        id: 'ans_1_dup',
+      // Duplicate answerLink for same (date, answerId, libraryId, itemId)
+      await db.answerLinks.put({
+        id: 'lnk_1_dup',
+        answerId: 'ans_1',
         date: '2026-10-27',
-        questionId: 'q_mood',
-        partId: 'p_mood_scale',
-        instance: 0,
-        value: 7,
+        libraryId: 'lib_tags',
+        itemId: 'item_run',
         createdAt: 7000,
         updatedAt: 7000,
       })
-      // Out-of-range rating & scale answer
+      // Out-of-range rating
       await db.days.put({
         date: '2026-10-28',
         chapterId: 'ch_open',
-        overallRating: 99,
-        memorability: 1,
-        mode: 'full',
-        expandedMore: false,
+        dayRating: 99 as unknown as Day['dayRating'],
         backfilled: false,
         filledAt: 9000,
+        updatedAt: 9000,
         tz: 'UTC',
       })
       // Empty 0-byte photo blob
-      await db.chapters.update('ch_open', {
-        photos: [new Blob([], { type: 'image/jpeg' })],
+      await db.chapterPhotos.put({
+        id: 'cp_bad',
+        chapterId: 'ch_open',
+        order: 0,
+        isCover: false,
+        blob: new Blob([], { type: 'image/jpeg' }),
+        createdAt: 9000,
+        updatedAt: 9000,
       })
     })
 

@@ -2,17 +2,22 @@ import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import type {
   Chapter,
+  ChapterFrozen,
+  ChapterPhoto,
   Day,
   Answer,
-  ChapterAnswer,
   Cycle,
   Run,
   Insight,
   Sticker,
+  QotdEntry,
+  BookPick,
 } from '../data/types'
 import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
 import { buildDailyMetricsTable } from './metrics'
 import { sanitizeSvg } from '../characters/sanitizer'
+
+export const CHAPTER_ZIP_FORMAT_VERSION = 2
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024
@@ -77,13 +82,24 @@ export function assertArrayRecords(val: unknown, label: string): unknown[] {
   return val
 }
 
+export interface ChapterPhotoMeta {
+  id: string
+  name: string
+  mime: string
+  order: number
+  caption?: string
+  isCover: boolean
+  createdAt: number
+  updatedAt: number
+}
+
 export interface ChapterManifest {
   formatVersion: number
   kind: 'chapter' | 'backup' | 'full_backup'
   chapterId: string
   exportedAt: number
   filesCount: number
-  photoMeta?: { name: string; mime: string }[]
+  photoMeta?: ChapterPhotoMeta[]
 }
 
 export function extensionForMime(mime: string): string {
@@ -103,9 +119,9 @@ export function mimeForFilename(name: string): string {
 }
 
 /**
- * Exports a Chapter (or Open Chapter Backup) as a standard .zip archive.
- * Lossless export including manifest.json, chapter.json, days.json, answers.json,
- * libraries.json, chapterAnswers.json, cycles.json, insights.json, stickers.json, and photos.
+ * Exports a Chapter (or Open Chapter Backup) as a standard .zip archive (formatVersion 2).
+ * Includes chapter.json, days.json, answers.json, libraries.json, cycles.json,
+ * insights.json, stickers.json, qotdEntries.json, bookPicks.json, chapterFrozen.json, and photos.
  */
 export async function exportChapterZip(
   chapterId: string,
@@ -116,7 +132,6 @@ export async function exportChapterZip(
 
   const isBackup = chapter.status === 'open'
 
-  // Fetch days and answers for this chapter
   const days = await db.days
     .where('chapterId')
     .equals(chapterId)
@@ -126,9 +141,6 @@ export async function exportChapterZip(
   const allowedDates = new Set(days.map((d) => d.date))
   const answers = (await db.answers.toArray()).filter((a) => !a.deletedAt && allowedDates.has(a.date))
   const answerLinks = (await db.answerLinks.toArray()).filter((l) => !l.deletedAt && allowedDates.has(l.date))
-  const chapterAnswers = (await db.chapterAnswers.where('chapterId').equals(chapterId).toArray()).filter(
-    (ca) => !ca.deletedAt
-  )
 
   const chapterEnd = chapter.endDate || chapter.plannedEndDate
   const cycles = (await db.cycles.toArray()).filter(
@@ -137,6 +149,19 @@ export async function exportChapterZip(
       c.startDate <= chapterEnd &&
       (!c.endDate || c.endDate >= chapter.startDate)
   )
+
+  const qotdEntries = (await db.qotdEntries.toArray()).filter(
+    (q) => !q.deletedAt && q.date >= chapter.startDate && q.date <= chapterEnd
+  )
+  const bookPicks = (await db.bookPicks.where('chapterId').equals(chapterId).toArray()).filter(
+    (p) => !p.deletedAt
+  )
+  const chapterPhotosRows = (
+    await db.chapterPhotos.where('chapterId').equals(chapterId).toArray()
+  )
+    .filter((p) => !p.deletedAt)
+    .sort((a, b) => a.order - b.order)
+  const chapterFrozen = await db.chapterFrozen.get(chapterId)
 
   const allRuns = (await db.runs.toArray()).filter((r) => !r.deletedAt)
   const relevantRuns = allRuns.filter(
@@ -147,8 +172,11 @@ export async function exportChapterZip(
     (ins) => !ins.deletedAt && relevantRunIds.has(ins.runId)
   )
 
-  // Fetch referenced libraries and items
+  // Fetch referenced libraries and items (including any wordItemId on days)
   const referencedItemIds = new Set(answerLinks.map((l) => l.itemId))
+  for (const d of days) {
+    if (d.wordItemId) referencedItemIds.add(d.wordItemId)
+  }
   const allItems = await db.items.toArray()
   const referencedItems = allItems.filter((i) => referencedItemIds.has(i.id))
 
@@ -165,32 +193,32 @@ export async function exportChapterZip(
     (s) => !s.deletedAt && !s.builtin && usedStickerIds.has(s.id)
   )
 
-  const serializedChapter: Omit<Chapter, 'photos'> & { photosCount?: number } = {
-    ...chapter,
-    photosCount: chapter.photos?.length || 0,
-  }
-  delete (serializedChapter as Partial<Chapter>).photos
-
-  const photoMeta: { name: string; mime: string }[] = []
+  const photoMeta: ChapterPhotoMeta[] = []
   const extraFiles: ZipFileInput[] = []
 
-  if (chapter.photos && chapter.photos.length > 0) {
-    for (let i = 0; i < chapter.photos.length; i++) {
-      const p = chapter.photos[i]
-      if (!(p instanceof Blob)) continue
-      const mime = p.type || 'image/jpeg'
-      const ext = extensionForMime(mime)
-      const name = `images/photo_${i + 1}.${ext}`
-      const arrayBuffer = await p.arrayBuffer()
-      photoMeta.push({ name, mime })
-      extraFiles.push({
-        name,
-        content: new Uint8Array(arrayBuffer),
-      })
-    }
+  for (let i = 0; i < chapterPhotosRows.length; i++) {
+    const p = chapterPhotosRows[i]
+    if (!(p.blob instanceof Blob) || p.blob.size <= 0) continue
+    const mime = p.blob.type || 'image/jpeg'
+    const ext = extensionForMime(mime)
+    const name = `images/photo_${i + 1}.${ext}`
+    const arrayBuffer = await p.blob.arrayBuffer()
+    photoMeta.push({
+      id: p.id,
+      name,
+      mime,
+      order: p.order,
+      caption: p.caption,
+      isCover: p.isCover,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    })
+    extraFiles.push({
+      name,
+      content: new Uint8Array(arrayBuffer),
+    })
   }
 
-  // Export custom stickers safely (string payloads stay in stickers.json; Blob payloads written as files)
   const stickerPayload: Array<Omit<Sticker, 'blob'> & { blob?: string; fileRef?: string }> = []
   for (const st of customStickers) {
     if (st.blob instanceof Blob) {
@@ -205,18 +233,9 @@ export async function exportChapterZip(
   }
 
   const baseFiles: ZipFileInput[] = [
-    {
-      name: 'chapter.json',
-      content: JSON.stringify(serializedChapter, null, 2),
-    },
-    {
-      name: 'days.json',
-      content: JSON.stringify(days, null, 2),
-    },
-    {
-      name: 'answers.json',
-      content: JSON.stringify(answers, null, 2),
-    },
+    { name: 'chapter.json', content: JSON.stringify(chapter, null, 2) },
+    { name: 'days.json', content: JSON.stringify(days, null, 2) },
+    { name: 'answers.json', content: JSON.stringify(answers, null, 2) },
     {
       name: 'libraries.json',
       content: JSON.stringify(
@@ -229,27 +248,17 @@ export async function exportChapterZip(
         2
       ),
     },
-    {
-      name: 'chapterAnswers.json',
-      content: JSON.stringify(chapterAnswers, null, 2),
-    },
-    {
-      name: 'cycles.json',
-      content: JSON.stringify(cycles, null, 2),
-    },
-    {
-      name: 'insights.json',
-      content: JSON.stringify({ runs: relevantRuns, insights }, null, 2),
-    },
-    {
-      name: 'stickers.json',
-      content: JSON.stringify(stickerPayload, null, 2),
-    },
+    { name: 'cycles.json', content: JSON.stringify(cycles, null, 2) },
+    { name: 'insights.json', content: JSON.stringify({ runs: relevantRuns, insights }, null, 2) },
+    { name: 'stickers.json', content: JSON.stringify(stickerPayload, null, 2) },
+    { name: 'qotdEntries.json', content: JSON.stringify(qotdEntries, null, 2) },
+    { name: 'bookPicks.json', content: JSON.stringify(bookPicks, null, 2) },
+    { name: 'chapterFrozen.json', content: JSON.stringify(chapterFrozen ?? null, null, 2) },
   ]
 
   const now = Date.now()
   const manifest: ChapterManifest = {
-    formatVersion: 1,
+    formatVersion: CHAPTER_ZIP_FORMAT_VERSION,
     kind: isBackup ? 'backup' : 'chapter',
     chapterId,
     exportedAt: now,
@@ -258,10 +267,7 @@ export async function exportChapterZip(
   }
 
   const files: ZipFileInput[] = [
-    {
-      name: 'manifest.json',
-      content: JSON.stringify(manifest, null, 2),
-    },
+    { name: 'manifest.json', content: JSON.stringify(manifest, null, 2) },
     ...baseFiles,
     ...extraFiles,
   ]
@@ -288,7 +294,7 @@ export type DownloadOrShareOutcome = 'shared' | 'downloaded' | 'cancelled'
 
 /**
  * Triggers native share sheet or downloads the blob to device.
- * Returns 'cancelled' if the user aborted the share sheet (so backup timestamps stay honest).
+ * Returns 'cancelled' if the user aborted the share sheet.
  */
 export async function downloadOrShareFile(
   filename: string,
@@ -296,7 +302,6 @@ export async function downloadOrShareFile(
 ): Promise<DownloadOrShareOutcome> {
   const file = new File([blob], filename, { type: blob.type })
 
-  // Check Web Share API with files support
   if (
     typeof navigator !== 'undefined' &&
     navigator.canShare &&
@@ -313,11 +318,9 @@ export async function downloadOrShareFile(
       if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') {
         return 'cancelled'
       }
-      // Fall through to anchor download if share failed for another reason
     }
   }
 
-  // Fallback to direct download anchor
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -335,7 +338,8 @@ export interface ChapterZipPreview {
   daysCount: number
   answersCount: number
   photosCount: number
-  chapterAnswersCount: number
+  qotdCount: number
+  bookPicksCount: number
   cyclesCount: number
 }
 
@@ -355,8 +359,13 @@ export async function inspectChapterZip(zipData: Uint8Array): Promise<ChapterZip
   const manifestStr = textMap.get('manifest.json')
   if (!manifestStr) throw new Error('Invalid archive: manifest.json missing')
   const manifest = JSON.parse(manifestStr) as ChapterManifest
-  if (manifest.formatVersion !== 1 || (manifest.kind !== 'chapter' && manifest.kind !== 'backup')) {
-    throw new Error(`Unsupported or invalid manifest formatVersion: ${manifest.formatVersion}`)
+  if (manifest.kind !== 'chapter' && manifest.kind !== 'backup') {
+    throw new Error(`Invalid chapter archive kind: ${String(manifest.kind)}`)
+  }
+  if (manifest.formatVersion !== CHAPTER_ZIP_FORMAT_VERSION) {
+    throw new Error(
+      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle v2 requires formatVersion ${CHAPTER_ZIP_FORMAT_VERSION}.`
+    )
   }
 
   const chapterStr = textMap.get('chapter.json')
@@ -373,7 +382,8 @@ export async function inspectChapterZip(zipData: Uint8Array): Promise<ChapterZip
   const chapter = chapterObj as unknown as Chapter
   const days = assertArrayRecords(JSON.parse(daysStr), 'days.json') as Day[]
   const answers = assertArrayRecords(JSON.parse(answersStr), 'answers.json') as Answer[]
-  const chapterAnswersStr = textMap.get('chapterAnswers.json')
+  const qotdStr = textMap.get('qotdEntries.json')
+  const picksStr = textMap.get('bookPicks.json')
   const cyclesStr = textMap.get('cycles.json')
   const photoFiles = extractedFiles.filter((f) => f.name.startsWith('images/'))
 
@@ -383,9 +393,8 @@ export async function inspectChapterZip(zipData: Uint8Array): Promise<ChapterZip
     daysCount: days.length,
     answersCount: answers.length,
     photosCount: photoFiles.length,
-    chapterAnswersCount: chapterAnswersStr
-      ? (assertArrayRecords(JSON.parse(chapterAnswersStr), 'chapterAnswers.json') as ChapterAnswer[]).length
-      : 0,
+    qotdCount: qotdStr ? assertArrayRecords(JSON.parse(qotdStr), 'qotdEntries.json').length : 0,
+    bookPicksCount: picksStr ? assertArrayRecords(JSON.parse(picksStr), 'bookPicks.json').length : 0,
     cyclesCount: cyclesStr
       ? (assertArrayRecords(JSON.parse(cyclesStr), 'cycles.json') as Cycle[]).length
       : 0,
@@ -418,18 +427,25 @@ export async function importChapterZip(
   }
 
   const manifest = JSON.parse(manifestStr) as ChapterManifest
-  if (manifest.formatVersion !== 1 || (manifest.kind !== 'chapter' && manifest.kind !== 'backup')) {
-    throw new Error(`Unsupported formatVersion: ${manifest.formatVersion}`)
+  if (manifest.kind !== 'chapter' && manifest.kind !== 'backup') {
+    throw new Error(`Invalid archive kind: ${String(manifest.kind)}`)
+  }
+  if (manifest.formatVersion !== CHAPTER_ZIP_FORMAT_VERSION) {
+    throw new Error(
+      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle v2 requires formatVersion ${CHAPTER_ZIP_FORMAT_VERSION}.`
+    )
   }
 
   const chapterStr = fileMap.get('chapter.json')
   const daysStr = fileMap.get('days.json')
   const answersStr = fileMap.get('answers.json')
   const librariesStr = fileMap.get('libraries.json')
-  const chapterAnswersStr = fileMap.get('chapterAnswers.json')
   const cyclesStr = fileMap.get('cycles.json')
   const insightsStr = fileMap.get('insights.json')
   const stickersStr = fileMap.get('stickers.json')
+  const qotdStr = fileMap.get('qotdEntries.json')
+  const bookPicksStr = fileMap.get('bookPicks.json')
+  const chapterFrozenStr = fileMap.get('chapterFrozen.json')
 
   if (!chapterStr || !daysStr || !answersStr) {
     throw new Error('Corrupted archive: missing essential JSON data files')
@@ -439,8 +455,7 @@ export async function importChapterZip(
   if (typeof chapterRaw.id !== 'string' || typeof chapterRaw.startDate !== 'string') {
     throw new Error('Invalid chapter record in archive')
   }
-  const chapter = chapterRaw as unknown as Chapter & { photosCount?: number }
-  delete chapter.photosCount
+  const chapter = chapterRaw as unknown as Chapter
   const days = assertArrayRecords(JSON.parse(daysStr), 'days.json') as Day[]
   const answers = assertArrayRecords(JSON.parse(answersStr), 'answers.json') as Answer[]
 
@@ -454,34 +469,33 @@ export async function importChapterZip(
     }
   }
 
-  // Validate and rehydrate photos before touching DB
-  const photoBlobs: Blob[] = []
+  // Validate and rehydrate chapterPhotos before touching DB
+  const now = Date.now()
+  const importedPhotos: ChapterPhoto[] = []
   if (manifest.photoMeta && manifest.photoMeta.length > 0) {
     for (const pm of manifest.photoMeta) {
       const bytes = binaryMap.get(pm.name)
-      if (bytes) {
-        validateImportedImageBinary(bytes, pm.mime, pm.name, MAX_IMPORT_IMAGE_BYTES)
-        photoBlobs.push(new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: pm.mime }))
-      }
-    }
-  } else {
-    const imgEntries = extractedFiles
-      .filter((f) => f.name.startsWith('images/'))
-      .sort((a, b) => a.name.localeCompare(b.name))
-    for (const f of imgEntries) {
-      const mime = mimeForFilename(f.name)
-      validateImportedImageBinary(f.content, mime, f.name, MAX_IMPORT_IMAGE_BYTES)
-      photoBlobs.push(new Blob([f.content.buffer.slice(f.content.byteOffset, f.content.byteOffset + f.content.byteLength) as ArrayBuffer], { type: mime }))
+      if (!bytes) continue
+      validateImportedImageBinary(bytes, pm.mime, pm.name, MAX_IMPORT_IMAGE_BYTES)
+      const blob = new Blob(
+        [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+        { type: pm.mime }
+      )
+      importedPhotos.push({
+        id: pm.id || `${chapter.id}_photo_${pm.order}`,
+        chapterId: chapter.id,
+        blob,
+        order: pm.order,
+        caption: pm.caption,
+        isCover: pm.isCover,
+        createdAt: pm.createdAt ?? now,
+        updatedAt: pm.updatedAt ?? now,
+      })
     }
   }
-  chapter.photos = photoBlobs
 
-  // Validate & re-sanitize optional tables BEFORE opening write transaction
   const parsedLibraries = librariesStr
     ? assertObjectRecord(JSON.parse(librariesStr), 'libraries.json')
-    : null
-  const parsedChapterAnswers = chapterAnswersStr
-    ? (assertArrayRecords(JSON.parse(chapterAnswersStr), 'chapterAnswers.json') as ChapterAnswer[])
     : null
   const parsedCycles = cyclesStr
     ? (assertArrayRecords(JSON.parse(cyclesStr), 'cycles.json') as Cycle[])
@@ -489,6 +503,16 @@ export async function importChapterZip(
   const parsedInsightsBundle = insightsStr
     ? (assertObjectRecord(JSON.parse(insightsStr), 'insights.json') as { runs?: Run[]; insights?: Insight[] })
     : null
+  const parsedQotd = qotdStr
+    ? (assertArrayRecords(JSON.parse(qotdStr), 'qotdEntries.json') as QotdEntry[])
+    : null
+  const parsedPicks = bookPicksStr
+    ? (assertArrayRecords(JSON.parse(bookPicksStr), 'bookPicks.json') as BookPick[])
+    : null
+  const parsedFrozen =
+    chapterFrozenStr && JSON.parse(chapterFrozenStr) !== null
+      ? (assertObjectRecord(JSON.parse(chapterFrozenStr), 'chapterFrozen.json') as unknown as ChapterFrozen)
+      : null
 
   const validatedStickers: Sticker[] = []
   if (stickersStr) {
@@ -543,82 +567,91 @@ export async function importChapterZip(
         db.libraries,
         db.items,
         db.answerLinks,
-        db.chapterAnswers,
         db.cycles,
         db.runs,
         db.insights,
         db.stickers,
+        db.qotdEntries,
+        db.bookPicks,
+        db.chapterPhotos,
+        db.chapterFrozen,
       ],
       async () => {
-      // 1. Put Chapter
-      await db.chapters.put(chapter)
+        await db.chapters.put(chapter)
 
-      // 2. Put Days & Answers
-      if (days.length > 0) {
-        await db.days.bulkPut(days)
-      }
-      if (answers.length > 0) {
-        await db.answers.bulkPut(answers)
-      }
-
-      // 3. Merge Libraries, Items (by id then normalized name), and AnswerLinks
-      if (parsedLibraries) {
-        const libData = parsedLibraries as {
-          libraries?: any[]
-          items?: any[]
-          answerLinks?: any[]
+        if (days.length > 0) {
+          await db.days.bulkPut(days)
         }
-        if (libData.libraries) {
-          for (const l of libData.libraries) {
-            const existing = await db.libraries.get(l.id)
-            if (!existing) await db.libraries.put(l)
+        if (answers.length > 0) {
+          await db.answers.bulkPut(answers)
+        }
+
+        if (parsedLibraries) {
+          const libData = parsedLibraries as {
+            libraries?: Array<{ id: string; name: string; createdAt: number; updatedAt: number }>
+            items?: Array<{ id: string; libraryId: string; name: string; createdAt: number; updatedAt: number }>
+            answerLinks?: Array<{ id: string; answerId: string; date: string; libraryId: string; itemId: string; createdAt: number; updatedAt: number }>
           }
-        }
-        const itemIdRemap = new Map<string, string>()
-        if (libData.items) {
-          const currentItems = await db.items.toArray()
-          for (const it of libData.items) {
-            const existingById = currentItems.find((c) => c.id === it.id)
-            if (existingById) continue
-            const existingByName = currentItems.find(
-              (c) =>
-                c.libraryId === it.libraryId &&
-                c.name.trim().toLowerCase() === String(it.name).trim().toLowerCase()
-            )
-            if (existingByName) {
-              itemIdRemap.set(it.id, existingByName.id)
-            } else {
-              await db.items.put(it)
+          if (libData.libraries) {
+            for (const l of libData.libraries) {
+              const existing = await db.libraries.get(l.id)
+              if (!existing) await db.libraries.put(l)
             }
           }
+          const itemIdRemap = new Map<string, string>()
+          if (libData.items) {
+            const currentItems = await db.items.toArray()
+            for (const it of libData.items) {
+              const existingById = currentItems.find((c) => c.id === it.id)
+              if (existingById) continue
+              const existingByName = currentItems.find(
+                (c) =>
+                  c.libraryId === it.libraryId &&
+                  c.name.trim().toLowerCase() === String(it.name).trim().toLowerCase()
+              )
+              if (existingByName) {
+                itemIdRemap.set(it.id, existingByName.id)
+              } else {
+                await db.items.put(it)
+              }
+            }
+          }
+          if (libData.answerLinks) {
+            const links = libData.answerLinks.map((lnk) => ({
+              ...lnk,
+              itemId: itemIdRemap.get(lnk.itemId) || lnk.itemId,
+            }))
+            await db.answerLinks.bulkPut(links)
+          }
         }
-        if (libData.answerLinks) {
-          const links = libData.answerLinks.map((lnk: any) => ({
-            ...lnk,
-            itemId: itemIdRemap.get(lnk.itemId) || lnk.itemId,
-          }))
-          await db.answerLinks.bulkPut(links)
-        }
-      }
 
-      // 4. Put ChapterAnswers, Cycles, Insights/Runs, and Re-Sanitized Stickers
-      if (parsedChapterAnswers && parsedChapterAnswers.length > 0) {
-        await db.chapterAnswers.bulkPut(parsedChapterAnswers)
-      }
-      if (parsedCycles && parsedCycles.length > 0) {
-        await db.cycles.bulkPut(parsedCycles)
-      }
-      if (parsedInsightsBundle) {
-        if (parsedInsightsBundle.runs && parsedInsightsBundle.runs.length > 0) {
-          await db.runs.bulkPut(parsedInsightsBundle.runs)
+        if (parsedCycles && parsedCycles.length > 0) {
+          await db.cycles.bulkPut(parsedCycles)
         }
-        if (parsedInsightsBundle.insights && parsedInsightsBundle.insights.length > 0) {
-          await db.insights.bulkPut(parsedInsightsBundle.insights)
+        if (parsedInsightsBundle) {
+          if (parsedInsightsBundle.runs && parsedInsightsBundle.runs.length > 0) {
+            await db.runs.bulkPut(parsedInsightsBundle.runs)
+          }
+          if (parsedInsightsBundle.insights && parsedInsightsBundle.insights.length > 0) {
+            await db.insights.bulkPut(parsedInsightsBundle.insights)
+          }
         }
-      }
-      if (validatedStickers.length > 0) {
-        await db.stickers.bulkPut(validatedStickers)
-      }
+        if (validatedStickers.length > 0) {
+          await db.stickers.bulkPut(validatedStickers)
+        }
+        if (parsedQotd && parsedQotd.length > 0) {
+          await db.qotdEntries.bulkPut(parsedQotd)
+        }
+        if (parsedPicks && parsedPicks.length > 0) {
+          await db.bookPicks.bulkPut(parsedPicks)
+        }
+        if (importedPhotos.length > 0) {
+          await db.chapterPhotos.where('chapterId').equals(chapter.id).delete()
+          await db.chapterPhotos.bulkPut(importedPhotos)
+        }
+        if (parsedFrozen) {
+          await db.chapterFrozen.put(parsedFrozen)
+        }
       }
     )
   )
@@ -631,9 +664,7 @@ export async function importChapterZip(
 }
 
 /**
- * Exports all data as two comprehensive CSV tables per TRD Section 9:
- * 1. Daily wide table: One row per day with all active metrics as columns.
- * 2. Sessions long table: One row per time range / multi-instance session.
+ * Exports all data as two comprehensive CSV tables.
  */
 export async function exportCSVData(
   db: TrinqleDB = defaultDb
@@ -644,30 +675,31 @@ export async function exportCSVData(
   const parts = await db.parts.filter((p) => !p.deletedAt).toArray()
 
   const dailyTable = buildDailyMetricsTable(days, answers, questions, parts)
+  const dayMap = new Map(days.map((d) => [d.date, d]))
 
-  // 1. Build Daily Wide Table CSV
   const metricKeys = dailyTable.metrics.map((m) => m.key)
   const wideHeaders = [
     'Date',
     'ChapterId',
     'DayTitle',
-    'Mode',
-    'OverallRating',
-    'Memorability',
+    'DayRating',
+    'WordItemId',
+    'ColorKey',
     ...metricKeys,
   ]
 
   const wideRows: string[] = [wideHeaders.join(',')]
 
   for (const row of dailyTable.rows) {
+    const day = dayMap.get(row.date)
     const safeTitle = (row.dayTitle || '').replace(/"/g, '""')
     const cols = [
       row.date,
       row.chapterId || '',
       `"${safeTitle}"`,
-      row.mode || '',
-      row.overallRating ?? '',
-      row.memorability ?? '',
+      row.dayRating ?? '',
+      day?.wordItemId ?? '',
+      day?.colorKey ?? '',
     ]
 
     for (const k of metricKeys) {
@@ -678,7 +710,6 @@ export async function exportCSVData(
     wideRows.push(cols.join(','))
   }
 
-  // 2. Build Sessions Long Table CSV
   const sessionsHeaders = [
     'Date',
     'QuestionId',
@@ -694,7 +725,7 @@ export async function exportCSVData(
 
   for (const ans of answers) {
     if (ans.value && typeof ans.value === 'object' && 'start' in ans.value) {
-      const tr = ans.value as any
+      const tr = ans.value as { start?: string; end?: string; crossesMidnight?: boolean }
       sessionsRows.push(
         [
           ans.date,
@@ -717,9 +748,6 @@ export async function exportCSVData(
   }
 }
 
-/**
- * Requests browser persistent storage per TRD Section 9.
- */
 export async function requestPersistentStorage(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
     return await navigator.storage.persist()
@@ -727,9 +755,6 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return false
 }
 
-/**
- * Checks if browser storage is already persisted.
- */
 export async function isStoragePersisted(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persisted) {
     return await navigator.storage.persisted()

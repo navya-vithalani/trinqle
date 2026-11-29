@@ -14,13 +14,14 @@ import type {
   TimeRangeStats,
   LibraryItemUsage,
   LibraryStats,
-  MemorabilityStats,
+  DayRatingStats,
   DayMetricPoint,
   JournalTextEntry,
   MetricDefinition,
   DailyMetricRow,
   DailyTableResult,
 } from './types'
+import { dayRatingToEngineScore } from '../colors'
 
 /**
  * Splits a time range into 24 one-hour bins (0..23).
@@ -367,49 +368,39 @@ export function calculateLibraryStats(
 }
 
 /**
- * Calculates memorability distribution and rating trends.
+ * Calculates day-rating distribution (1..5) and rating trends.
  */
-export function calculateMemorabilityStats(days: Day[]): MemorabilityStats {
-  let normalCount = 0
-  let notableCount = 0
-  let outstandingCount = 0
-  let starCount = 0
+export function calculateDayRatingStats(days: Day[]): DayRatingStats {
+  const counts: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   let ratingSum = 0
+  let engineSum = 0
   let ratingCount = 0
-
-  const starTimeline: Array<{ date: string; title?: string; rating?: number }> = []
+  const greatDaysTimeline: Array<{ date: string; title?: string; dayRating: 1 | 2 | 3 | 4 | 5 }> = []
 
   const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date))
 
   for (const day of sortedDays) {
-    if (day.memorability === 0) normalCount++
-    else if (day.memorability === 1) notableCount++
-    else if (day.memorability === 2) outstandingCount++
-    else if (day.memorability === 3) {
-      starCount++
-      starTimeline.push({
-        date: day.date,
-        title: day.title || 'Memorable day',
-        rating: day.overallRating,
-      })
-    }
-
-    if (day.overallRating !== undefined && day.overallRating !== null) {
-      ratingSum += day.overallRating
+    if (day.dayRating && counts[day.dayRating] !== undefined) {
+      counts[day.dayRating]++
+      ratingSum += day.dayRating
+      engineSum += dayRatingToEngineScore(day.dayRating) ?? 0
       ratingCount++
+      if (day.dayRating === 5) {
+        greatDaysTimeline.push({
+          date: day.date,
+          title: day.title || 'Great day',
+          dayRating: day.dayRating,
+        })
+      }
     }
   }
 
-  const avgRating = ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 10) / 10 : 0
-
   return {
-    normalCount,
-    notableCount,
-    outstandingCount,
-    starCount,
+    counts,
     totalRatedDays: ratingCount,
-    avgRating,
-    starTimeline,
+    avgRating: ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 10) / 10 : 0,
+    avgEngineScore: ratingCount > 0 ? Math.round((engineSum / ratingCount) * 10) / 10 : 0,
+    greatDaysTimeline,
   }
 }
 
@@ -456,8 +447,7 @@ export function extractJournalEntries(
       partLabel: part.label || 'Journal',
       text: trimmed,
       wordCount,
-      memorability: day?.memorability,
-      overallRating: day?.overallRating,
+      dayRating: day?.dayRating,
     })
   }
 
@@ -729,9 +719,7 @@ export function buildDailyMetricsTable(
       date,
       chapterId: day?.chapterId,
       dayTitle: day?.title,
-      mode: day?.mode,
-      overallRating: day?.overallRating,
-      memorability: day?.memorability,
+      dayRating: day?.dayRating,
       values: rowValues,
       texts: rowTexts,
       hourBins: rowHourBins,

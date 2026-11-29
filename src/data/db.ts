@@ -1,22 +1,29 @@
-import Dexie, { type Table } from 'dexie'
-import type {
-  Section,
-  Question,
-  Part,
-  Library,
-  Item,
-  Day,
-  Answer,
-  AnswerLink,
-  Cycle,
-  ChapterAnswer,
-  Chapter,
-  Baseline,
-  Run,
-  Insight,
-  Sticker,
-  Setting,
+import Dexie, { type PromiseExtended, type Table } from 'dexie'
+import {
+  CURRENT_SCHEMA_VERSION,
+  type Section,
+  type Question,
+  type Part,
+  type Library,
+  type Item,
+  type Day,
+  type Answer,
+  type AnswerLink,
+  type Cycle,
+  type Chapter,
+  type Baseline,
+  type Run,
+  type Insight,
+  type Sticker,
+  type Setting,
+  type QotdEntry,
+  type SavedChart,
+  type BookPick,
+  type ChapterPhoto,
+  type ChapterFrozen,
 } from './types'
+import { runV1ToV2Upgrade } from './migrations'
+import { defaultSnapshotsDb, snapshotBeforeSchemaUpgrade, type SnapshotsDB } from '../core/snapshots'
 
 interface ClosedChapterSpan {
   id: string
@@ -34,7 +41,6 @@ export class TrinqleDB extends Dexie {
   answers!: Table<Answer, string>
   answerLinks!: Table<AnswerLink, string>
   cycles!: Table<Cycle, string>
-  chapterAnswers!: Table<ChapterAnswer, string>
   chapters!: Table<Chapter, string>
   baselines!: Table<Baseline, string>
   runs!: Table<Run, string>
@@ -42,11 +48,22 @@ export class TrinqleDB extends Dexie {
   stickers!: Table<Sticker, string>
   settings!: Table<Setting, string>
 
+  // v2 tables
+  qotdEntries!: Table<QotdEntry, string>
+  savedCharts!: Table<SavedChart, string>
+  bookPicks!: Table<BookPick, string>
+  chapterPhotos!: Table<ChapterPhoto, string>
+  chapterFrozen!: Table<ChapterFrozen, string>
+
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
   private bypassClosedGuard = false
+  private snapshotDb: SnapshotsDB
+  private preUpgradePromise: Promise<void> | null = null
+  private preUpgradeDone = false
 
-  constructor(dbName = 'trinqle_db') {
+  constructor(dbName = 'trinqle_db', snapshotDb: SnapshotsDB = defaultSnapshotsDb) {
     super(dbName)
+    this.snapshotDb = snapshotDb
 
     this.version(1).stores({
       sections: 'id, order, scope, validFrom, validTo, deletedAt',
@@ -67,7 +84,40 @@ export class TrinqleDB extends Dexie {
       settings: 'key',
     })
 
-    // Hydrate closed-chapter cache before any query/mutation executes
+    this.version(2)
+      .stores({
+        sections: 'id, order, validFrom, validTo, deletedAt',
+        questions: 'id, sectionId, parentId, order, validFrom, validTo, deletedAt',
+        parts: 'id, questionId, order, kind, level, validFrom, validTo, deletedAt',
+        libraries: 'id, name, retired, deletedAt',
+        items: 'id, libraryId, name, retired, mergedInto, deletedAt',
+        days: 'date, chapterId, dayRating, backfilled, filledAt, updatedAt, deletedAt',
+        answers: 'id, &[date+partId+instance], date, questionId, partId, deletedAt',
+        answerLinks: 'id, answerId, date, libraryId, itemId, deletedAt',
+        cycles: 'id, startDate, endDate, deletedAt',
+        chapterAnswers: null,
+        chapters: 'id, status, startDate, plannedEndDate, endDate, deletedAt',
+        baselines: 'id, metricKey, asOfChapterId, deletedAt',
+        runs: 'id, at, trigger, deletedAt',
+        insights: 'id, runId, signature, score, kind, status, deletedAt',
+        stickers: 'id, name, builtin, deletedAt',
+        settings: 'key',
+        qotdEntries: 'id, &date, theme, deletedAt',
+        savedCharts: 'id, kind, starred, onHome, homeOrder, deletedAt',
+        bookPicks: 'id, chapterId, type, order, deletedAt',
+        chapterPhotos: 'id, chapterId, order, isCover, deletedAt',
+        chapterFrozen: 'chapterId, schemaVersion',
+      })
+      .upgrade(async (tx) => {
+        this.bypassClosedGuard = true
+        try {
+          await runV1ToV2Upgrade(tx)
+        } finally {
+          this.bypassClosedGuard = false
+        }
+      })
+
+    // Hydrate closed-chapter cache and ensure schemaVersion is recorded
     this.on('ready', async () => {
       const closed = await this.chapters
         .where('status')
@@ -82,6 +132,10 @@ export class TrinqleDB extends Dexie {
             endDate: ch.endDate || ch.plannedEndDate,
           })
         }
+      }
+      const existingSchemaVer = await this.settings.get('schemaVersion')
+      if (!existingSchemaVer) {
+        await this.settings.put({ key: 'schemaVersion', value: CURRENT_SCHEMA_VERSION })
       }
     })
 
@@ -138,7 +192,7 @@ export class TrinqleDB extends Dexie {
       this.closedChaptersCache.delete(String(primKey))
     })
 
-    // Database-level backstop for days, answers, answerLinks, chapterAnswers (F10)
+    // Database-level backstop for days, answers, answerLinks
     this.days.hook('creating', (_pk, obj) => {
       assertChapterIdOpen(obj.chapterId)
       assertDateOpen(obj.date)
@@ -179,17 +233,82 @@ export class TrinqleDB extends Dexie {
       assertDateOpen(obj?.date)
     })
 
-    this.chapterAnswers.hook('creating', (_pk, obj) => {
+    // v2 write-lock extensions: qotdEntries (by date), bookPicks, chapterPhotos, chapterFrozen (by chapterId)
+    this.qotdEntries.hook('creating', (_pk, obj) => {
+      assertDateOpen(obj.date)
+    })
+    this.qotdEntries.hook('updating', (mods, _pk, obj) => {
+      assertDateOpen(obj.date)
+      const next = mods as Partial<QotdEntry>
+      if (next.date) assertDateOpen(next.date)
+    })
+    this.qotdEntries.hook('deleting', (_pk, obj) => {
+      assertDateOpen(obj?.date)
+    })
+
+    this.bookPicks.hook('creating', (_pk, obj) => {
       assertChapterIdOpen(obj.chapterId)
     })
-    this.chapterAnswers.hook('updating', (mods, _pk, obj) => {
+    this.bookPicks.hook('updating', (mods, _pk, obj) => {
       assertChapterIdOpen(obj.chapterId)
-      const next = mods as Partial<ChapterAnswer>
+      const next = mods as Partial<BookPick>
       if (next.chapterId) assertChapterIdOpen(next.chapterId)
     })
-    this.chapterAnswers.hook('deleting', (_pk, obj) => {
+    this.bookPicks.hook('deleting', (_pk, obj) => {
       assertChapterIdOpen(obj?.chapterId)
     })
+
+    this.chapterPhotos.hook('creating', (_pk, obj) => {
+      assertChapterIdOpen(obj.chapterId)
+    })
+    this.chapterPhotos.hook('updating', (mods, _pk, obj) => {
+      assertChapterIdOpen(obj.chapterId)
+      const next = mods as Partial<ChapterPhoto>
+      if (next.chapterId) assertChapterIdOpen(next.chapterId)
+    })
+    this.chapterPhotos.hook('deleting', (_pk, obj) => {
+      assertChapterIdOpen(obj?.chapterId)
+    })
+
+    this.chapterFrozen.hook('creating', (_pk, obj) => {
+      assertChapterIdOpen(obj.chapterId)
+    })
+    this.chapterFrozen.hook('updating', (mods, _pk, obj) => {
+      assertChapterIdOpen(obj.chapterId)
+      const next = mods as Partial<ChapterFrozen>
+      if (next.chapterId) assertChapterIdOpen(next.chapterId)
+    })
+    this.chapterFrozen.hook('deleting', (_pk, obj) => {
+      assertChapterIdOpen(obj?.chapterId)
+    })
+  }
+
+  /**
+   * Captures an automatic safety snapshot before any schema upgrade runs.
+   */
+  override open(): PromiseExtended<Dexie> {
+    if (!this.isOpen() && !this.preUpgradeDone) {
+      if (!this.preUpgradePromise) {
+        this.preUpgradePromise = snapshotBeforeSchemaUpgrade(
+          this.name,
+          CURRENT_SCHEMA_VERSION,
+          this.snapshotDb
+        )
+          .catch(() => false)
+          .then(() => {
+            this.preUpgradeDone = true
+          })
+      }
+      return Dexie.Promise.resolve(this.preUpgradePromise).then(() => super.open())
+    }
+    return super.open()
+  }
+
+  override delete(options?: { disableAutoOpen: boolean }) {
+    this.preUpgradeDone = false
+    this.preUpgradePromise = null
+    this.closedChaptersCache.clear()
+    return options !== undefined ? super.delete(options) : super.delete()
   }
 
   /**

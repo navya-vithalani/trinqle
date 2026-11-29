@@ -31,7 +31,6 @@ import type {
   PartLevel,
   PartConfig,
   ShowWhenRule,
-  QuestionSchedule,
   Chapter,
 } from '../../data/types'
 import {
@@ -231,7 +230,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
     setEditingQuestionLabel(q.label)
     setEditingQuestionIcon(q.icon || 'Sparkles')
     setEditingQuestionRepeats(Boolean(q.repeats))
-    setEditingQuestionWeekdays(q.schedule?.weekdays || [])
+    setEditingQuestionWeekdays(q.showWhen?.weekdays || [])
     if (q.showWhen?.cycleActive) {
       setEditingQuestionShowWhenMode('cycleActive')
       setEditingQuestionShowWhenPartId('')
@@ -353,8 +352,8 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
     if (!upgradeCandidate) return
     const item = upgradeCandidate.item
     const targetSection =
-      sections.find((s) => s.id === selectedSectionId && s.scope !== 'chapterEnd') ||
-      sections.find((s) => s.scope !== 'chapterEnd')
+      sections.find((s) => s.id === selectedSectionId) ||
+      sections[0]
     if (!targetSection) return
 
     setScopeModal({
@@ -390,14 +389,9 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
     const q = questions.find((item) => item.id === qId)
     if (!q) return
 
-    const schedule: QuestionSchedule | undefined =
-      editingQuestionWeekdays.length > 0 && editingQuestionWeekdays.length < 7
-        ? { weekdays: [...editingQuestionWeekdays].sort((a, b) => a - b) }
-        : undefined
-
     let showWhen: ShowWhenRule | undefined
     if (editingQuestionShowWhenMode === 'cycleActive') {
-      showWhen = { op: 'truthy', cycleActive: true }
+      showWhen = { cycleActive: true }
     } else if (editingQuestionShowWhenMode === 'truthy' && editingQuestionShowWhenPartId) {
       showWhen = { partId: editingQuestionShowWhenPartId, op: 'truthy' }
     } else if (editingQuestionShowWhenMode === 'eq' && editingQuestionShowWhenPartId) {
@@ -411,6 +405,8 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
               ? Number(raw)
               : raw
       showWhen = { partId: editingQuestionShowWhenPartId, op: 'eq', value: parsedVal }
+    } else if (editingQuestionWeekdays.length > 0 && editingQuestionWeekdays.length < 7) {
+      showWhen = { weekdays: [...editingQuestionWeekdays].sort((a, b) => a - b) }
     }
 
     await formRepo.saveQuestion({
@@ -418,7 +414,6 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
       label: editingQuestionLabel.trim(),
       icon: editingQuestionIcon,
       repeats: editingQuestionRepeats,
-      schedule,
       showWhen,
       updatedAt: Date.now(),
     })
@@ -692,9 +687,9 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
 
   const visibleSections = showRetired ? sections : sections.filter((s) => !isRetired(s))
 
-  // Compute daily form time-cost estimate
+  // Compute daily form time-cost estimate (STOPGAP: removed in Feature 3)
   const dailySectionIds = new Set(
-    sections.filter((s) => s.scope !== 'chapterEnd' && isActiveOnDate(s, logicalToday)).map((s) => s.id)
+    sections.filter((s) => isActiveOnDate(s, logicalToday)).map((s) => s.id)
   )
   const activeDailyQIds = new Set(
     questions
@@ -835,7 +830,6 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
         <div className="flex items-center space-x-1 px-3 py-2 bg-[var(--color-bg)] border-b-2 border-[var(--color-line)] overflow-x-auto scrollbar-none shrink-0">
           {visibleSections.map((sec) => {
             const isSelected = selectedSectionId === sec.id
-            const isChapterEnd = sec.scope === 'chapterEnd'
             return (
               <button
                 key={sec.id}
@@ -849,11 +843,6 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
               >
                 <Folder size={13} />
                 <span>{sec.name}</span>
-                {isChapterEnd && (
-                  <span className="text-[8px] font-extrabold uppercase px-1 rounded bg-purple-100 text-purple-700">
-                    Reflect
-                  </span>
-                )}
               </button>
             )
           })}
@@ -1154,9 +1143,9 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
                               Repeating
                             </span>
                           )}
-                          {q.schedule?.weekdays && q.schedule.weekdays.length > 0 && (
+                          {q.showWhen?.weekdays && q.showWhen.weekdays.length > 0 && (
                             <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
-                              {q.schedule.weekdays
+                              {q.showWhen.weekdays
                                 .map((d) => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][d])
                                 .join(',')}
                             </span>

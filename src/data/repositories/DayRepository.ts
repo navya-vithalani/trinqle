@@ -42,43 +42,51 @@ export class DayRepository {
   /**
    * Saves a day entry along with all its answers and library answer links.
    * Write-protected: throws if the day belongs to a closed chapter.
+   * Preserves existing `createdAt` on edited answers (required for added-later split).
    */
   async saveDay(
     day: Day,
     answers: Answer[],
     answerLinks: AnswerLink[] = []
   ): Promise<void> {
-    // Assert chapter is not closed
     await this.chapterRepo.assertDateNotClosed(day.date)
+    const now = Date.now()
 
     const sanitizedDay: Day = {
       ...day,
       title: day.title !== undefined ? clampText(day.title, LIMITS.DAY_TITLE) : undefined,
-      oneliner: day.oneliner !== undefined ? clampText(day.oneliner, LIMITS.DAY_ONELINER) : undefined,
+      highlights:
+        day.highlights !== undefined ? clampText(day.highlights, LIMITS.DAY_HIGHLIGHTS) : undefined,
+      updatedAt: day.updatedAt ?? now,
     }
 
-    const sanitizedAnswers: Answer[] = answers.map((a) =>
-      typeof a.value === 'string'
-        ? { ...a, value: clampText(a.value, LIMITS.LONG_TEXT) }
-        : a
-    )
-
     await this.db.transaction('rw', [this.db.days, this.db.answers, this.db.answerLinks], async () => {
-      // 1. Put Day
-      await this.db.days.put(sanitizedDay)
+      // Preserve existing answer createdAt timestamps before replacing date answers
+      const existingAnswers = await this.db.answers.where('date').equals(sanitizedDay.date).toArray()
+      const existingCreatedAtMap = new Map<string, number>()
+      for (const ea of existingAnswers) {
+        existingCreatedAtMap.set(`${ea.date}|${ea.partId}|${ea.instance}`, ea.createdAt)
+      }
 
-      // 2. Remove old answers for this date
+      const sanitizedAnswers: Answer[] = answers.map((a) => {
+        const key = `${a.date}|${a.partId}|${a.instance}`
+        const preservedCreatedAt = existingCreatedAtMap.get(key) ?? a.createdAt
+        return {
+          ...a,
+          createdAt: preservedCreatedAt,
+          value: typeof a.value === 'string' ? clampText(a.value, LIMITS.LONG_TEXT) : a.value,
+        }
+      })
+
+      await this.db.days.put(sanitizedDay)
       await this.db.answers.where('date').equals(sanitizedDay.date).delete()
 
-      // 3. Put new answers
       if (sanitizedAnswers.length > 0) {
         await this.db.answers.bulkPut(sanitizedAnswers)
       }
 
-      // 4. Remove old links for this date
       await this.db.answerLinks.where('date').equals(sanitizedDay.date).delete()
 
-      // 5. Put new links
       if (answerLinks.length > 0) {
         await this.db.answerLinks.bulkPut(answerLinks)
       }
@@ -95,17 +103,17 @@ export class DayRepository {
     await this.db.transaction('rw', [this.db.days, this.db.answers, this.db.answerLinks], async () => {
       const existingDay = await this.db.days.get(date)
       if (existingDay) {
-        await this.db.days.put({ ...existingDay, deletedAt: now })
+        await this.db.days.put({ ...existingDay, deletedAt: now, updatedAt: now })
       }
 
       const answers = await this.db.answers.where('date').equals(date).toArray()
       for (const a of answers) {
-        await this.db.answers.put({ ...a, deletedAt: now })
+        await this.db.answers.put({ ...a, deletedAt: now, updatedAt: now })
       }
 
       const links = await this.db.answerLinks.where('date').equals(date).toArray()
       for (const l of links) {
-        await this.db.answerLinks.put({ ...l, deletedAt: now })
+        await this.db.answerLinks.put({ ...l, deletedAt: now, updatedAt: now })
       }
     })
   }

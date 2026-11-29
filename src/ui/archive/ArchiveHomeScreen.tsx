@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Calendar,
   Image as ImageIcon,
@@ -8,50 +8,39 @@ import {
   Palette,
   Sparkles,
 } from 'lucide-react'
-import type { Chapter, ChapterAnswer } from '../../data/types'
+import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { CharacterStage } from '../components/CharacterStage'
 
 interface ArchiveHomeScreenProps {
   chapter: Chapter
-  chapterAnswers: ChapterAnswer[]
+  frozen?: ChapterFrozen
+  photos?: ChapterPhoto[]
   onExitArchive: () => void
   onNavigateToDay?: (date: string) => void
 }
 
+// STOPGAP: Archive mode removed in Feature 19 (replaced by Storybook viewer)
 export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
   chapter,
-  chapterAnswers,
+  frozen,
+  photos = [],
   onExitArchive,
 }) => {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const [photoUrls, setPhotoUrls] = useState<string[]>([])
 
-  const meta = chapter.frozen?.metadata
-  const photos = chapter.photos || []
-
   useEffect(() => {
-    const urls = photos.map((blob) => URL.createObjectURL(blob))
+    const urls = photos.map((p) => URL.createObjectURL(p.blob))
     setPhotoUrls(urls)
     return () => {
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
-  }, [chapter.id, photos.length])
+  }, [chapter.id, photos])
 
-  const promptLabelMap = useMemo(() => {
-    const map = new Map<string, string>()
-    const snap = chapter.frozen?.formSnapshot
-    if (snap) {
-      const qMap = new Map(snap.questions.map((q) => [q.id, q.label]))
-      for (const p of snap.parts) {
-        const qLabel = qMap.get(p.questionId)
-        map.set(p.id, qLabel ? `${qLabel} - ${p.label}` : p.label)
-      }
-    }
-    for (const cp of chapter.customPrompts || []) {
-      map.set(cp.id, cp.label)
-    }
-    return map
-  }, [chapter])
+  const reflections = frozen?.reflections || chapter.reflections?.blocks || []
+  const daysFilled = frozen?.overviewStats?.daysFilled ?? 0
+  const greatDays = frozen?.daysPerRating?.[5] ?? 0
+  const avgRating = frozen?.overviewStats?.avgDayRating
 
   return (
     <div className="space-y-4 pb-20">
@@ -106,30 +95,24 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
         <h3 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider">
           Chapter Overview
         </h3>
-        <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="grid grid-cols-3 gap-2 text-center">
           <div className="p-2.5 rounded-xl bg-[var(--color-bg)]">
             <div className="text-sm font-extrabold text-[var(--color-ink)]">
-              {meta?.daysFilled ?? 0}
+              {daysFilled}
             </div>
             <div className="text-[9px] text-[var(--color-ink-soft)] font-medium">Days filled</div>
           </div>
           <div className="p-2.5 rounded-xl bg-[var(--color-bg)]">
             <div className="text-sm font-extrabold text-[var(--color-accent)]">
-              {meta?.fullCount ?? 0}
+              {avgRating !== undefined ? `${avgRating}/5` : '-'}
             </div>
-            <div className="text-[9px] text-[var(--color-ink-soft)] font-medium">Full nights</div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-[var(--color-bg)]">
-            <div className="text-sm font-extrabold text-[var(--color-ink)]">
-              {meta?.quickCount ?? 0}
-            </div>
-            <div className="text-[9px] text-[var(--color-ink-soft)] font-medium">Quick nights</div>
+            <div className="text-[9px] text-[var(--color-ink-soft)] font-medium">Avg rating</div>
           </div>
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
             <div className="text-sm font-extrabold text-amber-500">
-              {meta?.memorableCount ?? 0}
+              {greatDays}
             </div>
-            <div className="text-[9px] text-amber-600 font-medium">Memorable</div>
+            <div className="text-[9px] text-amber-600 font-medium">Great days</div>
           </div>
         </div>
 
@@ -143,7 +126,7 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
         </div>
       </div>
 
-      {/* Photos Gallery (up to 10 photos) */}
+      {/* Photos Gallery */}
       {photos.length > 0 && (
         <div className="sticker-card p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -171,25 +154,24 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
         </div>
       )}
 
-      {/* Chapter Reflection Answers */}
-      {chapterAnswers.length > 0 && (
+      {/* Chapter Reflections */}
+      {reflections.length > 0 && (
         <div className="sticker-card p-4 space-y-3">
           <h3 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider flex items-center gap-1.5">
             <BookOpen size={14} className="text-[var(--color-accent)]" />
             Chapter Reflections
           </h3>
           <div className="space-y-2.5">
-            {chapterAnswers.map((ca) => (
+            {reflections.map((block) => (
               <div
-                key={ca.id}
+                key={block.id}
                 className="p-3 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)]/60 space-y-1"
               >
                 <span className="text-[10px] font-bold text-[var(--color-accent)] uppercase tracking-wider">
-                  {promptLabelMap.get(ca.promptId) ||
-                    ca.promptId.replace(/^(q_|p_)/, '').replace(/_/g, ' ')}
+                  {block.title}
                 </span>
                 <p className="text-xs text-[var(--color-ink)] leading-relaxed whitespace-pre-wrap">
-                  {String(ca.value)}
+                  {block.text}
                 </p>
               </div>
             ))}

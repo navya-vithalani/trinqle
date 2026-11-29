@@ -21,7 +21,7 @@ export interface CandidateTest {
   driverKind: PartKind | 'derived' | 'item' | 'weekday' | 'cycle'
   outcomeKey: string
   outcomeLabel: string
-  outcomeKind: 'scale' | 'number' | 'timerange' | 'rating' | 'memorability'
+  outcomeKind: 'scale' | 'number' | 'timerange' | 'rating'
   unit?: string
   lag: number // 0..3
   metadata?: Record<string, unknown>
@@ -30,13 +30,14 @@ export interface CandidateTest {
 export interface EvidenceDay {
   date: string
   title?: string
-  oneliner?: string
+  highlights?: string
   driverValue?: number | string | boolean
   outcomeValue?: number
 }
 
 export interface CandidateResult {
   test: CandidateTest
+  kind: 'numeric' | 'text'
   n: number
   pValue: number
   qValue: number // FDR corrected
@@ -56,7 +57,6 @@ export interface EngineOptions {
   minShow?: number // default 20
   minN?: number // default 5
   maxTests?: number // default 50000
-  windowLabel?: string
   discardedSignatures?: string[]
   knownSignatures?: string[]
 }
@@ -64,7 +64,6 @@ export interface EngineOptions {
 export interface EngineRunOutput {
   windowStart: string
   windowEnd: string
-  windowLabel: string
   nGenerated: number
   nAboveBar: number
   bar: number

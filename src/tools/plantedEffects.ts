@@ -6,6 +6,7 @@
 
 import type { Day, Answer, Question, Part, Item, AnswerLink } from '../data/types'
 import { addDays } from '../core/logicalDay'
+import { legacyRatingToDayRating } from '../core/colors'
 
 function createPRNG(seed = 42) {
   let s = seed % 2147483647
@@ -129,7 +130,7 @@ export function getStandardQuestionsAndParts(): {
       label: 'Rating',
       order: 1,
       level: 'core',
-      config: { min: 1, max: 10, step: 1, display: 'slider' },
+      config: { display: 'slider', divisions: 10 },
       createdAt: 0,
       updatedAt: 0,
     },
@@ -297,20 +298,19 @@ export function generatePlantedEffectsDataset(
     const metAlex2DaysAgo = i >= 2 && alexDays.has(i - 2)
     const hasFlyingDream = metAlex2DaysAgo ? rand() < 0.60 : rand() < 0.05
 
-    // Overall Day Rating: aligned with mood
-    const overallRating = Math.min(10, Math.max(1, Math.round(moodVal)))
+    // Day Rating: aligned with mood (1..5)
+    const dayRating = legacyRatingToDayRating(moodVal) ?? 3
+    const nowMs = Date.now()
 
     days.push({
       date: curDate,
       chapterId: 'ch_test',
       title: `Day ${i + 1}`,
-      oneliner: hasExercise ? 'Felt energized from workout' : 'Normal routine',
-      overallRating,
-      memorability: overallRating >= 9 ? 2 : overallRating >= 8 ? 1 : 0,
-      mode: 'full',
-      expandedMore: true,
+      highlights: hasExercise ? 'Felt energized from workout' : 'Normal routine',
+      dayRating,
       backfilled: false,
-      filledAt: Date.now(),
+      filledAt: nowMs,
+      updatedAt: nowMs,
       tz: 'UTC',
     })
 
@@ -463,18 +463,17 @@ export function generatePureNoiseDataset(
     const hasAlex = rand() < 0.15
     const hasFlying = rand() < 0.15
     const hasNote = rand() < 0.20
-    const rating = Math.round(4 + rand() * 4)
+    const dayRating = legacyRatingToDayRating(4 + rand() * 4) ?? 3
+    const nowMs = Date.now()
 
     days.push({
       date: curDate,
       chapterId: 'ch_noise',
       title: `Day ${i + 1}`,
-      overallRating: rating,
-      memorability: 0,
-      mode: 'full',
-      expandedMore: true,
+      dayRating,
       backfilled: false,
-      filledAt: Date.now(),
+      filledAt: nowMs,
+      updatedAt: nowMs,
       tz: 'UTC',
     })
 

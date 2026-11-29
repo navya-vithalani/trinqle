@@ -92,8 +92,7 @@ export const LibrariesListView: React.FC<LibrariesListViewProps> = ({
         dayTitle: day?.title,
         questionLabel: question?.label || 'Tagged activity',
         partLabel: part?.label || lib.name,
-        mode: day?.mode || 'full',
-        rating: day?.overallRating,
+        dayRating: day?.dayRating,
       })
     }
 

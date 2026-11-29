@@ -8,6 +8,7 @@
 
 import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle } from '../../data/types'
 import { buildDailyMetricsTable } from '../metrics/calculator'
+import { dayRatingToEngineScore } from '../colors'
 import type { CandidateTest, CandidateResult, EngineOptions, EngineRunOutput, EvidenceDay } from './types'
 import {
   mannWhitneyU,
@@ -84,15 +85,12 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   const dates = sortedDays.map((d) => d.date)
   const windowStart = dates[0] || ''
   const windowEnd = dates[dates.length - 1] || ''
-  const windowLabel =
-    options.windowLabel || (dates.length > 0 ? `${windowStart} to ${windowEnd}` : 'Empty')
   const effectiveMinN = Math.min(minN, dates.length)
 
   if (sortedDays.length === 0) {
     return {
       windowStart,
       windowEnd,
-      windowLabel,
       nGenerated: 0,
       nAboveBar: 0,
       bar,
@@ -133,11 +131,11 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   }
 
   // Identify Outcomes:
-  // Continuous metrics: scales, numbers, timerange minutes, overallRating, memorability
+  // Continuous metrics: scales, numbers, timerange minutes, dayRating (0..10)
   interface OutcomeSeries {
     key: string
     label: string
-    kind: 'scale' | 'number' | 'timerange' | 'rating' | 'memorability'
+    kind: 'scale' | 'number' | 'timerange' | 'rating'
     unit?: string
     values: (number | null)[]
     detrendedValues: (number | null)[]
@@ -165,15 +163,10 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
 
   const outcomes: OutcomeSeries[] = []
 
-  // Add overallRating and memorability
-  const ratingVals = dates.map((d) => dayByDate.get(d)?.overallRating ?? null)
+  // Add dayRating mapped to 0, 2.5, 5, 7.5, 10
+  const ratingVals = dates.map((d) => dayRatingToEngineScore(dayByDate.get(d)?.dayRating))
   if (ratingVals.some((v) => v !== null)) {
-    pushOutcome('derived.overallRating', 'Overall Day Rating', 'rating', ratingVals, '/10')
-  }
-
-  const memorabilityVals = dates.map((d) => dayByDate.get(d)?.memorability ?? null)
-  if (memorabilityVals.some((v) => v !== null && v > 0)) {
-    pushOutcome('derived.memorability', 'Day Memorability', 'memorability', memorabilityVals)
+    pushOutcome('derived.dayRating', 'Day Rating', 'rating', ratingVals, '/10')
   }
 
   // Add registered metrics suitable as outcomes
@@ -315,7 +308,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
             evidencePairs.push({
               date: curDate,
               title: curDay?.title,
-              oneliner: curDay?.oneliner,
+              highlights: curDay?.highlights,
               driverValue: true,
               outcomeValue: rawOVal,
             })
@@ -424,7 +417,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
           evidencePairs.push({
             date: curDate,
             title: curDay?.title,
-            oneliner: curDay?.oneliner,
+            highlights: curDay?.highlights,
             driverValue: rawX,
             outcomeValue: rawY,
           })
@@ -520,7 +513,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
               return {
                 date: p.date,
                 title: day?.title,
-                oneliner: day?.oneliner,
+                highlights: day?.highlights,
                 outcomeValue: p.val,
               }
             })
@@ -633,7 +626,9 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   }
 
   // 5. Anomalies & Outliers (Robust z-score)
+  // Skip coarse discrete 5-point dayRating to avoid false robust-z stretches on median ties.
   for (const outcome of outcomes) {
+    if (outcome.kind === 'rating') continue
     const validPairs = dates
       .map((d, idx) => ({ date: d, val: outcome.values[idx] }))
       .filter((p): p is { date: string; val: number } => p.val !== null && !isNaN(p.val))
@@ -643,7 +638,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       const robust = calculateRobustZ(vals)
 
       // Single extreme outlier (|z| >= 3.0) for continuous metrics with positive spread
-      if (outcome.kind !== 'memorability' && robust.mad > 0 && robust.outlierIndices.length > 0) {
+      if (robust.mad > 0 && robust.outlierIndices.length > 0) {
         // Find the single most extreme outlier for this metric
         let maxZIdx = robust.outlierIndices[0]
         let maxAbsZ = Math.abs(robust.zScores[maxZIdx])
@@ -690,7 +685,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
             direction: z > 0 ? 'positive' : 'negative',
             headline: phrasing.headline,
             facts: phrasing.facts,
-            evidenceDays: [{ date: p.date, title: day?.title, oneliner: day?.oneliner, outcomeValue: p.val }],
+            evidenceDays: [{ date: p.date, title: day?.title, highlights: day?.highlights, outcomeValue: p.val }],
             surprise,
             signature,
           })
@@ -698,7 +693,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       }
 
       // Rough / Peak stretch: 4 consecutive days with robust deviation
-      if (validPairs.length >= 15) {
+      if (robust.mad > 0 && validPairs.length >= 15) {
         for (let i = 0; i <= validPairs.length - 4; i++) {
           const windowPairs = validPairs.slice(i, i + 4)
           const windowZ = robust.zScores.slice(i, i + 4)
@@ -727,7 +722,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
 
             const evidenceDays = windowPairs.map((wp) => {
               const d = dayByDate.get(wp.date)
-              return { date: wp.date, title: d?.title, oneliner: d?.oneliner, outcomeValue: wp.val }
+              return { date: wp.date, title: d?.title, highlights: d?.highlights, outcomeValue: wp.val }
             })
 
             rawCandidates.push({
@@ -863,10 +858,10 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
     }
   }
 
-  // 8. "Best Days Had in Common" (Top quartile days on overallRating)
-  const ratedDays = sortedDays.filter((d) => d.overallRating !== undefined && d.overallRating !== null)
+  // 8. "Best Days Had in Common" (Top quartile days on dayRating)
+  const ratedDays = sortedDays.filter((d) => d.dayRating !== undefined && d.dayRating !== null)
   if (ratedDays.length >= 12) {
-    const sortedByRating = [...ratedDays].sort((a, b) => (b.overallRating || 0) - (a.overallRating || 0))
+    const sortedByRating = [...ratedDays].sort((a, b) => (b.dayRating || 0) - (a.dayRating || 0))
     const topQuartileCount = Math.max(3, Math.floor(sortedByRating.length * 0.25))
     const topQuartileDates = new Set(sortedByRating.slice(0, topQuartileCount).map((d) => d.date))
     const restDates = new Set(sortedByRating.slice(topQuartileCount).map((d) => d.date))
@@ -902,8 +897,8 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
                 driverKey: driver.key,
                 driverLabel: driver.label,
                 driverKind: driver.kind,
-                outcomeKey: 'derived.overallRating',
-                outcomeLabel: 'Overall Day Rating',
+                outcomeKey: 'derived.dayRating',
+                outcomeLabel: 'Day Rating',
                 outcomeKind: 'rating',
                 lag: 0,
               },
@@ -981,7 +976,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
             evidencePairs.push({
               date: dates[i],
               title: curDay?.title,
-              oneliner: curDay?.oneliner,
+              highlights: curDay?.highlights,
               outcomeValue: val,
             })
           } else {
@@ -1073,7 +1068,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
               evDays.push({
                 date: dates[k],
                 title: curDay?.title,
-                oneliner: curDay?.oneliner,
+                highlights: curDay?.highlights,
                 outcomeValue: rawOv,
               })
             } else if (dA.values[k] !== null && dB.values[k] !== null) {
@@ -1137,7 +1132,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
               if (dA.values[k] === true && dB.values[k] === true && dC.values[k] === true) {
                 t1.push(ov)
                 const curDay = dayByDate.get(dates[k])
-                tEv.push({ date: dates[k], title: curDay?.title, oneliner: curDay?.oneliner, outcomeValue: rawOv })
+                tEv.push({ date: dates[k], title: curDay?.title, highlights: curDay?.highlights, outcomeValue: rawOv })
               } else if (dA.values[k] !== null && dB.values[k] !== null && dC.values[k] !== null) {
                 t0.push(ov)
               }
@@ -1240,8 +1235,8 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
               driverKey: 'day',
               driverLabel: d.date,
               driverKind: 'derived',
-              outcomeKey: 'derived.overallRating',
-              outcomeLabel: 'Overall Day Rating',
+              outcomeKey: 'derived.dayRating',
+              outcomeLabel: 'Day Rating',
               outcomeKind: 'rating',
               lag: 0,
             },
@@ -1251,10 +1246,10 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
             direction: 'neutral',
             headline: `Day summary for ${d.date}`,
             facts: [
-              `Recorded in ${d.mode} mode with rating ${d.overallRating || 'unrated'}.`,
-              d.oneliner ? `"${d.oneliner}"` : 'Logged successfully.',
+              `Recorded with day rating ${d.dayRating || 'unrated'}.`,
+              d.highlights ? `"${d.highlights}"` : 'Logged successfully.',
             ],
-            evidenceDays: [{ date: d.date, title: d.title, oneliner: d.oneliner }],
+            evidenceDays: [{ date: d.date, title: d.title, highlights: d.highlights }],
             surprise: 1.0,
             signature,
           })
@@ -1289,6 +1284,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
 
     return {
       test: cand.test,
+      kind: 'numeric',
       n,
       pValue: cand.pValue,
       qValue: qVal,
@@ -1331,7 +1327,6 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   return {
     windowStart,
     windowEnd,
-    windowLabel,
     nGenerated,
     nAboveBar,
     bar,

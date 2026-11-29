@@ -2,10 +2,11 @@ import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
 import type {
   Chapter,
-  FrozenChapter,
-  ChapterAnswer,
-  CustomPrompt,
-  AnswerValue,
+  ChapterFrozen,
+  ChapterPhoto,
+  ChapterReflections,
+  FormSnapshotData,
+  ReflectionBlock,
 } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { addDays } from '../../core/logicalDay'
@@ -15,9 +16,11 @@ import {
   MAX_CHAPTER_DAYS,
 } from '../../core/chapters'
 import { LIMITS, clampText } from '../../core/limits'
-import { buildFrozenChapter } from '../../core/freeze'
+import { buildFrozenChapter, readChapterFrozen } from '../../core/freeze'
 import { buildDailyMetricsTable } from '../../core/metrics/calculator'
+import { dayRatingToEngineScore } from '../../core/colors'
 import { mean, standardDeviation } from '../../core/engine/stats'
+import { filterActiveItems } from '../../core/effectiveDating'
 
 export class ChapterRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -57,6 +60,21 @@ export class ChapterRepository {
     }
   }
 
+  private async captureFormSnapshot(asOfDate: string): Promise<FormSnapshotData> {
+    const [sections, questions, parts, libraries] = await Promise.all([
+      this.db.sections.orderBy('order').filter((s) => !s.deletedAt).toArray(),
+      this.db.questions.orderBy('order').filter((q) => !q.deletedAt).toArray(),
+      this.db.parts.orderBy('order').filter((p) => !p.deletedAt).toArray(),
+      this.db.libraries.filter((l) => !l.deletedAt && !l.retired).toArray(),
+    ])
+    return {
+      sections: filterActiveItems(sections, asOfDate),
+      questions: filterActiveItems(questions, asOfDate),
+      parts: filterActiveItems(parts, asOfDate),
+      libraries,
+    }
+  }
+
   async createChapter(params: {
     startDate: string
     plannedEndDate?: string
@@ -66,6 +84,7 @@ export class ChapterRepository {
   }): Promise<Chapter> {
     const now = Date.now()
     const plannedEndDate = params.plannedEndDate || addDays(params.startDate, 27) // 28 days default
+    const formSnapshotStart = await this.captureFormSnapshot(params.startDate)
 
     const chapter: Chapter = {
       id: generateUUIDv7(now),
@@ -75,6 +94,7 @@ export class ChapterRepository {
       status: 'open',
       themeId: params.themeId || 'cutesy',
       characterId: params.characterId || 'white-cat',
+      formSnapshotStart,
       createdAt: now,
       updatedAt: now,
     }
@@ -92,6 +112,10 @@ export class ChapterRepository {
       ...chapter,
       title: chapter.title !== undefined ? clampText(chapter.title, LIMITS.CHAPTER_NAME) : undefined,
       summary: chapter.summary !== undefined ? clampText(chapter.summary, LIMITS.CHAPTER_SUMMARY) : undefined,
+      backCoverText:
+        chapter.backCoverText !== undefined
+          ? clampText(chapter.backCoverText, LIMITS.BACK_COVER_TEXT)
+          : undefined,
     }
     await this.db.chapters.put(sanitized)
     return sanitized
@@ -121,73 +145,77 @@ export class ChapterRepository {
     return updated
   }
 
-  async addCustomPrompt(chapterId: string, prompt: CustomPrompt): Promise<Chapter> {
+  async getReflections(chapterId: string): Promise<ChapterReflections> {
+    const chapter = await this.getChapterById(chapterId)
+    return chapter?.reflections || { version: 1, blocks: [] }
+  }
+
+  async saveReflections(chapterId: string, blocks: ReflectionBlock[]): Promise<ChapterReflections> {
     const chapter = await this.getChapterById(chapterId)
     if (!chapter) throw new Error(`Chapter ${chapterId} not found`)
     if (chapter.status === 'closed') throw new Error('Chapter is closed and write-protected')
 
-    const sanitizedPrompt: CustomPrompt = {
-      ...prompt,
-      label: clampText(prompt.label, LIMITS.CUSTOM_PROMPT_LABEL),
-    }
-    const currentPrompts = chapter.customPrompts || []
-    const updated: Chapter = {
+    const sanitizedBlocks = blocks.slice(0, LIMITS.MAX_REFLECTION_BLOCKS).map((b, idx) => ({
+      ...b,
+      title: clampText(b.title, LIMITS.REFLECTION_TITLE),
+      text: b.kind === 'answer' ? b.text : clampText(b.text, LIMITS.REFLECTION_TEXT),
+      order: idx,
+    }))
+    const reflections: ChapterReflections = { version: 1, blocks: sanitizedBlocks }
+
+    await this.db.chapters.put({
       ...chapter,
-      customPrompts: [...currentPrompts, sanitizedPrompt],
+      reflections,
       updatedAt: Date.now(),
-    }
-    await this.db.chapters.put(updated)
-    return updated
+    })
+
+    return reflections
   }
 
-  async saveChapterAnswer(
-    chapterId: string,
-    promptId: string,
-    value: AnswerValue
-  ): Promise<ChapterAnswer> {
-    await this.assertChapterIsOpen(chapterId)
-    const now = Date.now()
-    const sanitizedValue =
-      typeof value === 'string' ? clampText(value, LIMITS.CHAPTER_SUMMARY) : value
-
-    const existing = await this.db.chapterAnswers
-      .where('[chapterId+promptId]')
-      .equals([chapterId, promptId])
-      .first()
-
-    if (existing) {
-      const updated: ChapterAnswer = {
-        ...existing,
-        value: sanitizedValue,
-        updatedAt: now,
-      }
-      await this.db.chapterAnswers.put(updated)
-      return updated
-    }
-
-    const newRecord: ChapterAnswer = {
-      id: generateUUIDv7(now),
-      chapterId,
-      promptId,
-      value: sanitizedValue,
-      createdAt: now,
-      updatedAt: now,
-    }
-    await this.db.chapterAnswers.put(newRecord)
-    return newRecord
-  }
-
-  async getChapterAnswers(chapterId: string): Promise<ChapterAnswer[]> {
-    return this.db.chapterAnswers
+  async getChapterPhotos(chapterId: string): Promise<ChapterPhoto[]> {
+    const rows = await this.db.chapterPhotos
       .where('chapterId')
       .equals(chapterId)
-      .filter((ca) => !ca.deletedAt)
+      .filter((p) => !p.deletedAt)
       .toArray()
+    return rows.sort((a, b) => a.order - b.order)
+  }
+
+  async saveChapterPhotos(
+    chapterId: string,
+    photos: Array<{ blob: Blob; caption?: string; isCover?: boolean }>
+  ): Promise<ChapterPhoto[]> {
+    await this.assertChapterIsOpen(chapterId)
+    const now = Date.now()
+    const records: ChapterPhoto[] = photos.map((p, idx) => ({
+      id: generateUUIDv7(now + idx),
+      chapterId,
+      blob: p.blob,
+      order: idx,
+      caption: p.caption,
+      isCover: p.isCover ?? idx === 0,
+      createdAt: now,
+      updatedAt: now,
+    }))
+
+    await this.db.transaction('rw', this.db.chapterPhotos, async () => {
+      await this.db.chapterPhotos.where('chapterId').equals(chapterId).delete()
+      if (records.length > 0) {
+        await this.db.chapterPhotos.bulkPut(records)
+      }
+    })
+
+    return records
+  }
+
+  async getChapterFrozen(chapterId: string): Promise<ChapterFrozen | undefined> {
+    const raw = await this.db.chapterFrozen.get(chapterId)
+    return readChapterFrozen(raw)
   }
 
   async closeChapter(
     chapterId: string,
-    frozen: FrozenChapter,
+    frozen: ChapterFrozen,
     title?: string,
     summary?: string,
     photos?: Blob[],
@@ -200,25 +228,54 @@ export class ChapterRepository {
     const now = Date.now()
     const cleanTitle = title ? clampText(title, LIMITS.CHAPTER_NAME) : chapter.title
     const cleanSummary = summary ? clampText(summary, LIMITS.CHAPTER_SUMMARY) : chapter.summary
+    const resolvedEndDate = endDate || chapter.plannedEndDate
+
     const updated: Chapter = {
       ...chapter,
       title: cleanTitle,
       summary: cleanSummary,
       status: 'closed',
-      endDate: endDate || chapter.plannedEndDate,
-      photos: photos || chapter.photos,
-      frozen,
+      endDate: resolvedEndDate,
       closedAt: now,
       updatedAt: now,
     }
 
-    await this.db.chapters.put(updated)
+    await this.db.transaction(
+      'rw',
+      [this.db.chapters, this.db.chapterPhotos, this.db.chapterFrozen],
+      async () => {
+        if (photos && photos.length > 0) {
+          await this.db.chapterPhotos.where('chapterId').equals(chapterId).delete()
+          const photoRows: ChapterPhoto[] = photos.map((blob, idx) => ({
+            id: generateUUIDv7(now + idx),
+            chapterId,
+            blob,
+            order: idx,
+            isCover: idx === 0,
+            createdAt: now,
+            updatedAt: now,
+          }))
+          await this.db.chapterPhotos.bulkPut(photoRows)
+        }
+
+        await this.db.chapterFrozen.put({
+          ...frozen,
+          chapterId,
+          title: cleanTitle,
+          summary: cleanSummary,
+          endDate: resolvedEndDate,
+        })
+
+        await this.db.chapters.put(updated)
+      }
+    )
+
     return updated
   }
 
   /**
-   * Helper that builds the complete FrozenChapter payload from current DB state
-   * and closes the chapter, then auto-creates the next chapter starting the next day.
+   * Builds the complete ChapterFrozen payload from current DB state,
+   * closes the chapter, and auto-creates the next chapter starting the next day.
    */
   async closeChapterWithCeremony(params: {
     chapterId: string
@@ -230,14 +287,12 @@ export class ChapterRepository {
     const chapter = await this.getChapterById(params.chapterId)
     if (!chapter) throw new Error(`Chapter ${params.chapterId} not found`)
 
-    // 1. Gather all days belonging to this chapter
     const days = await this.db.days
       .where('chapterId')
       .equals(chapter.id)
       .filter((d) => !d.deletedAt)
       .toArray()
 
-    // 2. Gather form snapshot, answers, links, items & insights
     const sections = await this.db.sections.filter((s) => !s.deletedAt).toArray()
     const questions = await this.db.questions.filter((q) => !q.deletedAt).toArray()
     const parts = await this.db.parts.filter((p) => !p.deletedAt).toArray()
@@ -250,7 +305,14 @@ export class ChapterRepository {
     const allLinks = await this.db.answerLinks.filter((l) => !l.deletedAt).toArray()
     const chapterLinks = allLinks.filter((l) => dayDates.has(l.date))
 
-    // Gather latest run's insights overlapping this chapter (or latest run overall)
+    const allQotd = await this.db.qotdEntries.filter((q) => !q.deletedAt).toArray()
+    const qotdEntries = allQotd.filter((q) => q.date >= chapter.startDate && q.date <= params.endDate)
+    const bookPicks = await this.db.bookPicks
+      .where('chapterId')
+      .equals(chapter.id)
+      .filter((p) => !p.deletedAt)
+      .toArray()
+
     const allRuns = await this.db.runs.filter((r) => !r.deletedAt).toArray()
     allRuns.sort((a, b) => b.at - a.at)
     const latestRun = allRuns[0]
@@ -262,24 +324,24 @@ export class ChapterRepository {
           .toArray()
       : []
 
-    const frozen: FrozenChapter = buildFrozenChapter({
+    const frozen = buildFrozenChapter({
       chapter,
       days,
       answers: chapterAnswers,
       answerLinks: chapterLinks,
       items,
       insights: chapterInsights,
+      qotdEntries,
+      bookPicks,
       sections,
       questions,
       parts,
       libraries,
       title: params.title,
       summary: params.summary,
-      photos: params.photos,
       endDate: params.endDate,
     })
 
-    // 3. Close current chapter & persist updated weekday baselines
     const closedChapter = await this.closeChapter(
       chapter.id,
       frozen,
@@ -294,15 +356,15 @@ export class ChapterRepository {
       const now = Date.now()
       const metricBuckets = new Map<string, number[][]>()
 
-      // Overall rating baseline
       const ratingBuckets: number[][] = [[], [], [], [], [], [], []]
       for (const d of days) {
-        if (typeof d.overallRating === 'number') {
+        const score = dayRatingToEngineScore(d.dayRating)
+        if (score !== null) {
           const wd = new Date(d.date + 'T00:00:00').getDay()
-          ratingBuckets[wd].push(d.overallRating)
+          ratingBuckets[wd].push(score)
         }
       }
-      metricBuckets.set('derived.overallRating', ratingBuckets)
+      metricBuckets.set('derived.dayRating', ratingBuckets)
 
       for (const m of table.metrics) {
         if (m.partKind !== 'scale' && m.partKind !== 'number' && m.partKind !== 'timerange') {
@@ -342,7 +404,6 @@ export class ChapterRepository {
       // Non-fatal baseline update failure must not block chapter close
     }
 
-    // 4. Auto-create next chapter starting the day after previous chapter's end date
     const nextStartDate = addDays(params.endDate, 1)
     const nextChapter = await this.createChapter({
       startDate: nextStartDate,

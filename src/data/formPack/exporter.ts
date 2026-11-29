@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
 import type { FormPack } from '../types'
+import { FORM_PACK_FORMAT_VERSION } from './validator'
 
 export async function exportFormPack(
   name = 'Custom Form Pack',
@@ -48,9 +49,7 @@ export async function exportFormPack(
     icon: q.icon,
     order: q.order,
     repeats: q.repeats,
-    special: q.special,
     showWhen: q.showWhen,
-    schedule: q.schedule,
     parts: parts
       .filter((p) => p.questionId === q.id)
       .map((p) => ({
@@ -60,6 +59,9 @@ export async function exportFormPack(
         order: p.order,
         level: p.level,
         gate: p.gate,
+        showWhen: p.showWhen,
+        showOnCycle: p.showOnCycle,
+        showInCalendar: p.showInCalendar,
         config: p.config,
       })),
   }))
@@ -69,11 +71,10 @@ export async function exportFormPack(
     name: sec.name,
     icon: sec.icon,
     order: sec.order,
-    scope: sec.scope,
   }))
 
   return {
-    formatVersion: 1,
+    formatVersion: FORM_PACK_FORMAT_VERSION,
     kind: 'form-pack',
     name,
     aliases,

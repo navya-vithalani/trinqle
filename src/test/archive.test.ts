@@ -36,8 +36,8 @@ describe('Archive Search: Fuzzy matching & filtering', () => {
     ]
 
     const days: Day[] = [
-      { date: '2026-05-10', chapterId: 'ch1', memorability: 1, mode: 'full', expandedMore: false, backfilled: false, filledAt: 0, tz: 'UTC' },
-      { date: '2026-05-11', chapterId: 'ch2', memorability: 3, mode: 'full', expandedMore: false, backfilled: false, filledAt: 0, tz: 'UTC' },
+      { date: '2026-05-10', chapterId: 'ch1', dayRating: 3, backfilled: false, filledAt: 0, updatedAt: 0, tz: 'UTC' },
+      { date: '2026-05-11', chapterId: 'ch2', dayRating: 5, backfilled: false, filledAt: 0, updatedAt: 0, tz: 'UTC' },
     ]
 
     const answers: Answer[] = [
@@ -87,7 +87,6 @@ describe('Archive Search: Fuzzy matching & filtering', () => {
         { id: 'ch1', startDate: '2026-05-01', plannedEndDate: '2026-05-28', status: 'closed' as const, themeId: 'cutesy', characterId: 'white-cat', createdAt: 0, updatedAt: 0 },
         { id: 'ch2', startDate: '2026-05-29', plannedEndDate: '2026-06-25', status: 'open' as const, themeId: 'cutesy', characterId: 'white-cat', createdAt: 0, updatedAt: 0 },
       ],
-      chapterAnswers: [],
     }
 
     // 1. Fuzzy match for dream word "labrynth" (misspelling of labyrinth)
@@ -147,7 +146,7 @@ describe('Chapter Freeze: Stability across code updates', () => {
     }
 
     const sections: Section[] = [
-      { id: 's_state', name: 'State', icon: 'smile', order: 1, scope: 'daily', createdAt: 0, updatedAt: 0 },
+      { id: 's_state', name: 'State', icon: 'smile', order: 1, createdAt: 0, updatedAt: 0 },
     ]
 
     const questions: Question[] = [
@@ -155,12 +154,12 @@ describe('Chapter Freeze: Stability across code updates', () => {
     ]
 
     const parts: Part[] = [
-      { id: 'p_mood_val', questionId: 'q_mood', kind: 'scale', label: 'Mood level', order: 1, level: 'core', config: { min: 0, max: 10, step: 1, display: 'slider' }, createdAt: 0, updatedAt: 0 },
+      { id: 'p_mood_val', questionId: 'q_mood', kind: 'scale', label: 'Mood level', order: 1, level: 'core', config: { display: 'slider', divisions: 10 }, createdAt: 0, updatedAt: 0 },
     ]
 
     const days: Day[] = [
-      { date: '2026-05-01', chapterId: 'ch1', memorability: 0, mode: 'full', expandedMore: false, backfilled: false, filledAt: 0, tz: 'UTC' },
-      { date: '2026-05-02', chapterId: 'ch1', memorability: 2, mode: 'full', expandedMore: false, backfilled: false, filledAt: 0, tz: 'UTC' },
+      { date: '2026-05-01', chapterId: 'ch1', dayRating: 3, backfilled: false, filledAt: 0, updatedAt: 0, tz: 'UTC' },
+      { date: '2026-05-02', chapterId: 'ch1', dayRating: 5, backfilled: false, filledAt: 0, updatedAt: 0, tz: 'UTC' },
     ]
 
     const answers: Answer[] = [
@@ -178,12 +177,14 @@ describe('Chapter Freeze: Stability across code updates', () => {
       libraries: [],
     })
 
-    expect(frozen.dashboard).toHaveLength(2)
-    expect(frozen.dashboard[0].chartId).toBe('chart_q_mood.p_mood_val.value')
-    expect(frozen.dashboard[0].rendererVersion).toBe(1)
-    expect(frozen.dashboard[0].type).toBe('line')
-    expect(frozen.dashboard[1].chartId).toBe('chart_derived.memorability')
-    expect(frozen.metadata.daysFilled).toBe(2)
-    expect((frozen.stats as any)['q_mood.p_mood_val.value'].mean).toBe(8.5)
+    expect(frozen.schemaVersion).toBe(2)
+    expect(frozen.charts).toHaveLength(1)
+    expect(frozen.charts[0].chartId).toBe('chart_q_mood.p_mood_val.value')
+    expect(frozen.charts[0].rendererVersion).toBe(1)
+    expect(frozen.charts[0].type).toBe('line')
+    expect(frozen.daysPerRating[3]).toBe(1)
+    expect(frozen.daysPerRating[5]).toBe(1)
+    expect(frozen.overviewStats.daysFilled).toBe(2)
+    expect(frozen.overviewStats.metricStats['q_mood.p_mood_val.value'].mean).toBe(8.5)
   })
 })

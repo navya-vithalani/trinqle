@@ -26,7 +26,7 @@ describe('Form Pack Import & Export', () => {
 
   it('rejects invalid form packs with readable error messages', () => {
     const invalidPack = {
-      formatVersion: 2, // invalid
+      formatVersion: 99, // invalid
       kind: 'wrong-kind',
       name: '',
       sections: 'not-an-array',

@@ -10,13 +10,17 @@ import type {
   Answer,
   AnswerLink,
   Cycle,
-  ChapterAnswer,
   Chapter,
   Baseline,
   Run,
   Insight,
   Sticker,
   Setting,
+  QotdEntry,
+  SavedChart,
+  BookPick,
+  ChapterPhoto,
+  ChapterFrozen,
 } from '../data/types'
 import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
 import { formatDate } from './logicalDay'
@@ -29,7 +33,7 @@ import {
   validateImportedImageBinary,
 } from './export'
 
-export const FULL_BACKUP_FORMAT_VERSION = 2
+export const FULL_BACKUP_FORMAT_VERSION = 3
 const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_IMPORT_STICKER_BYTES = 2 * 1024 * 1024
 const SENSITIVE_SETTING_RE = /(token|vapid|secret|push)/i
@@ -50,7 +54,6 @@ export interface FullBackupCounts {
   libraries: number
   items: number
   answerLinks: number
-  chapterAnswers: number
   cycles: number
   runs: number
   insights: number
@@ -60,6 +63,23 @@ export interface FullBackupCounts {
   questions: number
   parts: number
   settings: number
+  qotdEntries: number
+  savedCharts: number
+  bookPicks: number
+  chapterPhotos: number
+  chapterFrozen: number
+}
+
+export interface BackupPhotoMeta {
+  id: string
+  chapterId: string
+  name: string
+  mime: string
+  order: number
+  caption?: string
+  isCover: boolean
+  createdAt: number
+  updatedAt: number
 }
 
 export interface FullBackupManifest {
@@ -68,7 +88,7 @@ export interface FullBackupManifest {
   exportedAt: number
   filesCount: number
   counts: FullBackupCounts
-  photoMeta: Array<{ chapterId: string; name: string; mime: string }>
+  photoMeta: BackupPhotoMeta[]
 }
 
 export interface FullBackupPreview {
@@ -88,19 +108,22 @@ interface ParsedFullBackupPayload {
   chapters: Chapter[]
   days: Day[]
   answers: Answer[]
-  chapterAnswers: ChapterAnswer[]
   cycles: Cycle[]
   runs: Run[]
   insights: Insight[]
   baselines: Baseline[]
   stickers: Sticker[]
   settings: Setting[]
+  qotdEntries: QotdEntry[]
+  savedCharts: SavedChart[]
+  bookPicks: BookPick[]
+  chapterPhotos: ChapterPhoto[]
+  chapterFrozen: ChapterFrozen[]
 }
 
 /**
  * Serializes the entire local Trinqle database into a verified Full Backup ZIP byte array.
- * Includes all chapters (with photos & frozen data), days, answers, form schema,
- * libraries, cycles, insights, baselines, stickers, and non-sensitive settings.
+ * Includes all v2 tables, chapter photos, frozen chapter books, and non-sensitive settings.
  */
 export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promise<{
   filename: string
@@ -117,13 +140,17 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
     chapters,
     days,
     answers,
-    chapterAnswers,
     cycles,
     runs,
     insights,
     baselines,
     stickers,
     allSettings,
+    qotdEntries,
+    savedCharts,
+    bookPicks,
+    chapterPhotosRows,
+    chapterFrozen,
   ] = await Promise.all([
     db.sections.toArray(),
     db.questions.toArray(),
@@ -134,39 +161,43 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
     db.chapters.toArray(),
     db.days.toArray(),
     db.answers.toArray(),
-    db.chapterAnswers.toArray(),
     db.cycles.toArray(),
     db.runs.toArray(),
     db.insights.toArray(),
     db.baselines.toArray(),
     db.stickers.toArray(),
     db.settings.toArray(),
+    db.qotdEntries.toArray(),
+    db.savedCharts.toArray(),
+    db.bookPicks.toArray(),
+    db.chapterPhotos.toArray(),
+    db.chapterFrozen.toArray(),
   ])
 
   const settings = allSettings.filter((s) => !SENSITIVE_SETTING_RE.test(s.key))
 
-  const photoMeta: Array<{ chapterId: string; name: string; mime: string }> = []
+  const photoMeta: BackupPhotoMeta[] = []
   const binaryFiles: ZipFileInput[] = []
-  const exportedChapters: unknown[] = []
 
-  for (const ch of chapters) {
-    const chPhotos = ch.photos || []
-    for (let i = 0; i < chPhotos.length; i++) {
-      const p = chPhotos[i]
-      if (isBlobLike(p) && p.size > 0) {
-        const mime = p.type || 'image/jpeg'
-        const ext = extensionForMime(mime)
-        const name = `images/${ch.id}/photo_${i}.${ext}`
-        const bytes = new Uint8Array(await p.arrayBuffer())
-        binaryFiles.push({ name, content: bytes })
-        photoMeta.push({ chapterId: ch.id, name, mime })
-      }
+  for (const cp of chapterPhotosRows) {
+    if (isBlobLike(cp.blob) && cp.blob.size > 0) {
+      const mime = cp.blob.type || 'image/jpeg'
+      const ext = extensionForMime(mime)
+      const name = `images/${cp.chapterId}/${cp.id}.${ext}`
+      const bytes = new Uint8Array(await cp.blob.arrayBuffer())
+      binaryFiles.push({ name, content: bytes })
+      photoMeta.push({
+        id: cp.id,
+        chapterId: cp.chapterId,
+        name,
+        mime,
+        order: cp.order,
+        caption: cp.caption,
+        isCover: cp.isCover,
+        createdAt: cp.createdAt,
+        updatedAt: cp.updatedAt,
+      })
     }
-    exportedChapters.push({
-      ...ch,
-      photos: undefined,
-      photosCount: chPhotos.length,
-    })
   }
 
   const stickerPayload: Array<Record<string, unknown>> = []
@@ -185,19 +216,22 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
 
   const dataFiles: ZipFileInput[] = [
     { name: 'form.json', content: JSON.stringify({ sections, questions, parts }, null, 2) },
-    { name: 'chapters.json', content: JSON.stringify(exportedChapters, null, 2) },
+    { name: 'chapters.json', content: JSON.stringify(chapters, null, 2) },
     { name: 'days.json', content: JSON.stringify(days, null, 2) },
     { name: 'answers.json', content: JSON.stringify(answers, null, 2) },
     {
       name: 'libraries.json',
       content: JSON.stringify({ libraries, items, answerLinks }, null, 2),
     },
-    { name: 'chapterAnswers.json', content: JSON.stringify(chapterAnswers, null, 2) },
     { name: 'cycles.json', content: JSON.stringify(cycles, null, 2) },
     { name: 'insights.json', content: JSON.stringify({ runs, insights }, null, 2) },
     { name: 'baselines.json', content: JSON.stringify(baselines, null, 2) },
     { name: 'stickers.json', content: JSON.stringify(stickerPayload, null, 2) },
     { name: 'settings.json', content: JSON.stringify(settings, null, 2) },
+    { name: 'qotdEntries.json', content: JSON.stringify(qotdEntries, null, 2) },
+    { name: 'savedCharts.json', content: JSON.stringify(savedCharts, null, 2) },
+    { name: 'bookPicks.json', content: JSON.stringify(bookPicks, null, 2) },
+    { name: 'chapterFrozen.json', content: JSON.stringify(chapterFrozen, null, 2) },
   ]
 
   const exportedAt = Date.now()
@@ -213,7 +247,6 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
       libraries: libraries.length,
       items: items.length,
       answerLinks: answerLinks.length,
-      chapterAnswers: chapterAnswers.length,
       cycles: cycles.length,
       runs: runs.length,
       insights: insights.length,
@@ -223,6 +256,11 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
       questions: questions.length,
       parts: parts.length,
       settings: settings.length,
+      qotdEntries: qotdEntries.length,
+      savedCharts: savedCharts.length,
+      bookPicks: bookPicks.length,
+      chapterPhotos: photoMeta.length,
+      chapterFrozen: chapterFrozen.length,
     },
     photoMeta,
   }
@@ -235,7 +273,7 @@ export async function buildFullBackupZipBytes(db: TrinqleDB = defaultDb): Promis
 
   const zipBytes = createZipArchive(files)
 
-  // B4: Dry-run re-read and validate generated ZIP before trusting or offering share
+  // Dry-run re-read and validate generated ZIP before trusting or offering share
   const parsed = await parseAndValidateFullBackup(zipBytes)
   const preview: FullBackupPreview = {
     manifest: parsed.manifest,
@@ -279,10 +317,18 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
   if (!manifestStr) throw new Error('Invalid full backup: manifest.json missing')
 
   const manifestRaw = assertObjectRecord(JSON.parse(manifestStr), 'manifest.json')
+  if (manifestRaw.kind !== 'full_backup') {
+    throw new Error(`Invalid full backup kind: ${String(manifestRaw.kind)}`)
+  }
   if (
-    manifestRaw.kind !== 'full_backup' ||
-    manifestRaw.formatVersion !== FULL_BACKUP_FORMAT_VERSION
+    typeof manifestRaw.formatVersion !== 'number' ||
+    manifestRaw.formatVersion < FULL_BACKUP_FORMAT_VERSION
   ) {
+    throw new Error(
+      `This full backup (formatVersion ${String(manifestRaw.formatVersion)}) was created by an older version and cannot be restored in Trinqle v2.`
+    )
+  }
+  if (manifestRaw.formatVersion > FULL_BACKUP_FORMAT_VERSION) {
     throw new Error(`Unsupported full backup formatVersion: ${manifestRaw.formatVersion}`)
   }
   const manifest = manifestRaw as unknown as FullBackupManifest
@@ -312,12 +358,6 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
   const days = assertArrayRecords(JSON.parse(daysStr), 'days.json') as Day[]
   const answers = assertArrayRecords(JSON.parse(answersStr), 'answers.json') as Answer[]
 
-  const chapterAnswers = textMap.get('chapterAnswers.json')
-    ? (assertArrayRecords(
-        JSON.parse(textMap.get('chapterAnswers.json')!),
-        'chapterAnswers.json'
-      ) as ChapterAnswer[])
-    : []
   const cycles = textMap.get('cycles.json')
     ? (assertArrayRecords(JSON.parse(textMap.get('cycles.json')!), 'cycles.json') as Cycle[])
     : []
@@ -340,8 +380,24 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
     (s) => s && typeof s.key === 'string' && !SENSITIVE_SETTING_RE.test(s.key)
   )
 
-  // Rehydrate & validate chapter photos strictly before writing
-  const photoMapByChapter = new Map<string, Blob[]>()
+  const qotdEntries = textMap.get('qotdEntries.json')
+    ? (assertArrayRecords(JSON.parse(textMap.get('qotdEntries.json')!), 'qotdEntries.json') as QotdEntry[])
+    : []
+  const savedCharts = textMap.get('savedCharts.json')
+    ? (assertArrayRecords(JSON.parse(textMap.get('savedCharts.json')!), 'savedCharts.json') as SavedChart[])
+    : []
+  const bookPicks = textMap.get('bookPicks.json')
+    ? (assertArrayRecords(JSON.parse(textMap.get('bookPicks.json')!), 'bookPicks.json') as BookPick[])
+    : []
+  const chapterFrozen = textMap.get('chapterFrozen.json')
+    ? (assertArrayRecords(
+        JSON.parse(textMap.get('chapterFrozen.json')!),
+        'chapterFrozen.json'
+      ) as ChapterFrozen[])
+    : []
+
+  // Rehydrate & validate chapterPhotos strictly before writing
+  const chapterPhotos: ChapterPhoto[] = []
   for (const pm of manifest.photoMeta || []) {
     const bytes = binaryMap.get(pm.name)
     if (!bytes) continue
@@ -350,20 +406,23 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
       [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
       { type: pm.mime }
     )
-    const list = photoMapByChapter.get(pm.chapterId) || []
-    list.push(blob)
-    photoMapByChapter.set(pm.chapterId, list)
+    chapterPhotos.push({
+      id: pm.id,
+      chapterId: pm.chapterId,
+      blob,
+      order: pm.order,
+      caption: pm.caption,
+      isCover: pm.isCover,
+      createdAt: pm.createdAt,
+      updatedAt: pm.updatedAt,
+    })
   }
 
   const chapters: Chapter[] = rawChapters.map((rc) => {
     if (typeof rc.id !== 'string' || typeof rc.startDate !== 'string') {
       throw new Error('Invalid chapter record in full backup')
     }
-    const { photosCount: _ignored, ...rest } = rc
-    return {
-      ...(rest as unknown as Chapter),
-      photos: photoMapByChapter.get(rc.id) || [],
-    }
+    return rc as unknown as Chapter
   })
 
   // Validate & re-sanitize stickers strictly before writing
@@ -418,13 +477,17 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
     chapters,
     days,
     answers,
-    chapterAnswers,
     cycles,
     runs,
     insights,
     baselines,
     stickers,
     settings,
+    qotdEntries,
+    savedCharts,
+    bookPicks,
+    chapterPhotos,
+    chapterFrozen,
   }
 }
 
@@ -464,13 +527,17 @@ export async function importFullBackupZip(
         db.chapters,
         db.days,
         db.answers,
-        db.chapterAnswers,
         db.cycles,
         db.runs,
         db.insights,
         db.baselines,
         db.stickers,
         db.settings,
+        db.qotdEntries,
+        db.savedCharts,
+        db.bookPicks,
+        db.chapterPhotos,
+        db.chapterFrozen,
       ],
       async () => {
         if (mode === 'replace') {
@@ -484,13 +551,17 @@ export async function importFullBackupZip(
             db.chapters.clear(),
             db.days.clear(),
             db.answers.clear(),
-            db.chapterAnswers.clear(),
             db.cycles.clear(),
             db.runs.clear(),
             db.insights.clear(),
             db.baselines.clear(),
             db.stickers.clear(),
             db.settings.clear(),
+            db.qotdEntries.clear(),
+            db.savedCharts.clear(),
+            db.bookPicks.clear(),
+            db.chapterPhotos.clear(),
+            db.chapterFrozen.clear(),
           ])
         }
 
@@ -531,13 +602,17 @@ export async function importFullBackupZip(
         if (data.chapters.length) await db.chapters.bulkPut(data.chapters)
         if (data.days.length) await db.days.bulkPut(data.days)
         if (data.answers.length) await db.answers.bulkPut(data.answers)
-        if (data.chapterAnswers.length) await db.chapterAnswers.bulkPut(data.chapterAnswers)
         if (data.cycles.length) await db.cycles.bulkPut(data.cycles)
         if (data.runs.length) await db.runs.bulkPut(data.runs)
         if (data.insights.length) await db.insights.bulkPut(data.insights)
         if (data.baselines.length) await db.baselines.bulkPut(data.baselines)
         if (data.stickers.length) await db.stickers.bulkPut(data.stickers)
         if (data.settings.length) await db.settings.bulkPut(data.settings)
+        if (data.qotdEntries.length) await db.qotdEntries.bulkPut(data.qotdEntries)
+        if (data.savedCharts.length) await db.savedCharts.bulkPut(data.savedCharts)
+        if (data.bookPicks.length) await db.bookPicks.bulkPut(data.bookPicks)
+        if (data.chapterPhotos.length) await db.chapterPhotos.bulkPut(data.chapterPhotos)
+        if (data.chapterFrozen.length) await db.chapterFrozen.bulkPut(data.chapterFrozen)
       }
     )
   )
@@ -555,7 +630,7 @@ export interface BackupStatusInfo {
 }
 
 /**
- * Computes honest backup status and weekly/nights-since nudge state (B3).
+ * Computes honest backup status and weekly/nights-since nudge state.
  */
 export async function getBackupStatus(
   db: TrinqleDB = defaultDb,

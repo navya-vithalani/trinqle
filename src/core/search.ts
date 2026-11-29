@@ -1,5 +1,6 @@
 import type {
   Day,
+  DayRating,
   Answer,
   AnswerLink,
   Question,
@@ -7,7 +8,7 @@ import type {
   Library,
   Item,
   Chapter,
-  ChapterAnswer,
+  QotdEntry,
 } from '../data/types'
 
 export type SearchSourceKind = 'all' | 'text' | 'library' | 'day_header' | 'reflections'
@@ -34,14 +35,14 @@ export interface SearchHit {
   highlightedSnippet: string
   score: number // Higher = better match
   dayTitle?: string
-  memorability?: number
+  dayRating?: DayRating
 }
 
 export interface DaySearchResult {
   date: string
   chapterId?: string
   dayTitle?: string
-  memorability?: number
+  dayRating?: DayRating
   hits: SearchHit[]
   maxScore: number
 }
@@ -151,12 +152,11 @@ export interface SearchIndexData {
   libraries: Library[]
   items: Item[]
   chapters: Chapter[]
-  chapterAnswers: ChapterAnswer[]
+  qotdEntries?: QotdEntry[]
 }
 
 /**
  * Executes a full-text fuzzy and exact search across all journal data.
- * Pure function compliant with TRD Section 11b.
  */
 export function searchArchive(
   data: SearchIndexData,
@@ -169,7 +169,8 @@ export function searchArchive(
     questions,
     parts,
     items,
-    chapterAnswers,
+    chapters,
+    qotdEntries = [],
   } = data
 
   const qMap = new Map<string, Question>()
@@ -248,7 +249,7 @@ export function searchArchive(
           highlightedSnippet: highlighted,
           score: hitScore,
           dayTitle: day?.title,
-          memorability: day?.memorability,
+          dayRating: day?.dayRating,
         })
       }
     }
@@ -290,7 +291,7 @@ export function searchArchive(
           highlightedSnippet: `${MARK_OPEN}${safeItemName}${MARK_CLOSE}`,
           score: hitScore,
           dayTitle: day?.title,
-          memorability: day?.memorability,
+          dayRating: day?.dayRating,
         })
       }
     }
@@ -303,7 +304,7 @@ export function searchArchive(
       if (options.startDate && day.date < options.startDate) continue
       if (options.endDate && day.date > options.endDate) continue
 
-      const combinedHeader = `${day.title || ''} ${day.oneliner || ''}`.trim()
+      const combinedHeader = `${day.title || ''} ${day.highlights || ''}`.trim()
       if (!combinedHeader) continue
 
       const lowerHeader = combinedHeader.toLowerCase()
@@ -337,34 +338,75 @@ export function searchArchive(
           highlightedSnippet: highlighted,
           score: hitScore,
           dayTitle: day.title,
-          memorability: day.memorability,
+          dayRating: day.dayRating,
         })
       }
     }
   }
 
-  // 4. Search Chapter Reflections
+  // 4. Search Chapter Reflections & QOTD entries
   if (!options.sourceKind || options.sourceKind === 'all' || options.sourceKind === 'reflections') {
-    for (const ca of chapterAnswers) {
-      if (typeof ca.value !== 'string') continue
-      const textVal = ca.value.trim()
-      if (!textVal) continue
+    for (const ch of chapters) {
+      if (options.chapterId && ch.id !== options.chapterId) continue
+      for (const block of ch.reflections?.blocks || []) {
+        const textVal = `${block.title} ${block.text}`.trim()
+        if (!textVal) continue
 
-      if (options.chapterId && ca.chapterId !== options.chapterId) continue
+        const lowerVal = textVal.toLowerCase()
+        let matched = false
+        let hitScore = 0
+        let highlighted = textVal
 
-      const lowerVal = textVal.toLowerCase()
+        if (isQuoted) {
+          if (lowerVal.includes(cleanQuery)) {
+            matched = true
+            hitScore = 15
+            highlighted = highlightExactPhrase(textVal, cleanQuery)
+          }
+        } else {
+          const hRes = highlightText(textVal, queryWords)
+          if (hRes.score > 0) {
+            matched = true
+            hitScore = hRes.score
+            highlighted = hRes.highlighted
+          }
+        }
+
+        if (matched) {
+          hits.push({
+            id: block.id,
+            chapterId: ch.id,
+            sourceKind: 'reflections',
+            sourceLabel: block.title || 'Chapter Reflection',
+            snippet: block.text.length > 220 ? `${block.text.slice(0, 220)}...` : block.text,
+            highlightedSnippet: highlighted,
+            score: hitScore,
+          })
+        }
+      }
+    }
+
+    for (const qotd of qotdEntries) {
+      const answerVal = (qotd.answer || '').trim()
+      if (!answerVal) continue
+      const day = dayMap.get(qotd.date)
+      if (options.chapterId && day?.chapterId !== options.chapterId) continue
+      if (options.startDate && qotd.date < options.startDate) continue
+      if (options.endDate && qotd.date > options.endDate) continue
+
+      const lowerVal = answerVal.toLowerCase()
       let matched = false
       let hitScore = 0
-      let highlighted = textVal
+      let highlighted = answerVal
 
       if (isQuoted) {
         if (lowerVal.includes(cleanQuery)) {
           matched = true
           hitScore = 15
-          highlighted = highlightExactPhrase(textVal, cleanQuery)
+          highlighted = highlightExactPhrase(answerVal, cleanQuery)
         }
       } else {
-        const hRes = highlightText(textVal, queryWords)
+        const hRes = highlightText(answerVal, queryWords)
         if (hRes.score > 0) {
           matched = true
           hitScore = hRes.score
@@ -374,13 +416,16 @@ export function searchArchive(
 
       if (matched) {
         hits.push({
-          id: ca.id,
-          chapterId: ca.chapterId,
+          id: qotd.id,
+          date: qotd.date,
+          chapterId: day?.chapterId,
           sourceKind: 'reflections',
-          sourceLabel: 'Chapter Reflection',
-          snippet: textVal.length > 220 ? `${textVal.slice(0, 220)}...` : textVal,
+          sourceLabel: `QOTD: ${qotd.promptText}`,
+          snippet: answerVal.length > 220 ? `${answerVal.slice(0, 220)}...` : answerVal,
           highlightedSnippet: highlighted,
           score: hitScore,
+          dayTitle: day?.title,
+          dayRating: day?.dayRating,
         })
       }
     }
@@ -401,7 +446,7 @@ export function searchArchive(
         date: hit.date || '',
         chapterId: hit.chapterId,
         dayTitle: day?.title || hit.dayTitle,
-        memorability: day?.memorability || hit.memorability,
+        dayRating: day?.dayRating || hit.dayRating,
         hits: [hit],
         maxScore: hit.score,
       })

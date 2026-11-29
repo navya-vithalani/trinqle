@@ -12,13 +12,14 @@ import {
   FolderArchive,
   Eye,
 } from 'lucide-react'
-import type { Chapter, Day, Answer, AnswerLink, Section, Question, Part, Library, Item, ChapterAnswer } from '../../data/types'
+import type { Chapter, Day, Answer, AnswerLink, Section, Question, Part, Library, Item } from '../../data/types'
 import {
   ChapterRepository,
   DayRepository,
   FormRepository,
   LibraryRepository,
 } from '../../data/repositories'
+import { DAY_RATING_LABELS } from '../../core/colors'
 import {
   searchArchive,
   type SearchSourceKind,
@@ -51,7 +52,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   const [parts, setParts] = useState<Part[]>([])
   const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
-  const [chapterAnswers, setChapterAnswers] = useState<ChapterAnswer[]>([])
+  const [photoCountByChapter, setPhotoCountByChapter] = useState<Record<string, number>>({})
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('')
@@ -60,8 +61,8 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   const [sortBy, setSortBy] = useState<'newest' | 'bestMatch'>('newest')
   const [selectedSectionId, setSelectedSectionId] = useState<string>('ALL')
 
-  // Memorable filter
-  const [memorableLevel, setMemorableLevel] = useState<number | 'ALL'>('ALL')
+  // STOPGAP: Day rating filter until Feature 19 good/bad carousels
+  const [ratingFilter, setRatingFilter] = useState<number | 'ALL'>('ALL')
 
   // Import Dialog
   const [isImportOpen, setIsImportOpen] = useState(false)
@@ -111,10 +112,11 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       setAnswers(nestedAns.flat())
       setAnswerLinks(nestedLinks.flat())
 
-      // Load chapter answers
-      const caPromises = allChs.map((c) => chapterRepo.getChapterAnswers(c.id))
-      const nestedCA = await Promise.all(caPromises)
-      setChapterAnswers(nestedCA.flat())
+      // Load photo counts per chapter
+      const photoPairs = await Promise.all(
+        allChs.map(async (c) => [c.id, (await chapterRepo.getChapterPhotos(c.id)).length] as const)
+      )
+      setPhotoCountByChapter(Object.fromEntries(photoPairs))
     } catch (err) {
       console.error('Failed to load archive data:', err)
     } finally {
@@ -133,13 +135,13 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       .sort((a, b) => (b.endDate || b.plannedEndDate || '').localeCompare(a.endDate || a.plannedEndDate || ''))
   }, [chapters])
 
-  // Memorable days across all chapters
+  // Rated days across all chapters (STOPGAP: replaced by good/bad carousels in Feature 19)
   const memorableDays = useMemo(() => {
     return days
-      .filter((d) => !d.deletedAt && d.memorability > 0)
-      .filter((d) => (memorableLevel === 'ALL' ? true : d.memorability === memorableLevel))
+      .filter((d) => !d.deletedAt && d.dayRating !== undefined)
+      .filter((d) => (ratingFilter === 'ALL' ? (d.dayRating ?? 0) >= 4 : d.dayRating === ratingFilter))
       .sort((a, b) => b.date.localeCompare(a.date))
-  }, [days, memorableLevel])
+  }, [days, ratingFilter])
 
   // Search Results
   const searchResults: DaySearchResult[] = useMemo(() => {
@@ -155,7 +157,6 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
         libraries,
         items,
         chapters,
-        chapterAnswers,
       },
       {
         query: searchQuery,
@@ -179,7 +180,6 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     libraries,
     items,
     chapters,
-    chapterAnswers,
   ])
 
   const handleExportZip = async (chapter: Chapter) => {
@@ -304,9 +304,9 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                       {ch.startDate} to {ch.endDate || ch.plannedEndDate}
                     </span>
                   </div>
-                  {ch.photos && ch.photos.length > 0 && (
+                  {(photoCountByChapter[ch.id] ?? 0) > 0 && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]">
-                      {ch.photos.length} photos
+                      {photoCountByChapter[ch.id]} photos
                     </span>
                   )}
                 </div>
@@ -341,59 +341,40 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
           )}
         </div>
       ) : activeTab === 'memorable' ? (
-        /* SEGMENT 2: MEMORABLE DAYS */
+        /* SEGMENT 2: HIGHLIGHTED DAYS (STOPGAP: replaced in Feature 19) */
         <div className="space-y-3">
-          {/* Level Filter Pills */}
+          {/* Rating Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto py-1">
             <button
               type="button"
-              onClick={() => setMemorableLevel('ALL')}
+              onClick={() => setRatingFilter('ALL')}
               className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                memorableLevel === 'ALL'
+                ratingFilter === 'ALL'
                   ? 'bg-[var(--color-accent)] text-white'
                   : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
               }`}
             >
-              All Levels
+              Good & Great
             </button>
-            <button
-              type="button"
-              onClick={() => setMemorableLevel(1)}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                memorableLevel === 1
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Notable (1)
-            </button>
-            <button
-              type="button"
-              onClick={() => setMemorableLevel(2)}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                memorableLevel === 2
-                  ? 'bg-purple-600 text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Outstanding (2)
-            </button>
-            <button
-              type="button"
-              onClick={() => setMemorableLevel(3)}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
-                memorableLevel === 3
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              <Star size={11} fill="currentColor" /> Star Days (3)
-            </button>
+            {([1, 2, 3, 4, 5] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRatingFilter(r)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                  ratingFilter === r
+                    ? 'bg-[var(--color-accent)] text-white'
+                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                }`}
+              >
+                {DAY_RATING_LABELS[r]}
+              </button>
+            ))}
           </div>
 
           {memorableDays.length === 0 ? (
             <div className="sticker-card p-8 text-center text-xs text-[var(--color-ink-soft)]">
-              No memorable days recorded for this level.
+              No rated days match this filter.
             </div>
           ) : (
             memorableDays.map((d) => (
@@ -408,25 +389,15 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                       <Calendar size={12} />
                       {d.date}
                     </span>
-                    {d.memorability === 3 && (
+                    {d.dayRating === 5 && (
                       <span className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 text-[10px] font-bold border border-amber-500/30">
-                        <Star size={10} fill="currentColor" /> Star Day
-                      </span>
-                    )}
-                    {d.memorability === 2 && (
-                      <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 text-[10px] font-bold">
-                        Outstanding
-                      </span>
-                    )}
-                    {d.memorability === 1 && (
-                      <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 text-[10px] font-bold">
-                        Notable
+                        <Star size={10} fill="currentColor" /> Great
                       </span>
                     )}
                   </div>
-                  {d.overallRating !== undefined && (
+                  {d.dayRating !== undefined && (
                     <span className="text-xs font-bold text-[var(--color-ink)]">
-                      {d.overallRating}/10
+                      {DAY_RATING_LABELS[d.dayRating]}
                     </span>
                   )}
                 </div>
@@ -437,14 +408,14 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                   </h4>
                 )}
 
-                {d.oneliner && (
+                {d.highlights && (
                   <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
-                    {d.oneliner}
+                    {d.highlights}
                   </p>
                 )}
 
                 <div className="flex items-center justify-between text-[10px] text-[var(--color-ink-soft)] pt-1">
-                  <span>Mode: {d.mode}</span>
+                  <span>{d.backfilled ? 'Backfilled' : 'Logged'}</span>
                   <span className="flex items-center gap-0.5 text-[var(--color-accent)] font-semibold">
                     <span>Inspect</span>
                     <ChevronRight size={12} />

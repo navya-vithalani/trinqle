@@ -78,10 +78,10 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
   const [gate, setGate] = useState<boolean>(part?.gate || false)
 
   // Config fields
-  const [scaleMin, setScaleMin] = useState<number>((part?.config as any)?.min ?? 1)
-  const [scaleMax, setScaleMax] = useState<number>((part?.config as any)?.max ?? 10)
-  const [scaleStep, setScaleStep] = useState<number>((part?.config as any)?.step ?? 1)
-  const [scaleDisplay, setScaleDisplay] = useState<'slider' | 'stars'>(
+  const [scaleDivisions, setScaleDivisions] = useState<number>(
+    (part?.config as any)?.divisions ?? 10
+  )
+  const [scaleDisplay, setScaleDisplay] = useState<'slider' | 'stars' | 'blocks' | 'faces'>(
     (part?.config as any)?.display || 'slider'
   )
   const [scaleIcon, setScaleIcon] = useState<string>(
@@ -113,9 +113,7 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
       setLabel(part?.label || '')
       setLevel(part?.level || 'core')
       setGate(Boolean(part?.gate))
-      setScaleMin((part?.config as any)?.min ?? 1)
-      setScaleMax((part?.config as any)?.max ?? 10)
-      setScaleStep((part?.config as any)?.step ?? 1)
+      setScaleDivisions((part?.config as any)?.divisions ?? 10)
       setScaleDisplay((part?.config as any)?.display || 'slider')
       setScaleIcon((part?.config as any)?.icon || 'Sparkles')
       setNumberUnit((part?.config as any)?.unit || '')
@@ -137,10 +135,8 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
     switch (kind) {
       case 'scale':
         config = {
-          min: scaleMin,
-          max: scaleMax,
-          step: scaleStep,
           display: scaleDisplay,
+          divisions: scaleDisplay === 'faces' ? 5 : Math.max(2, Math.min(10, scaleDivisions)),
           icon: scaleIcon,
         }
         break
@@ -302,57 +298,32 @@ export const PartEditorModal: React.FC<PartEditorModalProps> = ({
           {kind === 'scale' && (
             <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-3">
               <span className="font-bold text-[var(--color-ink)] block">Scale Configuration</span>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] text-[var(--color-ink-soft)] block">Min</label>
-                  <input
-                    type="number"
-                    value={scaleMin}
-                    onChange={(e) => setScaleMin(Number(e.target.value))}
-                    className="w-full p-1.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] text-center font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-[var(--color-ink-soft)] block">Max</label>
-                  <input
-                    type="number"
-                    value={scaleMax}
-                    onChange={(e) => setScaleMax(Number(e.target.value))}
-                    className="w-full p-1.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] text-center font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-[var(--color-ink-soft)] block">Step</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={scaleStep}
-                    onChange={(e) => setScaleStep(Number(e.target.value))}
-                    className="w-full p-1.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] text-center font-bold"
-                  />
-                </div>
+              <div>
+                <label className="text-[10px] text-[var(--color-ink-soft)] block">Divisions (2-10)</label>
+                <input
+                  type="number"
+                  min={2}
+                  max={10}
+                  value={scaleDisplay === 'faces' ? 5 : scaleDivisions}
+                  disabled={scaleDisplay === 'faces'}
+                  onChange={(e) => setScaleDivisions(Number(e.target.value))}
+                  className="w-24 p-1.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] text-center font-bold disabled:opacity-60"
+                />
               </div>
 
               {/* Display mode */}
-              <div className="flex items-center space-x-3 pt-1">
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="scaleDisplay"
-                    checked={scaleDisplay === 'slider'}
-                    onChange={() => setScaleDisplay('slider')}
-                  />
-                  <span>Slider</span>
-                </label>
-                <label className="flex items-center space-x-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="scaleDisplay"
-                    checked={scaleDisplay === 'stars'}
-                    onChange={() => setScaleDisplay('stars')}
-                  />
-                  <span>Stars</span>
-                </label>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {(['slider', 'stars', 'blocks', 'faces'] as const).map((disp) => (
+                  <label key={disp} className="flex items-center space-x-1.5 cursor-pointer capitalize">
+                    <input
+                      type="radio"
+                      name="scaleDisplay"
+                      checked={scaleDisplay === disp}
+                      onChange={() => setScaleDisplay(disp)}
+                    />
+                    <span>{disp}</span>
+                  </label>
+                ))}
               </div>
 
               {/* Custom Scaling Icon Selection */}

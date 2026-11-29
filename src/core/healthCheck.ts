@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
-import type { Answer, ScaleConfig, TimeRangeValue } from '../data/types'
+import type { Answer, TimeRangeValue } from '../data/types'
+import { isValidColorKey } from './colors'
 import { isStoragePersisted } from './export'
 import { getBackupStatus, type BackupStatusInfo } from './fullBackup'
 import { addDays, logicalDate } from './logicalDay'
@@ -67,7 +68,7 @@ function isBlobLike(val: unknown): val is Blob {
 /**
  * Read-only database integrity scan reporting orphans, missing photo blobs,
  * invalid/out-of-range values, duplicates, DB footprint, storage/backup status,
- * and missing nights in the active open chapter (B7).
+ * and missing nights in the active open chapter.
  */
 export async function runDataHealthCheck(
   db: TrinqleDB = defaultDb,
@@ -83,8 +84,12 @@ export async function runDataHealthCheck(
     answers,
     answerLinks,
     cycles,
-    chapterAnswers,
     stickers,
+    qotdEntries,
+    savedCharts,
+    bookPicks,
+    chapterPhotos,
+    chapterFrozen,
   ] = await Promise.all([
     isStoragePersisted().catch(() => false),
     getBackupStatus(db),
@@ -95,8 +100,12 @@ export async function runDataHealthCheck(
     db.answers.filter((a) => !a.deletedAt).toArray(),
     db.answerLinks.filter((l) => !l.deletedAt).toArray(),
     db.cycles.filter((c) => !c.deletedAt).toArray(),
-    db.chapterAnswers.filter((ca) => !ca.deletedAt).toArray(),
     db.stickers.filter((s) => !s.deletedAt).toArray(),
+    db.qotdEntries.filter((q) => !q.deletedAt).toArray(),
+    db.savedCharts.filter((c) => !c.deletedAt).toArray(),
+    db.bookPicks.filter((p) => !p.deletedAt).toArray(),
+    db.chapterPhotos.filter((p) => !p.deletedAt).toArray(),
+    db.chapterFrozen.toArray(),
   ])
 
   let usageBytes: number | null = null
@@ -114,6 +123,7 @@ export async function runDataHealthCheck(
   const questionIds = new Set(questions.map((q) => q.id))
   const partMap = new Map(parts.map((p) => [p.id, p]))
   const dayMap = new Map(days.map((d) => [d.date, d]))
+  const chapterMap = new Map(chapters.map((c) => [c.id, c]))
 
   // 1. Orphaned answers
   const orphanedAnswers: OrphanedAnswerIssue[] = []
@@ -145,23 +155,20 @@ export async function runDataHealthCheck(
     }
   }
 
-  // 2. Missing/empty photo blobs & estimate binary sizes
+  // 2. Missing/empty photo blobs & estimate binary sizes from chapterPhotos
   const missingPhotoBlobs: MissingPhotoIssue[] = []
   let photoBytes = 0
-  for (const ch of chapters) {
-    const chPhotos = ch.photos || []
-    for (let idx = 0; idx < chPhotos.length; idx++) {
-      const blob = chPhotos[idx]
-      if (!isBlobLike(blob) || blob.size <= 0) {
-        missingPhotoBlobs.push({
-          chapterId: ch.id,
-          chapterTitle: ch.title || ch.id,
-          photoIndex: idx,
-          reason: !isBlobLike(blob) ? 'Photo is not a valid Blob' : 'Photo Blob has 0 bytes',
-        })
-      } else {
-        photoBytes += blob.size
-      }
+  for (const cp of chapterPhotos) {
+    const ch = chapterMap.get(cp.chapterId)
+    if (!isBlobLike(cp.blob) || cp.blob.size <= 0) {
+      missingPhotoBlobs.push({
+        chapterId: cp.chapterId,
+        chapterTitle: ch?.title || cp.chapterId,
+        photoIndex: cp.order,
+        reason: !isBlobLike(cp.blob) ? 'Photo is not a valid Blob' : 'Photo Blob has 0 bytes',
+      })
+    } else {
+      photoBytes += cp.blob.size
     }
   }
 
@@ -169,26 +176,23 @@ export async function runDataHealthCheck(
   const invalidValues: InvalidValueIssue[] = []
   for (const day of days) {
     if (
-      day.overallRating !== undefined &&
-      day.overallRating !== null &&
-      (typeof day.overallRating !== 'number' ||
-        !Number.isFinite(day.overallRating) ||
-        day.overallRating < 0 ||
-        day.overallRating > 10)
+      day.dayRating !== undefined &&
+      day.dayRating !== null &&
+      ![1, 2, 3, 4, 5].includes(day.dayRating)
     ) {
       invalidValues.push({
         entity: 'day',
         id: day.date,
         date: day.date,
-        detail: `Overall rating out of range (0-10): ${String(day.overallRating)}`,
+        detail: `Day rating out of range (1-5): ${String(day.dayRating)}`,
       })
     }
-    if (![0, 1, 2, 3].includes(day.memorability)) {
+    if (day.colorKey !== undefined && day.colorKey !== null && !isValidColorKey(day.colorKey)) {
       invalidValues.push({
         entity: 'day',
         id: day.date,
         date: day.date,
-        detail: `Invalid memorability value: ${String(day.memorability)}`,
+        detail: `Invalid color key: ${String(day.colorKey)}`,
       })
     }
   }
@@ -199,15 +203,12 @@ export async function runDataHealthCheck(
 
     if (part.kind === 'scale') {
       if (ans.value !== undefined && ans.value !== null) {
-        const cfg = (part.config || {}) as Partial<ScaleConfig>
-        const min = typeof cfg.min === 'number' ? cfg.min : 0
-        const max = typeof cfg.max === 'number' ? cfg.max : 10
-        if (typeof ans.value !== 'number' || !Number.isFinite(ans.value) || ans.value < min || ans.value > max) {
+        if (typeof ans.value !== 'number' || !Number.isFinite(ans.value) || ans.value < 0 || ans.value > 10) {
           invalidValues.push({
             entity: 'answer',
             id: ans.id,
             date: ans.date,
-            detail: `${part.label}: scale value ${String(ans.value)} outside [${min}, ${max}]`,
+            detail: `${part.label}: scale value ${String(ans.value)} outside [0, 10]`,
           })
         }
       }
@@ -241,11 +242,11 @@ export async function runDataHealthCheck(
     }
   }
 
-  // 4. Duplicate records
+  // 4. Duplicate records (unique [date+partId+instance] on answers, and exact answerLinks)
   const duplicateRecords: DuplicateRecordIssue[] = []
   const ansGroups = new Map<string, Answer[]>()
   for (const ans of answers) {
-    const k = `${ans.date}|${ans.questionId}|${ans.partId}|${ans.instance}`
+    const k = `${ans.date}|${ans.partId}|${ans.instance}`
     const arr = ansGroups.get(k) || []
     arr.push(ans)
     ansGroups.set(k, arr)
@@ -300,12 +301,15 @@ export async function runDataHealthCheck(
     JSON.stringify({
       questions,
       parts,
-      chapters: chapters.map((c) => ({ ...c, photos: undefined })),
+      chapters,
       days,
       answers,
       answerLinks,
       cycles,
-      chapterAnswers,
+      qotdEntries,
+      savedCharts,
+      bookPicks,
+      chapterFrozen,
       stickers: stickers.map((s) => ({ ...s, blob: typeof s.blob === 'string' ? s.blob : undefined })),
     }).length + photoBytes
 
@@ -317,8 +321,12 @@ export async function runDataHealthCheck(
     questions.length +
     parts.length +
     cycles.length +
-    chapterAnswers.length +
-    stickers.length
+    stickers.length +
+    qotdEntries.length +
+    savedCharts.length +
+    bookPicks.length +
+    chapterPhotos.length +
+    chapterFrozen.length
 
   const totalIssues =
     orphanedAnswers.length +
@@ -347,7 +355,7 @@ export async function runDataHealthCheck(
 }
 
 /**
- * Removes exact duplicate active answers/answerLinks after taking a safety snapshot first (B7).
+ * Removes exact duplicate active answers/answerLinks after taking a safety snapshot first.
  */
 export async function fixDuplicateRecords(
   db: TrinqleDB = defaultDb,
@@ -363,7 +371,7 @@ export async function fixDuplicateRecords(
   const idsToDeleteAnswers: string[] = []
   const seenAnswers = new Map<string, Answer>()
   for (const a of answers) {
-    const key = `${a.date}|${a.questionId}|${a.partId}|${a.instance}`
+    const key = `${a.date}|${a.partId}|${a.instance}`
     const prev = seenAnswers.get(key)
     if (!prev) {
       seenAnswers.set(key, a)
@@ -396,7 +404,7 @@ export async function fixDuplicateRecords(
 }
 
 /**
- * Removes orphaned answers after taking a safety snapshot first (B7).
+ * Removes orphaned answers after taking a safety snapshot first.
  */
 export async function fixOrphanedAnswers(
   db: TrinqleDB = defaultDb,

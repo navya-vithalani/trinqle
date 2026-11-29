@@ -1,9 +1,10 @@
-import type { FormPack, PartKind, PartLevel, SectionScope } from '../types'
+import type { FormPack, PartKind, PartLevel } from '../types'
 import { LIMITS } from '../../core/limits'
+
+export const FORM_PACK_FORMAT_VERSION = 2
 
 const VALID_PART_KINDS: PartKind[] = ['yesno', 'scale', 'number', 'text', 'timerange', 'library']
 const VALID_PART_LEVELS: PartLevel[] = ['core', 'extra']
-const VALID_SECTION_SCOPES: SectionScope[] = ['daily', 'weekly', 'chapterEnd']
 
 export interface ValidationResult {
   valid: boolean
@@ -19,8 +20,10 @@ export function validateFormPack(data: unknown): ValidationResult {
 
   const pack = data as Partial<FormPack>
 
-  if (pack.formatVersion !== 1) {
-    errors.push(`Unsupported or missing formatVersion: expected 1, got ${pack.formatVersion}`)
+  if (pack.formatVersion !== FORM_PACK_FORMAT_VERSION) {
+    errors.push(
+      `Unsupported or missing formatVersion: expected ${FORM_PACK_FORMAT_VERSION}, got ${pack.formatVersion}`
+    )
   }
 
   if (pack.kind !== 'form-pack') {
@@ -69,9 +72,6 @@ export function validateFormPack(data: unknown): ValidationResult {
       } else if (sec.name.length > LIMITS.SECTION_NAME) {
         errors.push(`Section '${sec.name.slice(0, 20)}...' exceeds ${LIMITS.SECTION_NAME} characters`)
       }
-      if (sec.scope && !VALID_SECTION_SCOPES.includes(sec.scope)) {
-        errors.push(`Section '${sec.name}' has invalid scope '${sec.scope}'`)
-      }
     })
   }
 
@@ -98,13 +98,13 @@ export function validateFormPack(data: unknown): ValidationResult {
           if (!p.label || typeof p.label !== 'string') {
             errors.push(`Question '${q.label}' part at index ${pIdx} is missing 'label'`)
           } else if (p.label.length > LIMITS.PART_LABEL) {
-            errors.push(`Question '${q.label}' part '${p.label.slice(0, 20)}...' exceeds ${LIMITS.PART_LABEL} characters`)
+            errors.push(`Part '${p.label.slice(0, 20)}...' exceeds ${LIMITS.PART_LABEL} characters`)
           }
           if (!VALID_PART_KINDS.includes(p.kind)) {
-            errors.push(`Question '${q.label}' part '${p.label}' has invalid kind '${p.kind}'`)
+            errors.push(`Part '${p.label}' has invalid kind '${p.kind}'`)
           }
-          if (!VALID_PART_LEVELS.includes(p.level)) {
-            errors.push(`Question '${q.label}' part '${p.label}' has invalid level '${p.level}'`)
+          if (p.level && !VALID_PART_LEVELS.includes(p.level)) {
+            errors.push(`Part '${p.label}' has invalid level '${p.level}'`)
           }
         })
       }

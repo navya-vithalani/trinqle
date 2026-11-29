@@ -6,26 +6,33 @@ import { buildFrozenChapter } from '../core/freeze'
 import { generateInsights } from '../core/engine/generator'
 import { isQuestionVisible } from '../core/formEngine'
 import { importFormPack } from '../data/formPack/importer'
+import { COLOR_SWATCHES, legacyRatingToDayRating } from '../core/colors'
 import starterPack from '../content/starter-form-pack.json'
-import type {
-  Chapter,
-  Day,
-  Answer,
-  AnswerLink,
-  Cycle,
-  ChapterAnswer,
-  FormPack,
-  Item,
-  LibraryConfig,
-  Memorability,
-  NumberConfig,
-  Part,
-  Question,
-  Run,
-  Insight,
-  ScaleConfig,
-  Section,
-  TimeRangeValue,
+import {
+  WORDS_LIBRARY_ID,
+  WORDS_LIBRARY_NAME,
+  type Chapter,
+  type ChapterFrozen,
+  type ChapterPhoto,
+  type Day,
+  type Answer,
+  type AnswerLink,
+  type Cycle,
+  type FormPack,
+  type Item,
+  type Library,
+  type LibraryConfig,
+  type NumberConfig,
+  type Part,
+  type Question,
+  type Run,
+  type Insight,
+  type ScaleConfig,
+  type Section,
+  type TimeRangeValue,
+  type QotdEntry,
+  type BookPick,
+  type ReflectionBlock,
 } from '../data/types'
 
 function createSeededPRNG(seed: number) {
@@ -50,7 +57,7 @@ const SAMPLE_TITLES = [
   'Early night recharge',
 ]
 
-const SAMPLE_ONELINERS = [
+const SAMPLE_HIGHLIGHTS = [
   'Steady rhythm across the day and calmer evening.',
   'Good morning energy, stayed consistent with habits.',
   'Felt grounded after taking a proper break.',
@@ -74,8 +81,15 @@ const TEXT_FILLERS = [
 ]
 
 const STICKERS = ['star', 'cat-face', 'sun', 'moon', 'leaf', 'flower', 'cloud']
+const DEMO_WORDS = ['grounded', 'curious', 'quiet', 'energized', 'steady', 'hopeful']
+const DEMO_QOTD_PROMPTS = [
+  { text: 'What did you notice today that you usually miss?', theme: 'reflective' },
+  { text: 'What small thing brought you comfort today?', theme: 'gratitude' },
+  { text: 'If tomorrow could repeat one hour of today, which one?', theme: 'hypothetical' },
+  { text: 'What drained or restored your energy most today?', theme: 'reflective' },
+]
 
-// Minimal valid 1x1 PNG (41+ bytes) so chapter photos survive strict magic-byte validation
+// Minimal valid 1x1 PNG so chapter photos survive strict magic-byte validation
 const SAMPLE_PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -130,14 +144,18 @@ export interface DemoDataResult {
   answerLinksCount: number
   cyclesCount: number
   insightsCount: number
+  qotdCount: number
+  bookPicksCount: number
+  photosCount: number
   planted: PlantedSpecSummary
 }
 
 /**
- * Form-driven seeded journal data generator (1D).
- * Reads whatever form is currently active in `db` and generates realistic entries,
- * closed & frozen chapters with photos/reflections, cycles, and planted patterns.
- * Throws explicitly if no active form exists.
+ * Form-driven seeded journal data generator (v2).
+ * Reads whatever form is currently active in `db` and generates realistic entries
+ * (`dayRating`, `highlights`, `stickerId`, `wordItemId`, `colorKey`), QOTD entries,
+ * reflection blocks, book picks, chapter photos, cycles, repeating sessions,
+ * and closed chapters with `chapterFrozen` payloads.
  */
 export async function generateDemoData(
   db: TrinqleDB = defaultDb,
@@ -147,8 +165,8 @@ export async function generateDemoData(
   const mode: 'realistic' | 'null' = options.mode ?? 'realistic'
   const includeCycles = options.includeCycles ?? true
   const rand = createSeededPRNG(seed)
+  const visualRand = createSeededPRNG(seed + 104729)
 
-  // Load active form schema (must already be configured; never silently override user's empty state)
   const [sections, questions, parts, libraries, existingItems] = await Promise.all([
     db.sections.filter((s) => !s.deletedAt).toArray(),
     db.questions.filter((q) => !q.deletedAt).toArray(),
@@ -163,20 +181,29 @@ export async function generateDemoData(
     )
   }
 
-  const sectionMap = new Map<string, Section>(sections.map((s) => [s.id, s]))
-  const chapEndSections = new Set(sections.filter((s) => s.scope === 'chapterEnd').map((s) => s.id))
+  // Ensure reserved Words library exists and has demo word items
+  const nowTs = Date.now()
+  let wordsLib = libraries.find((l) => l.id === WORDS_LIBRARY_ID)
+  const createdLibraries: Library[] = []
+  if (!wordsLib) {
+    wordsLib = {
+      id: WORDS_LIBRARY_ID,
+      name: WORDS_LIBRARY_NAME,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    }
+    createdLibraries.push(wordsLib)
+  }
+  const allLibraries = [...libraries, ...createdLibraries]
 
-  const dailyQuestions = questions.filter(
-    (q) => !chapEndSections.has(q.sectionId) && !q.schedule?.chapterEnd
-  )
-  const chapEndQuestions = questions.filter(
-    (q) => chapEndSections.has(q.sectionId) || Boolean(q.schedule?.chapterEnd)
-  )
+  const sectionMap = new Map<string, Section>(sections.map((s) => [s.id, s]))
+  const chapEndQuestions = questions.filter((q) => q.showWhen?.chapterDay?.from === 'end')
+  const chapEndQIdSet = new Set(chapEndQuestions.map((q) => q.id))
+  const dailyQuestions = questions.filter((q) => !chapEndQIdSet.has(q.id))
 
   const dailyQIds = new Set(dailyQuestions.map((q) => q.id))
   const dailyParts = parts.filter((p) => dailyQIds.has(p.questionId))
 
-  // Ensure every non-retired library has sample items if empty so library metrics work cleanly
   const itemsByLibrary = new Map<string, Item[]>()
   for (const it of existingItems) {
     const arr = itemsByLibrary.get(it.libraryId) || []
@@ -184,17 +211,17 @@ export async function generateDemoData(
     itemsByLibrary.set(it.libraryId, arr)
   }
   const createdItems: Item[] = []
-  for (const lib of libraries) {
+  for (const lib of allLibraries) {
     if (!(itemsByLibrary.get(lib.id)?.length)) {
-      const defaults = ['Focused', 'Outdoors', 'Relaxed']
+      const defaults = lib.id === WORDS_LIBRARY_ID ? DEMO_WORDS : ['Focused', 'Outdoors', 'Relaxed']
       const arr: Item[] = []
       defaults.forEach((name, idx) => {
         const item: Item = {
           id: `demo_item_${lib.id}_${idx}`,
           libraryId: lib.id,
           name,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          createdAt: nowTs,
+          updatedAt: nowTs,
         }
         arr.push(item)
         createdItems.push(item)
@@ -203,6 +230,7 @@ export async function generateDemoData(
     }
   }
   const allItems = [...existingItems, ...createdItems]
+  const wordPool = itemsByLibrary.get(WORDS_LIBRARY_ID) || []
 
   // Discover candidate metrics dynamically from the active form
   const numericOutcomes = dailyParts.filter(
@@ -223,7 +251,6 @@ export async function generateDemoData(
       p.id !== secondaryOutcome?.id &&
       (p.kind === 'yesno' || p.kind === 'number' || p.kind === 'timerange' || p.kind === 'scale')
   )
-  // Prefer distinct questions for drivers so each finding is clear
   const chosenPositiveDrivers: Part[] = []
   const chosenNegativeDrivers: Part[] = []
   const usedQ = new Set<string>()
@@ -271,7 +298,6 @@ export async function generateDemoData(
   const chapter2Id = generateUUIDv7(baseTs + 28 * 86400000)
   const chapter3Id = generateUUIDv7(baseTs + 56 * 86400000)
 
-  // Generate Cycles (~28d rhythm, 5d duration)
   const cycles: Cycle[] = []
   const cycleDayByDate = new Map<string, number>()
   if (includeCycles) {
@@ -301,7 +327,6 @@ export async function generateDemoData(
     }
   }
 
-  // Build latent daily trajectories for structured realistic signals (zero bias in null mode)
   const posSignalSeries: number[] = []
   const negSignalSeries: number[] = []
   const lagSignalSeries: number[] = []
@@ -328,7 +353,9 @@ export async function generateDemoData(
 
   const days: Day[] = []
   const answers: Answer[] = []
+  const answerKeySet = new Set<string>()
   const answerLinks: AnswerLink[] = []
+  const qotdEntries: QotdEntry[] = []
 
   const questionPartsMap = new Map<string, Part[]>()
   for (const p of dailyParts) {
@@ -357,7 +384,6 @@ export async function generateDemoData(
     const [yy, mm, dd] = dateStr.split('-').map(Number)
     const weekday = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay()
 
-    // Leave realistic skipped gaps (~7%), except ensure recent last 2 days are mostly filled
     if (i < totalDays - 2 && rand() < 0.07) continue
 
     const chapterId =
@@ -372,7 +398,6 @@ export async function generateDemoData(
     const isMonday = weekday === 1
     const isWeekend = weekday === 0 || weekday === 6
 
-    // Composite normalized well-being factor [0..1]
     let dayFactor = rand()
     let hasPlantedTagToday = false
     if (mode === 'realistic') {
@@ -395,7 +420,6 @@ export async function generateDemoData(
 
     const dayAnswersList: Answer[] = []
     const isPartialDay = rand() < 0.12
-    const dayFormMode: 'quick' | 'full' = isPartialDay ? 'quick' : 'full'
 
     const formSnap = {
       sections,
@@ -409,6 +433,9 @@ export async function generateDemoData(
       instance: number,
       allowSkipExtra: boolean
     ): unknown => {
+      const uniqueKey = `${dateStr}|${part.id}|${instance}`
+      if (answerKeySet.has(uniqueKey)) return undefined
+
       if (allowSkipExtra && part.level === 'extra' && rand() < 0.45) {
         return undefined
       }
@@ -436,9 +463,7 @@ export async function generateDemoData(
         }
       } else if (part.kind === 'scale') {
         const cfg = (part.config || {}) as Partial<ScaleConfig>
-        const min = typeof cfg.min === 'number' ? cfg.min : 1
-        const max = typeof cfg.max === 'number' ? cfg.max : 10
-        const step = typeof cfg.step === 'number' && cfg.step > 0 ? cfg.step : 1
+        const divisions = Math.max(2, typeof cfg.divisions === 'number' ? cfg.divisions : 10)
         let norm = rand()
         if (mode === 'realistic') {
           if (isPrimaryOut) {
@@ -453,9 +478,8 @@ export async function generateDemoData(
             norm = clamp(0.3 + dayFactor * 0.55 + (rand() - 0.5) * 0.2, 0, 1)
           }
         }
-        const rawVal = min + norm * (max - min)
-        value = Number((Math.round(rawVal / step) * step).toFixed(2))
-        value = clamp(value as number, min, max)
+        const bucket = Math.round(norm * (divisions - 1))
+        value = Number(((bucket / (divisions - 1)) * 10).toFixed(2))
       } else if (part.kind === 'number') {
         const cfg = (part.config || {}) as Partial<NumberConfig>
         const min = typeof cfg.min === 'number' ? cfg.min : 0
@@ -484,8 +508,8 @@ export async function generateDemoData(
         if (looksLikeSleep) {
           const sleepStartMin =
             mode === 'realistic' && negSignal === 1
-              ? 24 * 60 + 25 + Math.round(rand() * 45) // 00:25..01:10
-              : 23 * 60 + Math.round(rand() * 45) // 23:00..23:45
+              ? 24 * 60 + 25 + Math.round(rand() * 45)
+              : 23 * 60 + Math.round(rand() * 45)
           const durMin =
             mode === 'realistic'
               ? clamp(
@@ -563,6 +587,7 @@ export async function generateDemoData(
 
       if (value === undefined) return undefined
 
+      answerKeySet.add(uniqueKey)
       const ansId = `${dateStr}:${part.id}:${instance}`
       const ansRecord: Answer = {
         id: ansId,
@@ -579,7 +604,6 @@ export async function generateDemoData(
       return value
     }
 
-    // Iterate parent questions respecting visibility, gates, repeats & sub-questions
     for (const q of topQuestions) {
       const sec = sectionMap.get(q.sectionId)
       if (!sec || !isQuestionVisible(q, formSnap, dayAnswersList, dateStr, Boolean(cycleDay), 0)) {
@@ -606,7 +630,6 @@ export async function generateDemoData(
           fillPartForInstance(q, p, inst, isPartialDay)
         }
 
-        // Fill nested sub-questions matching parent instance
         const children = subQuestionsByParent.get(q.id) || []
         for (const sq of children) {
           if (!isQuestionVisible(sq, formSnap, dayAnswersList, dateStr, Boolean(cycleDay), inst)) {
@@ -625,61 +648,47 @@ export async function generateDemoData(
       }
     }
 
-    const overallRating = clamp(
-      Math.round((3.5 + dayFactor * 6.0) * 10) / 10,
-      1,
-      10
-    )
-    const memorability: Memorability =
-      overallRating >= 8.7 && rand() < 0.35
-        ? 3
-        : overallRating >= 7.6
-          ? 2
-          : overallRating >= 6.0
-            ? 1
-            : 0
+    const rawScore = clamp(3.5 + dayFactor * 6.0, 0, 10)
+    const dayRating = legacyRatingToDayRating(rawScore) ?? 3
+    const wordItemId =
+      wordPool.length > 0 ? wordPool[Math.floor(visualRand() * wordPool.length)].id : undefined
+    const colorKey = COLOR_SWATCHES[Math.floor(visualRand() * COLOR_SWATCHES.length)].key
 
     days.push({
       date: dateStr,
       chapterId,
       title: SAMPLE_TITLES[Math.floor(rand() * SAMPLE_TITLES.length)],
-      oneliner:
+      highlights:
         mode === 'realistic' && hasPlantedTagToday
           ? `${plantedPhrase.charAt(0).toUpperCase() + plantedPhrase.slice(1)} made the difference.`
-          : SAMPLE_ONELINERS[Math.floor(rand() * SAMPLE_ONELINERS.length)],
-      stickerId: STICKERS[Math.floor(rand() * STICKERS.length)],
-      overallRating,
-      memorability,
-      mode: dayFormMode,
-      expandedMore: false,
+          : SAMPLE_HIGHLIGHTS[Math.floor(rand() * SAMPLE_HIGHLIGHTS.length)],
+      dayRating,
+      stickerId: STICKERS[Math.floor(visualRand() * STICKERS.length)],
+      wordItemId,
+      colorKey,
       backfilled: !isCh3 && rand() < 0.1,
       filledAt: dayTs,
+      updatedAt: dayTs,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     })
-  }
 
-  // Chapter reflections + photos for closed chapters
-  const chapterAnswers: ChapterAnswer[] = []
-  const chapEndParts = parts.filter((p) =>
-    chapEndQuestions.some((q) => q.id === p.questionId)
-  )
-  for (const chId of [chapter1Id, chapter2Id]) {
-    for (const p of chapEndParts) {
-      chapterAnswers.push({
-        id: generateUUIDv7(baseTs + chapterAnswers.length + 100),
-        chapterId: chId,
-        promptId: p.id,
-        value:
-          p.kind === 'scale'
-            ? 8
-            : 'Balanced daily habits, noticed clearer links between sleep, activity, and mood.',
-        createdAt: baseTs,
-        updatedAt: baseTs,
+    // Seed periodic QOTD entries
+    if (i % 3 === 0) {
+      const prompt = DEMO_QOTD_PROMPTS[i % DEMO_QOTD_PROMPTS.length]
+      qotdEntries.push({
+        id: generateUUIDv7(dayTs + 123),
+        date: dateStr,
+        promptText: prompt.text,
+        theme: prompt.theme,
+        answer: 'Took a pause in the evening and appreciated how steady the week felt.',
+        rerollCount: 0,
+        createdAt: dayTs,
+        updatedAt: dayTs,
       })
     }
   }
 
-  // Run Insights Engine on full generated history so Insights tab & closed frozen chapters are immediately populated
+  // Run Insights Engine on full generated history
   const analysisResult = generateInsights({
     days,
     answers,
@@ -696,7 +705,6 @@ export async function generateDemoData(
     id: generateUUIDv7(runTs),
     at: runTs,
     trigger: 'manual',
-    windowLabel: 'All Time (Demo)',
     windowStart: startDate,
     windowEnd: refDate,
     nGenerated: analysisResult.insights.length,
@@ -709,20 +717,19 @@ export async function generateDemoData(
   const toStoredInsights = (
     results: typeof analysisResult.insights,
     runId: string,
-    windowLabel: string,
     tsBase: number
   ): Insight[] =>
     results.map((ins, idx) => ({
       id: generateUUIDv7(tsBase + idx + 1),
       runId,
       signature: ins.signature,
-      windows: [windowLabel],
+      kind: ins.kind,
       payload: {
         facts: ins.facts.length > 0 ? ins.facts : [ins.headline],
         evidenceDays: ins.evidenceDays.map((e) => ({
           date: e.date,
           title: e.title,
-          oneliner: e.oneliner,
+          highlights: e.highlights,
         })),
       },
       sureness: ins.sureness,
@@ -736,21 +743,51 @@ export async function generateDemoData(
   const storedInsights = toStoredInsights(
     analysisResult.insights.slice(0, 30),
     initialRun.id,
-    analysisResult.windowLabel || 'All Time (Demo)',
     runTs
   )
+
+  const makeReflectionBlocks = (ts: number): ReflectionBlock[] => [
+    {
+      id: generateUUIDv7(ts + 1),
+      kind: 'preset',
+      presetKey: 'learned',
+      title: 'What I learned this chapter',
+      text: 'Balanced daily habits, noticed clearer links between sleep, activity, and mood.',
+      order: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    },
+    {
+      id: generateUUIDv7(ts + 2),
+      kind: 'custom',
+      title: 'Note for the next chapter',
+      text: 'Keep evenings unhurried and preserve consistent sleep timing.',
+      order: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    },
+  ]
+
+  const formSnapshotStart = {
+    sections,
+    questions,
+    parts,
+    libraries: allLibraries,
+  }
 
   const ch1Days = days.filter((d) => d.date >= ch1Start && d.date <= ch1End)
   const ch1Dates = new Set(ch1Days.map((d) => d.date))
   const ch1Answers = answers.filter((a) => ch1Dates.has(a.date))
   const ch1Links = answerLinks.filter((l) => ch1Dates.has(l.date))
+  const ch1Qotd = qotdEntries.filter((q) => q.date >= ch1Start && q.date <= ch1End)
 
   const ch2Days = days.filter((d) => d.date >= ch2Start && d.date <= ch2End)
   const ch2Dates = new Set(ch2Days.map((d) => d.date))
   const ch2Answers = answers.filter((a) => ch2Dates.has(a.date))
   const ch2Links = answerLinks.filter((l) => ch2Dates.has(l.date))
+  const ch2Qotd = qotdEntries.filter((q) => q.date >= ch2Start && q.date <= ch2End)
 
-  const chapter1Base: Chapter = {
+  const chapter1: Chapter = {
     id: chapter1Id,
     title: 'Chapter 1: Foundations',
     summary: 'Establishing steady daily rhythms, reflections, and baseline metrics.',
@@ -760,11 +797,14 @@ export async function generateDemoData(
     status: 'closed',
     themeId: 'cutesy',
     characterId: 'white-cat',
-    photos: [makeDemoPhotoBlob()],
+    backCoverText: 'The chapter where small daily habits quietly took root.',
+    reflections: { version: 1, blocks: makeReflectionBlocks(baseTs + 100) },
+    formSnapshotStart,
     closedAt: new Date(ch1End).getTime() + 3600000,
     createdAt: baseTs,
     updatedAt: baseTs,
   }
+
   const ch1Insights = generateInsights({
     days: ch1Days,
     answers: ch1Answers,
@@ -775,20 +815,9 @@ export async function generateDemoData(
     cycles,
     options: { bar: 6.5, minShow: 15, minN: 5, maxTests: 1500 },
   })
-  chapter1Base.frozen = buildFrozenChapter({
-    chapter: chapter1Base,
-    days: ch1Days,
-    answers: ch1Answers,
-    answerLinks: ch1Links,
-    sections,
-    questions,
-    parts,
-    libraries,
-    items: allItems,
-    insights: toStoredInsights(ch1Insights.insights.slice(0, 12), initialRun.id, 'Chapter 1', runTs + 100),
-  })
+  const ch1StoredInsights = toStoredInsights(ch1Insights.insights.slice(0, 12), initialRun.id, runTs + 100)
 
-  const chapter2Base: Chapter = {
+  const chapter2: Chapter = {
     id: chapter2Id,
     title: 'Chapter 2: Momentum',
     summary: 'Tracking deep focus, sleep quality, and habits across a full cycle.',
@@ -798,11 +827,14 @@ export async function generateDemoData(
     status: 'closed',
     themeId: 'clay',
     characterId: 'cookie-man',
-    photos: [makeDemoPhotoBlob()],
+    backCoverText: 'Finding calm structure in busy weeks.',
+    reflections: { version: 1, blocks: makeReflectionBlocks(baseTs + 28 * 86400000 + 100) },
+    formSnapshotStart,
     closedAt: new Date(ch2End).getTime() + 3600000,
     createdAt: baseTs + 28 * 86400000,
     updatedAt: baseTs + 28 * 86400000,
   }
+
   const ch2Insights = generateInsights({
     days: ch2Days,
     answers: ch2Answers,
@@ -813,18 +845,7 @@ export async function generateDemoData(
     cycles,
     options: { bar: 6.5, minShow: 15, minN: 5, maxTests: 1500 },
   })
-  chapter2Base.frozen = buildFrozenChapter({
-    chapter: chapter2Base,
-    days: ch2Days,
-    answers: ch2Answers,
-    answerLinks: ch2Links,
-    sections,
-    questions,
-    parts,
-    libraries,
-    items: allItems,
-    insights: toStoredInsights(ch2Insights.insights.slice(0, 12), initialRun.id, 'Chapter 2', runTs + 200),
-  })
+  const ch2StoredInsights = toStoredInsights(ch2Insights.insights.slice(0, 12), initialRun.id, runTs + 200)
 
   const chapter3: Chapter = {
     id: chapter3Id,
@@ -834,24 +855,127 @@ export async function generateDemoData(
     status: 'open',
     themeId: 'cutesy',
     characterId: 'white-cat',
+    reflections: { version: 1, blocks: makeReflectionBlocks(baseTs + 56 * 86400000 + 100) },
+    formSnapshotStart,
     createdAt: baseTs + 56 * 86400000,
     updatedAt: baseTs + 56 * 86400000,
   }
 
-  // Persist atomically inside a transaction preserving active form schema
+  // Book picks for chapters 1, 2, 3
+  const bookPicks: BookPick[] = []
+  const addPicksForChapter = (chId: string, chDays: Day[], chQotd: QotdEntry[], chIns: Insight[]) => {
+    let order = 0
+    for (const d of chDays.filter((x) => x.highlights).slice(0, 3)) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'highlight',
+        ref: d.date,
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
+    if (chQotd[0]) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'qotd',
+        ref: chQotd[0].id,
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
+    if (chIns[0]) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'insight',
+        ref: chIns[0].id,
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
+  }
+
+  const ch3Days = days.filter((d) => d.chapterId === chapter3Id)
+  const ch3Qotd = qotdEntries.filter((q) => q.date >= ch3Start)
+  addPicksForChapter(chapter1Id, ch1Days, ch1Qotd, ch1StoredInsights)
+  addPicksForChapter(chapter2Id, ch2Days, ch2Qotd, ch2StoredInsights)
+  addPicksForChapter(chapter3Id, ch3Days, ch3Qotd, storedInsights)
+
+  const frozen1: ChapterFrozen = buildFrozenChapter({
+    chapter: chapter1,
+    days: ch1Days,
+    answers: ch1Answers,
+    answerLinks: ch1Links,
+    sections,
+    questions,
+    parts,
+    libraries: allLibraries,
+    items: allItems,
+    insights: ch1StoredInsights,
+    qotdEntries: ch1Qotd,
+    bookPicks: bookPicks.filter((p) => p.chapterId === chapter1Id),
+  })
+
+  const frozen2: ChapterFrozen = buildFrozenChapter({
+    chapter: chapter2,
+    days: ch2Days,
+    answers: ch2Answers,
+    answerLinks: ch2Links,
+    sections,
+    questions,
+    parts,
+    libraries: allLibraries,
+    items: allItems,
+    insights: ch2StoredInsights,
+    qotdEntries: ch2Qotd,
+    bookPicks: bookPicks.filter((p) => p.chapterId === chapter2Id),
+  })
+
+  const chapterPhotos: ChapterPhoto[] = [
+    {
+      id: generateUUIDv7(baseTs + 7001),
+      chapterId: chapter1Id,
+      blob: makeDemoPhotoBlob(),
+      order: 0,
+      caption: 'Chapter 1 cover memory',
+      isCover: true,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7002),
+      chapterId: chapter2Id,
+      blob: makeDemoPhotoBlob(),
+      order: 0,
+      caption: 'Chapter 2 cover memory',
+      isCover: true,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+  ]
+
   await db.runBypassingClosedGuard(() =>
     db.transaction(
       'rw',
       [
+        db.libraries,
         db.items,
         db.chapters,
         db.days,
         db.answers,
         db.answerLinks,
         db.cycles,
-        db.chapterAnswers,
         db.runs,
         db.insights,
+        db.qotdEntries,
+        db.bookPicks,
+        db.chapterPhotos,
+        db.chapterFrozen,
       ],
       async () => {
         await Promise.all([
@@ -860,20 +984,27 @@ export async function generateDemoData(
           db.answers.clear(),
           db.answerLinks.clear(),
           db.cycles.clear(),
-          db.chapterAnswers.clear(),
           db.runs.clear(),
           db.insights.clear(),
+          db.qotdEntries.clear(),
+          db.bookPicks.clear(),
+          db.chapterPhotos.clear(),
+          db.chapterFrozen.clear(),
         ])
 
+        if (createdLibraries.length > 0) await db.libraries.bulkPut(createdLibraries)
         if (createdItems.length > 0) await db.items.bulkPut(createdItems)
-        await db.chapters.bulkPut([chapter1Base, chapter2Base, chapter3])
+        await db.chapters.bulkPut([chapter1, chapter2, chapter3])
         if (days.length > 0) await db.days.bulkPut(days)
         if (answers.length > 0) await db.answers.bulkPut(answers)
         if (answerLinks.length > 0) await db.answerLinks.bulkPut(answerLinks)
         if (cycles.length > 0) await db.cycles.bulkPut(cycles)
-        if (chapterAnswers.length > 0) await db.chapterAnswers.bulkPut(chapterAnswers)
         await db.runs.put(initialRun)
         if (storedInsights.length > 0) await db.insights.bulkPut(storedInsights)
+        if (qotdEntries.length > 0) await db.qotdEntries.bulkPut(qotdEntries)
+        if (bookPicks.length > 0) await db.bookPicks.bulkPut(bookPicks)
+        if (chapterPhotos.length > 0) await db.chapterPhotos.bulkPut(chapterPhotos)
+        await db.chapterFrozen.bulkPut([frozen1, frozen2])
       }
     )
   )
@@ -887,10 +1018,13 @@ export async function generateDemoData(
     answerLinksCount: answerLinks.length,
     cyclesCount: cycles.length,
     insightsCount: storedInsights.length,
+    qotdCount: qotdEntries.length,
+    bookPicksCount: bookPicks.length,
+    photosCount: chapterPhotos.length,
     planted: {
       primaryOutcomeKey: primaryOutcome
         ? `${primaryOutcome.questionId}.${primaryOutcome.id}`
-        : 'day.overallRating',
+        : 'derived.dayRating',
       secondaryOutcomeKey: secondaryOutcome
         ? `${secondaryOutcome.questionId}.${secondaryOutcome.id}`
         : undefined,

@@ -1,7 +1,13 @@
+import type { ColorKey } from '../core/colors'
+
 /**
- * Data model types according to TRD Section 3.
- * Every entity (except Day and Setting) contains `{ id: UUID, createdAt, updatedAt, deletedAt? }`.
+ * Data model types for Trinqle v2 (schemaVersion 2).
+ * Every entity (except Day, Setting, and ChapterFrozen) contains `{ id: UUID, createdAt, updatedAt, deletedAt? }`.
  */
+
+export const WORDS_LIBRARY_ID = 'lib_words'
+export const WORDS_LIBRARY_NAME = 'Words'
+export const CURRENT_SCHEMA_VERSION = 2
 
 export interface BaseRecord {
   id: string
@@ -10,27 +16,27 @@ export interface BaseRecord {
   deletedAt?: number
 }
 
-export type SectionScope = 'daily' | 'weekly' | 'chapterEnd'
-
 export interface Section extends BaseRecord {
   name: string
   icon: string
   order: number
-  scope: SectionScope
   validFrom?: string | null
   validTo?: string | null
 }
 
 export interface ShowWhenRule {
+  // Answer-based condition
   partId?: string
-  op: 'eq' | 'truthy' | 'in'
+  op?: 'eq' | 'truthy' | 'in'
   value?: unknown
+  // Cycle condition
   cycleActive?: boolean
-}
-
-export interface QuestionSchedule {
+  // Date-based conditions (exactly one condition per rule)
   weekdays?: number[] // 0 = Sunday .. 6 = Saturday
-  chapterEnd?: boolean
+  chapterDay?: { from: 'start' | 'end'; days: number[] } // 1-indexed
+  monthDays?: number[] // 1..31 (clamped to month length)
+  yearDate?: { month: number; day: number } // month 1..12, day 1..31
+  date?: string // YYYY-MM-DD (once)
 }
 
 export interface Question extends BaseRecord {
@@ -40,9 +46,7 @@ export interface Question extends BaseRecord {
   icon?: string
   order: number
   repeats: boolean
-  special?: 'cycle'
   showWhen?: ShowWhenRule
-  schedule?: QuestionSchedule
   validFrom?: string | null
   validTo?: string | null
 }
@@ -50,12 +54,21 @@ export interface Question extends BaseRecord {
 export type PartKind = 'yesno' | 'scale' | 'number' | 'text' | 'timerange' | 'library'
 export type PartLevel = 'core' | 'extra'
 
+export type PartTracking =
+  | { mode: 'yesno'; want: 'yes' | 'no' }
+  | { mode: 'compare'; op: 'gte' | 'lte' | 'eq'; value: number }
+  | { mode: 'duration'; op: 'gte' | 'lte' | 'eq'; minutes: number }
+  | { mode: 'window'; start: string; end: string; toleranceMin: number }
+
+export interface YesNoConfig {
+  tracking?: PartTracking
+}
+
 export interface ScaleConfig {
-  min: number
-  max: number
-  step: number
-  display: 'stars' | 'slider'
+  display: 'stars' | 'slider' | 'blocks' | 'faces'
+  divisions: number
   icon?: string
+  tracking?: PartTracking
 }
 
 export interface NumberConfig {
@@ -64,6 +77,7 @@ export interface NumberConfig {
   max?: number
   step?: number
   aggregate?: 'sum' | 'mean'
+  tracking?: PartTracking
 }
 
 export interface TextConfig {
@@ -72,6 +86,7 @@ export interface TextConfig {
 
 export interface TimeRangeConfig {
   snapMinutes?: number
+  tracking?: PartTracking
 }
 
 export interface LibraryConfig {
@@ -81,6 +96,7 @@ export interface LibraryConfig {
 }
 
 export type PartConfig =
+  | YesNoConfig
   | ScaleConfig
   | NumberConfig
   | TextConfig
@@ -95,6 +111,9 @@ export interface Part extends BaseRecord {
   order: number
   level: PartLevel
   gate?: boolean
+  showWhen?: ShowWhenRule
+  showOnCycle?: boolean
+  showInCalendar?: boolean
   config: PartConfig
   validFrom?: string | null
   validTo?: string | null
@@ -112,22 +131,21 @@ export interface Item extends BaseRecord {
   mergedInto?: string
 }
 
-export type Memorability = 0 | 1 | 2 | 3 // normal (0), notable (1), outstanding (2), star (3)
-export type EntryMode = 'quick' | 'full'
+export type DayRating = 1 | 2 | 3 | 4 | 5
 
 export interface Day {
   date: string // Primary Key YYYY-MM-DD
   chapterId: string
   title?: string
-  oneliner?: string
+  highlights?: string
+  dayRating?: DayRating
   stickerId?: string
-  overallRating?: number
-  memorability: Memorability
-  mode: EntryMode
-  expandedMore: boolean
+  wordItemId?: string
+  colorKey?: ColorKey
   backfilled: boolean
   filledAt: number
   editedAt?: number
+  updatedAt: number
   tz: string
   deletedAt?: number
 }
@@ -167,16 +185,32 @@ export interface Cycle extends BaseRecord {
   endDate?: string
 }
 
-export interface ChapterAnswer extends BaseRecord {
-  chapterId: string
-  promptId: string // Part ID or custom prompt ID
-  value: AnswerValue
+export interface ReflectionBlock {
+  id: string
+  kind: 'preset' | 'custom' | 'answer'
+  presetKey?: string
+  title: string
+  text: string
+  source?: {
+    date: string
+    partId: string
+    questionLabel: string
+  }
+  order: number
+  createdAt: number
+  updatedAt: number
 }
 
-export interface CustomPrompt {
-  id: string
-  label: string
-  type: 'text' | 'scale'
+export interface ChapterReflections {
+  version: 1
+  blocks: ReflectionBlock[]
+}
+
+export interface FormSnapshotData {
+  sections: Section[]
+  questions: Question[]
+  parts: Part[]
+  libraries: Library[]
 }
 
 export interface FrozenChartModel {
@@ -188,24 +222,128 @@ export interface FrozenChartModel {
   rendererVersion: number
 }
 
-export interface FrozenChapter {
-  formSnapshot: {
-    sections: Section[]
-    questions: Question[]
-    parts: Part[]
-    libraries: Library[]
-  }
-  dashboard: FrozenChartModel[]
-  insights: unknown[]
+export interface QotdEntry extends BaseRecord {
+  date: string // Unique YYYY-MM-DD
+  promptText: string
+  theme: string
+  answer?: string | null
+  rerollCount: number
+}
+
+export interface SavedChartSpec {
+  chartType: 'yesno' | 'scale_number' | 'timerange' | 'text' | 'library_part' | 'library_item' | 'line' | 'scatter' | 'polar_clock' | 'day_lines'
+  partId?: string
+  questionId?: string
+  libraryId?: string
+  itemId?: string
+  outcomeKey?: string
+  factorKey?: string
+  lag?: number
+  range?: 'chapter' | 'all' | 'custom'
+  startDate?: string
+  endDate?: string
+  filters?: Record<string, unknown>
+}
+
+export interface SavedChart extends BaseRecord {
+  kind: 'premade' | 'custom'
+  title?: string
+  spec: SavedChartSpec
+  starred: boolean
+  onHome: boolean
+  homeOrder?: number
+}
+
+export type BookPickType = 'highlight' | 'qotd' | 'insight' | 'chart'
+
+export interface BookPick extends BaseRecord {
+  chapterId: string
+  type: BookPickType
+  ref: string | SavedChartSpec // day date, qotd entry id, insight id, or chart spec
+  order: number
+}
+
+export interface ChapterPhoto extends BaseRecord {
+  chapterId: string
+  blob: Blob
+  order: number
+  caption?: string
+  isCover: boolean
+}
+
+export interface FrozenFormDiffItem {
+  kind: 'section' | 'question' | 'part'
+  id: string
+  label: string
+  change: 'added' | 'retired' | 'modified'
+}
+
+export interface FrozenDayIdentifierStrip {
+  date: string
+  title?: string
+  dayRating?: DayRating
+  stickerId?: string
+  wordText?: string
+  colorKey?: ColorKey
+}
+
+export interface FrozenDayLineSession {
+  partId: string
+  label: string
+  startMinutes: number
+  endMinutes: number
+}
+
+export interface FrozenDayLine {
+  date: string
+  sessions: FrozenDayLineSession[]
+}
+
+export interface ChapterFrozen {
+  chapterId: string // Primary Key
+  schemaVersion: number
+  rendererVersion: number
+  title?: string
+  summary?: string
+  startDate: string
+  endDate: string
   themeId: string
   characterId: string
-  stats?: Record<string, unknown>
-  metadata: {
+  bookThemeId?: string
+  backCoverText?: string
+  overviewStats: {
     daysFilled: number
-    quickCount: number
-    fullCount: number
-    memorableCount: number
+    totalDays: number
+    completionRate: number
+    avgDayRating?: number
+    metricStats: Record<string, {
+      metricKey: string
+      n: number
+      mean: number
+      median: number
+      min: number
+      max: number
+      fillRate: number
+    }>
   }
+  daysPerRating: Record<DayRating, number>
+  highlights: Array<{
+    date: string
+    title?: string
+    highlights: string
+    dayRating?: DayRating
+    stickerId?: string
+  }>
+  qotdEntries: QotdEntry[]
+  reflections: ReflectionBlock[]
+  insights: Insight[]
+  charts: FrozenChartModel[]
+  dayStrip: FrozenDayIdentifierStrip[]
+  dayLines: FrozenDayLine[]
+  formSnapshotStart: FormSnapshotData
+  formSnapshotEnd: FormSnapshotData
+  formDiff: FrozenFormDiffItem[]
+  themeTokens: Record<string, unknown>
 }
 
 export type ChapterStatus = 'open' | 'closed'
@@ -219,9 +357,10 @@ export interface Chapter extends BaseRecord {
   status: ChapterStatus
   themeId: string
   characterId: string
-  customPrompts?: CustomPrompt[]
-  photos?: Blob[]
-  frozen?: FrozenChapter
+  bookThemeId?: string
+  backCoverText?: string
+  reflections?: ChapterReflections
+  formSnapshotStart?: FormSnapshotData
   closedAt?: number
 }
 
@@ -236,7 +375,6 @@ export interface Baseline extends BaseRecord {
 export interface Run extends BaseRecord {
   at: number
   trigger: 'sunday' | 'manual'
-  windowLabel: string
   windowStart: string
   windowEnd: string
   nGenerated: number
@@ -247,10 +385,10 @@ export interface Run extends BaseRecord {
 export interface Insight extends BaseRecord {
   runId: string
   signature: string
-  windows: string[]
+  kind: 'numeric' | 'text'
   payload: {
     facts: string[]
-    evidenceDays: { date: string; title?: string; oneliner?: string }[]
+    evidenceDays: { date: string; title?: string; highlights?: string }[]
   }
   sureness: number
   surprise: number
@@ -286,7 +424,6 @@ export interface FormPack {
     name: string
     icon: string
     order: number
-    scope: SectionScope
   }[]
   questions: {
     id: string
@@ -296,9 +433,7 @@ export interface FormPack {
     icon?: string
     order: number
     repeats: boolean
-    special?: 'cycle'
     showWhen?: ShowWhenRule
-    schedule?: QuestionSchedule
     parts: {
       id: string
       kind: PartKind
@@ -306,6 +441,9 @@ export interface FormPack {
       order: number
       level: PartLevel
       gate?: boolean
+      showWhen?: ShowWhenRule
+      showOnCycle?: boolean
+      showInCalendar?: boolean
       config: PartConfig
     }[]
   }[]

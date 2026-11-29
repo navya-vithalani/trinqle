@@ -24,12 +24,14 @@ import {
 } from '../../data/repositories'
 import { runInsightsAsync } from '../../core/engine/workerClient'
 import { buildDailyMetricsTable } from '../../core/metrics/calculator'
+import { dayRatingToEngineScore } from '../../core/colors'
 import { mannWhitneyU, spearmanCorrelation, mean } from '../../core/engine/stats'
 import { addDays } from '../../core/logicalDay'
-import type { Run, Insight, Chapter, Day, Answer, Question, Part, AnswerLink, Item } from '../../data/types'
+import type { Run, Insight, Chapter, ChapterFrozen, Day, Answer, Question, Part, AnswerLink, Item } from '../../data/types'
 
 interface InsightsScreenProps {
   frozenChapter?: Chapter
+  frozenData?: ChapterFrozen
   onExitArchive?: () => void
   onNavigateToProfileBrowse?: (date: string) => void
 }
@@ -40,6 +42,7 @@ type AnalysisWindow = 'all' | 'chapter' | '4weeks' | 'week'
 
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   frozenChapter,
+  frozenData,
   onExitArchive,
   onNavigateToProfileBrowse,
 }) => {
@@ -66,7 +69,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     items: Item[]
   } | null>(null)
   const [exploreDriverKey, setExploreDriverKey] = useState<string>('')
-  const [exploreOutcomeKey, setExploreOutcomeKey] = useState<string>('derived.overallRating')
+  const [exploreOutcomeKey, setExploreOutcomeKey] = useState<string>('derived.dayRating')
   const [exploreLag, setExploreLag] = useState<number>(0)
 
   const insightRepo = new InsightRepository()
@@ -85,7 +88,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     setIsLoading(true)
     try {
       if (frozenChapter) {
-        const archivedInsights = (frozenChapter.frozen?.insights || []) as Insight[]
+        const archivedInsights = (frozenData?.insights || []) as Insight[]
         setRuns([])
         setSelectedRun(null)
         setInsights(archivedInsights)
@@ -170,19 +173,15 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       const sortedAll = [...allDays].sort((a, b) => a.date.localeCompare(b.date))
       const latestDate = sortedAll[sortedAll.length - 1].date
       let filteredDays = sortedAll
-      let windowLabel: string | undefined
 
       if (analysisWindow === 'week') {
         const cutoff = addDays(latestDate, -6)
         filteredDays = sortedAll.filter((d) => d.date >= cutoff)
-        windowLabel = `Last 7 days (${cutoff} to ${latestDate})`
       } else if (analysisWindow === '4weeks') {
         const cutoff = addDays(latestDate, -27)
         filteredDays = sortedAll.filter((d) => d.date >= cutoff)
-        windowLabel = `Last 4 weeks (${cutoff} to ${latestDate})`
       } else if (analysisWindow === 'chapter' && openChap) {
         filteredDays = sortedAll.filter((d) => d.chapterId === openChap.id)
-        windowLabel = `${openChap.title || 'Open chapter'} (${openChap.startDate} to ${latestDate})`
       }
 
       if (filteredDays.length === 0) {
@@ -205,7 +204,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           minShow: 20,
           minN: 5,
           maxTests: 50000,
-          windowLabel,
           discardedSignatures,
         },
       })
@@ -214,7 +212,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       const runData: Omit<Run, 'id' | 'createdAt' | 'updatedAt'> = {
         at: Date.now(),
         trigger,
-        windowLabel: result.windowLabel,
         windowStart: result.windowStart,
         windowEnd: result.windowEnd,
         nGenerated: result.nGenerated,
@@ -225,14 +222,14 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       const insightsData = result.insights.map((cand) => ({
         runId: '', // populated in repository
         signature: cand.signature,
-        windows: [result.windowLabel],
+        kind: cand.kind,
         payload: {
           headline: cand.headline,
           facts: cand.facts,
           evidenceDays: cand.evidenceDays.map((e) => ({
             date: e.date,
             title: e.title,
-            oneliner: e.oneliner,
+            highlights: e.highlights,
           })),
         },
         sureness: cand.sureness,
@@ -413,7 +410,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
               >
                 {runs.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {new Date(r.at).toLocaleDateString()} ({r.windowLabel || r.trigger}) - {r.nAboveBar} above bar
+                    {new Date(r.at).toLocaleDateString()} ({r.trigger}) - {r.nAboveBar} above bar
                   </option>
                 ))}
               </select>
@@ -548,7 +545,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             const payload = ins.payload as {
               headline?: string
               facts: string[]
-              evidenceDays?: Array<{ date: string; title?: string; oneliner?: string }>
+              evidenceDays?: Array<{ date: string; title?: string; highlights?: string }>
             }
             const evidenceDays = payload.evidenceDays || []
 
@@ -659,9 +656,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                                 </span>
                               )}
                             </div>
-                            {ed.oneliner && (
+                            {ed.highlights && (
                               <p className="text-[11px] text-[var(--color-ink-soft)] italic truncate">
-                                "{ed.oneliner}"
+                                "{ed.highlights}"
                               </p>
                             )}
                           </div>
@@ -761,16 +758,10 @@ const ExploreWorkbench: React.FC<ExploreWorkbenchProps> = ({
   const driverOptions: SeriesOption[] = []
   const outcomeOptions: SeriesOption[] = [
     {
-      key: 'derived.overallRating',
-      label: 'Overall Day Rating (/10)',
+      key: 'derived.dayRating',
+      label: 'Day Rating (0..10)',
       kind: 'numeric',
-      values: dates.map((d) => dayByDate.get(d)?.overallRating ?? null),
-    },
-    {
-      key: 'derived.memorability',
-      label: 'Day Memorability (0..3)',
-      kind: 'numeric',
-      values: dates.map((d) => dayByDate.get(d)?.memorability ?? null),
+      values: dates.map((d) => dayRatingToEngineScore(dayByDate.get(d)?.dayRating)),
     },
   ]
 

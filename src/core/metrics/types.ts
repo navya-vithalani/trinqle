@@ -1,4 +1,4 @@
-import type { PartKind } from '../../data/types'
+import type { DayRating, PartKind } from '../../data/types'
 
 export type MetricKind = 'done' | 'value' | 'minutes' | 'hourBins' | 'written' | 'words' | 'count'
 
@@ -62,8 +62,7 @@ export interface JournalTextEntry {
   partLabel: string
   text: string
   wordCount: number
-  memorability?: number
-  overallRating?: number
+  dayRating?: DayRating
 }
 
 export interface LibraryItemUsage {
@@ -87,27 +86,22 @@ export interface ItemDayAppearance {
   dayTitle?: string
   questionLabel: string
   partLabel: string
-  mode: 'quick' | 'full'
-  rating?: number
+  dayRating?: DayRating
 }
 
-export interface MemorabilityStats {
-  normalCount: number
-  notableCount: number
-  outstandingCount: number
-  starCount: number
+export interface DayRatingStats {
+  counts: Record<DayRating, number>
   totalRatedDays: number
-  avgRating: number
-  starTimeline: Array<{ date: string; title?: string; rating?: number }>
+  avgRating: number // 1..5 average
+  avgEngineScore: number // 0..10 average
+  greatDaysTimeline: Array<{ date: string; title?: string; dayRating: DayRating }>
 }
 
 export interface DailyMetricRow {
   date: string
   chapterId?: string
   dayTitle?: string
-  mode?: 'quick' | 'full'
-  overallRating?: number
-  memorability?: number
+  dayRating?: DayRating
   values: Record<string, number | null> // metricKey -> number or null if missing
   texts: Record<string, string> // metricKey -> text
   hourBins: Record<string, number[]> // metricKey -> 24 bins

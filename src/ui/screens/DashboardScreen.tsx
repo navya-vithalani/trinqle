@@ -35,7 +35,7 @@ import {
   calculateScaleNumberStats,
   calculateTimeRangeStats,
   calculateLibraryStats,
-  calculateMemorabilityStats,
+  calculateDayRatingStats,
   extractJournalEntries,
 } from '../../core/metrics'
 import type {
@@ -217,9 +217,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     })
   }, [filteredDays, filteredAnswers, questions, parts, selectedSectionId, searchQuery])
 
-  // Memorability & Rating summary
-  const memorabilityStats = useMemo(() => {
-    return calculateMemorabilityStats(filteredDays)
+  // STOPGAP: Day rating summary (removed in Feature 9)
+  const dayRatingStats = useMemo(() => {
+    return calculateDayRatingStats(filteredDays)
   }, [filteredDays])
 
   // Filtered metrics definitions based on partKindFilter, selectedSectionId, and search query
@@ -468,11 +468,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       ) : (
         /* Questions View */
         <div className="space-y-4">
-          {/* Highlights & Memorability Card */}
+          {/* STOPGAP: Day rating card (removed in Feature 9) */}
           {(partKindFilter === 'all' || partKindFilter === 'scale_number') &&
-            memorabilityStats.totalRatedDays > 0 && (
+            dayRatingStats.totalRatedDays > 0 && (
               <MemorabilityCard
-                stats={memorabilityStats}
+                stats={dayRatingStats}
                 onNavigateToDay={onNavigateToProfileBrowse}
               />
             )}

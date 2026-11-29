@@ -8,20 +8,22 @@ import {
   Flame,
   BookOpen,
   FileText,
-  Award,
 } from 'lucide-react'
-import type { Chapter, FrozenChartModel } from '../../data/types'
+import type { Chapter, ChapterFrozen, FrozenChartModel } from '../../data/types'
 
 interface FrozenDashboardViewProps {
   chapter: Chapter
+  frozen?: ChapterFrozen
   onExitArchive: () => void
 }
 
+// STOPGAP: Archive mode removed in Feature 19
 export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
   chapter,
+  frozen,
   onExitArchive,
 }) => {
-  const chartModels: FrozenChartModel[] = chapter.frozen?.dashboard || []
+  const chartModels: FrozenChartModel[] = frozen?.charts || []
 
   return (
     <div className="space-y-4 pb-20">
@@ -298,41 +300,6 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
                     <span className="font-bold text-[var(--color-ink)]">
                       {series.longestStreak ?? 0}d
                     </span>
-                  </div>
-                </div>
-              </div>
-            )
-          }
-
-          if (chart.type === 'memorability') {
-            const series = (chart.series[0] as any) || {}
-            return (
-              <div key={chart.chartId} className="sticker-card p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
-                    <Award size={16} className="text-[var(--color-accent)]" />
-                    {series.name || 'Memorability & Rating'}
-                  </h3>
-                  <span className="text-xs font-bold text-[var(--color-accent)]">
-                    Avg {series.avgRating ?? 0}/10 ({series.totalRatedDays ?? 0}d)
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-2 text-center text-xs py-1.5 px-2 rounded-xl bg-[var(--color-bg)]">
-                  <div>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block">Normal</span>
-                    <span className="font-bold text-[var(--color-ink)]">{series.normalCount ?? 0}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block">Notable</span>
-                    <span className="font-bold text-[var(--color-ink)]">{series.notableCount ?? 0}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block">Outst.</span>
-                    <span className="font-bold text-[var(--color-ink)]">{series.outstandingCount ?? 0}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block">Star</span>
-                    <span className="font-bold text-[var(--color-accent)]">{series.starCount ?? 0}</span>
                   </div>
                 </div>
               </div>

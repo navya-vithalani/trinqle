@@ -1,12 +1,14 @@
 import React from 'react'
 import { Award, Star, Calendar } from 'lucide-react'
-import type { MemorabilityStats } from '../../core/metrics/types'
+import type { DayRatingStats } from '../../core/metrics/types'
+import { DAY_RATING_LABELS } from '../../core/colors'
 
 interface MemorabilityCardProps {
-  stats: MemorabilityStats
+  stats: DayRatingStats
   onNavigateToDay?: (date: string) => void
 }
 
+// STOPGAP: Card removed in Feature 9 (Dashboard redesign)
 export const MemorabilityCard: React.FC<MemorabilityCardProps> = ({
   stats,
   onNavigateToDay,
@@ -20,47 +22,35 @@ export const MemorabilityCard: React.FC<MemorabilityCardProps> = ({
           </span>
           <h3 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
             <Award size={16} className="text-amber-500 shrink-0" />
-            Memorability & Rating
+            Day Ratings Summary
           </h3>
         </div>
         <div className="text-right">
           <div className="text-base font-extrabold text-[var(--color-accent)]">
-            {stats.avgRating > 0 ? `${stats.avgRating}/10` : '-'}
+            {stats.avgRating > 0 ? `${stats.avgRating}/5` : '-'}
           </div>
           <div className="text-[10px] text-[var(--color-ink-soft)]">Avg rating</div>
         </div>
       </div>
 
-      {/* 4-level memorability pill counts */}
-      <div className="grid grid-cols-4 gap-1.5 text-center">
-        <div className="p-2 rounded-xl bg-[var(--color-bg)]">
-          <div className="text-xs font-bold text-[var(--color-ink)]">{stats.normalCount}</div>
-          <div className="text-[9px] text-[var(--color-ink-soft)]">Normal</div>
-        </div>
-        <div className="p-2 rounded-xl bg-[var(--color-bg)]">
-          <div className="text-xs font-bold text-blue-500">{stats.notableCount}</div>
-          <div className="text-[9px] text-[var(--color-ink-soft)]">Notable</div>
-        </div>
-        <div className="p-2 rounded-xl bg-[var(--color-bg)]">
-          <div className="text-xs font-bold text-purple-500">{stats.outstandingCount}</div>
-          <div className="text-[9px] text-[var(--color-ink-soft)]">Outstanding</div>
-        </div>
-        <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30">
-          <div className="text-xs font-bold text-amber-500 flex items-center justify-center gap-0.5">
-            <Star size={11} fill="currentColor" /> {stats.starCount}
+      {/* 5-level rating counts */}
+      <div className="grid grid-cols-5 gap-1.5 text-center">
+        {([1, 2, 3, 4, 5] as const).map((r) => (
+          <div key={r} className="p-2 rounded-xl bg-[var(--color-bg)]">
+            <div className="text-xs font-bold text-[var(--color-ink)]">{stats.counts[r]}</div>
+            <div className="text-[9px] text-[var(--color-ink-soft)]">{DAY_RATING_LABELS[r]}</div>
           </div>
-          <div className="text-[9px] text-amber-600 font-medium">Star days</div>
-        </div>
+        ))}
       </div>
 
-      {/* Star Timeline */}
-      {stats.starTimeline.length > 0 && (
+      {/* Great Days Timeline */}
+      {stats.greatDaysTimeline.length > 0 && (
         <div className="space-y-1.5 pt-1">
           <span className="text-[10px] font-bold text-[var(--color-ink-soft)] flex items-center gap-1">
-            <Star size={11} className="text-amber-500" /> Star day moments
+            <Star size={11} className="text-amber-500" /> Great days
           </span>
           <div className="space-y-1 max-h-36 overflow-y-auto">
-            {stats.starTimeline.map((item, idx) => (
+            {stats.greatDaysTimeline.map((item, idx) => (
               <div
                 key={idx}
                 onClick={() => onNavigateToDay?.(item.date)}
@@ -75,11 +65,9 @@ export const MemorabilityCard: React.FC<MemorabilityCardProps> = ({
                     {item.title}
                   </span>
                 </div>
-                {item.rating !== undefined && (
-                  <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">
-                    {item.rating}/10
-                  </span>
-                )}
+                <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">
+                  {DAY_RATING_LABELS[item.dayRating]}
+                </span>
               </div>
             ))}
           </div>

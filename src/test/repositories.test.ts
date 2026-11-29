@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { TrinqleDB } from '../data/db'
 import { ChapterRepository, DayRepository, SettingsRepository } from '../data/repositories'
 import { deleteAllData } from '../data/reset'
-import type { Day, Answer, FrozenChapter } from '../data/types'
+import type { Day, Answer, ChapterFrozen } from '../data/types'
 
 describe('Repositories & Closed Chapter Write Protection', () => {
   let testDb: TrinqleDB
@@ -32,12 +32,11 @@ describe('Repositories & Closed Chapter Write Protection', () => {
       date,
       chapterId: chapter.id,
       title: 'Great day',
-      oneliner: 'Lots accomplished',
-      memorability: 1,
-      mode: 'quick',
-      expandedMore: false,
+      highlights: 'Lots accomplished',
+      dayRating: 4,
       backfilled: false,
       filledAt: Date.now(),
+      updatedAt: Date.now(),
       tz: 'UTC',
     }
 
@@ -73,13 +72,28 @@ describe('Repositories & Closed Chapter Write Protection', () => {
       title: 'Chapter 1',
     })
 
-    const frozenMock: FrozenChapter = {
-      formSnapshot: { sections: [], questions: [], parts: [], libraries: [] },
-      dashboard: [],
-      insights: [],
+    const frozenMock: ChapterFrozen = {
+      chapterId: chapter.id,
+      schemaVersion: 2,
+      rendererVersion: 1,
+      title: 'Closed Chapter 1',
+      startDate: chapter.startDate,
+      endDate: '2026-09-28',
       themeId: 'cutesy',
       characterId: 'white-cat',
-      metadata: { daysFilled: 25, quickCount: 20, fullCount: 5, memorableCount: 3 },
+      overviewStats: { daysFilled: 25, totalDays: 28, completionRate: 89, metricStats: {} },
+      daysPerRating: { 1: 0, 2: 2, 3: 10, 4: 10, 5: 3 },
+      highlights: [],
+      qotdEntries: [],
+      reflections: [],
+      insights: [],
+      charts: [],
+      dayStrip: [],
+      dayLines: [],
+      formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
+      formSnapshotEnd: { sections: [], questions: [], parts: [], libraries: [] },
+      formDiff: [],
+      themeTokens: {},
     }
 
     // 2. Close chapter
@@ -89,11 +103,10 @@ describe('Repositories & Closed Chapter Write Protection', () => {
     const dayInClosedChapter: Day = {
       date: '2026-09-15',
       chapterId: chapter.id,
-      memorability: 0,
-      mode: 'quick',
-      expandedMore: false,
+      dayRating: 3,
       backfilled: false,
       filledAt: Date.now(),
+      updatedAt: Date.now(),
       tz: 'UTC',
     }
 

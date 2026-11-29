@@ -43,7 +43,7 @@ describe('Form Engine (Phase 2)', () => {
       label: 'Weekend Reflection',
       order: 3,
       repeats: false,
-      schedule: { weekdays: [0, 6] }, // Sun, Sat
+      showWhen: { weekdays: [0, 6] }, // Sun, Sat
       createdAt: 0,
       updatedAt: 0,
     },
@@ -57,7 +57,7 @@ describe('Form Engine (Phase 2)', () => {
       label: 'Mood rating',
       order: 0,
       level: 'core',
-      config: { min: 0, max: 10, step: 0.5, display: 'slider' },
+      config: { display: 'slider', divisions: 10 },
       createdAt: 0,
       updatedAt: 0,
     },
@@ -146,13 +146,12 @@ describe('Form Engine (Phase 2)', () => {
     expect(isQuestionVisible(mockQuestions[3], snapshot, [], '2026-10-18', false)).toBe(true)
   })
 
-  it('filters visible questions in Quick mode vs Full mode', () => {
-    // In Quick mode without expandedMore, only questions with at least one core part are included
-    const quickQs = visibleQuestions(snapshot, '2026-10-15', 'quick', [], false, false)
-    expect(quickQs.map((q) => q.id)).toContain('q_mood')
-    expect(quickQs.map((q) => q.id)).toContain('q_study')
+  it('filters visible questions and evaluates showWhen rules', () => {
+    const qs = visibleQuestions(snapshot, '2026-10-15', [], false)
+    expect(qs.map((q) => q.id)).toContain('q_mood')
+    expect(qs.map((q) => q.id)).toContain('q_study')
     // q_conditional is hidden because study_did is not truthy
-    expect(quickQs.map((q) => q.id)).not.toContain('q_conditional')
+    expect(qs.map((q) => q.id)).not.toContain('q_conditional')
   })
 
   it('enforces gate completeness rule: sibling core parts required ONLY when gate is on', () => {
@@ -181,7 +180,7 @@ describe('Form Engine (Phase 2)', () => {
       },
     ]
 
-    const resGateOff = checkCompleteness(snapshot, '2026-10-15', 'quick', answersGateOff, false)
+    const resGateOff = checkCompleteness(snapshot, '2026-10-15', answersGateOff, false)
     expect(resGateOff.complete).toBe(true)
     expect(resGateOff.missingPartIds).toEqual([])
 
@@ -209,7 +208,7 @@ describe('Form Engine (Phase 2)', () => {
       },
     ]
 
-    const resGateOn = checkCompleteness(snapshot, '2026-10-15', 'quick', answersGateOnMissingTime, false)
+    const resGateOn = checkCompleteness(snapshot, '2026-10-15', answersGateOnMissingTime, false)
     expect(resGateOn.complete).toBe(false)
     expect(resGateOn.missingPartIds).toContain('p_study_time')
 
@@ -228,7 +227,7 @@ describe('Form Engine (Phase 2)', () => {
       },
     ]
 
-    const resGateOnFilled = checkCompleteness(snapshot, '2026-10-15', 'quick', answersGateOnFilled, false)
+    const resGateOnFilled = checkCompleteness(snapshot, '2026-10-15', answersGateOnFilled, false)
     // Note: q_conditional is now visible because p_study_did is true, so p_cond_text is required
     expect(resGateOnFilled.missingPartIds).toContain('p_cond_text')
 
@@ -246,7 +245,7 @@ describe('Form Engine (Phase 2)', () => {
         updatedAt: 0,
       },
     ]
-    const resFinal = checkCompleteness(snapshot, '2026-10-15', 'quick', answersAllFilled, false)
+    const resFinal = checkCompleteness(snapshot, '2026-10-15', answersAllFilled, false)
     expect(resFinal.complete).toBe(true)
   })
 
@@ -339,7 +338,7 @@ describe('Form Engine (Phase 2)', () => {
           label: 'Vividness',
           order: 1,
           level: 'core' as const,
-          config: { min: 1, max: 10, step: 1, display: 'slider' },
+          config: { display: 'slider', divisions: 10 },
           createdAt: 0,
           updatedAt: 0,
         },
@@ -347,7 +346,7 @@ describe('Form Engine (Phase 2)', () => {
     }
 
     // 1. Blank gate -> missing p_sleep_gate only (not p_sleep_time, p_dream_gate, p_dream_vivid)
-    const resBlank = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', 'quick', [], false)
+    const resBlank = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', [], false)
     expect(resBlank.complete).toBe(false)
     expect(resBlank.missingPartIds).toEqual(['p_sleep_gate'])
 
@@ -355,7 +354,7 @@ describe('Form Engine (Phase 2)', () => {
     const gateNo: Answer[] = [
       { id: 'a1', date: '2026-10-15', questionId: 'q_sleep', partId: 'p_sleep_gate', instance: 0, value: false, createdAt: 0, updatedAt: 0 },
     ]
-    const resNo = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', 'quick', gateNo, false)
+    const resNo = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', gateNo, false)
     expect(resNo.complete).toBe(true)
     expect(resNo.missingPartIds).toEqual([])
 
@@ -363,7 +362,7 @@ describe('Form Engine (Phase 2)', () => {
     const gateYes: Answer[] = [
       { id: 'a1', date: '2026-10-15', questionId: 'q_sleep', partId: 'p_sleep_gate', instance: 0, value: true, createdAt: 0, updatedAt: 0 },
     ]
-    const resYes = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', 'quick', gateYes, false)
+    const resYes = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', gateYes, false)
     expect(resYes.complete).toBe(false)
     expect(resYes.missingPartIds).toContain('p_sleep_time')
     expect(resYes.missingPartIds).toContain('p_dream_gate')
@@ -375,7 +374,7 @@ describe('Form Engine (Phase 2)', () => {
       { id: 'a2', date: '2026-10-15', questionId: 'q_sleep', partId: 'p_sleep_time', instance: 0, value: { start: '23:00', end: '07:00', crossesMidnight: true }, createdAt: 0, updatedAt: 0 },
       { id: 'a3', date: '2026-10-15', questionId: 'q_dream', partId: 'p_dream_gate', instance: 0, value: false, createdAt: 0, updatedAt: 0 },
     ]
-    const resSubNo = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', 'quick', subGateNo, false)
+    const resSubNo = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', subGateNo, false)
     expect(resSubNo.complete).toBe(true)
 
     // 5. Sub-question gate = true -> p_dream_vivid now required
@@ -384,7 +383,7 @@ describe('Form Engine (Phase 2)', () => {
       { id: 'a2', date: '2026-10-15', questionId: 'q_sleep', partId: 'p_sleep_time', instance: 0, value: { start: '23:00', end: '07:00', crossesMidnight: true }, createdAt: 0, updatedAt: 0 },
       { id: 'a3', date: '2026-10-15', questionId: 'q_dream', partId: 'p_dream_gate', instance: 0, value: true, createdAt: 0, updatedAt: 0 },
     ]
-    const resSubYes = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', 'quick', subGateYes, false)
+    const resSubYes = checkCompleteness(gatedWithSubSnapshot, '2026-10-15', subGateYes, false)
     expect(resSubYes.complete).toBe(false)
     expect(resSubYes.missingPartIds).toEqual(['p_dream_vivid'])
   })

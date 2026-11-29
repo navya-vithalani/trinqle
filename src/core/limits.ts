@@ -1,10 +1,10 @@
 /**
- * Central character limits for all open text fields (S8).
+ * Central character limits for all open text fields.
  * Shared by UI inputs, repository writes, and form-pack / ZIP validators.
  */
 export const LIMITS = {
   DAY_TITLE: 80,
-  DAY_ONELINER: 5000,
+  DAY_HIGHLIGHTS: 5000,
   SHORT_TEXT: 500,
   LONG_TEXT: 5000,
   CHAPTER_NAME: 60,
@@ -15,7 +15,10 @@ export const LIMITS = {
   LIBRARY_NAME: 60,
   LIBRARY_ITEM_NAME: 60,
   USER_NAME: 60,
-  CUSTOM_PROMPT_LABEL: 100,
+  REFLECTION_TITLE: 80,
+  REFLECTION_TEXT: 1500,
+  MAX_REFLECTION_BLOCKS: 30,
+  BACK_COVER_TEXT: 400,
   UNIT_LABEL: 30,
   STICKER_NAME: 32,
 } as const

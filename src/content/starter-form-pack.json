@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "kind": "form-pack",
   "name": "Starter pack (disposable)",
   "aliases": {
@@ -162,43 +162,37 @@
       "id": "s_activities",
       "name": "Things I do",
       "icon": "list-checks",
-      "order": 1,
-      "scope": "daily"
+      "order": 1
     },
     {
       "id": "s_routine",
       "name": "Routine",
       "icon": "sun-moon",
-      "order": 2,
-      "scope": "daily"
+      "order": 2
     },
     {
       "id": "s_inner",
       "name": "Inner state",
       "icon": "heart",
-      "order": 3,
-      "scope": "daily"
+      "order": 3
     },
     {
       "id": "s_outside",
       "name": "Outside world",
       "icon": "map-pin",
-      "order": 4,
-      "scope": "daily"
+      "order": 4
     },
     {
       "id": "s_weekly",
       "name": "Weekly review",
       "icon": "calendar-days",
-      "order": 5,
-      "scope": "weekly"
+      "order": 5
     },
     {
       "id": "s_chapter",
       "name": "Chapter reflection",
       "icon": "sprout",
-      "order": 6,
-      "scope": "chapterEnd"
+      "order": 6
     }
   ],
   "questions": [
@@ -255,10 +249,8 @@
           "label": "Focus",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -325,10 +317,8 @@
           "label": "Focus",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -442,10 +432,8 @@
           "label": "Intensity",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -529,10 +517,8 @@
           "label": "Sleep quality",
           "level": "core",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         }
       ]
@@ -560,10 +546,8 @@
           "label": "How vivid",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -806,10 +790,8 @@
           "label": "How bad",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -841,61 +823,6 @@
       ]
     },
     {
-      "id": "q_period",
-      "sectionId": "s_routine",
-      "label": "Period",
-      "icon": "droplets",
-      "order": 8,
-      "repeats": false,
-      "special": "cycle",
-      "parts": [
-        {
-          "id": "p_period_flow",
-          "kind": "scale",
-          "label": "Flow",
-          "level": "extra",
-          "config": {
-            "min": 0,
-            "max": 5,
-            "step": 1,
-            "display": "stars"
-          }
-        },
-        {
-          "id": "p_period_pain",
-          "kind": "scale",
-          "label": "Pain",
-          "level": "extra",
-          "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
-          }
-        },
-        {
-          "id": "p_period_symptoms",
-          "kind": "library",
-          "label": "Symptoms",
-          "level": "extra",
-          "config": {
-            "libraryId": "lib_symptoms",
-            "multi": true,
-            "creatable": true
-          }
-        },
-        {
-          "id": "p_period_note",
-          "kind": "text",
-          "label": "Notes",
-          "level": "extra",
-          "config": {
-            "multiline": true
-          }
-        }
-      ]
-    },
-    {
       "id": "q_state",
       "sectionId": "s_inner",
       "label": "How I feel",
@@ -909,10 +836,8 @@
           "label": "Mood",
           "level": "core",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -921,10 +846,8 @@
           "label": "Happiness",
           "level": "core",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -933,10 +856,8 @@
           "label": "Confidence",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -945,10 +866,8 @@
           "label": "Energy",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -957,10 +876,8 @@
           "label": "Stress",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         }
       ]
@@ -1063,10 +980,8 @@
           "label": "How was it",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -1133,10 +1048,8 @@
           "label": "How much I enjoyed it",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -1175,10 +1088,8 @@
           "label": "How it felt",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -1259,11 +1170,6 @@
       "icon": "calendar-days",
       "order": 1,
       "repeats": false,
-      "schedule": {
-        "weekdays": [
-          0
-        ]
-      },
       "parts": [
         {
           "id": "p_weekly_well",
@@ -1289,13 +1195,16 @@
           "label": "Week overall",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         }
-      ]
+      ],
+      "showWhen": {
+        "weekdays": [
+          0
+        ]
+      }
     },
     {
       "id": "q_reflect",
@@ -1304,9 +1213,6 @@
       "icon": "sprout",
       "order": 1,
       "repeats": false,
-      "schedule": {
-        "chapterEnd": true
-      },
       "parts": [
         {
           "id": "p_ref_working",
@@ -1377,10 +1283,8 @@
           "label": "How aligned do I feel with my goals?",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         },
         {
@@ -1389,13 +1293,19 @@
           "label": "How satisfied am I with life overall?",
           "level": "extra",
           "config": {
-            "min": 0,
-            "max": 10,
-            "step": 0.1,
-            "display": "slider"
+            "display": "slider",
+            "divisions": 10
           }
         }
-      ]
+      ],
+      "showWhen": {
+        "chapterDay": {
+          "from": "end",
+          "days": [
+            1
+          ]
+        }
+      }
     }
   ]
 }

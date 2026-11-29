@@ -19,6 +19,7 @@ const REASON_LABELS: Record<SnapshotReason, string> = {
   before_import_replace: 'Before Import Replace',
   before_chapter_close: 'Before Chapter Close',
   before_health_fix: 'Before Health Check Fix',
+  before_schema_upgrade: 'Before Schema Upgrade',
   manual: 'Manual Snapshot',
 }
 

@@ -53,6 +53,7 @@ import {
   getChapterProgress,
 } from '../../core/chapters'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
+import { DAY_RATING_LABELS } from '../../core/colors'
 import { CharacterStage } from '../components/CharacterStage'
 import { UnifiedCalendarCard } from '../components/UnifiedCalendarCard'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
@@ -175,12 +176,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setIsChapterGateOpen(true)
     }
 
-    // 2. Form existence & reflections progress
-    const [allSecs, allQs, allParts, existingChapAnswers, loadedCustomStickers] = await Promise.all([
+    // 2. Form existence & reflections progress (STOPGAP: replaced in Feature 17)
+    const [allSecs, loadedCustomStickers] = await Promise.all([
       formRepo.getSections(todayStr),
-      formRepo.getQuestions(todayStr),
-      formRepo.getParts(todayStr),
-      chapterRepo.getChapterAnswers(chapter.id),
       loadCustomStickerItems(),
     ])
     setCustomStickers(loadedCustomStickers)
@@ -189,23 +187,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const totalDaysCount = await db.days.count()
     setIsCompletelyEmpty(allSecs.length === 0 && totalDaysCount === 0 && allChapters.length <= 1)
 
-    const chapEndSecIds = new Set(allSecs.filter((s) => s.scope === 'chapterEnd').map((s) => s.id))
-    const chapEndQs = allQs.filter((q) => chapEndSecIds.has(q.sectionId) || q.schedule?.chapterEnd)
-    const chapEndQIds = new Set(chapEndQs.map((q) => q.id))
-    const chapEndParts = allParts.filter((p) => chapEndQIds.has(p.questionId))
-    const totalPrompts = chapEndParts.length + (chapter.customPrompts?.length || 0)
-    const validPromptIds = new Set([
-      ...chapEndParts.map((p) => p.id),
-      ...(chapter.customPrompts || []).map((cp) => cp.id),
-    ])
-    const answeredPrompts = existingChapAnswers.filter(
-      (ca) =>
-        validPromptIds.has(ca.promptId) &&
-        ca.value !== undefined &&
-        ca.value !== null &&
-        ca.value !== ''
-    ).length
-    setReflectionProgress({ answered: answeredPrompts, total: totalPrompts })
+    const blocks = chapter.reflections?.blocks || []
+    const answeredPrompts = blocks.filter((b) => b.text.trim().length > 0).length
+    setReflectionProgress({ answered: answeredPrompts, total: blocks.length })
 
     // 3. Today & chapter days
     const entry = await dayRepo.getDay(todayStr)
@@ -386,7 +370,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     : undefined
 
   const ambientMood: 'normal' | 'sleepy' | 'excited' =
-    todayDay?.memorability === 3 || loggingStreak >= 7
+    todayDay?.dayRating === 5 || loggingStreak >= 7
       ? 'excited'
       : !windowOpen || now.getHours() >= 1 && now.getHours() < 6
         ? 'sleepy'
@@ -617,12 +601,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[var(--color-ink)] truncate">
-                    {todayDay.title || todayDay.oneliner || 'Tonight logged'}
+                    {todayDay.title || todayDay.highlights || 'Tonight logged'}
                   </p>
                   <div className="flex items-center space-x-1.5 text-[10px] text-[var(--color-ink-soft)]">
-                    <span className="capitalize font-semibold">{todayDay.mode} mode</span>
-                    {todayDay.overallRating !== undefined && (
-                      <span>· {todayDay.overallRating.toFixed(1)}/10</span>
+                    <span className="font-semibold">Logged</span>
+                    {todayDay.dayRating !== undefined && (
+                      <span>· {DAY_RATING_LABELS[todayDay.dayRating]}</span>
                     )}
                     {todayDay.editedAt && <span>· Edited</span>}
                   </div>

@@ -111,7 +111,9 @@ describe('Chapter Lifecycle & Gates (Phase 3)', () => {
 
     expect(closedChapter.status).toBe('closed')
     expect(closedChapter.closedAt).toBeDefined()
-    expect(closedChapter.frozen).toBeDefined()
+    const frozen = await repo.getChapterFrozen(closedChapter.id)
+    expect(frozen).toBeDefined()
+    expect(frozen?.schemaVersion).toBe(2)
     expect(closedChapter.title).toBe('Chapter 1: Completed Journey')
 
     // Next chapter starts day after previous chapter's end date (2026-10-29)

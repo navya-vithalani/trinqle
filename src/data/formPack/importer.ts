@@ -1,6 +1,15 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
-import type { FormPack, Section, Question, Part, Library, Item } from '../types'
+import {
+  WORDS_LIBRARY_ID,
+  WORDS_LIBRARY_NAME,
+  type FormPack,
+  type Section,
+  type Question,
+  type Part,
+  type Library,
+  type Item,
+} from '../types'
 import { validateFormPack } from './validator'
 import { generateUUIDv7 } from '../../core/ids'
 
@@ -33,11 +42,26 @@ export async function importFormPack(
 
   await db.transaction('rw', [db.sections, db.questions, db.parts, db.libraries, db.items, db.settings], async () => {
     if (mode === 'replace') {
+      const wordsItems = await db.items.where('libraryId').equals(WORDS_LIBRARY_ID).toArray()
       await db.sections.clear()
       await db.questions.clear()
       await db.parts.clear()
       await db.libraries.clear()
       await db.items.clear()
+      if (wordsItems.length > 0) {
+        await db.items.bulkPut(wordsItems)
+      }
+    }
+
+    // Always ensure reserved Words library exists
+    const existingWords = await db.libraries.get(WORDS_LIBRARY_ID)
+    if (!existingWords) {
+      await db.libraries.put({
+        id: WORDS_LIBRARY_ID,
+        name: WORDS_LIBRARY_NAME,
+        createdAt: now,
+        updatedAt: now,
+      })
     }
 
     // 1. Process Libraries and Items
@@ -55,7 +79,6 @@ export async function importFormPack(
       }
 
       for (const itemName of libDef.items) {
-        // Find if item exists in this library
         const existingItem = await db.items
           .where('libraryId')
           .equals(libDef.id)
@@ -85,7 +108,6 @@ export async function importFormPack(
           name: secDef.name,
           icon: secDef.icon || 'folder',
           order: secDef.order ?? 0,
-          scope: secDef.scope || 'daily',
           createdAt: now,
           updatedAt: now,
         }
@@ -106,9 +128,7 @@ export async function importFormPack(
           icon: qDef.icon,
           order: qDef.order ?? 0,
           repeats: qDef.repeats ?? false,
-          special: qDef.special,
           showWhen: qDef.showWhen,
-          schedule: qDef.schedule,
           createdAt: now,
           updatedAt: now,
         }
@@ -127,6 +147,9 @@ export async function importFormPack(
             order: pDef.order ?? 0,
             level: pDef.level ?? 'core',
             gate: pDef.gate,
+            showWhen: pDef.showWhen,
+            showOnCycle: pDef.showOnCycle,
+            showInCalendar: pDef.showInCalendar,
             config: pDef.config ?? {},
             createdAt: now,
             updatedAt: now,

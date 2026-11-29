@@ -52,10 +52,12 @@ describe('Form-Driven Seeded Demo Data Generator (1D)', () => {
     const chapters = await db.chapters.orderBy('startDate').toArray()
     expect(chapters).toHaveLength(3)
     expect(chapters[0].status).toBe('closed')
-    expect(chapters[0].frozen?.dashboard.length).toBeGreaterThan(0)
-    expect(chapters[0].photos?.length).toBeGreaterThanOrEqual(1)
+    const ch0Frozen = await db.chapterFrozen.get(chapters[0].id)
+    const ch0Photos = await db.chapterPhotos.where('chapterId').equals(chapters[0].id).toArray()
+    expect(ch0Frozen?.charts.length).toBeGreaterThan(0)
+    expect(ch0Photos.length).toBeGreaterThanOrEqual(1)
     expect(chapters[1].status).toBe('closed')
-    expect(chapters[1].frozen).toBeDefined()
+    expect(await db.chapterFrozen.get(chapters[1].id)).toBeDefined()
     expect(chapters[2].status).toBe('open')
 
     const analysis = await collectAnalysisForDb(db)
@@ -84,11 +86,11 @@ describe('Form-Driven Seeded Demo Data Generator (1D)', () => {
 
   it('respects a custom synthetic form (gates & midnight time ranges) and stays quiet on null runs', async () => {
     const customPack: FormPack = {
-      formatVersion: 1,
+      formatVersion: 2,
       kind: 'form-pack',
       name: 'Custom Compact Form',
       libraries: [{ id: 'lib_c', name: 'Tags', items: ['Alpha', 'Beta', 'Gamma'] }],
-      sections: [{ id: 'sec_c', name: 'Custom', icon: 'star', order: 1, scope: 'daily' }],
+      sections: [{ id: 'sec_c', name: 'Custom', icon: 'star', order: 1 }],
       questions: [
         {
           id: 'q_custom_sleep',
@@ -146,7 +148,7 @@ describe('Form-Driven Seeded Demo Data Generator (1D)', () => {
               label: 'Score',
               order: 1,
               level: 'core',
-              config: { min: 1, max: 10, step: 1, display: 'slider' },
+              config: { display: 'slider', divisions: 10 },
             },
           ],
         },

@@ -110,12 +110,11 @@ describe('SVG Sanitizer & Search XSS Hardening (S6)', () => {
         {
           date: '2026-11-27',
           chapterId: 'ch_1',
-          mode: 'full',
           title: '<img src=x onerror="alert(1)"> & alert note',
-          memorability: 0,
-          expandedMore: false,
+          dayRating: 4,
           backfilled: false,
           filledAt: 1000,
+          updatedAt: 1000,
           tz: 'UTC',
         },
       ],
@@ -136,17 +135,33 @@ describe('SVG Sanitizer & Search XSS Hardening (S6)', () => {
       parts: [],
       libraries: [],
       items: [],
-      chapters: [],
-      chapterAnswers: [
+      chapters: [
         {
-          id: 'ca_1',
-          chapterId: 'ch_1',
-          promptId: 'pr_1',
-          value: '<svg onload=alert(1)> reflection',
+          id: 'ch_1',
+          startDate: '2026-11-01',
+          plannedEndDate: '2026-11-28',
+          status: 'open',
+          themeId: 'cutesy',
+          characterId: 'white-cat',
+          reflections: {
+            version: 1,
+            blocks: [
+              {
+                id: 'blk_1',
+                kind: 'custom',
+                order: 0,
+                title: 'Reflection',
+                text: '<svg onload=alert(1)> reflection',
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            ],
+          },
           createdAt: 1,
           updatedAt: 1,
         },
       ],
+      qotdEntries: [],
     }
 
     const hits = searchArchive(data, { query: 'alert' }).flatMap((d) => d.hits)

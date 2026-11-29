@@ -4,12 +4,10 @@ import type {
   Section,
   Question,
   Part,
-  SectionScope,
   PartKind,
   PartLevel,
   PartConfig,
   ShowWhenRule,
-  QuestionSchedule,
   Answer,
   AnswerLink,
 } from '../types'
@@ -72,7 +70,6 @@ export class FormRepository {
     name: string
     icon?: string
     order?: number
-    scope?: SectionScope
     validFrom?: string | null
   }): Promise<Section> {
     const now = Date.now()
@@ -84,7 +81,6 @@ export class FormRepository {
       name: clampText(params.name, LIMITS.SECTION_NAME),
       icon: params.icon || 'Folder',
       order,
-      scope: params.scope || 'daily',
       validFrom: params.validFrom ?? null,
       createdAt: now,
       updatedAt: now,
@@ -127,7 +123,6 @@ export class FormRepository {
     repeats?: boolean
     parentId?: string
     showWhen?: ShowWhenRule
-    schedule?: QuestionSchedule
     validFrom?: string | null
   }): Promise<Question> {
     const now = Date.now()
@@ -147,7 +142,6 @@ export class FormRepository {
       repeats: params.repeats ?? false,
       parentId: params.parentId,
       showWhen: params.showWhen,
-      schedule: params.schedule,
       validFrom: params.validFrom ?? null,
       createdAt: now,
       updatedAt: now,
@@ -206,6 +200,9 @@ export class FormRepository {
     level?: PartLevel
     order?: number
     gate?: boolean
+    showWhen?: ShowWhenRule
+    showOnCycle?: boolean
+    showInCalendar?: boolean
     config?: PartConfig
     validFrom?: string | null
   }): Promise<Part> {
@@ -225,6 +222,9 @@ export class FormRepository {
       level: params.level || 'core',
       order,
       gate: params.gate,
+      showWhen: params.showWhen,
+      showOnCycle: params.showOnCycle,
+      showInCalendar: params.showInCalendar,
       config: params.config || {},
       validFrom: params.validFrom ?? null,
       createdAt: now,

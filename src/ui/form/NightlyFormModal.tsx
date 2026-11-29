@@ -5,34 +5,20 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
-  Sparkles,
   Smile,
-  Star,
   Plus,
   Trash2,
   Droplets,
-  FolderOpen,
   Pencil,
-  Clock,
-  BookOpen,
-  Heart,
-  Activity,
-  FileText,
-  Coffee,
-  Award,
-  Zap,
-  Sun,
-  Moon,
 } from 'lucide-react'
 import type {
   Section,
   Question,
   Part,
   Day,
+  DayRating,
   Answer,
   AnswerValue,
-  EntryMode,
-  Memorability,
   AnswerLink,
   Cycle,
 } from '../../data/types'
@@ -46,6 +32,7 @@ import {
   checkOverlappingTimeRanges,
   isQuestionVisible,
 } from '../../core/formEngine'
+import { DAY_RATING_LABELS } from '../../core/colors'
 import { getStickerById, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import { generateUUIDv7 } from '../../core/ids'
 import { getLocalTimeZone } from '../../core/logicalDay'
@@ -58,25 +45,6 @@ import { TextWidget } from '../widgets/TextWidget'
 import { TimeRangeWidget } from '../widgets/TimeRangeWidget'
 import { LibraryWidget } from '../widgets/LibraryWidget'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
-
-const QUESTION_ICONS: Record<
-  string,
-  React.ComponentType<{ size?: number; className?: string }>
-> = {
-  Sparkles,
-  Clock,
-  BookOpen,
-  Heart,
-  Smile,
-  Activity,
-  FileText,
-  Coffee,
-  Award,
-  Zap,
-  Sun,
-  Moon,
-  Droplets,
-}
 
 interface NightlyFormModalProps {
   isOpen: boolean
@@ -101,18 +69,15 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   onClose,
   onSaved,
 }) => {
+  // STOPGAP: NightlyFormModal redesigned in Feature 1
   const [step, setStep] = useState<'header' | 'questions'>('header')
-  const [mode, setMode] = useState<EntryMode>('quick')
-  const [currentSectionIndex, setCurrentSectionIndex] = useState(0)
-  const [expandedMore, setExpandedMore] = useState(false)
   const [isReadOnly, setIsReadOnly] = useState<boolean>(readOnly || lockedClosed)
 
   // Day header state
   const [title, setTitle] = useState('')
-  const [oneliner, setOneliner] = useState('')
+  const [highlights, setHighlights] = useState('')
   const [stickerId, setStickerId] = useState<string | undefined>(undefined)
-  const [overallRating, setOverallRating] = useState<number | undefined>(undefined)
-  const [memorability, setMemorability] = useState<Memorability>(0)
+  const [dayRating, setDayRating] = useState<DayRating | undefined>(undefined)
   const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false)
   const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
 
@@ -160,25 +125,13 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
       ])
       setCustomStickers(customSts)
 
-      const [y, m, d] = date.split('-').map(Number)
-      const dayOfWeek = new Date(y, m - 1, d).getDay()
-
-      const nightlySections = allSecs.filter((s) => {
-        if (s.scope === 'chapterEnd') return false
-        if (s.scope === 'weekly' && dayOfWeek !== 0) return false
-        return true
-      })
-
-      const nightlySectionIds = new Set(nightlySections.map((s) => s.id))
-      const nightlyQuestions = allQs.filter((q) => nightlySectionIds.has(q.sectionId))
-
-      setSections(nightlySections)
-      setQuestions(nightlyQuestions)
+      setSections(allSecs)
+      setQuestions(allQs)
       setParts(allParts)
       setActiveCycle(cycle || null)
 
       const initSessions: Record<string, number[]> = {}
-      nightlyQuestions.forEach((q) => {
+      allQs.forEach((q) => {
         if (q.repeats) initSessions[q.id] = [0]
       })
 
@@ -186,12 +139,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
       if (existingDay) {
         setExistingDayRecord(existingDay)
         setTitle(existingDay.title || '')
-        setOneliner(existingDay.oneliner || '')
+        setHighlights(existingDay.highlights || '')
         setStickerId(existingDay.stickerId)
-        setOverallRating(existingDay.overallRating)
-        setMemorability(existingDay.memorability)
-        setMode(existingDay.mode)
-        setExpandedMore(existingDay.expandedMore)
+        setDayRating(existingDay.dayRating)
 
         const existingAnswers = await dayRepo.getAnswersForDate(date)
         const loadedAnswers: Record<string, Record<number, AnswerValue>> = {}
@@ -223,9 +173,8 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           JSON.stringify({
             answers: loadedAnswers,
             title: existingDay.title || '',
-            oneliner: existingDay.oneliner || '',
-            rating: existingDay.overallRating,
-            memorability: existingDay.memorability,
+            highlights: existingDay.highlights || '',
+            dayRating: existingDay.dayRating,
           })
         )
       } else {
@@ -246,11 +195,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           try {
             const parsed = JSON.parse(savedDraft)
             setTitle(parsed.title || '')
-            setOneliner(parsed.oneliner || '')
+            setHighlights(parsed.highlights || '')
             setStickerId(parsed.stickerId)
-            setOverallRating(parsed.overallRating)
-            setMemorability(parsed.memorability ?? 0)
-            setMode(parsed.mode || 'full')
+            setDayRating(parsed.dayRating)
             setAnswersMap(parsed.answers || {})
             if (parsed.sessions) setRepeatingSessions(parsed.sessions)
           } catch {
@@ -271,11 +218,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     const draftKey = `trinqle_draft_${date}`
     const draft = {
       title,
-      oneliner,
+      highlights,
       stickerId,
-      overallRating,
-      memorability,
-      mode,
+      dayRating,
       answers: answersMap,
       sessions: repeatingSessions,
     }
@@ -286,11 +231,9 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     isReadOnly,
     date,
     title,
-    oneliner,
+    highlights,
     stickerId,
-    overallRating,
-    memorability,
-    mode,
+    dayRating,
     answersMap,
     repeatingSessions,
   ])
@@ -321,7 +264,6 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   const completeness = checkCompleteness(
     { sections, questions, parts },
     date,
-    mode,
     currentAnswerArray,
     Boolean(activeCycle)
   )
@@ -389,16 +331,6 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     })
   }
 
-  const handleToggleCycle = async () => {
-    if (activeCycle) {
-      await cycleRepo.endCycle(activeCycle.id, date)
-      setActiveCycle(null)
-    } else {
-      const newC = await cycleRepo.startCycle(date)
-      setActiveCycle(newC)
-    }
-  }
-
   const handleSave = async () => {
     if (isReadOnly) {
       onClose()
@@ -458,9 +390,8 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     const currentSnapshotJson = JSON.stringify({
       answers: answersMap,
       title: title.trim(),
-      oneliner: oneliner.trim(),
-      rating: overallRating,
-      memorability,
+      highlights: highlights.trim(),
+      dayRating,
     })
     const hasActualChanges =
       Boolean(existingDayRecord) &&
@@ -471,15 +402,13 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
       date,
       chapterId,
       title: title.trim() || undefined,
-      oneliner: oneliner.trim() || undefined,
+      highlights: highlights.trim() || undefined,
       stickerId,
-      overallRating,
-      memorability,
-      mode,
-      expandedMore,
+      dayRating,
       backfilled: existingDayRecord ? existingDayRecord.backfilled : isBackfill,
       filledAt: existingDayRecord ? existingDayRecord.filledAt : now,
       editedAt: hasActualChanges ? now : existingDayRecord?.editedAt,
+      updatedAt: now,
       tz: getLocalTimeZone(),
     }
 
@@ -489,23 +418,11 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     onClose()
   }
 
-  const currentSection = sections[currentSectionIndex]
-  const currentSectionQuestions = questions.filter(
+  const allVisibleQuestions = questions.filter(
     (q) =>
       !q.parentId &&
-      q.sectionId === currentSection?.id &&
       isQuestionVisible(q, { sections, questions, parts }, currentAnswerArray, date, Boolean(activeCycle))
   )
-
-  const quickQuestions = questions.filter((q) => {
-    if (q.parentId) return false
-    if (!isQuestionVisible(q, { sections, questions, parts }, currentAnswerArray, date, Boolean(activeCycle))) {
-      return false
-    }
-    const qParts = parts.filter((p) => p.questionId === q.id)
-    if (expandedMore) return true
-    return qParts.some((p) => p.level === 'core')
-  })
 
   const selectedSticker = stickerId ? getStickerById(stickerId, customStickers) : undefined
 
@@ -641,27 +558,27 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                      One-liner summary
+                      Highlights
                     </label>
-                    {oneliner.length >= Math.floor(LIMITS.DAY_ONELINER * 0.85) && (
+                    {highlights.length >= Math.floor(LIMITS.DAY_HIGHLIGHTS * 0.85) && (
                       <span className="text-[10px] text-[var(--color-ink-soft)]">
-                        {oneliner.length}/{LIMITS.DAY_ONELINER}
+                        {highlights.length}/{LIMITS.DAY_HIGHLIGHTS}
                       </span>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.DAY_ONELINER}
-                    placeholder="e.g. Shipped Phase 4 and made matcha tea"
-                    value={oneliner}
+                  <textarea
+                    rows={3}
+                    maxLength={LIMITS.DAY_HIGHLIGHTS}
+                    placeholder="What happened today?"
+                    value={highlights}
                     disabled={isReadOnly}
-                    onChange={(e) => setOneliner(e.target.value)}
+                    onChange={(e) => setHighlights(e.target.value)}
                     className="w-full text-xs p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
                   />
                 </div>
               </div>
 
-              {/* Overall Rating (1 to 10 slider) */}
+              {/* STOPGAP: 5-block Day Rating (Feature 1 replaces with sticker faces) */}
               <div className="p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border border-[var(--color-line)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--color-ink)]">
@@ -669,12 +586,12 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                   </span>
                   <div className="flex items-center space-x-2">
                     <span className="text-xs font-bold text-[var(--color-accent)]">
-                      {overallRating !== undefined ? `${overallRating.toFixed(1)} / 10` : 'Unrated'}
+                      {dayRating !== undefined ? DAY_RATING_LABELS[dayRating] : 'Unrated'}
                     </span>
-                    {overallRating !== undefined && !isReadOnly && (
+                    {dayRating !== undefined && !isReadOnly && (
                       <button
                         type="button"
-                        onClick={() => setOverallRating(undefined)}
+                        onClick={() => setDayRating(undefined)}
                         className="text-[10px] text-[var(--color-ink-soft)] hover:underline"
                       >
                         Clear
@@ -682,150 +599,54 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                     )}
                   </div>
                 </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={10}
-                  step={0.5}
-                  value={overallRating ?? 5}
-                  disabled={isReadOnly}
-                  onChange={(e) => setOverallRating(parseFloat(e.target.value))}
-                  className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-[var(--color-accent)] bg-[var(--color-line)] disabled:opacity-75"
-                />
-              </div>
-
-              {/* Sticker & Memorability Picker */}
-              <div className="grid grid-cols-1 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                    Daily Sticker
-                  </label>
-                  <button
-                    type="button"
-                    disabled={isReadOnly}
-                    onClick={() => setIsStickerPickerOpen(true)}
-                    className="w-full h-12 flex items-center justify-center rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] disabled:opacity-75"
-                  >
-                    {selectedSticker ? (
-                      <div className="flex items-center space-x-2">
-                        <img
-                          src={selectedSticker.url}
-                          alt={selectedSticker.name}
-                          className="w-7 h-7 object-contain"
-                        />
-                        <span className="text-xs font-bold text-[var(--color-accent)]">
-                          {selectedSticker.name}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center space-x-1">
-                        <Smile size={16} />
-                        <span>Pick sticker</span>
-                      </div>
-                    )}
-                  </button>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                    Memorability
-                  </label>
-                  <div className="grid grid-cols-4 gap-1 h-11">
+                <div className="grid grid-cols-5 gap-1.5">
+                  {([1, 2, 3, 4, 5] as const).map((r) => (
                     <button
+                      key={r}
                       type="button"
                       disabled={isReadOnly}
-                      onClick={() => setMemorability(0)}
-                      className={`rounded-[var(--radius-m)] border text-[11px] font-semibold transition-all ${
-                        memorability === 0
+                      onClick={() => setDayRating(r)}
+                      className={`py-2 rounded-[var(--radius-m)] border text-[11px] font-semibold transition-all ${
+                        dayRating === r
                           ? 'bg-[var(--color-accent)] text-white border-transparent'
-                          : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                          : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
                       }`}
                     >
-                      Normal
+                      {DAY_RATING_LABELS[r]}
                     </button>
-                    <button
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => setMemorability(1)}
-                      className={`rounded-[var(--radius-m)] border text-[11px] font-semibold transition-all ${
-                        memorability === 1
-                          ? 'bg-blue-600 text-white border-transparent'
-                          : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      Notable
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => setMemorability(2)}
-                      className={`rounded-[var(--radius-m)] border text-[11px] font-semibold transition-all ${
-                        memorability === 2
-                          ? 'bg-indigo-600 text-white border-transparent'
-                          : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      Outst.
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => setMemorability(3)}
-                      aria-label="Star day"
-                      className={`rounded-[var(--radius-m)] border text-[11px] font-semibold flex items-center justify-center transition-all ${
-                        memorability === 3
-                          ? 'bg-amber-500 text-white border-transparent'
-                          : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      <Star
-                        size={16}
-                        className={memorability === 3 ? 'fill-white text-white drop-shadow' : 'fill-current'}
-                      />
-                    </button>
-                  </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Quick vs Full Mode Choice (PRD F2 / F2b) */}
-              <div className="space-y-1.5">
+              {/* Sticker Picker */}
+              <div className="space-y-1">
                 <label className="text-xs font-semibold text-[var(--color-ink)] block">
-                  Logging Mode
+                  Daily Sticker
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={isReadOnly}
-                    onClick={() => {
-                      setMode('quick')
-                      setCurrentSectionIndex(0)
-                    }}
-                    className={`p-2.5 rounded-[var(--radius-m)] border-2 text-left transition-all ${
-                      mode === 'quick'
-                        ? 'border-[var(--color-accent)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xs'
-                        : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block">Quick (~2 min)</span>
-                    <span className="text-[10px] opacity-80">Core questions only</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isReadOnly}
-                    onClick={() => {
-                      setMode('full')
-                      setCurrentSectionIndex(0)
-                    }}
-                    className={`p-2.5 rounded-[var(--radius-m)] border-2 text-left transition-all ${
-                      mode === 'full'
-                        ? 'border-[var(--color-accent)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xs'
-                        : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block">Full (~10 min)</span>
-                    <span className="text-[10px] opacity-80">All sections & extras</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={isReadOnly}
+                  onClick={() => setIsStickerPickerOpen(true)}
+                  className="w-full h-12 flex items-center justify-center rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] disabled:opacity-75"
+                >
+                  {selectedSticker ? (
+                    <div className="flex items-center space-x-2">
+                      <img
+                        src={selectedSticker.url}
+                        alt={selectedSticker.name}
+                        className="w-7 h-7 object-contain"
+                      />
+                      <span className="text-xs font-bold text-[var(--color-accent)]">
+                        {selectedSticker.name}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center space-x-1">
+                      <Smile size={16} />
+                      <span>Pick sticker</span>
+                    </div>
+                  )}
+                </button>
               </div>
 
               {/* Continue button */}
@@ -840,143 +661,16 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           ) : (
             /* STEP 2: QUESTIONS */
             <div className="space-y-4">
-              {/* Full mode section heading and question icons (Item 10) */}
-              {mode === 'full' && sections.length > 0 && (
-                <div className="space-y-2 pb-2">
-                  <div className="flex items-center space-x-1">
-                    {sections.map((sec, idx) => (
-                      <div
-                        key={sec.id}
-                        onClick={() => setCurrentSectionIndex(idx)}
-                        className={`h-2 flex-1 rounded-full cursor-pointer transition-colors ${
-                          idx === currentSectionIndex
-                            ? 'bg-[var(--color-accent)]'
-                            : idx < currentSectionIndex
-                              ? 'bg-[var(--color-accent)]/50'
-                              : 'bg-[var(--color-line)]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Section Heading & Question Icon Navigation (Item 10) */}
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center space-x-2">
-                      <FolderOpen size={16} className="text-[var(--color-accent)]" />
-                      <h3 className="text-sm font-extrabold text-[var(--color-ink)]">
-                        {currentSection?.name}
-                      </h3>
-                      {/* Question icon shortcuts for smooth scrolling (Item 10) */}
-                      <div className="flex items-center space-x-1 pl-1">
-                        {currentSectionQuestions.map((sq) => {
-                          const IconCmp = (sq.icon && QUESTION_ICONS[sq.icon]) || Sparkles
-                          return (
-                            <button
-                              key={sq.id}
-                              type="button"
-                              onClick={() => {
-                                document
-                                  .getElementById(`question-${sq.id}`)
-                                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                              }}
-                              title={sq.label}
-                              className="w-5 h-5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-accent)] flex items-center justify-center hover:scale-110 active:scale-90 transition-transform"
-                            >
-                              <IconCmp size={10} />
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
-                      {currentSectionIndex + 1} of {sections.length}
-                    </span>
-                  </div>
-                </div>
-              )}
-
               {/* Render Question Cards */}
               <div className="space-y-3">
-                {(mode === 'full' ? currentSectionQuestions : quickQuestions).map((q) => {
+                {allVisibleQuestions.map((q) => {
                   const qParts = parts.filter((p) => p.questionId === q.id)
                   const gatePart = qParts.find((p) => p.gate)
                   const gateValue = answersMap[gatePart?.id || '']?.[0]
                   const isGateOn = gateValue === true
 
                   const sessions = q.repeats ? repeatingSessions[q.id] || [0] : [0]
-                  const isCycleQuestion = q.special === 'cycle'
-
-                  // Menstrual cycle section strict visibility (Section 6, 3B):
-                  // Hide Period question if activeCycle is NOT active
-                  if (isCycleQuestion && !activeCycle) {
-                    return null
-                  }
-
                   const hasOverlap = overlappingQuestionIds.has(q.id)
-
-                  // Special Period question when active
-                  if (isCycleQuestion && activeCycle) {
-                    return (
-                      <div
-                        id={`question-${q.id}`}
-                        key={q.id}
-                        className="sticker-card p-4 space-y-3 border-2 border-rose-300 bg-rose-50/40"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2">
-                            <Droplets size={16} className="text-rose-600" />
-                            <h4 className="font-bold text-sm text-rose-900">{q.label}</h4>
-                          </div>
-                          {!isReadOnly && (
-                            <button
-                              type="button"
-                              onClick={handleToggleCycle}
-                              className="py-1 px-3 rounded-full bg-rose-200 text-rose-900 border border-rose-300 font-bold text-[11px] active:scale-95"
-                            >
-                              End Period
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Daily period symptoms & flow */}
-                        <div className="space-y-2 pt-2 border-t border-rose-200">
-                          {qParts.map((p) => {
-                            const val = answersMap[p.id]?.[0]
-                            return (
-                              <div key={p.id}>
-                                {p.kind === 'scale' && (
-                                  <ScaleWidget
-                                    label={p.label}
-                                    value={val as number}
-                                    disabled={isReadOnly}
-                                    config={p.config as any}
-                                    onChange={(v) => handleAnswerChange(p.id, 0, v)}
-                                  />
-                                )}
-                                {p.kind === 'library' && (
-                                  <LibraryWidget
-                                    label={p.label}
-                                    value={val as any}
-                                    disabled={isReadOnly}
-                                    config={p.config as any}
-                                    onChange={(v) => handleAnswerChange(p.id, 0, v)}
-                                  />
-                                )}
-                                {p.kind === 'text' && (
-                                  <TextWidget
-                                    label={p.label}
-                                    value={(val as string) ?? ''}
-                                    disabled={isReadOnly}
-                                    onChange={(v) => handleAnswerChange(p.id, 0, v)}
-                                  />
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    )
-                  }
 
                   const hasCorePart = qParts.some((p) => p.level === 'core')
                   const libraryParts = qParts.filter(
@@ -1117,9 +811,6 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
 
                                 {/* Other Parts (or single library part) */}
                                 {(hasMultipleLibraryParts ? otherParts : qParts.filter((p) => !p.gate))
-                                  .filter((p) =>
-                                    mode === 'quick' && !expandedMore ? p.level === 'core' : true
-                                  )
                                   .map((p) => {
                                     const val = answersMap[p.id]?.[instance]
                                     const isMissing = completeness.missingPartIds.includes(p.id)
@@ -1216,11 +907,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                                       )
                                   )
                                   .map((sq) => {
-                                    const sqParts = parts
-                                      .filter((sp) => sp.questionId === sq.id)
-                                      .filter((sp) =>
-                                        mode === 'quick' && !expandedMore ? sp.level === 'core' : true
-                                      )
+                                    const sqParts = parts.filter((sp) => sp.questionId === sq.id)
                                     if (sqParts.length === 0) return null
                                     const sqGate = sqParts.find((sp) => sp.gate)
                                     const sqGateOn = !sqGate || answersMap[sqGate.id]?.[instance] === true
@@ -1368,20 +1055,6 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                 })}
               </div>
 
-              {/* Quick Mode Expander */}
-              {mode === 'quick' && (
-                <div className="text-center pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedMore(!expandedMore)}
-                    className="text-xs font-semibold text-[var(--color-accent)] hover:underline inline-flex items-center space-x-1"
-                  >
-                    <Sparkles size={13} />
-                    <span>{expandedMore ? 'Show fewer questions' : 'More questions (show extras)'}</span>
-                  </button>
-                </div>
-              )}
-
               {/* Forgot to log period start quick-action chip (Section 6, 3B) */}
               {!activeCycle && !isReadOnly && (
                 <div className="flex justify-end pt-1">
@@ -1408,41 +1081,14 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
             <div className="flex items-center space-x-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (mode === 'full' && currentSectionIndex > 0) {
-                    setCurrentSectionIndex(currentSectionIndex - 1)
-                  } else {
-                    setStep('header')
-                  }
-                }}
+                onClick={() => setStep('header')}
                 className="py-2.5 px-4 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-xs text-[var(--color-ink)] flex items-center space-x-1 active:scale-95"
               >
                 <ChevronLeft size={16} />
                 <span>Back</span>
               </button>
 
-              {mode === 'full' && currentSectionIndex < sections.length - 1 ? (
-                <>
-                  {existingDayRecord && !isReadOnly && (
-                    <button
-                      type="button"
-                      disabled={!completeness.complete}
-                      onClick={handleSave}
-                      className="py-2.5 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-accent)] text-[var(--color-accent)] font-bold text-xs bg-[var(--color-surface)] active:scale-95 disabled:opacity-50"
-                    >
-                      Save
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSectionIndex(currentSectionIndex + 1)}
-                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-semibold text-xs flex items-center justify-center space-x-1 sticker-button"
-                  >
-                    <span>Next section</span>
-                    <ChevronRight size={16} />
-                  </button>
-                </>
-              ) : isReadOnly ? (
+              {isReadOnly ? (
                 <button
                   type="button"
                   onClick={onClose}

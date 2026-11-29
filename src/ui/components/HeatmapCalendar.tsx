@@ -2,7 +2,7 @@ import React from 'react'
 import { addDays } from '../../core/logicalDay'
 import { calculateChapterDuration } from '../../core/chapters'
 import type { Chapter, Day } from '../../data/types'
-import { Star, Triangle } from 'lucide-react'
+import { Star } from 'lucide-react'
 
 interface HeatmapCalendarProps {
   chapter: Chapter
@@ -79,11 +79,7 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
         <div className="flex items-center space-x-2.5">
           <span className="flex items-center space-x-1">
             <Star size={10} className="fill-amber-400 text-amber-500" />
-            <span>Starred</span>
-          </span>
-          <span className="flex items-center space-x-1">
-            <Triangle size={9} className="fill-indigo-400 text-indigo-500" />
-            <span>Outstanding</span>
+            <span>Great (5)</span>
           </span>
         </div>
       </div>
@@ -110,16 +106,13 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
             bgClass =
               'bg-[var(--color-bg)]/40 border border-dashed border-[var(--color-line)] text-[var(--color-ink-soft)] opacity-40'
           } else if (day) {
+            // STOPGAP: replaced by quantile fill share & added-later split in Feature 11
             if (day.backfilled) {
-              // Dedicated distinct Backfill color (Item 26)
               bgClass =
                 'bg-amber-500 border-2 border-amber-600 text-white font-bold shadow-xs'
-            } else if (day.mode === 'full') {
-              bgClass =
-                'bg-[var(--color-accent)] border-2 border-[var(--color-accent)] text-white font-bold shadow-xs'
             } else {
               bgClass =
-                'bg-[var(--color-accent)]/25 border-2 border-[var(--color-accent)]/50 text-[var(--color-ink)] font-semibold'
+                'bg-[var(--color-accent)] border-2 border-[var(--color-accent)] text-white font-bold shadow-xs'
             }
           }
 
@@ -135,18 +128,12 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
             >
               <span className="text-[11px] leading-tight">{dayNumber}</span>
 
-              {/* Distinct Markings: Star (3) vs. Outstanding (2) */}
+              {/* STOPGAP: Day rating marker until Feature 11 */}
               <div className="flex items-center space-x-0.5 absolute bottom-0.5">
-                {day?.memorability === 3 && (
+                {day?.dayRating === 5 && (
                   <Star
                     size={8}
                     className="text-amber-200 fill-amber-200 drop-shadow-xs"
-                  />
-                )}
-                {day?.memorability === 2 && (
-                  <Triangle
-                    size={7}
-                    className="text-indigo-200 fill-indigo-200 drop-shadow-xs"
                   />
                 )}
               </div>

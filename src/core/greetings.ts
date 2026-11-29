@@ -194,7 +194,7 @@ export async function buildGreetingContext(
     const found = allDays.find((d) => d.date === dStr)
     if (!found) {
       missedDaysLast3++
-    } else if (found.memorability > 0) {
+    } else if ((found.dayRating ?? 0) >= 4) {
       memorableDayLast3 = true
     }
   }

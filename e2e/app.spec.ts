@@ -66,12 +66,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await timeInputs.nth(1).fill('23:59')
     await page.getByRole('button', { name: 'Home' }).click()
 
-    // Open nightly form & fill Day Header in Quick mode
+    // Open nightly form & fill Day Header
     await page.getByRole('button', { name: /Fill tonight/i }).click()
     const titleInput = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
     await expect(titleInput).toBeVisible()
     await titleInput.fill('Quiet evening check-in')
-    await page.getByRole('button', { name: /Quick/i }).click()
     await page.getByRole('button', { name: /Continue to questions/i }).first().click()
 
     // Test repeating session carousel containment (F2) on Sleep

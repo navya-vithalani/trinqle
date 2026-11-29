@@ -28,9 +28,9 @@ export const TextJournalCard: React.FC<TextJournalCardProps> = ({
             <span className="text-[10px] font-medium text-[var(--color-accent)] px-2 py-0.5 rounded-full bg-[var(--color-accent)]/10">
               {entry.questionLabel} • {entry.partLabel}
             </span>
-            {entry.memorability === 3 && (
+            {entry.dayRating === 5 && (
               <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500 text-[10px] font-bold">
-                <Star size={10} fill="currentColor" /> Star
+                <Star size={10} fill="currentColor" /> Great
               </span>
             )}
           </div>

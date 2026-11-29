@@ -1243,7 +1243,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                           {d.date}
                         </span>
                         <span className="text-[11px] text-[var(--color-ink-soft)] truncate block max-w-[200px]">
-                          {d.title || d.oneliner || 'No headline recorded'}
+                          {d.title || d.highlights || 'No headline recorded'}
                         </span>
                       </div>
                       <div className="flex items-center space-x-2">
