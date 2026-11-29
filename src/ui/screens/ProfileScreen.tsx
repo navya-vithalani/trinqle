@@ -67,7 +67,6 @@ import {
 } from '../../core/fullBackup'
 import { RecoveryModal } from '../components/RecoveryModal'
 import { DataHealthModal } from '../components/DataHealthModal'
-import { exportFormPack } from '../../data/formPack/exporter'
 import { importFormPack } from '../../data/formPack/importer'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { FormEditorScreen } from '../editor/FormEditorScreen'
@@ -370,23 +369,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       showToast(msg)
     } finally {
       setIsTestingPush(false)
-    }
-  }
-
-  const handleExportFormPack = async () => {
-    try {
-      const pack = await exportFormPack()
-      const json = JSON.stringify(pack, null, 2)
-      const blob = new Blob([json], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'trinqle-form-pack.json'
-      a.click()
-      URL.revokeObjectURL(url)
-      showToast('Form pack exported!')
-    } catch {
-      showToast('Failed to export form pack')
     }
   }
 
@@ -1017,15 +999,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           >
             <Upload size={14} className="text-[var(--color-accent)]" />
             <span>Restore / Import</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportFormPack}
-            className="flex items-center justify-center space-x-1.5 py-2 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] active:scale-95 transition-all"
-          >
-            <Download size={14} className="text-[var(--color-accent2)]" />
-            <span>Export pack</span>
           </button>
 
           <button

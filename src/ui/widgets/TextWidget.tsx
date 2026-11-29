@@ -7,6 +7,7 @@ interface TextWidgetProps {
   onChange: (val: string) => void
   placeholder?: string
   disabled?: boolean
+  multiline?: boolean
   maxLength?: number
   isCore?: boolean
   isPulsing?: boolean
@@ -18,7 +19,8 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
   onChange,
   placeholder = 'Write a note...',
   disabled,
-  maxLength = LIMITS.LONG_TEXT,
+  multiline = false,
+  maxLength = multiline ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT,
   isCore,
   isPulsing,
 }) => {
@@ -37,15 +39,27 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
           </span>
         )}
       </div>
-      <textarea
-        rows={2}
-        value={value}
-        maxLength={maxLength}
-        disabled={disabled}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full text-xs text-[var(--color-ink)] bg-[var(--color-surface)] rounded-[var(--radius-s)] p-2.5 border border-[var(--color-line)] resize-none focus:outline-none focus:border-[var(--color-accent)] leading-relaxed"
-      />
+      {multiline ? (
+        <textarea
+          rows={4}
+          value={value}
+          maxLength={maxLength}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full text-xs text-[var(--color-ink)] bg-[var(--color-surface)] rounded-[var(--radius-s)] p-2.5 border border-[var(--color-line)] resize-none focus:outline-none focus:border-[var(--color-accent)] leading-relaxed"
+        />
+      ) : (
+        <input
+          type="text"
+          value={value}
+          maxLength={maxLength}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full h-9 text-xs text-[var(--color-ink)] bg-[var(--color-surface)] rounded-[var(--radius-s)] px-2.5 border border-[var(--color-line)] focus:outline-none focus:border-[var(--color-accent)]"
+        />
+      )}
     </div>
   )
 }

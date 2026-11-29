@@ -59,6 +59,7 @@ export function useNightlyForm({
 }: UseNightlyFormParams) {
   const [step, setStep] = useState<'header' | 'questions'>('header')
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isReadOnly, setIsReadOnly] = useState<boolean>(readOnly || lockedClosed)
 
   // Day header state
@@ -110,8 +111,10 @@ export function useNightlyForm({
 
   useEffect(() => {
     if (!isOpen) return
+    let cancelled = false
 
     async function loadData() {
+      setIsLoading(true)
       const [allSecs, allQs, allParts, cycles, customSts, ch, words] = await Promise.all([
         formRepo.getSections(date),
         formRepo.getQuestions(date),
@@ -241,9 +244,15 @@ export function useNightlyForm({
           applyFreshDefaults()
         }
       }
+      if (!cancelled) {
+        setIsLoading(false)
+      }
     }
 
     loadData()
+    return () => {
+      cancelled = true
+    }
   }, [isOpen, date, chapterId, formRepo, dayRepo, cycleRepo, chapterRepo, libraryRepo])
 
   // Ephemeral crash-recovery draft autosave for unsaved entries
@@ -598,6 +607,7 @@ export function useNightlyForm({
   return {
     step,
     setStep,
+    isLoading,
     isReadOnly,
     setIsReadOnly,
     isBackfill,

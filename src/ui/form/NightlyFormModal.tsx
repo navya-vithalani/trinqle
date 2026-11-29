@@ -118,7 +118,11 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
 
         {/* Main Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-          {form.step === 'header' ? (
+          {form.isLoading ? (
+            <div className="py-12 text-center text-xs text-[var(--color-ink-soft)]">
+              Loading form...
+            </div>
+          ) : form.step === 'header' ? (
             <DayHeaderStep
               isReadOnly={form.isReadOnly}
               title={form.title}

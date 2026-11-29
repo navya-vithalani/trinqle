@@ -97,21 +97,21 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
           onChange={onChange}
         />
       )}
-      {part.kind === 'text' && (
-        <TextWidget
-          label={part.label}
-          value={typeof value === 'string' ? value : ''}
-          isCore={isCore}
-          isPulsing={isPulsing}
-          maxLength={
-            (part.config as Partial<TextConfig> | undefined)?.multiline
-              ? LIMITS.LONG_TEXT
-              : LIMITS.SHORT_TEXT
-          }
-          disabled={isReadOnly}
-          onChange={onChange}
-        />
-      )}
+      {part.kind === 'text' && (() => {
+        const isLong = Boolean((part.config as Partial<TextConfig> | undefined)?.multiline)
+        return (
+          <TextWidget
+            label={part.label}
+            value={typeof value === 'string' ? value : ''}
+            isCore={isCore}
+            isPulsing={isPulsing}
+            multiline={isLong}
+            maxLength={isLong ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT}
+            disabled={isReadOnly}
+            onChange={onChange}
+          />
+        )
+      })()}
       {part.kind === 'timerange' && (
         <TimeRangeWidget
           label={part.label}

@@ -244,4 +244,95 @@ describe('Feature 2: ReadingView', () => {
       container.remove()
     }
   })
+
+  it('shows collapsible TOC when multiple sections exist and clicking a section scrolls smoothly to it', async () => {
+    const chapRepo = new ChapterRepository()
+    const formRepo = new FormRepository()
+    const dayRepo = new DayRepository()
+
+    await chapRepo.createChapter({
+      title: 'Chapter Multi',
+      startDate: '2026-11-01',
+      plannedEndDate: '2026-11-30',
+      themeId: 'cutesy-light',
+      characterId: 'white-cat',
+    })
+    const openChapter = (await chapRepo.getOpenChapter())!
+
+    const s1 = await formRepo.createSection({ name: 'Morning Rhythm', validFrom: '2026-11-01', order: 0 })
+    const s2 = await formRepo.createSection({ name: 'Evening Wind Down', validFrom: '2026-11-01', order: 1 })
+    const q1 = await formRepo.createQuestion({ sectionId: s1.id, label: 'Wake', validFrom: '2026-11-01' })
+    const q2 = await formRepo.createQuestion({ sectionId: s2.id, label: 'Read', validFrom: '2026-11-01' })
+    const p1 = await formRepo.createPart({ questionId: q1.id, kind: 'yesno', label: 'Rested', validFrom: '2026-11-01' })
+    const p2 = await formRepo.createPart({ questionId: q2.id, kind: 'yesno', label: 'Read page', validFrom: '2026-11-01' })
+
+    const now = Date.now()
+    await dayRepo.saveDay(
+      {
+        date: '2026-11-12',
+        chapterId: openChapter.id,
+        title: 'Two Sections Day',
+        backfilled: false,
+        filledAt: now,
+        updatedAt: now,
+        tz: 'UTC',
+      },
+      [
+        { id: 'a1', date: '2026-11-12', questionId: q1.id, partId: p1.id, instance: 0, value: true, createdAt: now, updatedAt: now },
+        { id: 'a2', date: '2026-11-12', questionId: q2.id, partId: p2.id, instance: 0, value: false, createdAt: now, updatedAt: now },
+      ],
+      []
+    )
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const scrolledIds: string[] = []
+    const origScroll = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function () {
+      if (this.id) scrolledIds.push(this.id)
+    }
+
+    try {
+      await act(async () => {
+        root.render(
+          <ReadingView
+            date="2026-11-12"
+            todayLogicalDate="2026-11-12"
+            timeFormat="24h"
+            dateFormat="dmy"
+            reloadTick={0}
+            onBack={() => {}}
+            onEdit={() => {}}
+          />
+        )
+      })
+      await waitForLoaded(container)
+
+      const tocToggle = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Jump to section (2)')
+      )
+      expect(tocToggle).toBeDefined()
+      expect(container.textContent).not.toContain('2.Evening Wind Down')
+
+      await act(async () => {
+        tocToggle!.click()
+      })
+      const jumpTarget = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Evening Wind Down')
+      )
+      expect(jumpTarget).toBeDefined()
+
+      await act(async () => {
+        jumpTarget!.click()
+      })
+      expect(scrolledIds).toContain(`reading-sec-${s2.id}`)
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScroll
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })

@@ -253,4 +253,60 @@ export class FormRepository {
       await this.db.parts.put({ ...p, validTo: date, updatedAt: Date.now() })
     }
   }
+
+  /**
+   * Commits a Form Editor draft diff atomically in a single IndexedDB transaction.
+   */
+  async commitDraftDiff(diff: {
+    effectiveDate: string
+    retiredSectionIds: string[]
+    upsertedSections: Section[]
+    retiredQuestionIds: string[]
+    upsertedQuestions: Question[]
+    retiredPartIds: string[]
+    newTrackerReplacements: Array<{ oldPart: Part; replacementPart: Part }>
+    upsertedParts: Part[]
+  }): Promise<void> {
+    const now = Date.now()
+    const { effectiveDate } = diff
+
+    await this.db.transaction('rw', [this.db.sections, this.db.questions, this.db.parts], async () => {
+      for (const id of diff.retiredSectionIds) {
+        const sec = await this.db.sections.get(id)
+        if (sec) {
+          await this.db.sections.put({ ...sec, validTo: effectiveDate, updatedAt: now })
+        }
+      }
+      for (const sec of diff.upsertedSections) {
+        await this.db.sections.put({ ...sec, updatedAt: now })
+      }
+
+      for (const id of diff.retiredQuestionIds) {
+        const q = await this.db.questions.get(id)
+        if (q) {
+          await this.db.questions.put({ ...q, validTo: effectiveDate, updatedAt: now })
+        }
+      }
+      for (const q of diff.upsertedQuestions) {
+        await this.db.questions.put({ ...q, updatedAt: now })
+      }
+
+      for (const id of diff.retiredPartIds) {
+        const p = await this.db.parts.get(id)
+        if (p) {
+          await this.db.parts.put({ ...p, validTo: effectiveDate, updatedAt: now })
+        }
+      }
+      for (const { oldPart, replacementPart } of diff.newTrackerReplacements) {
+        const existingOld = await this.db.parts.get(oldPart.id)
+        if (existingOld) {
+          await this.db.parts.put({ ...existingOld, validTo: effectiveDate, updatedAt: now })
+        }
+        await this.db.parts.put(replacementPart)
+      }
+      for (const p of diff.upsertedParts) {
+        await this.db.parts.put({ ...p, updatedAt: now })
+      }
+    })
+  }
 }

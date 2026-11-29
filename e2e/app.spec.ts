@@ -248,4 +248,90 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
   })
+
+  test('4. Form Editor (Feature 3): sections, question/part sheets, sub-question, discard guard, save summary, export & merge/override import', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+
+    // Also verify collapsible ReadingView TOC check via Form Editor workflow
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Form Editor/i }).click()
+    await expect(page.getByRole('heading', { name: /Edit form/i })).toBeVisible()
+
+    // Add a new section tab and verify tapping active tab opens rename/delete dialog
+    await page.getByRole('button', { name: 'Add section' }).click()
+    await page.getByPlaceholder('Section name').fill('Evening Mind')
+    await page.getByRole('button', { name: 'Create section' }).click()
+    const eveningTab = page.getByRole('tab', { name: 'Evening Mind' })
+    await expect(eveningTab).toBeVisible()
+    await eveningTab.click()
+    await expect(page.getByText(/Section: Evening Mind/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Close section options' }).click()
+
+    // Add question & configure via compact live Question tray
+    await page.getByRole('button', { name: 'Add question' }).click()
+    const qLabelInput = page.getByLabel('Question label')
+    await expect(qLabelInput).toBeVisible()
+    await qLabelInput.fill('Evening Reflect')
+    await page.getByRole('button', { name: 'Close sheet' }).click()
+
+    // Add part & configure via compact ~1/3 height non-blocking Part tray
+    await page.getByRole('button', { name: 'Add part' }).first().click()
+    await expect(page.getByText(/Part 1 of question Evening Reflect/i)).toBeVisible()
+    await page.getByLabel('Part label').fill('Calm Level')
+    await page.getByLabel('Part kind').selectOption('scale')
+    // Toggle Core/Extra pill cleanly
+    await page.getByRole('button', { name: /^core$/i }).click()
+    await expect(page.getByRole('button', { name: /^extra$/i })).toBeVisible()
+    await page.getByRole('button', { name: /^extra$/i }).click()
+    // Verify section tabs remain clickable while Part tray is open (unobtrusive!)
+    await page.getByRole('tab', { name: 'Things I do' }).click()
+    await expect(page.getByText('Studies')).toBeVisible()
+    await page.getByRole('tab', { name: 'Evening Mind' }).click()
+    await page.getByRole('button', { name: 'Close sheet' }).click()
+
+    // Add a nested sub-question via "+" menu and a Short text part inside it
+    await page.getByRole('button', { name: 'Add to Evening Reflect' }).click()
+    await page.getByRole('button', { name: 'Add a sub-question' }).click()
+    await page.getByLabel('Question label').fill('Gratitude Spark')
+    await page.getByRole('button', { name: 'Close sheet' }).click()
+
+    await page.getByRole('button', { name: 'Add part' }).nth(1).click()
+    await page.getByLabel('Part label').fill('Spark Note')
+    await page.getByLabel('Part kind').selectOption('text')
+    await page.getByRole('button', { name: /Long \(5000\)/i }).click()
+    await page.getByRole('button', { name: 'Close sheet' }).click()
+
+    // Unsaved changes guard on Exit -> Keep editing -> Save via Change Summary
+    await page.getByRole('button', { name: /^Exit$/i }).click()
+    await expect(page.getByText(/Discard unsaved changes\?/i)).toBeVisible()
+    await page.getByRole('button', { name: /Keep editing/i }).click()
+
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByRole('heading', { name: /Save form changes/i })).toBeVisible()
+    await expect(page.getByText(/Add section "Evening Mind"/i)).toBeVisible()
+    await page.getByRole('button', { name: /Save changes/i }).click()
+
+    // Reopen Form Editor, verify persisted section, export & re-import with Override
+    await page.getByRole('button', { name: /Form Editor/i }).click()
+    await expect(page.getByRole('tab', { name: 'Evening Mind' })).toBeVisible()
+
+    const dlPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export form pack' }).click()
+    const dl = await dlPromise
+    const packPath = path.join(testInfo.outputDir, dl.suggestedFilename())
+    fs.mkdirSync(testInfo.outputDir, { recursive: true })
+    await dl.saveAs(packPath)
+
+    const packInput = page.locator('input[type="file"][accept=".json"]')
+    await packInput.setInputFiles(packPath)
+    await expect(page.getByText(/Takes a safety snapshot before merging/i)).toBeVisible()
+    await page.getByRole('button', { name: /^override$/i }).click()
+    await expect(page.getByText(/Retires .* current part/i)).toBeVisible()
+    await page.getByRole('button', { name: /Override form/i }).click()
+    await expect(page.getByRole('tab', { name: 'Evening Mind' })).toBeVisible({ timeout: 10_000 })
+  })
 })
