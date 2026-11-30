@@ -103,10 +103,20 @@ export const newspaperTheme: Theme = {
   },
   book: {
     coverGradients: ['#ebe2d0', '#dfd3be'],
+    coverInk: '#1a1918',
+    coverSubInk: '#5c5750',
+    spineColor: '#2b2926',
+    coverPatternCss:
+      'linear-gradient(to right, rgba(43, 41, 38, 0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(43, 41, 38, 0.04) 1px, transparent 1px)',
+    coverPatternSize: '24px 24px',
     shapes: ['rule', 'column'],
     pattern: 'stripes',
     pageBg: '#faf7f0',
+    pagePatternCss:
+      'linear-gradient(to bottom, rgba(43, 41, 38, 0.045) 1px, transparent 1px)',
+    pagePatternSize: '100% 24px',
     borderStyle: '2px double #2b2926',
+    accentBorder: '#8b1e0f',
     texture: 'newsprint',
     fontTitle: newspaperTokens.type.fontDisplay,
     fontBody: newspaperTokens.type.fontBody,

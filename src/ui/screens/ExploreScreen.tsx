@@ -535,12 +535,12 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
             </div>
 
             {/* Bottom Actions: Save, Pin to Home & Add to book */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={!compiledModel}
                 onClick={handleSave}
-                className="py-2.5 px-2 rounded-[var(--radius-m)] border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] font-bold text-xs flex items-center justify-center gap-1 disabled:opacity-50"
+                className="flex-1 py-2.5 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
                 <BookmarkCheck size={14} />
                 <span>{existingSaved ? 'Saved' : 'Save'}</span>
@@ -550,7 +550,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 type="button"
                 disabled={!compiledModel}
                 onClick={handlePinToHome}
-                className="py-2.5 px-2 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1 shadow-xs disabled:opacity-50"
+                className="flex-1 py-2.5 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
               >
                 <Pin size={14} />
                 <span>{existingSaved?.onHome ? 'Pinned on Home' : 'Pin to Home'}</span>
@@ -567,6 +567,8 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   <button
                     type="button"
                     disabled={!compiledModel || !openChapter}
+                    aria-label={isOnBook ? 'Added to book' : 'Add chart to book'}
+                    title={isOnBook ? 'Added to book' : 'Add to book'}
                     aria-pressed={isOnBook}
                     onClick={async () => {
                       if (!openChapter) return
@@ -578,14 +580,13 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
                       showToast(res.added ? 'Added chart to book' : 'Removed chart from book')
                     }}
-                    className={`py-2.5 px-2 rounded-[var(--radius-m)] border-2 font-bold text-xs flex items-center justify-center gap-1 disabled:opacity-50 ${
+                    className={`p-2.5 rounded-[var(--radius-m)] border-2 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50 ${
                       isOnBook
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
-                        : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                        : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                     }`}
                   >
-                    <BookMarked size={14} />
-                    <span>{isOnBook ? 'In book' : 'Book'}</span>
+                    <BookMarked size={15} />
                   </button>
                 )
               })()}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Calendar, BookOpen, Check, Shield } from 'lucide-react'
+import { X, Calendar, BookOpen, BookMarked, Check, Shield } from 'lucide-react'
 import {
   getPlannedEndBounds,
   calculateChapterDuration,
@@ -22,6 +22,7 @@ interface ChapterDetailsModalProps {
   onSaveTitle: (newTitle: string) => Promise<void>
   onSavePlannedEndDate: (newPlannedEndDate: string) => Promise<void>
   onOpenReflections: () => void
+  onOpenStorybookPreview?: () => void
   onCloseChapterDev: () => void
 }
 
@@ -36,6 +37,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   onSaveTitle,
   onSavePlannedEndDate,
   onOpenReflections,
+  onOpenStorybookPreview,
   onCloseChapterDev,
 }) => {
   const [workingTitle, setWorkingTitle] = useState<string>(
@@ -253,6 +255,20 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
             <BookOpen size={14} />
             <span>Open Chapter Reflections</span>
           </button>
+
+          {onOpenStorybookPreview && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenStorybookPreview()
+              }}
+              className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 shadow-xs"
+            >
+              <BookMarked size={14} />
+              <span>Preview Storybook</span>
+            </button>
+          )}
         </div>
 
         {/* 4. Dev Mode Troubleshooting: Close Chapter (Item 23) */}

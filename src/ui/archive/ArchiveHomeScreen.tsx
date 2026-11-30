@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { CharacterStage } from '../components/CharacterStage'
+import { BookViewer } from '../book/BookViewer'
 
 interface ArchiveHomeScreenProps {
   chapter: Chapter
@@ -28,6 +29,7 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
 }) => {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const [photoUrls, setPhotoUrls] = useState<string[]>([])
+  const [isBookOpen, setIsBookOpen] = useState(false)
 
   useEffect(() => {
     const urls = photos.map((p) => URL.createObjectURL(p.blob))
@@ -80,7 +82,27 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
             {chapter.summary}
           </p>
         )}
+
+        {frozen && (
+          <button
+            type="button"
+            onClick={() => setIsBookOpen(true)}
+            className="w-full py-2.5 px-4 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
+          >
+            <BookOpen size={14} />
+            <span>Open Storybook</span>
+          </button>
+        )}
       </div>
+
+      {isBookOpen && frozen && (
+        <BookViewer
+          chapterId={chapter.id}
+          frozen={frozen}
+          frozenPhotos={photos}
+          onClose={() => setIsBookOpen(false)}
+        />
+      )}
 
       {/* Character Stage with chapter's character */}
       <div className="sticker-card p-4 space-y-2 text-center">

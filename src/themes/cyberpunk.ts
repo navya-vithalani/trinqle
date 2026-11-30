@@ -103,10 +103,20 @@ export const cyberpunkTheme: Theme = {
   },
   book: {
     coverGradients: ['#07080d', '#162447'],
+    coverInk: '#00f0ff',
+    coverSubInk: 'rgba(240, 246, 252, 0.8)',
+    spineColor: '#04050a',
+    coverPatternCss:
+      'linear-gradient(to right, rgba(0, 240, 255, 0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 0, 85, 0.1) 1px, transparent 1px)',
+    coverPatternSize: '20px 20px',
     shapes: ['circuit', 'chevron'],
     pattern: 'grid',
     pageBg: '#0d101b',
+    pagePatternCss:
+      'linear-gradient(to right, rgba(0, 240, 255, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 240, 255, 0.045) 1px, transparent 1px)',
+    pagePatternSize: '24px 24px',
     borderStyle: '1.5px solid #00f0ff',
+    accentBorder: '#00f0ff',
     texture: 'scanline-grid',
     fontTitle: cyberpunkTokens.type.fontDisplay,
     fontBody: cyberpunkTokens.type.fontBody,

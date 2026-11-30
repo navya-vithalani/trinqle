@@ -118,13 +118,15 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
             ) : null}
 
             {day?.highlights && (
-              <div className="space-y-1">
-                <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2 flex-1">
                   {day.highlights}
                 </p>
                 {!isClosedChapter && day.chapterId && (
                   <button
                     type="button"
+                    aria-label={hlInBook ? 'Added to book' : 'Add highlight to book'}
+                    title={hlInBook ? 'Added to book' : 'Add to book'}
                     aria-pressed={hlInBook}
                     onClick={async () => {
                       const res = await toggleBookPick({
@@ -134,14 +136,13 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
                       })
                       setHlInBook(res.added)
                     }}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${
+                    className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
                       hlInBook
                         ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
                         : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                     }`}
                   >
-                    <BookMarked size={10} />
-                    <span>{hlInBook ? 'Added to book' : 'Add to book'}</span>
+                    <BookMarked size={12} />
                   </button>
                 )}
               </div>

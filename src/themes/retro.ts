@@ -102,11 +102,21 @@ export const retroTheme: Theme = {
     upload: 'Upload',
   },
   book: {
-    coverGradients: ['#008080', '#486078'],
+    coverGradients: ['#008080', '#38516d'],
+    coverInk: '#f4f0e6',
+    coverSubInk: 'rgba(244, 240, 230, 0.85)',
+    spineColor: '#1e323c',
+    coverPatternCss:
+      'linear-gradient(45deg, rgba(255, 255, 255, 0.07) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.07) 75%), linear-gradient(45deg, rgba(0, 0, 0, 0.07) 25%, transparent 25%, transparent 75%, rgba(0, 0, 0, 0.07) 75%)',
+    coverPatternSize: '16px 16px',
     shapes: ['pixel-window', 'bevel'],
     pattern: 'grid',
     pageBg: '#f4f0e6',
+    pagePatternCss:
+      'linear-gradient(to right, rgba(128, 128, 128, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(128, 128, 128, 0.07) 1px, transparent 1px)',
+    pagePatternSize: '16px 16px',
     borderStyle: '2px outset #c5c0b4',
+    accentBorder: '#008080',
     texture: 'putty-mesh',
     fontTitle: retroTokens.type.fontDisplay,
     fontBody: retroTokens.type.fontBody,

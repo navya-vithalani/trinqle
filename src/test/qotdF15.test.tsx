@@ -313,7 +313,7 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       await flushUi(80)
 
       const addBookBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        /Add to book/i.test(b.textContent || '')
+        /Add to book/i.test(b.getAttribute('aria-label') || b.textContent || '')
       ) as HTMLButtonElement | undefined
       expect(addBookBtn).toBeDefined()
 
@@ -328,7 +328,7 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       )
 
       const addedBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        /Added to book/i.test(b.textContent || '')
+        /Added to book/i.test(b.getAttribute('aria-label') || b.textContent || '')
       )
       expect(addedBtn).toBeDefined()
     } finally {

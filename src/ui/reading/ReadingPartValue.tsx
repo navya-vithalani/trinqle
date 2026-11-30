@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { BookmarkPlus, Check, Star } from 'lucide-react'
+import { BookmarkCheck, BookmarkPlus, Star } from 'lucide-react'
 import type {
   Part,
   AnswerValue,
@@ -289,6 +289,9 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
         {canAddToReflections && chapterId && date && textVal.trim().length > 0 && (
           <button
             type="button"
+            aria-label={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
+            title={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
+            aria-pressed={addedToRefl}
             onClick={async () => {
               await addAnswerToReflections({
                 chapterId,
@@ -299,14 +302,13 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
               })
               setAddedToRefl(true)
             }}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${
+            className={`p-1.5 rounded-xl border transition-colors ${
               addedToRefl
                 ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
                 : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
             }`}
           >
-            {addedToRefl ? <Check size={10} /> : <BookmarkPlus size={10} />}
-            <span>{addedToRefl ? 'Added to reflections' : 'Add to reflections'}</span>
+            {addedToRefl ? <BookmarkCheck size={13} /> : <BookmarkPlus size={13} />}
           </button>
         )}
       </div>

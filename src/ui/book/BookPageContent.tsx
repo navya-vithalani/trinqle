@@ -1,0 +1,690 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Calendar, Sparkles, GitCompare, MessageCircleHeart } from 'lucide-react'
+import type { BookRenderedPage, BookTextChunk } from '../../core/book'
+import type { Theme } from '../../themes/types'
+import { getCharacter } from '../../characters/registry'
+import { initCharacterAnimator } from '../../characters/animator'
+import { sanitizeSvg } from '../../characters/sanitizer'
+import { getStickerById, RATING_FACE_STICKERS } from '../../core/stickers'
+import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
+import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
+import { ChartRenderer } from '../charts/ChartRenderer'
+import type {
+  ChapterFrozen,
+  ChapterPhoto,
+  DayRating,
+  FrozenDayIdentifierStrip,
+  FrozenDayLine,
+  FrozenFormDiffItem,
+  Insight,
+  SavedChartSpec,
+} from '../../data/types'
+
+interface BookMascotProps {
+  characterId: string
+  reducedMotion?: boolean
+  sizeClass?: string
+}
+
+export const BookMascot: React.FC<BookMascotProps> = ({
+  characterId,
+  reducedMotion = false,
+  sizeClass = 'w-24 h-24',
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const character = getCharacter(characterId)
+  const [svgMarkup, setSvgMarkup] = useState<string>('')
+
+  useEffect(() => {
+    let mounted = true
+    if (!character.svg) return
+    fetch(character.svg)
+      .then((res) => res.text())
+      .then((text) => {
+        if (!mounted) return
+        const safe = sanitizeSvg(text)
+        setSvgMarkup(safe.valid ? safe.cleanSvg : '')
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [character.svg])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || !svgMarkup) return
+    el.innerHTML = svgMarkup
+    const controls = initCharacterAnimator(el, {
+      characterId: character.id,
+    })
+    if (!reducedMotion) {
+      controls.playClip('sparkle')
+    }
+    return () => {
+      controls.destroy()
+      el.innerHTML = ''
+    }
+  }, [character.id, svgMarkup, reducedMotion])
+
+  return (
+    <div
+      ref={containerRef}
+      aria-label={character.name}
+      className={`${sizeClass} mx-auto flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full`}
+    />
+  )
+}
+
+interface BlobImageProps {
+  blob: Blob
+  alt: string
+  className?: string
+}
+
+const BlobImage: React.FC<BlobImageProps> = ({ blob, alt, className = '' }) => {
+  const [url, setUrl] = useState<string>('')
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(blob)
+    setUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [blob])
+
+  if (!url) return null
+  return <img src={url} alt={alt} className={className} />
+}
+
+interface BookPageContentProps {
+  page: BookRenderedPage
+  theme: Theme
+  chartDataset?: ChartDatasetInput
+  reducedMotion?: boolean
+}
+
+export const BookPageContent: React.FC<BookPageContentProps> = ({
+  page,
+  theme,
+  chartDataset,
+  reducedMotion = false,
+}) => {
+  const skin = theme.book!
+  const ink = theme.tokens.color.ink
+  const inkSoft = theme.tokens.color.inkSoft
+  const accent = theme.tokens.color.accent
+
+  // 1. COVER PAGE (Unnumbered, full theme cover gradient + pattern + spine + mascot + optional cover photo)
+  if (page.section === 'cover') {
+    const data = page.data as {
+      title: string
+      summary?: string
+      startDate: string
+      endDate: string
+      characterId: string
+      coverPhoto?: ChapterPhoto
+    }
+    return (
+      <div
+        className="relative h-full w-full flex flex-col justify-between p-6 overflow-hidden select-none"
+        style={{
+          background: `linear-gradient(145deg, ${skin.coverGradients[0]} 0%, ${skin.coverGradients[1]} 100%)`,
+          color: skin.coverInk,
+          fontFamily: skin.fontBody,
+        }}
+      >
+        {/* Layered theme cover pattern */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage: skin.coverPatternCss,
+            backgroundSize: skin.coverPatternSize,
+          }}
+        />
+        {/* Realistic book spine hinge */}
+        <div
+          aria-hidden="true"
+          className="absolute left-0 top-0 bottom-0 w-3.5 pointer-events-none"
+          style={{
+            background: `linear-gradient(to right, ${skin.spineColor}, transparent)`,
+            opacity: 0.78,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-3 rounded-xl pointer-events-none"
+          style={{ border: `1.5px solid ${skin.coverSubInk}`, opacity: 0.45 }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest pl-2">
+          <span style={{ color: skin.coverSubInk }}>Storybook</span>
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px]"
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.14)',
+              color: skin.coverInk,
+            }}
+          >
+            {data.startDate} – {data.endDate}
+          </span>
+        </div>
+
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center gap-3 px-2 pl-3">
+          {data.coverPhoto ? (
+            <div
+              className="w-28 h-28 rounded-2xl overflow-hidden shadow-lg border-2 shrink-0"
+              style={{ borderColor: skin.coverSubInk }}
+            >
+              <BlobImage
+                blob={data.coverPhoto.blob}
+                alt="Chapter cover"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          ) : null}
+
+          <BookMascot
+            characterId={data.characterId}
+            reducedMotion={reducedMotion}
+            sizeClass={data.coverPhoto ? 'w-16 h-16' : 'w-24 h-24'}
+          />
+
+          <h1
+            className="text-2xl font-extrabold leading-tight tracking-tight break-words max-w-full"
+            style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
+          >
+            {data.title}
+          </h1>
+
+          {data.summary && (
+            <p
+              className="text-xs leading-relaxed line-clamp-3 max-w-[260px]"
+              style={{ color: skin.coverSubInk }}
+            >
+              {data.summary}
+            </p>
+          )}
+        </div>
+
+        <div
+          className="relative z-10 text-center text-[10px] font-medium tracking-wide pl-2"
+          style={{ color: skin.coverSubInk }}
+        >
+          {theme.name} Edition
+        </div>
+      </div>
+    )
+  }
+
+  // 2. BACK COVER (Unnumbered closing cover)
+  if (page.section === 'back_cover') {
+    const data = page.data as {
+      backCoverText: string
+      title: string
+      startDate: string
+      endDate: string
+    }
+    return (
+      <div
+        className="relative h-full w-full flex flex-col justify-between p-6 overflow-hidden select-none"
+        style={{
+          background: `linear-gradient(155deg, ${skin.coverGradients[1]} 0%, ${skin.coverGradients[0]} 100%)`,
+          color: skin.coverInk,
+          fontFamily: skin.fontBody,
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage: skin.coverPatternCss,
+            backgroundSize: skin.coverPatternSize,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute right-0 top-0 bottom-0 w-3.5 pointer-events-none"
+          style={{
+            background: `linear-gradient(to left, ${skin.spineColor}, transparent)`,
+            opacity: 0.72,
+          }}
+        />
+
+        <div className="relative z-10 text-[10px] font-bold uppercase tracking-widest opacity-80">
+          Colophon
+        </div>
+
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-3 space-y-4">
+          <div
+            className="w-10 h-0.5 rounded-full"
+            style={{ backgroundColor: skin.coverSubInk }}
+          />
+          <p
+            className="text-sm leading-relaxed whitespace-pre-wrap break-words max-w-[260px]"
+            style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
+          >
+            {data.backCoverText}
+          </p>
+          <div
+            className="w-10 h-0.5 rounded-full"
+            style={{ backgroundColor: skin.coverSubInk }}
+          />
+        </div>
+
+        <div
+          className="relative z-10 text-center text-[10px] opacity-85"
+          style={{ color: skin.coverSubInk }}
+        >
+          {data.title} · {data.startDate} to {data.endDate}
+        </div>
+      </div>
+    )
+  }
+
+  // INNER PAGE CHROME (with page pattern, border style, theme fonts & bottom page number)
+  return (
+    <div
+      className="relative h-full w-full flex flex-col p-5 overflow-hidden"
+      style={{
+        backgroundColor: skin.pageBg,
+        color: ink,
+        fontFamily: skin.fontBody,
+        border: skin.borderStyle,
+      }}
+    >
+      {/* Per-theme inner paper pattern */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: skin.pagePatternCss,
+          backgroundSize: skin.pagePatternSize,
+        }}
+      />
+
+      {/* Running Section Header */}
+      <header
+        className="relative z-10 flex items-center justify-between gap-2 pb-2 mb-3 border-b"
+        style={{ borderColor: skin.accentBorder }}
+      >
+        <span
+          className="text-[11px] font-bold uppercase tracking-wider truncate"
+          style={{ color: accent, fontFamily: skin.fontTitle }}
+        >
+          {page.title}
+        </span>
+      </header>
+
+      {/* Scroll-free, unclipped inner page body */}
+      <div className="relative z-10 flex-1 overflow-y-auto pr-0.5 space-y-3">
+        {page.section === 'overview' && <OverviewBody page={page} theme={theme} reducedMotion={reducedMotion} />}
+        {page.section === 'day_strip' && <DayStripBody page={page} inkSoft={inkSoft} accent={accent} />}
+        {(page.section === 'highlights' ||
+          page.section === 'qotd' ||
+          page.section === 'reflections') && (
+          <FlowingTextBody chunks={(page.data as { chunks: BookTextChunk[] }).chunks} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'photos' && <PhotosBody page={page} inkSoft={inkSoft} />}
+        {page.section === 'charts' && (
+          <ChartsBody page={page} chartDataset={chartDataset} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'day_lines' && <DayLinesBody page={page} accent={accent} inkSoft={inkSoft} />}
+        {page.section === 'insights' && <InsightsBody page={page} accent={accent} inkSoft={inkSoft} />}
+        {page.section === 'form_diff' && <FormDiffBody page={page} inkSoft={inkSoft} />}
+      </div>
+
+      {/* Bottom Inner Page Number (only non-null pages) */}
+      {page.pageNumber !== null && (
+        <footer className="relative z-10 pt-2 mt-2 flex items-center justify-center border-t border-black/10">
+          <span
+            className="text-[10px] font-bold tracking-widest"
+            style={{ color: inkSoft }}
+          >
+            {page.pageNumber}
+          </span>
+        </footer>
+      )}
+    </div>
+  )
+}
+
+const OverviewBody: React.FC<{
+  page: BookRenderedPage
+  theme: Theme
+  reducedMotion: boolean
+}> = ({ page, theme, reducedMotion }) => {
+  const d = page.data as {
+    title: string
+    summary?: string
+    startDate: string
+    endDate: string
+    characterId: string
+    daysPerRating: Record<DayRating, number>
+    overviewStats: ChapterFrozen['overviewStats']
+  }
+  const ratingMax = Math.max(1, ...([1, 2, 3, 4, 5] as DayRating[]).map((r) => d.daysPerRating[r] || 0))
+  const metricList = Object.values(d.overviewStats.metricStats || {}).slice(0, 4)
+
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="flex items-center gap-3 p-2.5 rounded-xl bg-black/[0.04]">
+        <BookMascot
+          characterId={d.characterId}
+          reducedMotion={reducedMotion}
+          sizeClass="w-16 h-16 shrink-0"
+        />
+        <div className="min-w-0">
+          <h2
+            className="text-base font-extrabold leading-snug break-words"
+            style={{ fontFamily: theme.book?.fontTitle }}
+          >
+            {d.title}
+          </h2>
+          <p className="text-[11px] flex items-center gap-1 opacity-75">
+            <Calendar size={11} />
+            <span>
+              {d.startDate} to {d.endDate}
+            </span>
+          </p>
+          {d.summary && <p className="text-[11px] mt-1 opacity-85 line-clamp-2">{d.summary}</p>}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="p-2 rounded-lg bg-black/[0.04]">
+          <div className="text-sm font-extrabold">{d.overviewStats.daysFilled}</div>
+          <div className="text-[10px] opacity-70">Days filled</div>
+        </div>
+        <div className="p-2 rounded-lg bg-black/[0.04]">
+          <div className="text-sm font-extrabold">
+            {Math.round((d.overviewStats.completionRate || 0) * 100)}%
+          </div>
+          <div className="text-[10px] opacity-70">Completion</div>
+        </div>
+        <div className="p-2 rounded-lg bg-black/[0.04]">
+          <div className="text-sm font-extrabold">
+            {d.overviewStats.avgDayRating ? d.overviewStats.avgDayRating.toFixed(1) : '—'}
+          </div>
+          <div className="text-[10px] opacity-70">Avg rating</div>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">
+          Days per rating
+        </p>
+        <div className="space-y-1">
+          {([5, 4, 3, 2, 1] as DayRating[]).map((r) => {
+            const count = d.daysPerRating[r] || 0
+            const pct = Math.round((count / ratingMax) * 100)
+            const face = RATING_FACE_STICKERS[r - 1]
+            return (
+              <div key={r} className="flex items-center gap-2 text-[11px]">
+                {face && <img src={face.url} alt={DAY_RATING_LABELS[r]} className="w-4 h-4 shrink-0" />}
+                <span className="w-10 text-[10px] opacity-80">{DAY_RATING_LABELS[r]}</span>
+                <div className="flex-1 h-2 rounded-full bg-black/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: theme.tokens.color.accent,
+                    }}
+                  />
+                </div>
+                <span className="w-5 text-right font-bold">{count}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {metricList.length > 0 && (
+        <div className="grid grid-cols-2 gap-1.5 pt-1">
+          {metricList.map((m) => (
+            <div key={m.metricKey} className="p-2 rounded-lg bg-black/[0.04] text-[10px]">
+              <div className="font-bold truncate">{m.metricKey.split('.').slice(-2).join(' ')}</div>
+              <div className="opacity-75">
+                avg {m.mean} · n={m.n}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const DayStripBody: React.FC<{
+  page: BookRenderedPage
+  inkSoft: string
+  accent: string
+}> = ({ page, inkSoft, accent }) => {
+  const { dayStrip } = page.data as { dayStrip: FrozenDayIdentifierStrip[] }
+  return (
+    <div className="grid grid-cols-4 gap-1.5">
+      {dayStrip.map((tile) => {
+        const sticker = tile.stickerId ? getStickerById(tile.stickerId) : undefined
+        const swatch = getColorSwatch(tile.colorKey)
+        return (
+          <div
+            key={tile.date}
+            className="p-1.5 rounded-lg border border-black/10 bg-black/[0.03] flex flex-col items-center gap-0.5 text-center"
+          >
+            <span className="text-[9px] font-bold" style={{ color: inkSoft }}>
+              {tile.date.slice(5)}
+            </span>
+            {swatch && (
+              <span
+                className="w-full h-1.5 rounded-full"
+                style={{ backgroundColor: swatch.hex }}
+              />
+            )}
+            {sticker && (
+              <img src={sticker.url} alt={sticker.name} className="w-5 h-5 object-contain" />
+            )}
+            {tile.wordText && (
+              <span
+                className="text-[9px] font-semibold truncate max-w-full"
+                style={{ color: accent }}
+              >
+                {tile.wordText}
+              </span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+const FlowingTextBody: React.FC<{
+  chunks: BookTextChunk[]
+  accent: string
+  inkSoft: string
+}> = ({ chunks, accent, inkSoft }) => (
+  <div className="space-y-3.5">
+    {chunks.map((c, idx) => (
+      <article key={`${c.itemId}-${idx}`} className="space-y-1">
+        {c.heading && (
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-xs font-bold leading-snug" style={{ color: accent }}>
+              {c.heading}
+              {c.isContinuation ? ' (cont.)' : ''}
+            </h3>
+            {c.meta && (
+              <span className="text-[9px] shrink-0" style={{ color: inkSoft }}>
+                {c.meta}
+              </span>
+            )}
+          </div>
+        )}
+        <p className="text-[12.5px] leading-relaxed whitespace-pre-wrap break-words">
+          {c.text}
+        </p>
+      </article>
+    ))}
+  </div>
+)
+
+const PhotosBody: React.FC<{ page: BookRenderedPage; inkSoft: string }> = ({ page, inkSoft }) => {
+  const { photos } = page.data as { photos: ChapterPhoto[] }
+  return (
+    <div className="space-y-3">
+      {photos.map((p) => (
+        <figure key={p.id} className="p-2 rounded-xl bg-black/[0.04] space-y-1.5">
+          <div className="w-full h-36 rounded-lg overflow-hidden">
+            <BlobImage blob={p.blob} alt={p.caption || 'Chapter memory'} className="w-full h-full object-cover" />
+          </div>
+          {p.caption && (
+            <figcaption className="text-[11px] text-center" style={{ color: inkSoft }}>
+              {p.caption}
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+const ChartsBody: React.FC<{
+  page: BookRenderedPage
+  chartDataset?: ChartDatasetInput
+  accent: string
+  inkSoft: string
+}> = ({ page, chartDataset, accent, inkSoft }) => {
+  const { charts } = page.data as {
+    charts: Array<{ id: string; title: string; data: unknown }>
+  }
+
+  const compiledList = useMemo(() => {
+    if (!chartDataset) return []
+    return charts.map((c) => {
+      const maybeSpec = c.data as SavedChartSpec
+      if (maybeSpec && typeof maybeSpec === 'object' && 'chartType' in maybeSpec) {
+        return {
+          id: c.id,
+          title: c.title,
+          model: compileChartSpec(maybeSpec, chartDataset),
+        }
+      }
+      return { id: c.id, title: c.title, model: null }
+    })
+  }, [charts, chartDataset])
+
+  return (
+    <div className="space-y-3">
+      {compiledList.map((entry) => (
+        <div key={entry.id} className="p-2.5 rounded-xl bg-black/[0.04] space-y-1.5">
+          <div className="text-[11px] font-bold" style={{ color: accent }}>
+            {entry.model?.title || entry.title}
+          </div>
+          {entry.model ? (
+            <div className="pointer-events-none">
+              <ChartRenderer model={entry.model} />
+            </div>
+          ) : (
+            <p className="text-[11px]" style={{ color: inkSoft }}>
+              Saved snapshot chart ({entry.title})
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const DayLinesBody: React.FC<{
+  page: BookRenderedPage
+  accent: string
+  inkSoft: string
+}> = ({ page, accent, inkSoft }) => {
+  const { dayLines } = page.data as { dayLines: FrozenDayLine[] }
+  return (
+    <div className="space-y-1.5">
+      {dayLines.slice(0, 18).map((row) => (
+        <div key={row.date} className="flex items-center gap-2 text-[10px]">
+          <span className="w-12 shrink-0 font-semibold" style={{ color: inkSoft }}>
+            {row.date.slice(5)}
+          </span>
+          <div className="relative flex-1 h-3 rounded-full bg-black/10 overflow-hidden">
+            {row.sessions.map((s, idx) => {
+              const leftPct = Math.max(0, Math.min(98, (s.startMinutes / 1440) * 100))
+              const widthPct = Math.max(
+                4,
+                Math.min(100 - leftPct, ((s.endMinutes - s.startMinutes) / 1440) * 100)
+              )
+              return (
+                <div
+                  key={`${s.partId}-${idx}`}
+                  title={s.label}
+                  className="absolute top-0.5 bottom-0.5 rounded-full"
+                  style={{
+                    left: `${leftPct}%`,
+                    width: `${widthPct}%`,
+                    backgroundColor: accent,
+                    opacity: 0.8,
+                  }}
+                />
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const InsightsBody: React.FC<{
+  page: BookRenderedPage
+  accent: string
+  inkSoft: string
+}> = ({ page, accent, inkSoft }) => {
+  const { insights } = page.data as { insights: Insight[] }
+  return (
+    <div className="space-y-2.5">
+      {insights.map((ins) => (
+        <div key={ins.id} className="p-2.5 rounded-xl bg-black/[0.04] space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: accent }}>
+            <Sparkles size={11} />
+            <span>{ins.payload.headline}</span>
+          </div>
+          {ins.payload.facts[0] && (
+            <p className="text-[11px] leading-snug" style={{ color: inkSoft }}>
+              {ins.payload.facts[0]}
+            </p>
+          )}
+          {ins.payload.highlightPhrase && (
+            <p className="text-[10px] italic" style={{ color: accent }}>
+              <MessageCircleHeart size={10} className="inline mr-1" />
+              &ldquo;{ins.payload.highlightPhrase}&rdquo;
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const FormDiffBody: React.FC<{ page: BookRenderedPage; inkSoft: string }> = ({
+  page,
+  inkSoft,
+}) => {
+  const { formDiff } = page.data as { formDiff: FrozenFormDiffItem[] }
+  return (
+    <div className="space-y-2">
+      {formDiff.map((item) => (
+        <div
+          key={`${item.kind}-${item.id}`}
+          className="p-2 rounded-lg bg-black/[0.04] flex items-center justify-between gap-2 text-[11px]"
+        >
+          <span className="font-semibold flex items-center gap-1.5 truncate">
+            <GitCompare size={11} />
+            <span>{item.label}</span>
+          </span>
+          <span className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: inkSoft }}>
+            {item.change}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}

@@ -326,4 +326,91 @@ html[data-theme="newspaper"] body {
   .core-label-nudge {
     animation: none;
   }
+  .book-turn-next,
+  .book-turn-prev,
+  .book-curl-leaf {
+    animation: book-crossfade 220ms ease-out both !important;
+  }
+}
+
+/* Feature 16 Storybook 3D page-curl & spine animations */
+.book-stage-perspective {
+  perspective: 1650px;
+}
+
+@keyframes book-page-next {
+  0% {
+    opacity: 0.72;
+    transform: rotateY(-18deg) scale(0.985);
+    filter: brightness(0.95);
+  }
+  45% {
+    opacity: 0.96;
+    transform: rotateY(4deg) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes book-page-prev {
+  0% {
+    opacity: 0.72;
+    transform: rotateY(18deg) scale(0.985);
+    filter: brightness(0.95);
+  }
+  45% {
+    opacity: 0.96;
+    transform: rotateY(-4deg) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes book-curl-leaf-sweep {
+  0% {
+    opacity: 0.92;
+    transform: rotateY(0deg) skewY(0deg);
+  }
+  50% {
+    opacity: 0.78;
+    transform: rotateY(-88deg) skewY(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-165deg) skewY(0deg);
+  }
+}
+
+@keyframes book-crossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.book-turn-next {
+  transform-origin: left center;
+  animation: book-page-next 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.book-turn-prev {
+  transform-origin: right center;
+  animation: book-page-prev 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.book-curl-leaf {
+  transform-origin: left center;
+  animation: book-curl-leaf-sweep 420ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.book-crossfade-turn {
+  animation: book-crossfade 240ms ease-out both;
 }

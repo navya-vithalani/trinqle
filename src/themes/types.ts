@@ -99,10 +99,18 @@ export type IconKey =
  */
 export interface BookSkin {
   coverGradients: [string, string]
+  coverInk: string
+  coverSubInk: string
+  spineColor: string
+  coverPatternCss: string
+  coverPatternSize: string
   shapes: string[]
   pattern: 'dots' | 'grid' | 'stars' | 'stripes' | 'plain'
   pageBg: string
+  pagePatternCss: string
+  pagePatternSize: string
   borderStyle: string
+  accentBorder: string
   texture?: string
   fontTitle: string
   fontBody: string

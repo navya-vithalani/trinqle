@@ -778,6 +778,8 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                       return (
                         <button
                           type="button"
+                          aria-label={inBook ? 'Added to book' : 'Add insight to book'}
+                          title={inBook ? 'Added to book' : 'Add to book'}
                           aria-pressed={inBook}
                           onClick={async () => {
                             const res = await toggleBookPick({
@@ -788,14 +790,13 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                             setBookPicks(await bookPickRepo.getByChapter(openChId))
                             showToast(res.added ? 'Added insight to book' : 'Removed insight from book')
                           }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
+                          className={`p-1.5 rounded-xl border transition-colors ${
                             inBook
                               ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
                               : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                           }`}
                         >
-                          <BookMarked size={12} />
-                          <span>{inBook ? 'In book' : 'Add to book'}</span>
+                          <BookMarked size={13} />
                         </button>
                       )
                     })()}

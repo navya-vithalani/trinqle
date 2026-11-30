@@ -45,6 +45,7 @@ import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { CharacterStage } from '../components/CharacterStage'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
+import { BookViewer } from '../book/BookViewer'
 import { ReflectionsSheet } from './ReflectionsSheet'
 import { ChapterGate } from './ChapterGate'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
@@ -130,6 +131,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isReflectionsOpen, setIsReflectionsOpen] = useState(false)
   const [isChapterGateOpen, setIsChapterGateOpen] = useState(false)
   const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
+  const [isBookPreviewOpen, setIsBookPreviewOpen] = useState(false)
 
   const [greetingText, setGreetingText] = useState<string>('')
   const [loggingStreak, setLoggingStreak] = useState(0)
@@ -636,7 +638,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onSaveTitle={handleSaveChapterTitle}
           onSavePlannedEndDate={handleSavePlannedEndDate}
           onOpenReflections={() => setIsReflectionsOpen(true)}
+          onOpenStorybookPreview={() => setIsBookPreviewOpen(true)}
           onCloseChapterDev={() => setIsChapterGateOpen(true)}
+        />
+      )}
+
+      {isBookPreviewOpen && activeChapter && (
+        <BookViewer
+          chapterId={activeChapter.id}
+          onClose={() => setIsBookPreviewOpen(false)}
+          onThemeSaved={() => void loadState()}
         />
       )}
 

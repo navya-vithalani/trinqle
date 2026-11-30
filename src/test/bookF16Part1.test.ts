@@ -29,10 +29,17 @@ describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagi
     for (const theme of themes) {
       expect(theme.book).toBeDefined()
       expect(theme.book?.coverGradients).toHaveLength(2)
+      expect(theme.book?.coverInk).toBeTruthy()
+      expect(theme.book?.spineColor).toBeTruthy()
+      expect(theme.book?.coverPatternCss).toBeTruthy()
+      expect(theme.book?.coverPatternSize).toBeTruthy()
       expect(theme.book?.shapes.length).toBeGreaterThan(0)
       expect(['dots', 'grid', 'stars', 'stripes', 'plain']).toContain(theme.book?.pattern)
       expect(theme.book?.pageBg).toBeTruthy()
+      expect(theme.book?.pagePatternCss).toBeTruthy()
+      expect(theme.book?.pagePatternSize).toBeTruthy()
       expect(theme.book?.borderStyle).toBeTruthy()
+      expect(theme.book?.accentBorder).toBeTruthy()
       expect(theme.book?.fontTitle).toBeTruthy()
       expect(theme.book?.fontBody).toBeTruthy()
     }

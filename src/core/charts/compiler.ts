@@ -853,6 +853,48 @@ export function compileChartSpec(
           values: scopedDates.map((d) => (usedDates.has(d) ? 1 : 0)),
         }
       }
+      if (key.startsWith('session.')) {
+        const [, partId, metric] = key.split('.')
+        const part = pMap.get(partId)
+        if (!part) return null
+        const qLabel = qMap.get(part.questionId)?.label || 'Session'
+        const derived = deriveSessions({
+          answers: scopedAns,
+          answerLinks: dataset.answerLinks,
+          questions: dataset.questions,
+          parts: dataset.parts,
+          dayBoundaryMinutes: boundaryMinutes,
+        }).filter((s) => s.partId === partId)
+        const byDate = new Map<string, SessionRecord[]>()
+        for (const s of derived) {
+          const arr = byDate.get(s.date) || []
+          arr.push(s)
+          byDate.set(s.date, arr)
+        }
+        const values = scopedDates.map((d) => {
+          const dayS = byDate.get(d)
+          if (!dayS || dayS.length === 0) return null
+          if (metric === 'firstStart') return Math.min(...dayS.map((s) => s.startMinutes))
+          if (metric === 'lastEnd') return Math.max(...dayS.map((s) => s.endMinutes))
+          if (metric === 'count') return dayS.length
+          if (metric === 'longest') return Math.max(...dayS.map((s) => s.durationMinutes))
+          if (metric === 'total') return dayS.reduce((acc, s) => acc + s.durationMinutes, 0)
+          return null
+        })
+        const suffixMap: Record<string, string> = {
+          firstStart: 'first start (min)',
+          lastEnd: 'last end (min)',
+          count: 'sessions/day',
+          longest: 'longest session (min)',
+          total: 'total time (min)',
+        }
+        return {
+          label: `${qLabel}: ${part.label} ${suffixMap[metric] || metric}`,
+          unit: metric === 'count' ? '' : 'min',
+          isBinary: false,
+          values,
+        }
+      }
       const def = table.metrics.find((m) => m.key === key)
       if (!def) return null
       const pts = table.byMetricKey[key] || []

@@ -292,15 +292,16 @@ export const QotdCard: React.FC<QotdCardProps> = ({
               <button
                 type="button"
                 onClick={handleToggleBookPick}
+                aria-label={bookPick ? 'Added to book' : 'Add to book'}
+                title={bookPick ? 'Added to book' : 'Add to book'}
                 aria-pressed={Boolean(bookPick)}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-colors ${
+                className={`p-1.5 rounded-xl border transition-colors ${
                   bookPick
                     ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
                     : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]'
                 }`}
               >
-                <BookMarked size={11} />
-                <span>{bookPick ? 'Added to book' : 'Add to book'}</span>
+                <BookMarked size={13} />
               </button>
             </div>
           )}

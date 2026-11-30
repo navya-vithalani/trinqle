@@ -770,4 +770,49 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await assertNoHorizontalOverflow(page, 'Cycle Tracking Feature 14')
   })
+
+  test('10. Storybook Viewer (Feature 16 Part 2): icon picks, Preview Storybook, theme skins, portrait page flips & landscape 2-page spread', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Pick an insight via icon-only Add to book button
+    await page.getByRole('button', { name: 'Insights' }).click()
+    await page.getByRole('button', { name: 'Add insight to book' }).first().click()
+    await expect(page.getByRole('button', { name: 'Added to book' }).first()).toBeVisible()
+
+    // Return to Home, open Chapter Overview via banner -> Preview Storybook
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await page.getByText(/Chapter 3: Current Journey/i).first().click()
+    await page.getByRole('button', { name: /Preview Storybook/i }).click()
+
+    const viewer = page.getByRole('dialog', { name: 'Storybook viewer' })
+    await expect(viewer).toBeVisible()
+    await expect(viewer.getByText(/1-page view/i)).toBeVisible()
+    await expect(viewer.getByText(/Storybook/i)).toBeVisible()
+
+    // Switch book themes inside live preview
+    await viewer.getByLabel('Book theme').selectOption('royal')
+    await expect(viewer.getByText(/Royal Edition/i)).toBeVisible()
+    await viewer.getByLabel('Book theme').selectOption('newspaper')
+    await expect(viewer.getByText(/Newspaper Edition/i)).toBeVisible()
+
+    // Flip forward to Overview & Inner pages in portrait
+    await viewer.getByRole('button', { name: 'Next spread' }).click()
+    await expect(viewer.getByText(/Chapter Overview/i)).toBeVisible()
+    await expect(viewer.getByText(/Days per rating/i)).toBeVisible()
+
+    // Switch to landscape viewport -> verifies 2-page spread layout
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(viewer.getByText(/2-page spread/i)).toBeVisible()
+    await viewer.getByRole('button', { name: 'Prev spread' }).click()
+    await expect(viewer.getByText(/Cover · 2-page spread/i)).toBeVisible()
+
+    await viewer.getByRole('button', { name: 'Close storybook' }).click()
+    await expect(viewer).toHaveCount(0)
+  })
 })

@@ -103,10 +103,20 @@ export const royalTheme: Theme = {
   },
   book: {
     coverGradients: ['#29153b', '#5b1b5e'],
+    coverInk: '#faf6ee',
+    coverSubInk: 'rgba(250, 246, 238, 0.85)',
+    spineColor: '#190b26',
+    coverPatternCss:
+      'repeating-linear-gradient(45deg, rgba(212, 175, 55, 0.12) 0 1px, transparent 1px 18px), repeating-linear-gradient(-45deg, rgba(212, 175, 55, 0.12) 0 1px, transparent 1px 18px)',
+    coverPatternSize: '26px 26px',
     shapes: ['crest', 'filigree'],
     pattern: 'plain',
     pageBg: '#fbf8f1',
+    pagePatternCss:
+      'radial-gradient(rgba(184, 134, 11, 0.08) 1px, transparent 1px)',
+    pagePatternSize: '26px 26px',
     borderStyle: '2px solid #b8860b',
+    accentBorder: '#b8860b',
     texture: 'vellum',
     fontTitle: royalTokens.type.fontDisplay,
     fontBody: royalTokens.type.fontBody,
