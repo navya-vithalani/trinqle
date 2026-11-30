@@ -342,6 +342,11 @@ export const App: React.FC = () => {
                         setIsCyclePopupOpen(true)
                       }
                     }}
+                    onOpenCyclePage={() => {
+                      if (appSettings.modules.cycle) {
+                        setIsCyclePageOpen(true)
+                      }
+                    }}
                   />
                 ))}
 

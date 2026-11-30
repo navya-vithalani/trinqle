@@ -1,19 +1,43 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { BookMarked } from 'lucide-react'
 import type { Day, Item } from '../../data/types'
 import { getStickerById, RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
+import { isBookPickSelected, toggleBookPick } from '../../core/book'
 
 interface ReadingHeaderProps {
   day: Day | null
   itemsById: Map<string, Item>
   customStickers: StickerItem[]
+  canPickForBook?: boolean
 }
 
 export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
   day,
   itemsById,
   customStickers,
+  canPickForBook = false,
 }) => {
+  const [hlInBook, setHlInBook] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!day?.chapterId || !day.highlights?.trim() || !canPickForBook) {
+      setHlInBook(false)
+      return
+    }
+    void isBookPickSelected({
+      chapterId: day.chapterId,
+      type: 'highlight',
+      ref: day.date,
+    }).then((res) => {
+      if (!cancelled) setHlInBook(res)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [day?.chapterId, day?.date, day?.highlights, canPickForBook])
+
   if (!day) return null
 
   const sticker = day.stickerId ? getStickerById(day.stickerId, customStickers) : undefined
@@ -100,10 +124,34 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
       </div>
 
       {day.highlights?.trim() && (
-        <div className="rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-[var(--color-line)] p-4">
+        <div className="rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-[var(--color-line)] p-4 space-y-2.5">
           <p className="text-[15px] leading-relaxed text-[var(--color-ink)] whitespace-pre-wrap break-words">
             {day.highlights}
           </p>
+          {canPickForBook && day.chapterId && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                aria-pressed={hlInBook}
+                onClick={async () => {
+                  const res = await toggleBookPick({
+                    chapterId: day.chapterId,
+                    type: 'highlight',
+                    ref: day.date,
+                  })
+                  setHlInBook(res.added)
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
+                  hlInBook
+                    ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                    : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                <BookMarked size={12} />
+                <span>{hlInBook ? 'Added to book' : 'Add to book'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </header>

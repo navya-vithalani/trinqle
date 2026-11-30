@@ -1,6 +1,7 @@
-import React from 'react'
-import { ExternalLink, Lock, Sparkles, CircleDashed } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { ExternalLink, Lock, Sparkles, CircleDashed, BookMarked } from 'lucide-react'
 import type { Day } from '../../data/types'
+import { isBookPickSelected, toggleBookPick } from '../../core/book'
 import type { UnansweredReachablePart } from '../../core/heatmap'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getStickerById, type StickerItem } from '../../core/stickers'
@@ -44,6 +45,25 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
 
   const hasEntry = Boolean(day)
   const ratingLabel = day?.dayRating ? DAY_RATING_LABELS[day.dayRating] : undefined
+  const [hlInBook, setHlInBook] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!day?.chapterId || !day.highlights?.trim()) {
+      setHlInBook(false)
+      return
+    }
+    void isBookPickSelected({
+      chapterId: day.chapterId,
+      type: 'highlight',
+      ref: date,
+    }).then((res) => {
+      if (!cancelled) setHlInBook(res)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [day?.chapterId, day?.highlights, date])
 
   return (
     <div className="mt-2.5 p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2.5 animate-fadeIn">
@@ -98,9 +118,33 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
             ) : null}
 
             {day?.highlights && (
-              <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
-                {day.highlights}
-              </p>
+              <div className="space-y-1">
+                <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
+                  {day.highlights}
+                </p>
+                {!isClosedChapter && day.chapterId && (
+                  <button
+                    type="button"
+                    aria-pressed={hlInBook}
+                    onClick={async () => {
+                      const res = await toggleBookPick({
+                        chapterId: day.chapterId,
+                        type: 'highlight',
+                        ref: date,
+                      })
+                      setHlInBook(res.added)
+                    }}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${
+                      hlInBook
+                        ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                        : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                    }`}
+                  >
+                    <BookMarked size={10} />
+                    <span>{hlInBook ? 'Added to book' : 'Add to book'}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import type { Answer, Cycle, NumberConfig, Part, Question } from '../data/types'
+import type { Answer, Cycle, Item, NumberConfig, Part, Question } from '../data/types'
 import { addDays } from './logicalDay'
 
 export type CyclePhaseName = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal'
@@ -713,6 +713,216 @@ export function evaluateCycleTargetedInsights(params: {
         cycleCount: n,
         matchedCycles: 0,
         sentence: `${part.label} stayed relatively steady across your last ${n} cycles (n = ${n} cycles).`,
+      })
+    }
+  }
+
+  return out
+}
+
+export interface PeriodConditionalDayStat {
+  dayInCycle: number
+  sampleCount: number
+  avgValue: number // normalized 0..10 for scale/yesno/number
+}
+
+export interface PeriodConditionalTrend {
+  partId: string
+  questionLabel: string
+  partLabel: string
+  kind: Part['kind']
+  sampleDays: number
+  cycleCount: number
+  summaryLabel: string
+  byPeriodDay: PeriodConditionalDayStat[]
+  topItems?: Array<{ name: string; count: number }>
+  recentSnippets?: Array<{ date: string; text: string }>
+}
+
+/**
+ * Computes trends strictly for questions/parts gated with `showWhen.cycleActive`
+ * using answers recorded during logged period days across all cycles.
+ */
+export function buildPeriodConditionalTrends(params: {
+  rows: CycleRowSummary[]
+  answers: Answer[]
+  questions: Question[]
+  parts: Part[]
+  items?: Item[]
+}): PeriodConditionalTrend[] {
+  const { rows, answers, questions, parts, items = [] } = params
+  const qMap = new Map(questions.filter((q) => !q.deletedAt).map((q) => [q.id, q]))
+  const itemMap = new Map(items.filter((it) => !it.deletedAt).map((it) => [it.id, it.name]))
+
+  const conditionalParts = parts.filter((p) => {
+    if (p.deletedAt) return false
+    const q = qMap.get(p.questionId)
+    return Boolean(p.showWhen?.cycleActive || q?.showWhen?.cycleActive)
+  })
+  if (conditionalParts.length === 0) return []
+
+  // Map date -> { cycleId, dayInCycle } for period days only
+  const periodDateInfo = new Map<string, { cycleId: string; dayInCycle: number }>()
+  for (const r of rows) {
+    for (const c of r.cells) {
+      if (c.isPeriodDay) {
+        periodDateInfo.set(c.date, { cycleId: r.cycle.id, dayInCycle: c.dayInCycle })
+      }
+    }
+  }
+
+  const ansByPart = new Map<string, Answer[]>()
+  for (const a of answers) {
+    if (a.deletedAt || !periodDateInfo.has(a.date)) continue
+    const arr = ansByPart.get(a.partId) || []
+    arr.push(a)
+    ansByPart.set(a.partId, arr)
+  }
+
+  const out: PeriodConditionalTrend[] = []
+  for (const part of conditionalParts) {
+    const qLabel = qMap.get(part.questionId)?.label || 'Question'
+    const partAnswers = ansByPart.get(part.id) || []
+    const uniqueDates = new Set(partAnswers.map((a) => a.date))
+    const cycleSet = new Set(
+      partAnswers.map((a) => periodDateInfo.get(a.date)?.cycleId).filter(Boolean) as string[]
+    )
+    const sampleDays = uniqueDates.size
+    const cycleCount = cycleSet.size
+
+    if (sampleDays === 0) {
+      out.push({
+        partId: part.id,
+        questionLabel: qLabel,
+        partLabel: part.label,
+        kind: part.kind,
+        sampleDays: 0,
+        cycleCount: 0,
+        summaryLabel: 'No answers logged during periods yet',
+        byPeriodDay: [],
+      })
+      continue
+    }
+
+    const dayBuckets = new Map<number, number[]>()
+    if (part.kind === 'yesno') {
+      let yesDays = 0
+      const byDate = new Map<string, boolean>()
+      for (const a of partAnswers) {
+        const prev = byDate.get(a.date) || false
+        byDate.set(a.date, prev || a.value === true || a.value === 1)
+      }
+      for (const [dt, isYes] of byDate.entries()) {
+        if (isYes) yesDays++
+        const dayIdx = periodDateInfo.get(dt)?.dayInCycle
+        if (dayIdx && dayIdx <= 10) {
+          const arr = dayBuckets.get(dayIdx) || []
+          arr.push(isYes ? 10 : 0)
+          dayBuckets.set(dayIdx, arr)
+        }
+      }
+      const pct = Math.round((yesDays / byDate.size) * 100)
+      const byPeriodDay = Array.from(dayBuckets.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([dayInCycle, vals]) => ({
+          dayInCycle,
+          sampleCount: vals.length,
+          avgValue: Math.round((vals.reduce((x, y) => x + y, 0) / vals.length) * 10) / 10,
+        }))
+      out.push({
+        partId: part.id,
+        questionLabel: qLabel,
+        partLabel: part.label,
+        kind: part.kind,
+        sampleDays: byDate.size,
+        cycleCount,
+        summaryLabel: `Yes on ${pct}% of logged period days (${yesDays}/${byDate.size})`,
+        byPeriodDay,
+      })
+    } else if (part.kind === 'scale' || part.kind === 'number') {
+      const nums: number[] = []
+      for (const a of partAnswers) {
+        const norm = normalizePartValueForCycle(part, a.value)
+        if (norm === null) continue
+        nums.push(norm)
+        const dayIdx = periodDateInfo.get(a.date)?.dayInCycle
+        if (dayIdx && dayIdx <= 10) {
+          const arr = dayBuckets.get(dayIdx) || []
+          arr.push(norm)
+          dayBuckets.set(dayIdx, arr)
+        }
+      }
+      const avg =
+        nums.length > 0
+          ? Math.round((nums.reduce((x, y) => x + y, 0) / nums.length) * 10) / 10
+          : 0
+      const byPeriodDay = Array.from(dayBuckets.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([dayInCycle, vals]) => ({
+          dayInCycle,
+          sampleCount: vals.length,
+          avgValue: Math.round((vals.reduce((x, y) => x + y, 0) / vals.length) * 10) / 10,
+        }))
+      out.push({
+        partId: part.id,
+        questionLabel: qLabel,
+        partLabel: part.label,
+        kind: part.kind,
+        sampleDays,
+        cycleCount,
+        summaryLabel:
+          part.kind === 'scale'
+            ? `Avg ${avg}/10 across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`
+            : `Avg normalized ${avg}/10 across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`,
+        byPeriodDay,
+      })
+    } else if (part.kind === 'library') {
+      const counts = new Map<string, number>()
+      for (const a of partAnswers) {
+        const ids = Array.isArray(a.value)
+          ? a.value
+          : typeof a.value === 'string' && a.value
+            ? [a.value]
+            : []
+        for (const id of ids) {
+          const label = itemMap.get(id) || id
+          counts.set(label, (counts.get(label) || 0) + 1)
+        }
+      }
+      const topItems = Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([name, count]) => ({ name, count }))
+      out.push({
+        partId: part.id,
+        questionLabel: qLabel,
+        partLabel: part.label,
+        kind: part.kind,
+        sampleDays,
+        cycleCount,
+        summaryLabel:
+          topItems.length > 0
+            ? `Top: ${topItems.map((t) => `${t.name} (${t.count})`).join(', ')}`
+            : `${sampleDays} period day${sampleDays === 1 ? '' : 's'} logged`,
+        byPeriodDay: [],
+        topItems,
+      })
+    } else {
+      const recentSnippets = partAnswers
+        .filter((a) => typeof a.value === 'string' && a.value.trim().length > 0)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 3)
+        .map((a) => ({ date: a.date, text: String(a.value).trim() }))
+      out.push({
+        partId: part.id,
+        questionLabel: qLabel,
+        partLabel: part.label,
+        kind: part.kind,
+        sampleDays,
+        cycleCount,
+        summaryLabel: `${recentSnippets.length} period note${recentSnippets.length === 1 ? '' : 's'} recorded`,
+        byPeriodDay: [],
+        recentSnippets,
       })
     }
   }

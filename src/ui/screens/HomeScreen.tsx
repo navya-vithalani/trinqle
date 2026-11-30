@@ -75,6 +75,7 @@ interface HomeScreenProps {
   onNavigateToProfileBrowse?: (date: string) => void
   onNavigateToInsights?: () => void
   onOpenCyclePopup?: () => void
+  onOpenCyclePage?: () => void
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -83,6 +84,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToProfileBrowse,
   onNavigateToInsights,
   onOpenCyclePopup,
+  onOpenCyclePage,
 }) => {
   const [loadedSettings, setLoadedSettings] = useState<AppSettings>(
     appSettings ?? DEFAULT_APP_SETTINGS
@@ -608,6 +610,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             setIsModalOpen(false)
             setModalInitialPartId(undefined)
           }}
+          onCycleChanged={() => void loadState()}
+          onOpenCyclePage={onOpenCyclePage}
           onSaved={() => {
             showToast('Night saved successfully!')
             void loadState()

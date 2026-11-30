@@ -1,5 +1,4 @@
 import React from 'react'
-import { Droplets } from 'lucide-react'
 import type { Section, Question, Part, Answer, AnswerValue } from '../../data/types'
 import type { ChapterBounds } from '../../core/formEngine'
 import { QuestionBox } from './QuestionBox'
@@ -23,17 +22,16 @@ interface FormBentoGridProps {
   activeSessionIndex: Record<string, number>
   setActiveSessionIndex: React.Dispatch<React.SetStateAction<Record<string, number>>>
   date: string
+  chapterId?: string
   cycleActive: boolean
   chapterBounds?: ChapterBounds
   timeFormat: '12h' | '24h'
   isReadOnly: boolean
-  showCycleChip: boolean
   overlappingQuestionIds: Set<string>
   pulsingPartId: string | null
   onAnswerChange: (partId: string, instance: number, val: AnswerValue) => void
   onAddSession: (qId: string) => void
   onRemoveSession: (qId: string, inst: number) => void
-  onStartCycle: () => Promise<void>
 }
 
 export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
@@ -49,17 +47,16 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
   activeSessionIndex,
   setActiveSessionIndex,
   date,
+  chapterId,
   cycleActive,
   chapterBounds,
   timeFormat,
   isReadOnly,
-  showCycleChip,
   overlappingQuestionIds,
   pulsingPartId,
   onAnswerChange,
   onAddSession,
   onRemoveSession,
-  onStartCycle,
 }) => {
   const snapshot = { sections, questions, parts }
   const activeGroup =
@@ -78,6 +75,7 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
         setActiveSessionIndex((prev) => (prev[q.id] === idx ? prev : { ...prev, [q.id]: idx }))
       }
       date={date}
+      chapterId={chapterId}
       cycleActive={cycleActive}
       chapterBounds={chapterBounds}
       timeFormat={timeFormat}
@@ -127,19 +125,6 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
       ) : (
         <div className="p-6 text-center text-xs text-[var(--color-ink-soft)] rounded-[var(--radius-m)] border border-dashed border-[var(--color-line)]">
           No questions scheduled for this day.
-        </div>
-      )}
-
-      {showCycleChip && !cycleActive && !isReadOnly && (
-        <div className="flex justify-end pt-1">
-          <button
-            type="button"
-            onClick={onStartCycle}
-            className="flex items-center space-x-1 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold active:scale-95 shadow-xs"
-          >
-            <Droplets size={12} className="text-rose-500" />
-            <span>Forgot to log period start?</span>
-          </button>
         </div>
       )}
     </div>

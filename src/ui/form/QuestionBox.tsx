@@ -19,6 +19,7 @@ interface QuestionBoxProps {
   activeSessionDot: number
   onSessionDotChange: (idx: number) => void
   date: string
+  chapterId?: string
   cycleActive: boolean
   chapterBounds?: ChapterBounds
   timeFormat: '12h' | '24h'
@@ -39,6 +40,7 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
   activeSessionDot,
   onSessionDotChange,
   date,
+  chapterId,
   cycleActive,
   chapterBounds,
   timeFormat,
@@ -177,6 +179,8 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
                           part={p}
                           value={answersMap[p.id]?.[instance]}
                           date={date}
+                          chapterId={chapterId}
+                          questionLabel={question.label}
                           timeFormat={timeFormat}
                           isReadOnly={isReadOnly}
                           isPulsing={pulsingPartId === p.id}
@@ -239,6 +243,8 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
                                 part={sp}
                                 value={answersMap[sp.id]?.[instance]}
                                 date={date}
+                                chapterId={chapterId}
+                                questionLabel={sq.label}
                                 timeFormat={timeFormat}
                                 isReadOnly={isReadOnly}
                                 isPulsing={pulsingPartId === sp.id}

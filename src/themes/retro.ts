@@ -101,4 +101,14 @@ export const retroTheme: Theme = {
     download: 'Download',
     upload: 'Upload',
   },
+  book: {
+    coverGradients: ['#008080', '#486078'],
+    shapes: ['pixel-window', 'bevel'],
+    pattern: 'grid',
+    pageBg: '#f4f0e6',
+    borderStyle: '2px outset #c5c0b4',
+    texture: 'putty-mesh',
+    fontTitle: retroTokens.type.fontDisplay,
+    fontBody: retroTokens.type.fontBody,
+  },
 }

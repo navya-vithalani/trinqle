@@ -101,4 +101,14 @@ export const royalTheme: Theme = {
     download: 'Download',
     upload: 'Upload',
   },
+  book: {
+    coverGradients: ['#29153b', '#5b1b5e'],
+    shapes: ['crest', 'filigree'],
+    pattern: 'plain',
+    pageBg: '#fbf8f1',
+    borderStyle: '2px solid #b8860b',
+    texture: 'vellum',
+    fontTitle: royalTokens.type.fontDisplay,
+    fontBody: royalTokens.type.fontBody,
+  },
 }

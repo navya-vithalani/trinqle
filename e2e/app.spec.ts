@@ -722,8 +722,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('heading', { name: /Observational Cycle Tracking/i })).toHaveCount(0)
     await expect(cycleSwitch).toHaveAttribute('aria-checked', 'true')
 
-    // Cycle predictions toggle appears under Cycle Tracking
+    // Cycle predictions toggle appears under Cycle Tracking & ensure form window is open all day
     await expect(page.getByRole('switch', { name: 'Cycle predictions', exact: true })).toBeVisible()
+    const timeInputs = page.locator('input[type="time"]')
+    await timeInputs.nth(0).fill('00:00')
+    await timeInputs.nth(1).fill('23:59')
 
     await page.getByRole('button', { name: /^Back$/i }).click()
     await page.getByRole('button', { name: 'Home', exact: true }).click()
@@ -739,12 +742,26 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await popupDialog.getByRole('button', { name: /^Start period$/i }).click()
     await expect(popupDialog.getByRole('button', { name: /^End period$/i })).toBeVisible()
 
-    // Open Narrative Cycle Page
+    // Open Narrative Cycle Page -> test range toggle, aligned Past Periods, detail modal & During period trends
     await popupDialog.getByRole('button', { name: /Open Cycle page/i }).click()
     await expect(page.getByRole('heading', { name: /^Cycle$/i })).toBeVisible()
     await expect(page.getByText(/Past Periods/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Period days', exact: true }).click()
+    await page.getByRole('button', { name: 'Whole cycle', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'During period trends' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Cycle observations' })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Cycle Screen')
     await page.getByRole('button', { name: /^Back$/i }).click()
+
+    // Open Tonight's form -> type title -> click header Droplets icon (saves draft & opens Cycle popup)
+    await page.getByRole('button', { name: /Fill tonight/i }).click()
+    const draftTitle = page.getByPlaceholder('e.g. Rainy cafe morning & deep focus')
+    await draftTitle.fill('Draft preserved check')
+    await page.getByRole('button', { name: 'Log cycle or period' }).click()
+    await expect(page.getByRole('dialog', { name: 'Period tracker' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close period popup' }).click()
+    await expect(draftTitle).toHaveValue('Draft preserved check')
+    await page.getByRole('button', { name: 'Close form' }).click()
 
     // Direct PWA /?action=period shortcut opens Period Popup when Cycle module is ON
     await page.goto('/?action=period')

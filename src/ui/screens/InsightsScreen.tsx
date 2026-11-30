@@ -16,6 +16,7 @@ import {
   BarChart2,
   Compass,
   X,
+  BookMarked,
   BookmarkCheck,
 } from 'lucide-react'
 import {
@@ -25,15 +26,18 @@ import {
   LibraryRepository,
   CycleRepository,
   ChapterRepository,
+  BookPickRepository,
   QotdRepository,
   SavedChartRepository,
 } from '../../data/repositories'
 import { runInsightsAsync } from '../../core/engine/workerClient'
 import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
+import { toggleBookPick } from '../../core/book'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import type {
   Run,
   Insight,
+  BookPick,
   Chapter,
   ChapterFrozen,
   Day,
@@ -116,6 +120,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(30)
 
   const [expandedEvidence, setExpandedEvidence] = useState<Record<string, boolean>>({})
+  const [bookPicks, setBookPicks] = useState<BookPick[]>([])
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // Full dataset cached for "See as chart" modal preview
@@ -145,6 +150,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const chapterRepo = useMemo(() => new ChapterRepository(), [])
   const qotdRepo = useMemo(() => new QotdRepository(), [])
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
+  const bookPickRepo = useMemo(() => new BookPickRepository(), [])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -220,6 +226,11 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           libraries: allLibs,
           items: allItems,
         })
+        if (openCh?.id) {
+          setBookPicks(await bookPickRepo.getByChapter(openCh.id))
+        } else {
+          setBookPicks([])
+        }
 
         if (allRuns.length > 0) {
           const activeRun = preferredRunId
@@ -758,21 +769,53 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                     <span>Surprise {ins.surprise.toFixed(1)}/10</span>
                   </div>
 
-                  {!isArchiveMode && ins.payload.chartSpec && chartDataset && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setChartSheetState({
-                          insight: ins,
-                          spec: ins.payload.chartSpec!,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] transition-colors"
-                    >
-                      <BarChart2 size={12} />
-                      <span>See as chart</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {!isArchiveMode && datasetSnapshot?.openChapter && (() => {
+                      const openChId = datasetSnapshot.openChapter.id
+                      const inBook = bookPicks.some(
+                        (p) => !p.deletedAt && p.type === 'insight' && String(p.ref) === ins.id
+                      )
+                      return (
+                        <button
+                          type="button"
+                          aria-pressed={inBook}
+                          onClick={async () => {
+                            const res = await toggleBookPick({
+                              chapterId: openChId,
+                              type: 'insight',
+                              ref: ins.id,
+                            })
+                            setBookPicks(await bookPickRepo.getByChapter(openChId))
+                            showToast(res.added ? 'Added insight to book' : 'Removed insight from book')
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
+                            inBook
+                              ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                              : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                          }`}
+                        >
+                          <BookMarked size={12} />
+                          <span>{inBook ? 'In book' : 'Add to book'}</span>
+                        </button>
+                      )
+                    })()}
+
+                    {!isArchiveMode && ins.payload.chartSpec && chartDataset && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChartSheetState({
+                            insight: ins,
+                            spec: ins.payload.chartSpec!,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] transition-colors"
+                      >
+                        <BarChart2 size={12} />
+                        <span>See as chart</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Evidence Drawer (highlights matching phrase when present) */}

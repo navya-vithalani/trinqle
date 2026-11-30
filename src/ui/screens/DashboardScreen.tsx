@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { LayoutDashboard, Search, Star, RefreshCw, Bookmark, Compass, Plus } from 'lucide-react'
 import {
+  BookPickRepository,
   ChapterRepository,
   DayRepository,
   FormRepository,
@@ -10,6 +11,7 @@ import {
 import type {
   Answer,
   AnswerLink,
+  BookPick,
   Chapter,
   Day,
   Item,
@@ -38,6 +40,7 @@ import {
   type DashboardChartCategory,
 } from '../../core/charts/spec'
 import { ChartCard } from '../charts/ChartCard'
+import { matchesBookPickRef, toggleBookPick } from '../../core/book'
 import { ReplaceHomeChartModal } from '../charts/ReplaceHomeChartModal'
 import { DaySessionsModal } from '../charts/DaySessionsModal'
 import { MetricDetailModal } from '../dashboard/MetricDetailModal'
@@ -101,6 +104,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [savedCharts, setSavedCharts] = useState<SavedChart[]>([])
+  const [bookPicks, setBookPicks] = useState<BookPick[]>([])
 
   const [expandedModel, setExpandedModel] = useState<CompiledChartModel | null>(null)
   const [inspectClockDate, setInspectClockDate] = useState<string | null>(null)
@@ -121,6 +125,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }
 
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
+  const bookPickRepo = useMemo(() => new BookPickRepository(), [])
 
   const loadData = async () => {
     setIsLoading(true)
@@ -146,6 +151,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       setParts(allParts)
       setLibraries(allLibs)
       setSavedCharts(allSavedCharts)
+      if (currentOpenCh?.id) {
+        setBookPicks(await bookPickRepo.getByChapter(currentOpenCh.id))
+      } else {
+        setBookPicks([])
+      }
 
       const nestedItems = await Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id)))
       setItems(nestedItems.flat())
@@ -415,6 +425,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     showToast(res.chart.onHome ? `Added "${title}" to Home` : `Removed "${title}" from Home`)
   }
 
+  const isChartOnBook = (spec: SavedChartSpec) =>
+    bookPicks.some(
+      (p) => !p.deletedAt && p.type === 'chart' && matchesBookPickRef(p.ref, spec)
+    )
+
+  const handleToggleBook = async (title: string, spec: SavedChartSpec) => {
+    if (!openChapter?.id) return
+    const res = await toggleBookPick({
+      chapterId: openChapter.id,
+      type: 'chart',
+      ref: spec,
+    })
+    setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+    showToast(res.added ? `Added "${title}" to book` : `Removed "${title}" from book`)
+  }
+
   const currentHomeCharts = useMemo(
     () =>
       savedCharts
@@ -582,6 +608,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       model={model}
                       starred={saved.starred}
                       onHome={saved.onHome}
+                      onBook={isChartOnBook(saved.spec)}
+                      onToggleBook={
+                        openChapter ? () => void handleToggleBook(model.title, saved.spec) : undefined
+                      }
                       onToggleStar={() => handleToggleStar(model.title, saved.spec, saved)}
                       onToggleHome={() =>
                         handleToggleHome(model.title, saved.spec, 'custom', saved)
@@ -612,6 +642,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   model={entry.model}
                   starred={entry.starred}
                   onHome={entry.onHome}
+                  onBook={isChartOnBook(entry.model.spec)}
+                  onToggleBook={
+                    openChapter
+                      ? () => void handleToggleBook(entry.model.title, entry.model.spec)
+                      : undefined
+                  }
                   timeUseMode={timeUseMode}
                   onChangeTimeUseMode={setTimeUseMode}
                   onToggleStar={() =>

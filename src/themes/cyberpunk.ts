@@ -101,4 +101,14 @@ export const cyberpunkTheme: Theme = {
     download: 'Download',
     upload: 'Upload',
   },
+  book: {
+    coverGradients: ['#07080d', '#162447'],
+    shapes: ['circuit', 'chevron'],
+    pattern: 'grid',
+    pageBg: '#0d101b',
+    borderStyle: '1.5px solid #00f0ff',
+    texture: 'scanline-grid',
+    fontTitle: cyberpunkTokens.type.fontDisplay,
+    fontBody: cyberpunkTokens.type.fontBody,
+  },
 }

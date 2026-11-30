@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
-import { X, Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
+import { X, Check, ChevronLeft, ChevronRight, Pencil, Droplets } from 'lucide-react'
 import { getStickerById } from '../../core/stickers'
 import { useSetting } from '../hooks/useSetting'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
+import { CyclePopupModal } from '../cycle/CyclePopupModal'
 import { useNightlyForm } from './useNightlyForm'
 import { DayHeaderStep } from './DayHeaderStep'
 import { FormBentoGrid } from './FormBentoGrid'
@@ -18,6 +19,8 @@ interface NightlyFormModalProps {
   timeFormat?: '12h' | '24h'
   onClose: () => void
   onSaved: () => void
+  onCycleChanged?: () => void
+  onOpenCyclePage?: () => void
 }
 
 export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
@@ -31,10 +34,14 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   timeFormat = '12h',
   onClose,
   onSaved,
+  onCycleChanged,
+  onOpenCyclePage,
 }) => {
   const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false)
+  const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [dayIdentifiers] = useSetting('dayIdentifiers')
   const [modules] = useSetting('modules')
+  const [cyclePredictions] = useSetting('cyclePredictions')
 
   const form = useNightlyForm({
     isOpen,
@@ -101,6 +108,25 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               </button>
             )}
 
+            {modules.cycle && !form.isReadOnly && !lockedClosed && (
+              <button
+                type="button"
+                aria-label="Log cycle or period"
+                title="Log cycle or period"
+                onClick={() => {
+                  form.saveDraftNow()
+                  setIsCyclePopupOpen(true)
+                }}
+                className={`p-1.5 rounded-full active:scale-95 transition-colors ${
+                  form.cycleActive
+                    ? 'bg-rose-500/15 text-rose-500'
+                    : 'text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] hover:text-rose-500'
+                }`}
+              >
+                <Droplets size={16} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onClose}
@@ -160,17 +186,16 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               activeSessionIndex={form.activeSessionIndex}
               setActiveSessionIndex={form.setActiveSessionIndex}
               date={date}
+              chapterId={chapterId}
               cycleActive={form.cycleActive}
               chapterBounds={form.chapterBounds}
               timeFormat={timeFormat}
               isReadOnly={form.isReadOnly}
-              showCycleChip={modules.cycle}
               overlappingQuestionIds={form.overlappingQuestionIds}
               pulsingPartId={form.pulsingPartId}
               onAnswerChange={form.handleAnswerChange}
               onAddSession={form.addSession}
               onRemoveSession={form.removeSession}
-              onStartCycle={form.handleStartCycle}
             />
           )}
         </div>
@@ -268,6 +293,24 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
         onSelectSticker={(id) => {
           form.setStickerId(id)
           form.reloadStickers()
+        }}
+      />
+
+      {/* Cycle Popup Modal (saves draft & lets user log/adjust period directly) */}
+      <CyclePopupModal
+        isOpen={isCyclePopupOpen && modules.cycle}
+        todayLogicalDate={todayLogicalDate}
+        predictionsEnabled={Boolean(cyclePredictions)}
+        onClose={() => setIsCyclePopupOpen(false)}
+        onChanged={async () => {
+          await form.refreshCycles()
+          onCycleChanged?.()
+        }}
+        onOpenCyclePage={() => {
+          form.saveDraftNow()
+          setIsCyclePopupOpen(false)
+          onClose()
+          onOpenCyclePage?.()
         }}
       />
     </div>

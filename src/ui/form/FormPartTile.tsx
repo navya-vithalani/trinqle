@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { BookmarkPlus, Check } from 'lucide-react'
 import type {
   Part,
   AnswerValue,
@@ -10,6 +11,7 @@ import type {
   TimeRangeValue,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
+import { addAnswerToReflections } from '../../core/book'
 import { YesNoWidget } from '../widgets/YesNoWidget'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { NumberWidget } from '../widgets/NumberWidget'
@@ -45,6 +47,8 @@ interface FormPartTileProps {
   part: Part
   value: AnswerValue | undefined
   date: string
+  chapterId?: string
+  questionLabel?: string
   timeFormat: '12h' | '24h'
   isReadOnly: boolean
   isPulsing: boolean
@@ -55,11 +59,14 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
   part,
   value,
   date,
+  chapterId,
+  questionLabel,
   timeFormat,
   isReadOnly,
   isPulsing,
   onChange,
 }) => {
+  const [addedToRefl, setAddedToRefl] = useState(false)
   const isCore = part.level === 'core'
   const spanClass = getBentoSpanClass(part.kind)
 
@@ -99,17 +106,48 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
       )}
       {part.kind === 'text' && (() => {
         const isLong = Boolean((part.config as Partial<TextConfig> | undefined)?.multiline)
+        const textStr = typeof value === 'string' ? value : ''
         return (
-          <TextWidget
-            label={part.label}
-            value={typeof value === 'string' ? value : ''}
-            isCore={isCore}
-            isPulsing={isPulsing}
-            multiline={isLong}
-            maxLength={isLong ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT}
-            disabled={isReadOnly}
-            onChange={onChange}
-          />
+          <div className="space-y-1">
+            <TextWidget
+              label={part.label}
+              value={textStr}
+              isCore={isCore}
+              isPulsing={isPulsing}
+              multiline={isLong}
+              maxLength={isLong ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT}
+              disabled={isReadOnly}
+              onChange={(nextVal) => {
+                setAddedToRefl(false)
+                onChange(nextVal)
+              }}
+            />
+            {!isReadOnly && chapterId && textStr.trim().length > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await addAnswerToReflections({
+                      chapterId,
+                      date,
+                      partId: part.id,
+                      questionLabel: questionLabel || part.label,
+                      answerText: textStr,
+                    })
+                    setAddedToRefl(true)
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${
+                    addedToRefl
+                      ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                      : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {addedToRefl ? <Check size={10} /> : <BookmarkPlus size={10} />}
+                  <span>{addedToRefl ? 'Added to reflections' : 'Add to reflections'}</span>
+                </button>
+              </div>
+            )}
+          </div>
         )
       })()}
       {part.kind === 'timerange' && (

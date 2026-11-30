@@ -10,6 +10,7 @@ import {
   Clock,
   BarChart2,
   TrendingUp,
+  BookMarked,
 } from 'lucide-react'
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
 import { ChartRenderer } from './ChartRenderer'
@@ -18,10 +19,12 @@ interface ChartCardProps {
   model: CompiledChartModel
   starred: boolean
   onHome: boolean
+  onBook?: boolean
   timeUseMode?: 'polar_clock' | 'day_lines'
   onChangeTimeUseMode?: (mode: 'polar_clock' | 'day_lines') => void
   onToggleStar: () => void
   onToggleHome: () => void
+  onToggleBook?: () => void
   onExpand: () => void
   onSelectMiniClockDay?: (date: string) => void
   onSelectLibraryItem?: (itemId: string) => void
@@ -32,10 +35,12 @@ export const ChartCard: React.FC<ChartCardProps> = ({
   model,
   starred,
   onHome,
+  onBook = false,
   timeUseMode,
   onChangeTimeUseMode,
   onToggleStar,
   onToggleHome,
+  onToggleBook,
   onExpand,
   onSelectMiniClockDay,
   onSelectLibraryItem,
@@ -82,6 +87,26 @@ export const ChartCard: React.FC<ChartCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {onToggleBook && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleBook()
+              }}
+              aria-label={onBook ? `Remove ${model.title} from book` : `Add ${model.title} to book`}
+              aria-pressed={onBook}
+              title={onBook ? 'Added to book' : 'Add to book'}
+              className={`p-1.5 rounded-xl border transition-colors ${
+                onBook
+                  ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                  : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+              }`}
+            >
+              <BookMarked size={14} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={(e) => {
@@ -238,6 +263,26 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                 <BarChart2 size={12} />
               </button>
             </div>
+          )}
+
+          {onToggleBook && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleBook()
+              }}
+              aria-label={onBook ? `Remove ${model.title} from book` : `Add ${model.title} to book`}
+              aria-pressed={onBook}
+              title={onBook ? 'Added to book' : 'Add to book'}
+              className={`p-1.5 rounded-xl border transition-colors ${
+                onBook
+                  ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                  : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+              }`}
+            >
+              <BookMarked size={14} />
+            </button>
           )}
 
           <button

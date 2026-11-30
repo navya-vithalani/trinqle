@@ -1,5 +1,5 @@
-import React from 'react'
-import { Star } from 'lucide-react'
+import React, { useState } from 'react'
+import { BookmarkPlus, Check, Star } from 'lucide-react'
 import type {
   Part,
   AnswerValue,
@@ -11,12 +11,17 @@ import type {
 import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { formatTimeByPreference } from '../../core/settings'
 import { calculateMinutes } from '../../core/logicalDay'
+import { addAnswerToReflections } from '../../core/book'
 
 interface ReadingPartValueProps {
   part: Part
   value: AnswerValue
   itemsById: Map<string, Item>
   timeFormat: '12h' | '24h'
+  chapterId?: string
+  date?: string
+  questionLabel?: string
+  canAddToReflections?: boolean
 }
 
 function toMinutes(t: string): number {
@@ -37,7 +42,12 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
   value,
   itemsById,
   timeFormat,
+  chapterId,
+  date,
+  questionLabel,
+  canAddToReflections = false,
 }) => {
+  const [addedToRefl, setAddedToRefl] = useState(false)
   if (part.kind === 'yesno') {
     const isYes = value === true
     return (
@@ -269,13 +279,39 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
   }
 
   // 'text' -> full text, zero truncation
+  const textVal = String(value ?? '')
   return (
-    <div className="py-1.5 space-y-1">
-      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-soft)] block">
-        {part.label}
-      </span>
+    <div className="py-1.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-soft)] block">
+          {part.label}
+        </span>
+        {canAddToReflections && chapterId && date && textVal.trim().length > 0 && (
+          <button
+            type="button"
+            onClick={async () => {
+              await addAnswerToReflections({
+                chapterId,
+                date,
+                partId: part.id,
+                questionLabel: questionLabel || part.label,
+                answerText: textVal,
+              })
+              setAddedToRefl(true)
+            }}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${
+              addedToRefl
+                ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+            }`}
+          >
+            {addedToRefl ? <Check size={10} /> : <BookmarkPlus size={10} />}
+            <span>{addedToRefl ? 'Added to reflections' : 'Add to reflections'}</span>
+          </button>
+        )}
+      </div>
       <p className="text-[15px] leading-relaxed text-[var(--color-ink)] whitespace-pre-wrap break-words">
-        {String(value)}
+        {textVal}
       </p>
     </div>
   )

@@ -124,6 +124,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
               day={day}
               itemsById={itemsById}
               customStickers={customStickers}
+              canPickForBook={!isClosedChapter}
             />
 
             {sections.length > 1 && (
@@ -220,6 +221,10 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
                                         value={value}
                                         itemsById={itemsById}
                                         timeFormat={timeFormat}
+                                        chapterId={chapter?.id}
+                                        date={date}
+                                        questionLabel={qBlock.question.label}
+                                        canAddToReflections={!isClosedChapter && !lockedClosed}
                                       />
                                     ))}
                                   </div>
@@ -239,6 +244,10 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
                                                 value={value}
                                                 itemsById={itemsById}
                                                 timeFormat={timeFormat}
+                                                chapterId={chapter?.id}
+                                                date={date}
+                                                questionLabel={subQ.question.label}
+                                                canAddToReflections={!isClosedChapter && !lockedClosed}
                                               />
                                             ))}
                                           </div>

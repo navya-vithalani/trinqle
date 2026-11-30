@@ -130,6 +130,16 @@ export const clayLightTheme: Theme = {
   isDark: false,
   tokens: clayLightTokens,
   iconSet: clayIconSet,
+  book: {
+    coverGradients: ['#c95e2d', '#e8c497'],
+    shapes: ['pebble', 'arch'],
+    pattern: 'dots',
+    pageBg: '#fffaf3',
+    borderStyle: '2px solid #e6d6c4',
+    texture: 'warm-paper',
+    fontTitle: clayBaseShapeAndMotion.type.fontDisplay,
+    fontBody: clayBaseShapeAndMotion.type.fontBody,
+  },
 }
 
 export const clayDarkTheme: Theme = {
@@ -138,4 +148,14 @@ export const clayDarkTheme: Theme = {
   isDark: true,
   tokens: clayDarkTokens,
   iconSet: clayIconSet,
+  book: {
+    coverGradients: ['#3d2419', '#c95e2d'],
+    shapes: ['pebble', 'arch'],
+    pattern: 'dots',
+    pageBg: '#2b1e18',
+    borderStyle: '2px solid #594133',
+    texture: 'roasted-linen',
+    fontTitle: clayBaseShapeAndMotion.type.fontDisplay,
+    fontBody: clayBaseShapeAndMotion.type.fontBody,
+  },
 }

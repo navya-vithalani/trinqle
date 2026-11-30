@@ -9,6 +9,7 @@ import {
   buildCycleRows,
   calculateCycleDayPatterns,
   evaluateCycleTargetedInsights,
+  buildPeriodConditionalTrends,
 } from '../core/cycle'
 import { getCyclePhaseForDate } from '../core/calendar'
 import { addDays } from '../core/logicalDay'
@@ -302,5 +303,71 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
     expect(targeted[0].partId).toBe('p_energy')
     expect(targeted[0].enoughData).toBe(true)
     expect(targeted[0].sentence).toMatch(/In 3 of your last 3 cycles, energy level dipped around days 1 to 5/i)
+  })
+
+  it('computes trends strictly for showWhen.cycleActive conditional questions/parts during period days', () => {
+    const cycles: Cycle[] = [
+      { id: 'c1', startDate: '2026-10-01', endDate: '2026-10-04', createdAt: 0, updatedAt: 0 },
+      { id: 'c2', startDate: '2026-10-29', endDate: '2026-11-01', createdAt: 0, updatedAt: 0 },
+    ]
+    const questions: Question[] = [
+      {
+        id: 'q_period',
+        sectionId: 's1',
+        label: 'Period Check',
+        repeats: false,
+        showWhen: { cycleActive: true },
+        order: 0,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+    const parts: Part[] = [
+      {
+        id: 'p_cramps',
+        questionId: 'q_period',
+        label: 'Cramps',
+        kind: 'yesno',
+        level: 'extra',
+        config: {},
+        order: 0,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+      {
+        id: 'p_flow',
+        questionId: 'q_period',
+        label: 'Flow comfort',
+        kind: 'scale',
+        level: 'extra',
+        config: { display: 'blocks', divisions: 10 },
+        order: 1,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+    const answers: Answer[] = [
+      { id: 'a1', date: '2026-10-01', questionId: 'q_period', partId: 'p_cramps', instance: 0, value: true, createdAt: 0, updatedAt: 0 },
+      { id: 'a2', date: '2026-10-02', questionId: 'q_period', partId: 'p_cramps', instance: 0, value: false, createdAt: 0, updatedAt: 0 },
+      { id: 'a3', date: '2026-10-29', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 4, createdAt: 0, updatedAt: 0 },
+      { id: 'a4', date: '2026-10-30', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 8, createdAt: 0, updatedAt: 0 },
+      // Non-period date should be excluded from period trends
+      { id: 'a5', date: '2026-10-15', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 10, createdAt: 0, updatedAt: 0 },
+    ]
+    const rows = buildCycleRows({
+      cycles,
+      answers,
+      parts,
+      todayLogicalDate: '2026-11-10',
+    })
+    const trends = buildPeriodConditionalTrends({
+      rows,
+      answers,
+      questions,
+      parts,
+    })
+    expect(trends).toHaveLength(2)
+    expect(trends[0].summaryLabel).toMatch(/Yes on 50% of logged period days \(1\/2\)/)
+    expect(trends[1].summaryLabel).toMatch(/Avg 6\/10 across 2 period days/)
   })
 })

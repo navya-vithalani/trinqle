@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BookmarkCheck, Pin, Compass } from 'lucide-react'
+import { ArrowLeft, BookmarkCheck, BookMarked, Pin, Compass } from 'lucide-react'
 import type {
   Answer,
   AnswerLink,
+  BookPick,
   Chapter,
   Day,
   Item,
@@ -14,6 +15,7 @@ import type {
   Section,
 } from '../../data/types'
 import {
+  BookPickRepository,
   ChapterRepository,
   DayRepository,
   FormRepository,
@@ -22,6 +24,7 @@ import {
 } from '../../data/repositories'
 import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
 import { toggleSavedChartHome } from '../../core/charts/spec'
+import { matchesBookPickRef, toggleBookPick } from '../../core/book'
 import { getDayBoundaryMinutes } from '../../core/sessions'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { ReplaceHomeChartModal } from '../charts/ReplaceHomeChartModal'
@@ -54,6 +57,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [savedCharts, setSavedCharts] = useState<SavedChart[]>([])
+  const [bookPicks, setBookPicks] = useState<BookPick[]>([])
 
   const [outcomeKey, setOutcomeKey] = useState<string>(initialSpec?.outcomeKey || 'derived.dayRating')
   const [factorKey, setFactorKey] = useState<string>(initialSpec?.factorKey || '')
@@ -70,6 +74,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const [showReplaceModal, setShowReplaceModal] = useState(false)
 
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
+  const bookPickRepo = useMemo(() => new BookPickRepository(), [])
   const boundaryMinutes = getDayBoundaryMinutes(windowStart, windowEnd)
 
   const showToast = (msg: string) => {
@@ -114,6 +119,9 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
         setLibraries(allLibs)
         setItems(allItems)
         setSavedCharts(allCharts)
+        if (ch?.id) {
+          setBookPicks(await bookPickRepo.getByChapter(ch.id))
+        }
 
         const sortedDates = allDays
           .filter((d) => !d.deletedAt)
@@ -526,13 +534,13 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               )}
             </div>
 
-            {/* Bottom Actions: Save & Pin to Home */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Bottom Actions: Save, Pin to Home & Add to book */}
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 disabled={!compiledModel}
                 onClick={handleSave}
-                className="py-2.5 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                className="py-2.5 px-2 rounded-[var(--radius-m)] border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] font-bold text-xs flex items-center justify-center gap-1 disabled:opacity-50"
               >
                 <BookmarkCheck size={14} />
                 <span>{existingSaved ? 'Saved' : 'Save'}</span>
@@ -542,11 +550,45 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 type="button"
                 disabled={!compiledModel}
                 onClick={handlePinToHome}
-                className="py-2.5 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
+                className="py-2.5 px-2 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1 shadow-xs disabled:opacity-50"
               >
                 <Pin size={14} />
                 <span>{existingSaved?.onHome ? 'Pinned on Home' : 'Pin to Home'}</span>
               </button>
+
+              {(() => {
+                const isOnBook = Boolean(
+                  openChapter &&
+                    bookPicks.some(
+                      (p) => !p.deletedAt && p.type === 'chart' && matchesBookPickRef(p.ref, spec)
+                    )
+                )
+                return (
+                  <button
+                    type="button"
+                    disabled={!compiledModel || !openChapter}
+                    aria-pressed={isOnBook}
+                    onClick={async () => {
+                      if (!openChapter) return
+                      const res = await toggleBookPick({
+                        chapterId: openChapter.id,
+                        type: 'chart',
+                        ref: spec,
+                      })
+                      setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+                      showToast(res.added ? 'Added chart to book' : 'Removed chart from book')
+                    }}
+                    className={`py-2.5 px-2 rounded-[var(--radius-m)] border-2 font-bold text-xs flex items-center justify-center gap-1 disabled:opacity-50 ${
+                      isOnBook
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
+                        : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                    }`}
+                  >
+                    <BookMarked size={14} />
+                    <span>{isOnBook ? 'In book' : 'Book'}</span>
+                  </button>
+                )
+              })()}
             </div>
           </>
         )}

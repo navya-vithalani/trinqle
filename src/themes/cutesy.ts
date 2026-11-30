@@ -133,6 +133,16 @@ export const cutesyLightTheme: Theme = {
   isDark: false,
   tokens: cutesyLightTokens,
   iconSet: cutesyIconSet,
+  book: {
+    coverGradients: ['#f49ab8', '#f9d8e6'],
+    shapes: ['cloud', 'sparkle'],
+    pattern: 'stars',
+    pageBg: '#fff8fb',
+    borderStyle: '2px dashed #f0c2d5',
+    texture: 'pastel-stationary',
+    fontTitle: cutesyBaseShapeAndMotion.type.fontDisplay,
+    fontBody: cutesyBaseShapeAndMotion.type.fontBody,
+  },
 }
 
 export const cutesyDarkTheme: Theme = {
@@ -141,4 +151,14 @@ export const cutesyDarkTheme: Theme = {
   isDark: true,
   tokens: cutesyDarkTokens,
   iconSet: cutesyIconSet,
+  book: {
+    coverGradients: ['#3c2238', '#906fc9'],
+    shapes: ['moon', 'sparkle'],
+    pattern: 'stars',
+    pageBg: '#221726',
+    borderStyle: '2px dashed #5d3e66',
+    texture: 'starlight-velvet',
+    fontTitle: cutesyBaseShapeAndMotion.type.fontDisplay,
+    fontBody: cutesyBaseShapeAndMotion.type.fontBody,
+  },
 }

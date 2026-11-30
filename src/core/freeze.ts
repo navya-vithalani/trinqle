@@ -63,7 +63,7 @@ export interface MetricChapterStats {
   fillRate: number
 }
 
-function computeFormDiff(
+export function computeFormDiff(
   start: FormSnapshotData,
   end: FormSnapshotData
 ): FrozenFormDiffItem[] {

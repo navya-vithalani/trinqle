@@ -101,4 +101,14 @@ export const newspaperTheme: Theme = {
     download: 'Download',
     upload: 'Upload',
   },
+  book: {
+    coverGradients: ['#ebe2d0', '#dfd3be'],
+    shapes: ['rule', 'column'],
+    pattern: 'stripes',
+    pageBg: '#faf7f0',
+    borderStyle: '2px double #2b2926',
+    texture: 'newsprint',
+    fontTitle: newspaperTokens.type.fontDisplay,
+    fontBody: newspaperTokens.type.fontBody,
+  },
 }

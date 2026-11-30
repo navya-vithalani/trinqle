@@ -478,10 +478,38 @@ export function useNightlyForm({
     [libraryRepo, wordItems]
   )
 
-  const handleStartCycle = useCallback(async () => {
-    const newC = await cycleRepo.startCycle(date)
-    setAllCycles((prev) => [...prev.filter((c) => c.id !== newC.id), newC])
-  }, [cycleRepo, date])
+  const saveDraftNow = useCallback(() => {
+    if (existingDayRecord || isReadOnly) return
+    const draftKey = `trinqle_draft_${date}`
+    const draft = {
+      title,
+      highlights,
+      stickerId,
+      dayRating,
+      wordItemId,
+      colorKey,
+      answers: answersMap,
+      sessions: repeatingSessions,
+    }
+    localStorage.setItem(draftKey, JSON.stringify(draft))
+  }, [
+    existingDayRecord,
+    isReadOnly,
+    date,
+    title,
+    highlights,
+    stickerId,
+    dayRating,
+    wordItemId,
+    colorKey,
+    answersMap,
+    repeatingSessions,
+  ])
+
+  const refreshCycles = useCallback(async () => {
+    const freshCycles = await cycleRepo.getAllCycles()
+    setAllCycles(freshCycles)
+  }, [cycleRepo])
 
   const reloadStickers = useCallback(() => {
     loadCustomStickerItems().then(setCustomStickers).catch(() => {})
@@ -663,7 +691,8 @@ export function useNightlyForm({
     setActiveSectionId,
     chapterBounds,
     cycleActive,
-    handleStartCycle,
+    saveDraftNow,
+    refreshCycles,
     answersMap,
     currentAnswerArray,
     completeness,
