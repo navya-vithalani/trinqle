@@ -166,6 +166,11 @@ export function getCyclePhaseForDate(
     }
   }
 
+  // When recorded cycles are irregular/variable, show factual period spans without guessing phases
+  if (baseline.hasEnoughData && !baseline.isRegular) {
+    return null
+  }
+
   // Otherwise locate the most recent cycle starting strictly before date
   let latestBefore: Cycle | undefined
   for (const c of activeCycles) {

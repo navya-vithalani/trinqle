@@ -5,8 +5,14 @@ import {
   isEarlyEnd,
   isForgottenEnd,
   getPhaseForCycleDay,
+  getCycleBannerSummary,
+  buildCycleRows,
+  calculateCycleDayPatterns,
+  evaluateCycleTargetedInsights,
 } from '../core/cycle'
-import type { Cycle } from '../data/types'
+import { getCyclePhaseForDate } from '../core/calendar'
+import { addDays } from '../core/logicalDay'
+import type { Answer, Cycle, Part, Question } from '../data/types'
 
 describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () => {
   it('requires at least 3 cycles for statistical predictions', () => {
@@ -77,7 +83,7 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
     expect(baseline.hasEnoughData).toBe(false)
   })
 
-  it('filters outlier cycles (< 18 days or > 45 days) from adaptive rolling average', () => {
+  it('filters outlier cycles (< 15 days or > 90 days) from adaptive rolling average', () => {
     const cyclesWithOutliers: Cycle[] = [
       {
         id: 'c1',
@@ -95,7 +101,7 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
       },
       {
         id: 'c3',
-        startDate: '2026-02-10', // 10d interval (OUTLIER < 18 days)
+        startDate: '2026-02-10', // 10d interval (OUTLIER < 15 days)
         endDate: '2026-02-15',
         createdAt: 0,
         updatedAt: 0,
@@ -109,15 +115,15 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
       },
       {
         id: 'c5',
-        startDate: '2026-05-15', // 74d interval (OUTLIER > 45 days)
-        endDate: '2026-05-20',
+        startDate: '2026-06-25', // 105d interval (OUTLIER > 90 days)
+        endDate: '2026-06-30',
         createdAt: 0,
         updatedAt: 0,
       },
       {
         id: 'c6',
-        startDate: '2026-06-14', // 30d interval
-        endDate: '2026-06-19', // 5d bleed
+        startDate: '2026-07-25', // 30d interval
+        endDate: '2026-07-30', // 5d bleed
         createdAt: 0,
         updatedAt: 0,
       },
@@ -158,5 +164,143 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
     expect(getPhaseForCycleDay(16, 28, 5).phase).toBe('ovulatory')
     expect(getPhaseForCycleDay(18, 28, 5).phase).toBe('luteal')
     expect(getPhaseForCycleDay(28, 28, 5).phase).toBe('luteal')
+  })
+
+  it('loosens outlier cap up to 90 days and suppresses predictions/phases when irregular or off (Feature 14)', () => {
+    const irregularCycles: Cycle[] = [
+      { id: 'c1', startDate: '2026-01-01', endDate: '2026-01-05', createdAt: 0, updatedAt: 0 },
+      { id: 'c2', startDate: '2026-02-25', endDate: '2026-03-01', createdAt: 0, updatedAt: 0 }, // +55d
+      { id: 'c3', startDate: '2026-04-02', endDate: '2026-04-06', createdAt: 0, updatedAt: 0 }, // +36d
+      { id: 'c4', startDate: '2026-06-16', endDate: '2026-06-21', createdAt: 0, updatedAt: 0 }, // +75d
+    ]
+
+    const baseline = calculateAdaptiveBaseline(irregularCycles)
+    expect(baseline.hasEnoughData).toBe(true)
+    expect(baseline.isRegular).toBe(false)
+    expect(baseline.regularity).toBe('variable')
+    expect(baseline.lengthRange).toEqual([36, 75])
+
+    const stats = calculateCycleStats(irregularCycles, true)
+    expect(stats.isRegular).toBe(false)
+    expect(stats.predictedNextStart).toBeNull()
+    expect(stats.recordedIntervals).toEqual([55, 36, 75])
+
+    // Banner hides countdown/phase guesses when cycles are irregular
+    const bannerIrreg = getCycleBannerSummary({
+      cycles: irregularCycles,
+      todayLogicalDate: '2026-07-01',
+      predictionsEnabled: true,
+    })
+    expect(bannerIrreg.countdownLabel).toBeNull()
+    expect(bannerIrreg.phaseLabel).toBe('36–75d range')
+
+    // Calendar suppresses non-period predicted phases on irregular cycles
+    const nonPeriodCalPhase = getCyclePhaseForDate('2026-07-01', irregularCycles, '2026-07-01')
+    expect(nonPeriodCalPhase).toBeNull()
+
+    // Regular cycles suppress predictions cleanly when predictionsEnabled is false
+    const regularCycles: Cycle[] = [
+      { id: 'r1', startDate: '2026-07-01', endDate: '2026-07-05', createdAt: 0, updatedAt: 0 },
+      { id: 'r2', startDate: '2026-07-29', endDate: '2026-08-02', createdAt: 0, updatedAt: 0 },
+      { id: 'r3', startDate: '2026-08-26', endDate: '2026-08-30', createdAt: 0, updatedAt: 0 },
+    ]
+    const regNoPred = calculateCycleStats(regularCycles, false)
+    expect(regNoPred.isRegular).toBe(true)
+    expect(regNoPred.predictedNextStart).toBeNull()
+    const bannerNoPred = getCycleBannerSummary({
+      cycles: regularCycles,
+      todayLogicalDate: '2026-09-05',
+      predictionsEnabled: false,
+    })
+    expect(bannerNoPred.countdownLabel).toBeNull()
+  })
+
+  it('builds continuous cycle rows, cycle-day pattern averages, and k-of-n targeted insights strictly on showOnCycle parts', () => {
+    const cycles: Cycle[] = [
+      { id: 'c1', startDate: '2026-07-01', endDate: '2026-07-05', createdAt: 0, updatedAt: 0 },
+      { id: 'c2', startDate: '2026-07-29', endDate: '2026-08-02', createdAt: 0, updatedAt: 0 },
+      { id: 'c3', startDate: '2026-08-26', endDate: '2026-08-30', createdAt: 0, updatedAt: 0 },
+    ]
+    const questions: Question[] = [
+      {
+        id: 'q_energy',
+        sectionId: 's1',
+        label: 'State of Mind',
+        repeats: false,
+        order: 0,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+    const parts: Part[] = [
+      {
+        id: 'p_energy',
+        questionId: 'q_energy',
+        label: 'Energy level',
+        kind: 'scale',
+        level: 'core',
+        showOnCycle: true,
+        config: { display: 'faces', divisions: 10 },
+        order: 0,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+      {
+        id: 'p_unflagged',
+        questionId: 'q_energy',
+        label: 'Unflagged scale',
+        kind: 'scale',
+        level: 'core',
+        showOnCycle: false,
+        config: { display: 'faces', divisions: 10 },
+        order: 1,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+
+    const answers: Answer[] = []
+    for (const start of ['2026-07-01', '2026-07-29', '2026-08-26']) {
+      for (let d = 0; d < 20; d++) {
+        const iso = addDays(start, d)
+        // Energy noticeably dips around days 1..5 in every cycle
+        const val = d < 5 ? 3 : 8
+        answers.push({
+          id: `a_${iso}`,
+          instance: 0,
+          date: iso,
+          partId: 'p_energy',
+          questionId: 'q_energy',
+          value: val,
+          createdAt: 0,
+          updatedAt: 0,
+        })
+      }
+    }
+
+    const rows = buildCycleRows({
+      cycles,
+      answers,
+      parts,
+      selectedScalePartId: 'p_energy',
+      todayLogicalDate: '2026-09-14',
+    })
+    expect(rows.length).toBe(3)
+    expect(rows[0].cells[0].selectedNormalizedValue).toBe(3)
+    expect(rows[0].cells[10].selectedNormalizedValue).toBe(8)
+
+    const patterns = calculateCycleDayPatterns(rows, 'p_energy')
+    expect(patterns.find((p) => p.dayInCycle === 1)?.avgNormalized).toBe(3)
+    expect(patterns.find((p) => p.dayInCycle === 10)?.avgNormalized).toBe(8)
+
+    const targeted = evaluateCycleTargetedInsights({
+      rows,
+      flaggedParts: parts, // even passing all parts should only evaluate showOnCycle: true
+      questions,
+    })
+    expect(targeted.length).toBe(1)
+    expect(targeted[0].partId).toBe('p_energy')
+    expect(targeted[0].enoughData).toBe(true)
+    expect(targeted[0].sentence).toMatch(/In 3 of your last 3 cycles, energy level dipped around days 1 to 5/i)
   })
 })

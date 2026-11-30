@@ -72,6 +72,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('switch', { name: 'Word of the Day' }).click()
     await page.getByRole('switch', { name: 'Day Colour' }).click()
     await page.getByRole('switch', { name: 'Cycle Tracking' }).click()
+    await page.getByRole('button', { name: /^I understand$/i }).click()
 
     await page.getByRole('button', { name: /^Back$/i }).click()
     await page.getByRole('button', { name: 'Home' }).click()
@@ -671,6 +672,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       qotdSection.getByText('Watched the rain settle outside after finishing work.')
     ).toBeVisible()
 
+    // Toggle Add to book on saved QOTD answer
+    await qotdSection.getByRole('button', { name: /^Add to book$/i }).click()
+    await expect(qotdSection.getByRole('button', { name: /^Added to book$/i })).toBeVisible()
+
     // Settings -> Modules: select specific theme & switch QOTD OFF -> verify card disappears from Home
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: /Settings/i }).click()
@@ -689,5 +694,63 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('region', { name: 'Question of the Day' })).toHaveCount(0)
 
     await assertNoHorizontalOverflow(page, 'QOTD Feature 15')
+  })
+
+  test('9. Cycle Tracking (Feature 14): disclaimer once, Home banner, Popup Start/End, Cycle Page & /?action=period shortcut', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    // Start via empty form + starter pack so Cycle starts OFF and disclaimer has not been seen
+    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await expect(page.getByText(/Chapter 1/i).first()).toBeVisible({ timeout: 20_000 })
+
+    // Settings -> Modules -> Cycle Tracking shows one-time observational disclaimer
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Settings/i }).click()
+
+    const cycleSwitch = page.getByRole('switch', { name: 'Cycle Tracking', exact: true })
+    await expect(cycleSwitch).toHaveAttribute('aria-checked', 'false')
+    await cycleSwitch.click()
+    await expect(page.getByRole('heading', { name: /Observational Cycle Tracking/i })).toBeVisible()
+    await page.getByRole('button', { name: /^I understand$/i }).click()
+    await expect(cycleSwitch).toHaveAttribute('aria-checked', 'true')
+
+    // Turning Cycle OFF then ON again must NOT re-show disclaimer
+    await cycleSwitch.click()
+    await expect(cycleSwitch).toHaveAttribute('aria-checked', 'false')
+    await cycleSwitch.click()
+    await expect(page.getByRole('heading', { name: /Observational Cycle Tracking/i })).toHaveCount(0)
+    await expect(cycleSwitch).toHaveAttribute('aria-checked', 'true')
+
+    // Cycle predictions toggle appears under Cycle Tracking
+    await expect(page.getByRole('switch', { name: 'Cycle predictions', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+
+    // Home Banner Slot 2 is visible and opens Cycle Popup Modal
+    const cycleBannerBtn = page.getByRole('button', { name: 'Cycle status banner' })
+    await expect(cycleBannerBtn).toBeVisible()
+    await cycleBannerBtn.click()
+    const popupDialog = page.getByRole('dialog', { name: 'Period tracker' })
+    await expect(popupDialog).toBeVisible()
+
+    // Instant Start period -> End period button replaces Start period immediately
+    await popupDialog.getByRole('button', { name: /^Start period$/i }).click()
+    await expect(popupDialog.getByRole('button', { name: /^End period$/i })).toBeVisible()
+
+    // Open Narrative Cycle Page
+    await popupDialog.getByRole('button', { name: /Open Cycle page/i }).click()
+    await expect(page.getByRole('heading', { name: /^Cycle$/i })).toBeVisible()
+    await expect(page.getByText(/Past Periods/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cycle observations' })).toBeVisible()
+    await page.getByRole('button', { name: /^Back$/i }).click()
+
+    // Direct PWA /?action=period shortcut opens Period Popup when Cycle module is ON
+    await page.goto('/?action=period')
+    await expect(page.getByRole('dialog', { name: 'Period tracker' })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Close period popup' }).click()
+
+    await assertNoHorizontalOverflow(page, 'Cycle Tracking Feature 14')
   })
 })

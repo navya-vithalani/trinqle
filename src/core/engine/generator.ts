@@ -1227,7 +1227,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   }
 
   // 7.8 Target Meet-Rate Insights (3rd category: Targets vs day of week, outcomes, and habits)
-  if (options.trackingExtras?.targets && testsEvaluated < maxTests) {
+  if (options.trackingExtras?.targets) {
     const targetOut = buildTargetInsightCandidates({
       dates,
       dayByDate,
@@ -1239,10 +1239,9 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       binaryDrivers,
       dayBoundaryMinutes: options.dayBoundaryMinutes ?? 180,
       discardedSet,
-      maxTests: maxTests - testsEvaluated,
+      maxTests: Math.min(1200, maxTests),
     })
     rawCandidates.push(...targetOut.candidates)
-    testsEvaluated += targetOut.testsCount
   }
 
   // Early baseline & observational padding if under minShow (e.g. tiny data 2 to 5 days)

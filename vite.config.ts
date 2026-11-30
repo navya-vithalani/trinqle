@@ -32,6 +32,15 @@ export default defineConfig({
         background_color: '#fff3f6',
         display: 'standalone',
         orientation: 'portrait',
+        shortcuts: [
+          {
+            name: 'Period',
+            short_name: 'Period',
+            description: 'Start or end a logged period',
+            url: '/?action=period',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+          },
+        ],
         icons: [
           {
             src: 'pwa-64x64.png',

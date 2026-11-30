@@ -13,6 +13,8 @@ import { FrozenDashboardView } from './archive/FrozenDashboardView'
 import { NightlyFormModal } from './form/NightlyFormModal'
 import { ReadingView } from './reading/ReadingView'
 import { SettingsScreen } from './settings/SettingsScreen'
+import { CycleScreen } from './screens/CycleScreen'
+import { CyclePopupModal } from './cycle/CyclePopupModal'
 import {
   applyThemeById,
   applyArchiveTheme,
@@ -58,6 +60,28 @@ function getInitialDateFromUrl(): string | null {
   return null
 }
 
+function getInitialPeriodActionFromUrl(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const params = new URLSearchParams(window.location.search)
+    return params.get('action') === 'period'
+  } catch {
+    return false
+  }
+}
+
+function clearActionUrlParam(): void {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return
+  try {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('action')) return
+    url.searchParams.delete('action')
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  } catch {
+    // Ignore history API errors
+  }
+}
+
 function syncUrlDateParam(date: string | null): void {
   if (typeof window === 'undefined' || !window.history?.replaceState) return
   try {
@@ -94,6 +118,12 @@ export const App: React.FC = () => {
   } | null>(null)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [exploreState, setExploreState] = useState<{ initialSpec?: SavedChartSpec } | null>(null)
+  const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
+  const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
+  const [pendingPeriodAction, setPendingPeriodAction] = useState<boolean>(
+    getInitialPeriodActionFromUrl
+  )
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
 
   // STOPGAP: Archive Mode State removed in Feature 19
   const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
@@ -107,8 +137,19 @@ export const App: React.FC = () => {
       applyThemeById(loaded.themeId)
     } catch {
       // Ignore DB read errors during early boot/SSR
+    } finally {
+      setSettingsLoaded(true)
     }
   }, [])
+
+  useEffect(() => {
+    if (!settingsLoaded || !pendingPeriodAction) return
+    setPendingPeriodAction(false)
+    clearActionUrlParam()
+    if (appSettings.modules.cycle && !archiveViewingChapter) {
+      setIsCyclePopupOpen(true)
+    }
+  }, [settingsLoaded, pendingPeriodAction, appSettings.modules.cycle, archiveViewingChapter])
 
   useEffect(() => {
     applyThemeById(DEFAULT_APP_SETTINGS.themeId)
@@ -228,6 +269,11 @@ export const App: React.FC = () => {
             onBack={() => setIsSettingsOpen(false)}
             onSettingsChanged={refreshSettings}
           />
+        ) : isCyclePageOpen ? (
+          <CycleScreen
+            onBack={() => setIsCyclePageOpen(false)}
+            onChanged={() => setRefreshTick((t) => t + 1)}
+          />
         ) : exploreState ? (
           <ExploreScreen
             windowStart={appSettings.formWindowStart}
@@ -291,6 +337,11 @@ export const App: React.FC = () => {
                     appSettings={appSettings}
                     onNavigateToDay={handleInspectDay}
                     onNavigateToInsights={() => setActiveTab('insights')}
+                    onOpenCyclePopup={() => {
+                      if (appSettings.modules.cycle) {
+                        setIsCyclePopupOpen(true)
+                      }
+                    }}
                   />
                 ))}
 
@@ -354,6 +405,15 @@ export const App: React.FC = () => {
             <Navbar activeTab={activeTab} onSelectTab={setActiveTab} />
           </>
         )}
+
+        <CyclePopupModal
+          isOpen={isCyclePopupOpen && appSettings.modules.cycle}
+          todayLogicalDate={todayLogicalStr}
+          predictionsEnabled={Boolean(appSettings.cyclePredictions)}
+          onClose={() => setIsCyclePopupOpen(false)}
+          onChanged={() => setRefreshTick((t) => t + 1)}
+          onOpenCyclePage={() => setIsCyclePageOpen(true)}
+        />
       </div>
     </div>
   )

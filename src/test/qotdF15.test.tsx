@@ -16,6 +16,7 @@ import { evaluateNotificationDue } from '../core/notifications/scheduler'
 import { sanitizeNotificationPrefs } from '../core/notifications/validation'
 import { QotdCard } from '../ui/home/QotdCard'
 import { db } from '../data/db'
+import { seedFreshDemoExperience } from '../tools/demoData'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -269,5 +270,78 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       })
       container.remove()
     }
+  })
+
+  it('toggles Add to book on saved QOTD answers and seeds target-based insights in demo data', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await db.chapters.put({
+        id: 'ch_qotd',
+        title: 'Autumn',
+        startDate: '2026-11-01',
+        plannedEndDate: '2026-11-30',
+        themeId: 'forest-dark',
+        characterId: 'cat',
+        status: 'open',
+        createdAt: 0,
+        updatedAt: 0,
+      })
+      await db.qotdEntries.put({
+        id: 'qotd_saved_1',
+        date: '2026-11-30',
+        theme: 'gratitude',
+        promptText: 'What made today gentle?',
+        answer: 'Hot tea and finishing a chapter.',
+        rerollCount: 0,
+        createdAt: 0,
+        updatedAt: 0,
+      })
+
+      await act(async () => {
+        root.render(
+          <QotdCard
+            enabled={true}
+            todayLogicalDate="2026-11-30"
+            chapterId="ch_qotd"
+            selectedThemes={[]}
+          />
+        )
+      })
+      await flushUi(80)
+
+      const addBookBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        /Add to book/i.test(b.textContent || '')
+      ) as HTMLButtonElement | undefined
+      expect(addBookBtn).toBeDefined()
+
+      await act(async () => {
+        addBookBtn?.click()
+      })
+      await flushUi(80)
+
+      const picksAfterAdd = await db.bookPicks.toArray()
+      expect(picksAfterAdd.some((p) => !p.deletedAt && p.type === 'qotd' && p.ref === 'qotd_saved_1')).toBe(
+        true
+      )
+
+      const addedBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        /Added to book/i.test(b.textContent || '')
+      )
+      expect(addedBtn).toBeDefined()
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+
+    // Also verify fresh demo generator reads active form dynamically & plants target insights
+    const stats = await seedFreshDemoExperience()
+    expect(stats.chaptersCount).toBe(3)
+    const insights = await db.insights.filter((i) => !i.deletedAt).toArray()
+    expect(insights.some((i) => i.kind === 'target')).toBe(true)
   })
 })

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HelpCircle, RefreshCw, Check, Pencil, X } from 'lucide-react'
-import type { QotdEntry } from '../../data/types'
-import { QotdRepository } from '../../data/repositories'
+import { HelpCircle, RefreshCw, Check, Pencil, X, BookMarked } from 'lucide-react'
+import type { BookPick, QotdEntry } from '../../data/types'
+import { BookPickRepository, QotdRepository } from '../../data/repositories'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS } from '../../core/limits'
 import {
@@ -13,6 +13,7 @@ import {
 interface QotdCardProps {
   enabled: boolean
   todayLogicalDate: string
+  chapterId?: string
   chapterStartDate?: string
   selectedThemes: string[]
   autoExpandTick?: number
@@ -22,6 +23,7 @@ interface QotdCardProps {
 export const QotdCard: React.FC<QotdCardProps> = ({
   enabled,
   todayLogicalDate,
+  chapterId,
   chapterStartDate,
   selectedThemes,
   autoExpandTick = 0,
@@ -29,6 +31,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
 }) => {
   const [entry, setEntry] = useState<QotdEntry | null>(null)
   const [chapterUsedTexts, setChapterUsedTexts] = useState<string[]>([])
+  const [bookPick, setBookPick] = useState<BookPick | null>(null)
   const [isLoaded, setIsLoaded] = useState(false)
   const [isComposing, setIsComposing] = useState(false)
   const [draftAnswer, setDraftAnswer] = useState('')
@@ -38,6 +41,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const qotdRepo = useMemo(() => new QotdRepository(), [])
+  const bookPickRepo = useMemo(() => new BookPickRepository(), [])
   const bank = useMemo(() => getDefaultQotdBank(), [])
 
   const loadTodayQotd = useCallback(async () => {
@@ -51,11 +55,18 @@ export const QotdCard: React.FC<QotdCardProps> = ({
       )
       .map((q) => q.promptText)
 
+    let matchedPick: BookPick | null = null
+    if (chapterId && todayRec?.id) {
+      const picks = await bookPickRepo.getByChapter(chapterId)
+      matchedPick = picks.find((p) => p.type === 'qotd' && p.ref === todayRec.id) || null
+    }
+
     setEntry(todayRec)
+    setBookPick(matchedPick)
     setChapterUsedTexts(usedInChapter)
     setDraftAnswer(todayRec?.answer || '')
     setIsLoaded(true)
-  }, [qotdRepo, todayLogicalDate, chapterStartDate])
+  }, [qotdRepo, bookPickRepo, todayLogicalDate, chapterId, chapterStartDate])
 
   useEffect(() => {
     if (!enabled) return
@@ -156,6 +167,21 @@ export const QotdCard: React.FC<QotdCardProps> = ({
     }
   }
 
+  const handleToggleBookPick = async () => {
+    if (!chapterId || !entry?.id) return
+    if (bookPick) {
+      await bookPickRepo.removePick(bookPick.id)
+      setBookPick(null)
+    } else {
+      const added = await bookPickRepo.addPick({
+        chapterId,
+        type: 'qotd',
+        ref: entry.id,
+      })
+      setBookPick(added)
+    }
+  }
+
   const showCounter = draftAnswer.length >= Math.floor(LIMITS.LONG_TEXT * 0.85)
 
   return (
@@ -171,9 +197,11 @@ export const QotdCard: React.FC<QotdCardProps> = ({
           <span className="text-xs font-extrabold text-[var(--color-ink)] truncate">
             Question of the Day
           </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
-            {formatQotdThemeLabel(activePrompt.theme)}
-          </span>
+          {activePrompt.theme && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
+              {formatQotdThemeLabel(activePrompt.theme)}
+            </span>
+          )}
         </div>
 
         <button
@@ -241,22 +269,41 @@ export const QotdCard: React.FC<QotdCardProps> = ({
           </div>
         </div>
       ) : hasSavedAnswer ? (
-        <div className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2">
-          <p className="text-xs text-[var(--color-ink)] leading-relaxed whitespace-pre-wrap">
-            {entry?.answer}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setDraftAnswer(entry?.answer || '')
-              setIsComposing(true)
-              window.setTimeout(() => textareaRef.current?.focus(), 40)
-            }}
-            aria-label="Edit QOTD answer"
-            className="p-1 rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] shrink-0"
-          >
-            <Pencil size={13} />
-          </button>
+        <div className="space-y-2">
+          <div className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2">
+            <p className="text-xs text-[var(--color-ink)] leading-relaxed whitespace-pre-wrap">
+              {entry?.answer}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftAnswer(entry?.answer || '')
+                setIsComposing(true)
+                window.setTimeout(() => textareaRef.current?.focus(), 40)
+              }}
+              aria-label="Edit QOTD answer"
+              className="p-1 rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] shrink-0"
+            >
+              <Pencil size={13} />
+            </button>
+          </div>
+          {chapterId && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleToggleBookPick}
+                aria-pressed={Boolean(bookPick)}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-colors ${
+                  bookPick
+                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                    : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]'
+                }`}
+              >
+                <BookMarked size={11} />
+                <span>{bookPick ? 'Added to book' : 'Add to book'}</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex justify-end">

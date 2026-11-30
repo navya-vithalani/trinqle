@@ -41,7 +41,7 @@ import {
 } from '../../core/settings'
 import { getDayBoundaryMinutes } from '../../core/sessions'
 import { isChapterHardLocked, getChapterProgress } from '../../core/chapters'
-import { daysBetween } from '../../core/cycle'
+import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { CharacterStage } from '../components/CharacterStage'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
@@ -74,6 +74,7 @@ interface HomeScreenProps {
   onNavigateToDay?: (date: string) => void
   onNavigateToProfileBrowse?: (date: string) => void
   onNavigateToInsights?: () => void
+  onOpenCyclePopup?: () => void
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -81,6 +82,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToDay,
   onNavigateToProfileBrowse,
   onNavigateToInsights,
+  onOpenCyclePopup,
 }) => {
   const [loadedSettings, setLoadedSettings] = useState<AppSettings>(
     appSettings ?? DEFAULT_APP_SETTINGS
@@ -413,6 +415,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ? getStickerById(todayDay.stickerId, customStickers)
     : undefined
 
+  const cycleBanner = useMemo(() => {
+    if (!effectiveSettings.modules.cycle) return null
+    const summary = getCycleBannerSummary({
+      cycles,
+      todayLogicalDate: todayStr,
+      predictionsEnabled: Boolean(effectiveSettings.cyclePredictions),
+    })
+    return {
+      dayLabel: summary.dayLabel,
+      phaseLabel: summary.phaseLabel,
+      countdownLabel: summary.countdownLabel,
+    }
+  }, [effectiveSettings.modules.cycle, effectiveSettings.cyclePredictions, cycles, todayStr])
+
   const ambientMood: 'normal' | 'sleepy' | 'excited' =
     todayDay?.dayRating === 5 || loggingStreak >= 7
       ? 'excited'
@@ -431,16 +447,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* 1. Thin Swipeable Banner Region (Chapter banner, Cycle banner slot in Feature 14) */}
+      {/* 1. Thin Swipeable Banner Region (Chapter banner + Cycle banner when enabled) */}
       {activeChapter && (
         <HomeBannerCarousel
           activeChapter={activeChapter}
           allChaptersCount={allChaptersCount}
           todayLogicalDate={todayStr}
           isPreCloseDismissed={isPreCloseDismissed}
+          cycleBanner={cycleBanner}
           onDismissPreClose={() => setIsPreCloseDismissed(true)}
           onOpenChapterDetails={() => setIsChapterDetailsOpen(true)}
           onOpenReflections={() => setIsReflectionsOpen(true)}
+          onOpenCyclePopup={onOpenCyclePopup}
         />
       )}
 
@@ -510,6 +528,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <QotdCard
           enabled={Boolean(effectiveSettings.modules.qotd)}
           todayLogicalDate={todayStr}
+          chapterId={activeChapter.id}
           chapterStartDate={activeChapter.startDate}
           selectedThemes={effectiveSettings.qotdThemes || []}
           autoExpandTick={qotdAutoExpandTick}

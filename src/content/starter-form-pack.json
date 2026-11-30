@@ -532,6 +532,7 @@
           "kind": "scale",
           "label": "Sleep quality",
           "level": "core",
+          "showOnCycle": true,
           "config": {
             "display": "slider",
             "divisions": 10
@@ -861,6 +862,7 @@
           "kind": "scale",
           "label": "Mood",
           "level": "core",
+          "showOnCycle": true,
           "config": {
             "display": "slider",
             "divisions": 10,
@@ -896,6 +898,7 @@
           "kind": "scale",
           "label": "Energy",
           "level": "extra",
+          "showOnCycle": true,
           "config": {
             "display": "slider",
             "divisions": 10
@@ -906,6 +909,7 @@
           "kind": "scale",
           "label": "Stress",
           "level": "extra",
+          "showOnCycle": true,
           "config": {
             "display": "slider",
             "divisions": 10

@@ -101,9 +101,20 @@ describe('Features 5 & 6: Profile Appearance Modal, Settings Controls & Day Head
       })
       await flushUi()
 
+      // First-time Cycle Tracking disclaimer appears once and turns Cycle Tracking ON upon acceptance
+      const confirmBtn = Array.from(document.body.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'I understand'
+      ) as HTMLButtonElement | undefined
+      expect(confirmBtn).toBeDefined()
+      await act(async () => {
+        confirmBtn?.click()
+      })
+      await flushUi()
+
       const saved = await loadAppSettings()
       expect(saved.dayIdentifiers).toEqual({ sticker: false, word: true, colour: true })
       expect(saved.modules.cycle).toBe(true)
+      expect(saved.cycleDisclaimerSeen).toBe(true)
 
       // NightlyFormModal renders Word & Colour above headline in equal row and opens modals
       await act(async () => {

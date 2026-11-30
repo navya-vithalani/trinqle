@@ -1,16 +1,24 @@
 import React, { useRef, useState } from 'react'
-import { ShieldAlert, Sparkles, Sliders, X } from 'lucide-react'
+import { Droplets, ShieldAlert, Sparkles, Sliders, X } from 'lucide-react'
 import type { Chapter } from '../../data/types'
 import { getChapterProgress } from '../../core/chapters'
+
+interface CycleBannerData {
+  dayLabel: string
+  phaseLabel: string
+  countdownLabel: string | null
+}
 
 interface HomeBannerCarouselProps {
   activeChapter: Chapter
   allChaptersCount: number
   todayLogicalDate: string
   isPreCloseDismissed: boolean
+  cycleBanner?: CycleBannerData | null
   onDismissPreClose: () => void
   onOpenChapterDetails: () => void
   onOpenReflections: () => void
+  onOpenCyclePopup?: () => void
 }
 
 export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
@@ -18,9 +26,11 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   allChaptersCount,
   todayLogicalDate,
   isPreCloseDismissed,
+  cycleBanner,
   onDismissPreClose,
   onOpenChapterDetails,
   onOpenReflections,
+  onOpenCyclePopup,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [activeSlide, setActiveSlide] = useState(0)
@@ -29,69 +39,113 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   const isFinalTwoDays = progress.daysRemaining <= 2
   const chapterWorkingName = activeChapter.title || `Chapter ${allChaptersCount}`
 
-  // Pre-close 2-day alert stays prominent outside the thin swipe container
-  if (isFinalTwoDays && !isPreCloseDismissed) {
+  const renderCycleBannerCard = (standalone = false) => {
+    if (!cycleBanner) return null
     return (
-      <div className="p-4 bg-[var(--color-warn)] text-white rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center space-x-2.5">
-            <ShieldAlert size={20} className="text-white shrink-0" />
-            <div>
-              <h4 className="font-extrabold text-sm leading-tight">
-                {chapterWorkingName} wraps up{' '}
-                {progress.daysRemaining === 0
-                  ? 'today'
-                  : `in ${progress.daysRemaining} day${progress.daysRemaining === 1 ? '' : 's'}`}
-                !
-              </h4>
-              <p className="text-xs text-white/90 mt-0.5">
-                Prepare your closing ceremony: finish reflections, pick up to 10 photos, and review
-                your title.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onDismissPreClose()
-            }}
-            className="p-1 hover:bg-black/10 rounded text-white/80 hover:text-white transition-colors shrink-0"
-            title="Dismiss countdown card"
-          >
-            <X size={16} />
-          </button>
-        </div>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Cycle status banner"
+        onClick={() => onOpenCyclePopup?.()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onOpenCyclePopup?.()
+          }
+        }}
+        className={`${standalone ? 'w-full' : 'w-full shrink-0 snap-center'} cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 border-rose-500/25 bg-[var(--color-surface)] shadow-xs hover:border-rose-500/60`}
+      >
+        <div className="flex items-center justify-between text-xs gap-2">
+          <span className="text-[11px] font-bold text-rose-500 uppercase tracking-wider flex items-center gap-1 shrink-0">
+            <Droplets size={12} />
+            <span>{cycleBanner.dayLabel}</span>
+          </span>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/30">
-          <button
-            type="button"
-            onClick={onOpenReflections}
-            className="px-3 py-1.5 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
-          >
-            <Sparkles size={13} className="text-[var(--color-warn)]" />
-            <span>Finish reflections</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenChapterDetails}
-            className="px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
-          >
-            <Sliders size={13} />
-            <span>Review chapter details</span>
-          </button>
+          <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 truncate">
+            {cycleBanner.phaseLabel}
+          </span>
+
+          <span className="text-xs font-semibold text-[var(--color-muted)] shrink-0">
+            {cycleBanner.countdownLabel || 'Cycle check-in'}
+          </span>
         </div>
       </div>
     )
   }
 
-  // Feature 14 appends Banner 2 (Cycle banner) into this container
-  const slidesCount = 1
+  // Pre-close 2-day alert stays prominent outside the thin swipe container
+  if (isFinalTwoDays && !isPreCloseDismissed) {
+    return (
+      <div className="space-y-2">
+        <div className="p-4 bg-[var(--color-warn)] text-white rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center space-x-2.5">
+              <ShieldAlert size={20} className="text-white shrink-0" />
+              <div>
+                <h4 className="font-extrabold text-sm leading-tight">
+                  {chapterWorkingName} wraps up{' '}
+                  {progress.daysRemaining === 0
+                    ? 'today'
+                    : `in ${progress.daysRemaining} day${progress.daysRemaining === 1 ? '' : 's'}`}
+                  !
+                </h4>
+                <p className="text-xs text-white/90 mt-0.5">
+                  Prepare your closing ceremony: finish reflections, pick up to 10 photos, and review
+                  your title.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDismissPreClose()
+              }}
+              className="p-1 hover:bg-black/10 rounded text-white/80 hover:text-white transition-colors shrink-0"
+              title="Dismiss countdown card"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/30">
+            <button
+              type="button"
+              onClick={onOpenReflections}
+              className="px-3 py-1.5 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
+            >
+              <Sparkles size={13} className="text-[var(--color-warn)]" />
+              <span>Finish reflections</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenChapterDetails}
+              className="px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+            >
+              <Sliders size={13} />
+              <span>Review chapter details</span>
+            </button>
+          </div>
+        </div>
+        {renderCycleBannerCard(true)}
+      </div>
+    )
+  }
+
+  const slidesCount = cycleBanner ? 2 : 1
 
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el || el.clientWidth <= 0) return
     setActiveSlide(Math.round(el.scrollLeft / el.clientWidth))
+  }
+
+  const jumpToSlide = (idx: number) => {
+    setActiveSlide(idx)
+    const el = scrollRef.current
+    if (el && typeof el.scrollTo === 'function' && el.clientWidth > 0) {
+      el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' })
+    }
   }
 
   return (
@@ -136,14 +190,19 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             </span>
           </div>
         </div>
+
+        {renderCycleBannerCard(false)}
       </div>
 
       {slidesCount > 1 && (
         <div className="flex justify-center gap-1.5">
           {Array.from({ length: slidesCount }).map((_, idx) => (
-            <span
+            <button
               key={idx}
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+              type="button"
+              aria-label={idx === 0 ? 'Show chapter banner' : 'Show cycle banner'}
+              onClick={() => jumpToSlide(idx)}
+              className={`w-2 h-2 rounded-full transition-colors ${
                 activeSlide === idx ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
               }`}
             />

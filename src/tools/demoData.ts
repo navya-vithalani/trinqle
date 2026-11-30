@@ -25,6 +25,7 @@ import {
   type LibraryConfig,
   type NumberConfig,
   type Part,
+  type PartTracking,
   type Question,
   type Run,
   type Insight,
@@ -449,10 +450,17 @@ export async function generateDemoData(
       const isLagDriver = laggedDriver?.id === part.id
       const isPrimaryOut = primaryOutcome?.id === part.id
       const isSecOut = secondaryOutcome?.id === part.id
+      const tracking = (part.config as { tracking?: PartTracking })?.tracking
+      const targetShouldHit =
+        mode === 'realistic' && Boolean(tracking) && (posSignal === 1 || (isWeekend && rand() < 0.85))
 
       if (part.kind === 'yesno') {
         if (mode === 'null') {
           value = rand() < 0.55
+        } else if (tracking?.mode === 'yesno') {
+          const wantYes = tracking.want === 'yes'
+          const hit = targetShouldHit ? rand() < 0.88 : rand() < 0.28
+          value = hit ? wantYes : !wantYes
         } else if (isPosDriver) {
           value = posSignal === 1
         } else if (isNegDriver) {
@@ -469,7 +477,16 @@ export async function generateDemoData(
         const divisions = Math.max(2, typeof cfg.divisions === 'number' ? cfg.divisions : 10)
         let norm = rand()
         if (mode === 'realistic') {
-          if (isPrimaryOut) {
+          if (tracking?.mode === 'compare') {
+            const targetNorm = clamp(tracking.value / 10, 0.1, 0.9)
+            if (tracking.op === 'gte') {
+              norm = targetShouldHit ? clamp(targetNorm + rand() * (1 - targetNorm), 0, 1) : clamp(targetNorm * 0.65 * rand(), 0, 1)
+            } else if (tracking.op === 'lte') {
+              norm = targetShouldHit ? clamp(targetNorm * rand(), 0, 1) : clamp(targetNorm + 0.1 + rand() * 0.35, 0, 1)
+            } else {
+              norm = targetShouldHit ? targetNorm : clamp(targetNorm + (rand() > 0.5 ? 0.35 : -0.35), 0, 1)
+            }
+          } else if (isPrimaryOut) {
             norm = clamp(dayFactor + (rand() - 0.5) * 0.1, 0, 1)
           } else if (isSecOut) {
             norm = clamp(0.75 * dayFactor + 0.25 * (1 - negSignal) + (rand() - 0.5) * 0.12, 0, 1)
@@ -488,27 +505,58 @@ export async function generateDemoData(
         const min = typeof cfg.min === 'number' ? cfg.min : 0
         const max = typeof cfg.max === 'number' ? cfg.max : 20
         const step = typeof cfg.step === 'number' && cfg.step > 0 ? cfg.step : 1
-        let norm = rand()
-        if (mode === 'realistic') {
-          if (isPosDriver) {
-            norm = posSignal ? clamp(0.65 + rand() * 0.25, 0, 1) : clamp(0.15 + rand() * 0.2, 0, 1)
-          } else if (isNegDriver) {
-            norm = negSignal ? clamp(0.65 + rand() * 0.25, 0, 1) : clamp(0.15 + rand() * 0.2, 0, 1)
-          } else if (isLagDriver) {
-            norm = lagSignalSeries[i] ? 0.72 : 0.22
-          } else if (isPrimaryOut || isSecOut) {
-            norm = clamp(dayFactor * 0.75 + rand() * 0.25, 0, 1)
+        if (mode === 'realistic' && tracking?.mode === 'compare') {
+          const hitNow = targetShouldHit ? rand() < 0.86 : rand() < 0.25
+          const targetV = tracking.value
+          let rawTarget: number
+          if (tracking.op === 'gte') {
+            rawTarget = hitNow ? targetV + Math.round(rand() * 3) * step : Math.max(min, targetV - (1 + Math.round(rand() * 3)) * step)
+          } else if (tracking.op === 'lte') {
+            rawTarget = hitNow ? Math.max(min, targetV - Math.round(rand() * 2) * step) : Math.min(max, targetV + (1 + Math.round(rand() * 3)) * step)
           } else {
-            norm = clamp(0.25 + dayFactor * 0.5 + (rand() - 0.5) * 0.25, 0, 1)
+            rawTarget = hitNow ? targetV : Math.max(min, targetV - 2 * step)
           }
+          value = clamp(Number((Math.round(rawTarget / step) * step).toFixed(2)), min, max)
+        } else {
+          let norm = rand()
+          if (mode === 'realistic') {
+            if (isPosDriver) {
+              norm = posSignal ? clamp(0.65 + rand() * 0.25, 0, 1) : clamp(0.15 + rand() * 0.2, 0, 1)
+            } else if (isNegDriver) {
+              norm = negSignal ? clamp(0.65 + rand() * 0.25, 0, 1) : clamp(0.15 + rand() * 0.2, 0, 1)
+            } else if (isLagDriver) {
+              norm = lagSignalSeries[i] ? 0.72 : 0.22
+            } else if (isPrimaryOut || isSecOut) {
+              norm = clamp(dayFactor * 0.75 + rand() * 0.25, 0, 1)
+            } else {
+              norm = clamp(0.25 + dayFactor * 0.5 + (rand() - 0.5) * 0.25, 0, 1)
+            }
+          }
+          const realisticSpan = Math.min(max, min + Math.max(step * 8, (max - min) * 0.65))
+          const rawVal = min + norm * (realisticSpan - min)
+          value = Number((Math.round(rawVal / step) * step).toFixed(2))
+          value = clamp(value as number, min, max)
         }
-        const realisticSpan = Math.min(max, min + Math.max(step * 8, (max - min) * 0.65))
-        const rawVal = min + norm * (realisticSpan - min)
-        value = Number((Math.round(rawVal / step) * step).toFixed(2))
-        value = clamp(value as number, min, max)
       } else if (part.kind === 'timerange') {
         const looksLikeSleep = /sleep|bed|rest/i.test(q.label + ' ' + part.label)
-        if (looksLikeSleep) {
+        if (mode === 'realistic' && tracking?.mode === 'window') {
+          const [sh, sm] = tracking.start.split(':').map(Number)
+          const [eh, em] = tracking.end.split(':').map(Number)
+          const tStartMin = (sh || 23) * 60 + (sm || 0)
+          const tEndMin = (eh || 7) * 60 + (em || 0)
+          const jitter = targetShouldHit
+            ? Math.round((rand() - 0.5) * Math.max(10, tracking.toleranceMin))
+            : (rand() > 0.5 ? 1 : -1) * (tracking.toleranceMin + 35 + Math.round(rand() * 45))
+          const sMin = (tStartMin + jitter + 1440) % 1440
+          const eMin = (tEndMin + Math.round(jitter * 0.6) + 1440) % 1440
+          const startStr = formatHhMm(sMin)
+          const endStr = formatHhMm(eMin)
+          value = {
+            start: startStr,
+            end: endStr,
+            crossesMidnight: startStr > endStr,
+          } satisfies TimeRangeValue
+        } else if (looksLikeSleep) {
           const sleepStartMin =
             mode === 'realistic' && negSignal === 1
               ? 24 * 60 + 25 + Math.round(rand() * 45)
@@ -532,12 +580,21 @@ export async function generateDemoData(
           value = tr
         } else {
           const baseStart = 9 * 60 + instance * 180 + Math.round(rand() * 60)
-          const dur =
+          let dur =
             mode === 'realistic' && isPosDriver
               ? posSignal === 1
                 ? 75 + Math.round(rand() * 45)
                 : 20 + Math.round(rand() * 20)
               : 35 + Math.round(rand() * 65)
+          if (mode === 'realistic' && tracking?.mode === 'duration') {
+            dur = targetShouldHit
+              ? tracking.op === 'lte'
+                ? Math.max(20, tracking.minutes - 20)
+                : tracking.minutes + 15 + Math.round(rand() * 30)
+              : tracking.op === 'lte'
+                ? tracking.minutes + 35
+                : Math.max(20, Math.round(tracking.minutes * 0.5))
+          }
           const tr: TimeRangeValue = {
             start: formatHhMm(baseStart),
             end: formatHhMm(baseStart + dur),
@@ -700,7 +757,14 @@ export async function generateDemoData(
     items: allItems,
     answerLinks,
     cycles,
-    options: { bar: 6.5, minShow: 20, minN: 5, maxTests: 4000 },
+    qotdEntries,
+    options: {
+      bar: 6.5,
+      minShow: 20,
+      minN: 5,
+      maxTests: 4000,
+      trackingExtras: { targets: true, streaks: true, addedLater: true },
+    },
   })
 
   const runTs = Date.now()
@@ -728,12 +792,15 @@ export async function generateDemoData(
       signature: ins.signature,
       kind: ins.kind,
       payload: {
+        headline: ins.headline,
         facts: ins.facts.length > 0 ? ins.facts : [ins.headline],
         evidenceDays: ins.evidenceDays.map((e) => ({
           date: e.date,
           title: e.title,
           highlights: e.highlights,
         })),
+        ...(ins.highlightPhrase ? { highlightPhrase: ins.highlightPhrase } : {}),
+        ...(ins.chartSpec ? { chartSpec: ins.chartSpec } : {}),
       },
       sureness: ins.sureness,
       surprise: ins.surprise,
@@ -743,11 +810,19 @@ export async function generateDemoData(
       updatedAt: tsBase + idx + 1,
     }))
 
-  const storedInsights = toStoredInsights(
-    analysisResult.insights.slice(0, 30),
-    initialRun.id,
-    runTs
+  const targetInsightsPool = analysisResult.insights.filter((i) => i.kind === 'target').slice(0, 8)
+  const textInsightsPool = analysisResult.insights.filter((i) => i.kind === 'text').slice(0, 8)
+  const reservedSigs = new Set(
+    [...targetInsightsPool, ...textInsightsPool].map((ins) => ins.signature)
   )
+  const remainingPool = analysisResult.insights
+    .filter((i) => !reservedSigs.has(i.signature))
+    .slice(0, Math.max(0, 35 - reservedSigs.size))
+  const balancedDemoInsights = [...targetInsightsPool, ...textInsightsPool, ...remainingPool].sort(
+    (a, b) => b.score - a.score
+  )
+
+  const storedInsights = toStoredInsights(balancedDemoInsights, initialRun.id, runTs)
 
   const makeReflectionBlocks = (ts: number): ReflectionBlock[] => [
     {

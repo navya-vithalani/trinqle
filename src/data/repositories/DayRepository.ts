@@ -31,6 +31,10 @@ export class DayRepository {
       .toArray()
   }
 
+  async getAllAnswers(): Promise<Answer[]> {
+    return this.db.answers.filter((a) => !a.deletedAt).toArray()
+  }
+
   async getAnswersInDateRange(startDate: string, endDate: string): Promise<Answer[]> {
     return this.db.answers
       .where('date')
