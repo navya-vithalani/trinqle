@@ -3,7 +3,7 @@ import type {
   GenericNotificationPayload,
 } from './types.js'
 
-export type DueNotificationType = 'daily' | 'monday_insights' | 'chapter_ending'
+export type DueNotificationType = 'daily' | 'monday_insights' | 'chapter_ending' | 'qotd_reminder'
 
 export interface DueNotificationResult {
   due: boolean
@@ -151,7 +151,29 @@ export function evaluateNotificationDue(
     }
   }
 
-  // 3. Daily Evening Journal Nudge
+  // 3. Question of the Day Reminder (strictly generic payload)
+  if (sub.prefs.qotdReminder && sub.prefs.qotdReminderTime) {
+    const targetMinutes = parseTimeToMinutes(sub.prefs.qotdReminderTime)
+    if (
+      currentMinutes >= targetMinutes &&
+      currentMinutes < targetMinutes + cronWindowMinutes &&
+      sub.lastSent?.qotdReminder !== dateStr
+    ) {
+      return {
+        due: true,
+        type: 'qotd_reminder',
+        payload: {
+          title: 'Trinqle',
+          body: "Today's Question of the Day is waiting.",
+          url: '/?tab=home',
+          tag: 'qotd-reminder',
+        },
+        dateStr,
+      }
+    }
+  }
+
+  // 4. Daily Evening Journal Nudge
   if (sub.prefs.dailyReminder) {
     const targetMinutes = parseTimeToMinutes(sub.prefs.dailyReminderTime || '21:00')
     if (

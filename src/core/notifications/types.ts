@@ -5,6 +5,8 @@ export interface NotificationPrefs {
   mondayInsightsTime: string // HH:mm e.g. "09:00" (9:00 AM)
   chapterEnding: boolean // whether chapter ending alert (T-2/T-1) is enabled
   chapterPlannedEndDate?: string // YYYY-MM-DD planned end of the active chapter
+  qotdReminder?: boolean // whether daily QOTD reminder is enabled
+  qotdReminderTime?: string // HH:mm e.g. "20:00"
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -13,6 +15,8 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   mondayInsights: true,
   mondayInsightsTime: '09:00',
   chapterEnding: true,
+  qotdReminder: false,
+  qotdReminderTime: '20:00',
 }
 
 export interface PushSubscriptionKeys {
@@ -38,6 +42,7 @@ export interface StoredSubscription {
     dailyReminder?: string // last YYYY-MM-DD sent
     mondayInsights?: string // last YYYY-MM-DD sent
     chapterEnding?: string // last YYYY-MM-DD sent
+    qotdReminder?: string // last YYYY-MM-DD sent
   }
 }
 

@@ -49,6 +49,7 @@ import { ReflectionsSheet } from './ReflectionsSheet'
 import { ChapterGate } from './ChapterGate'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { TonightFormCard } from '../home/TonightFormCard'
+import { QotdCard } from '../home/QotdCard'
 import { HomeCarousel } from '../home/HomeCarousel'
 import { MonthCalendarCard } from '../home/MonthCalendarCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
@@ -111,6 +112,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPreCloseDismissed, setIsPreCloseDismissed] = useState(false)
   const [isSundayPromptDismissed, setIsSundayPromptDismissed] = useState(false)
   const [showFirstNightPrompt, setShowFirstNightPrompt] = useState(false)
+  const [qotdAutoExpandTick, setQotdAutoExpandTick] = useState(0)
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [isBackupNudgeDismissed, setIsBackupNudgeDismissed] = useState(false)
   const [isBackingUp, setIsBackingUp] = useState(false)
@@ -504,6 +506,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
 
       {/* 4. QOTD Card Slot (Feature 15) */}
+      {!isCompletelyEmpty && activeChapter && (
+        <QotdCard
+          enabled={Boolean(effectiveSettings.modules.qotd)}
+          todayLogicalDate={todayStr}
+          chapterStartDate={activeChapter.startDate}
+          selectedThemes={effectiveSettings.qotdThemes || []}
+          autoExpandTick={qotdAutoExpandTick}
+          onSavedEntry={() => void loadState()}
+        />
+      )}
 
       {/* 5. Home Carousel: Chapter Heatmap + up to 5 Pinned Charts (Feature 11) */}
       {activeChapter && (
@@ -581,6 +593,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             showToast('Night saved successfully!')
             void loadState()
             void checkFirstNightPrompt()
+            if (modalDate === todayStr && activeChapter?.status === 'open' && effectiveSettings.modules.qotd) {
+              setQotdAutoExpandTick((t) => t + 1)
+            }
           }}
         />
       )}

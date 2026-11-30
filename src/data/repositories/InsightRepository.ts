@@ -30,8 +30,8 @@ export class InsightRepository {
 
     await db.transaction('rw', [db.runs, db.insights], async () => {
       await db.runs.add(newRun)
-      for (const ins of newInsights) {
-        await db.insights.add(ins)
+      if (newInsights.length > 0) {
+        await db.insights.bulkAdd(newInsights)
       }
     })
 

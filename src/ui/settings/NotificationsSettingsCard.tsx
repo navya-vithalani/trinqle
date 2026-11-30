@@ -13,6 +13,7 @@ import {
   reconcilePushSubscription,
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
+import { useSetting } from '../hooks/useSetting'
 import { ChapterRepository } from '../../data/repositories'
 
 interface NotificationsSettingsCardProps {
@@ -22,6 +23,7 @@ interface NotificationsSettingsCardProps {
 export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps> = ({
   showToast,
 }) => {
+  const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
   const [pushSupported, setPushSupported] = useState(false)
   const [pushPermission, setPushPermission] = useState<NotificationPermission>('default')
   const [isPushSubscribed, setIsPushSubscribed] = useState(false)
@@ -301,6 +303,56 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
                 }`}
               />
             </button>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold text-[var(--color-ink)] block">
+                  Question of the Day Reminder
+                </span>
+                <span className="text-[10px] text-[var(--color-ink-soft)]">
+                  Generic nudge for today&apos;s question (no question text sent)
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(pushPrefs.qotdReminder)}
+                aria-label="Question of the Day Reminder"
+                onClick={async () => {
+                  const nextOn = !pushPrefs.qotdReminder
+                  const time = pushPrefs.qotdReminderTime || qotdReminderTime || '20:00'
+                  await setQotdReminderTime(nextOn ? time : null)
+                  await handleUpdatePrefs({ qotdReminder: nextOn, qotdReminderTime: time })
+                }}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  pushPrefs.qotdReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                    pushPrefs.qotdReminder ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {pushPrefs.qotdReminder && (
+              <div className="flex items-center justify-between pl-2 border-l-2 border-[var(--color-line)]">
+                <span className="text-[11px] text-[var(--color-ink-soft)]">QOTD Time</span>
+                <input
+                  type="time"
+                  value={pushPrefs.qotdReminderTime || qotdReminderTime || '20:00'}
+                  onChange={async (e) => {
+                    const val = e.target.value
+                    await setQotdReminderTime(val || null)
+                    await handleUpdatePrefs({ qotdReminderTime: val })
+                  }}
+                  className="w-24 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
+                />
+              </div>
+            )}
           </div>
 
           <div className="pt-2">

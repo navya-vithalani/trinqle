@@ -64,7 +64,7 @@ export interface AppSettings {
   pinRecoverySalt: string | null
 }
 
-export const DEFAULT_QOTD_THEMES = ['reflective', 'gratitude', 'lighthearted', 'hypothetical']
+export const DEFAULT_QOTD_THEMES: string[] = []
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   schemaVersion: CURRENT_SCHEMA_VERSION,

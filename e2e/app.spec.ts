@@ -640,4 +640,54 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await assertNoHorizontalOverflow(page, 'Insights & Explore Features 12 & 13')
   })
+
+  test('8. Question of the Day (Feature 15): answer inline, re-roll, change themes, post-save prompt & off toggle', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // QOTD card renders above Carousel on Home
+    const qotdSection = page.getByRole('region', { name: 'Question of the Day' })
+    await expect(qotdSection).toBeVisible()
+    const initialPrompt = await qotdSection.locator('p').first().textContent()
+
+    // Re-roll changes question deterministically
+    await qotdSection.getByRole('button', { name: 'Re-roll question' }).click()
+    if (initialPrompt) {
+      await expect(qotdSection.locator('p').first()).not.toHaveText(initialPrompt)
+    }
+
+    // Answer inline and Save
+    await qotdSection.getByRole('button', { name: /^Answer$/i }).click()
+    await qotdSection
+      .getByLabel('Question of the day answer')
+      .fill('Watched the rain settle outside after finishing work.')
+    await qotdSection.getByRole('button', { name: /^Save$/i }).click()
+    await expect(
+      qotdSection.getByText('Watched the rain settle outside after finishing work.')
+    ).toBeVisible()
+
+    // Settings -> Modules: select specific theme & switch QOTD OFF -> verify card disappears from Home
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Settings/i }).click()
+    const gratitudeChip = page.getByRole('button', { name: 'Gratitude', exact: true })
+    await expect(gratitudeChip).toBeVisible()
+    await gratitudeChip.click()
+    await expect(gratitudeChip).toHaveAttribute('aria-pressed', 'true')
+
+    const qotdSwitch = page.getByRole('switch', { name: 'Question of the Day', exact: true })
+    await expect(qotdSwitch).toHaveAttribute('aria-checked', 'true')
+    await qotdSwitch.click()
+    await expect(qotdSwitch).toHaveAttribute('aria-checked', 'false')
+
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Question of the Day' })).toHaveCount(0)
+
+    await assertNoHorizontalOverflow(page, 'QOTD Feature 15')
+  })
 })

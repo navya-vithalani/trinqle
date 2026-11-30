@@ -1,0 +1,1701 @@
+{
+  "formatVersion": 1,
+  "prompts": [
+    {
+      "text": "What's something you pretend to understand but don't?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could only keep five possessions, which would survive the cut?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Sweet or salty?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If your thoughts were furniture, what would your mind's living room look like?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What tiny thing made today easier?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What's a smell that takes you straight back somewhere?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do you think is overrated?",
+      "theme": "values"
+    },
+    {
+      "text": "What makes a conversation feel good?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you hope will feel normal in ten years?",
+      "theme": "future"
+    },
+    {
+      "text": "What's the loudest thing you've heard in the last hour?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What petty thing annoys you more than it should?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a holiday and describe how people celebrate it.",
+      "theme": "creative"
+    },
+    {
+      "text": "Which of your habits would you keep even if nobody ever saw it?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could delete one human feeling, which would you remove, and what might break?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Early bird or night owl?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which household object seems the most smug to you?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which ordinary object are you quietly thankful for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What was the best meal of your life, and what made it so good?",
+      "theme": "memories"
+    },
+    {
+      "text": "What would you never compromise on?",
+      "theme": "values"
+    },
+    {
+      "text": "How do you act around people you trust versus people you've just met?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to be better at next year?",
+      "theme": "future"
+    },
+    {
+      "text": "Which colour has surrounded you the most today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What guilty pleasure do you refuse to feel guilty about?",
+      "theme": "candid"
+    },
+    {
+      "text": "Describe your perfect room in three sentences.",
+      "theme": "creative"
+    },
+    {
+      "text": "When do you feel most like yourself?",
+      "theme": "reflective"
+    },
+    {
+      "text": "What would you do with one hour in which nothing you did had consequences?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your go-to comfort meal?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would a cloud's job be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Who has helped you without ever knowing how much it mattered?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which song instantly teleports you to a specific time?",
+      "theme": "memories"
+    },
+    {
+      "text": "What's a rule you follow that nobody asked you to?",
+      "theme": "values"
+    },
+    {
+      "text": "What's the nicest thing someone has done for you without being asked?",
+      "theme": "people"
+    },
+    {
+      "text": "What should an ordinary Wednesday look like for you in five years?",
+      "theme": "future"
+    },
+    {
+      "text": "What's within arm's reach that you haven't properly looked at in ages?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you pretend to like but secretly don't?",
+      "theme": "candid"
+    },
+    {
+      "text": "Write a one-line horoscope for the person you are today.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you keep postponing, and what is that delay protecting you from?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If every lie came with a visible mark, how would your week look?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Window seat or aisle?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What's the most dramatic thing your socks have probably been through?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What does your body do for you that you rarely thank it for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which place have you visited only once and never forgotten?",
+      "theme": "memories"
+    },
+    {
+      "text": "Where do you draw the line between honest and rude?",
+      "theme": "values"
+    },
+    {
+      "text": "What qualities do you look for in a friend?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to learn just because?",
+      "theme": "future"
+    },
+    {
+      "text": "How does your body feel right now, from head to toe?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What fear do you think is silly but still have?",
+      "theme": "candid"
+    },
+    {
+      "text": "Come up with a new word and define it.",
+      "theme": "creative"
+    },
+    {
+      "text": "Which compliment have you never quite believed?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If time froze for everyone but you for an hour, how would you spend it?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which season feels most like you?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If your shadow had opinions about you, what would it say?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What made you smile most recently?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What small moment do you remember in vivid detail for no good reason?",
+      "theme": "memories"
+    },
+    {
+      "text": "What does a good life need, at minimum?",
+      "theme": "values"
+    },
+    {
+      "text": "When someone talks, are you more of a fixer, a feeler, or a nodder?",
+      "theme": "people"
+    },
+    {
+      "text": "What would a good year look like for you, in three words?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you eat today that you actually tasted?",
+      "theme": "noticing"
+    },
+    {
+      "text": "When did you last feel jealous, and of what?",
+      "theme": "candid"
+    },
+    {
+      "text": "Describe your day as a movie trailer voiceover.",
+      "theme": "creative"
+    },
+    {
+      "text": "Where in your life are you coasting right now?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you had to teach a class tomorrow with zero prep, what would you teach?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's the best smell in the world?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which number feels the most suspicious?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which comfort would you miss badly if it vanished?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which memory feels like a photograph, and which feels like a film?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do you think people should talk about more openly?",
+      "theme": "values"
+    },
+    {
+      "text": "What makes you instantly warm to someone?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you hope never changes?",
+      "theme": "future"
+    },
+    {
+      "text": "What was the best light you saw today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you judge people for even though you know you shouldn't?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a brand-new sport using only objects around you.",
+      "theme": "creative"
+    },
+    {
+      "text": "What's a belief you held tightly years ago that you've since dropped?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could hear a stranger's thoughts for ten minutes, how would you choose whose?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which day of the week is your favorite?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What's the world's worst superpower, and how could you make it useful?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which place makes you feel at ease?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What's the earliest thing you can remember?",
+      "theme": "memories"
+    },
+    {
+      "text": "What does everyone seem to want that you don't?",
+      "theme": "values"
+    },
+    {
+      "text": "How do you apologize, and how do you like to be apologized to?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to stop doing by the end of this year?",
+      "theme": "future"
+    },
+    {
+      "text": "Which sound in your space do you usually tune out?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What lie do you tell most often?",
+      "theme": "candid"
+    },
+    {
+      "text": "Create a slogan for your personality.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you do when you're avoiding something?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If memories could be traded, which of yours would you sell and which would you never part with?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your most-used emoji?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would a museum of your minor inconveniences display?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What used to be hard for you but is easy now?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "When did you last laugh until it hurt?",
+      "theme": "memories"
+    },
+    {
+      "text": "When, if ever, is it okay to break a promise?",
+      "theme": "values"
+    },
+    {
+      "text": "What do you wish more people understood about you?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to be known for?",
+      "theme": "future"
+    },
+    {
+      "text": "What temperature are your hands right now?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What embarrassing moment do you still replay?",
+      "theme": "candid"
+    },
+    {
+      "text": "Write a motto for a made-up village.",
+      "theme": "creative"
+    },
+    {
+      "text": "What are you better at than you let on?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you had to give up either music or colour for life, which goes?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Mountains, ocean, forest, or desert?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If the moon had a review section, what would the top complaint be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What are you glad you never gave up on?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which ordinary day from your past would you love to revisit?",
+      "theme": "memories"
+    },
+    {
+      "text": "Which virtue do you think is most underrated?",
+      "theme": "values"
+    },
+    {
+      "text": "When do you prefer being alone over being with others?",
+      "theme": "people"
+    },
+    {
+      "text": "Which place do you hope to see before you're old?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you do on autopilot today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What compliment do you fish for?",
+      "theme": "candid"
+    },
+    {
+      "text": "Name a new colour and describe what it feels like.",
+      "theme": "creative"
+    },
+    {
+      "text": "Which of your flaws have you grown strangely fond of?",
+      "theme": "reflective"
+    },
+    {
+      "text": "What if you could only speak in questions for a week?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which food is wildly overrated?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What do you imagine your fridge does at night?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which sound makes you feel at home?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What texture or sound from your younger days do you miss?",
+      "theme": "memories"
+    },
+    {
+      "text": "What would you stand up for even if you stood alone?",
+      "theme": "values"
+    },
+    {
+      "text": "What small gesture makes you feel cared for?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you hope to understand better a year from now?",
+      "theme": "future"
+    },
+    {
+      "text": "What made you pause today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you do when you're sure no one is watching?",
+      "theme": "candid"
+    },
+    {
+      "text": "What would you engrave on a plaque for your favorite bench?",
+      "theme": "creative"
+    },
+    {
+      "text": "What does your \"off\" mode look like?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you were granted one new sense, what would it detect?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your default order at a cafe?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What kind of weather would your personality be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which mistake are you now oddly grateful for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What lesson did you learn the embarrassing way?",
+      "theme": "memories"
+    },
+    {
+      "text": "Would you rather be respected or liked, and why?",
+      "theme": "values"
+    },
+    {
+      "text": "What kind of person do you tend to overlook?",
+      "theme": "people"
+    },
+    {
+      "text": "Which small habit would change everything if it stuck?",
+      "theme": "future"
+    },
+    {
+      "text": "What is your breathing doing right now?",
+      "theme": "noticing"
+    },
+    {
+      "text": "Which opinion do you keep quiet to avoid an argument?",
+      "theme": "candid"
+    },
+    {
+      "text": "Write the headline of the best news you could read tomorrow.",
+      "theme": "creative"
+    },
+    {
+      "text": "What part of yourself did you have to learn to accept?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you had dinner with yourself at eighty, what would you ask?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Rain or sunshine?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which animal would be the worst at hide-and-seek?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's a kindness a stranger once showed you?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "When did something last truly surprise you?",
+      "theme": "memories"
+    },
+    {
+      "text": "What matters more than people admit?",
+      "theme": "values"
+    },
+    {
+      "text": "How do you show care when you can't find the words?",
+      "theme": "people"
+    },
+    {
+      "text": "What would you like to be less afraid of?",
+      "theme": "future"
+    },
+    {
+      "text": "What's the most interesting texture near you?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What's the pettiest grudge you hold?",
+      "theme": "candid"
+    },
+    {
+      "text": "Design a snack for a specific mood.",
+      "theme": "creative"
+    },
+    {
+      "text": "When did you last change your mind about something that mattered?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you had to vanish for a year with no explanation, where would you go?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which word do you love the sound of?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What feeling deserves its own word, and what would that word be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's a free thing in your life you wouldn't trade for anything?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "When did you feel proud, even though nobody noticed?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do you owe to strangers?",
+      "theme": "values"
+    },
+    {
+      "text": "What topic could you talk about for hours with the right person?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want more of next month?",
+      "theme": "future"
+    },
+    {
+      "text": "Which part of today moved fastest?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you pretend not to care about?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a tradition for ordinary Fridays.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you need more of that you rarely ask for?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If your daily routine were a TV show, would anyone binge it?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Phone call, voice note, or text?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If a spoon could gossip, what would it know?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Who would you thank if you could thank anyone for anything?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What game did you love playing when you were younger?",
+      "theme": "memories"
+    },
+    {
+      "text": "What's the difference between being stubborn and having principles?",
+      "theme": "values"
+    },
+    {
+      "text": "What would you love to ask someone you barely know?",
+      "theme": "people"
+    },
+    {
+      "text": "What would you say to the future you who finds this?",
+      "theme": "future"
+    },
+    {
+      "text": "What was different today compared to yesterday?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What have you nodded along to without really understanding?",
+      "theme": "candid"
+    },
+    {
+      "text": "Make up an ancient-sounding proverb about your phone.",
+      "theme": "creative"
+    },
+    {
+      "text": "Which of your fears is really just an old story you keep retelling?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could make everyone follow one rule for a single day, what would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which colour do you own the most of?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would the most boring wizard in the world do all day?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which part of today are you glad you got to live?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What did you once believe that turned out to be wrong?",
+      "theme": "memories"
+    },
+    {
+      "text": "What's the best advice you refuse to take?",
+      "theme": "values"
+    },
+    {
+      "text": "Which kind of person drains you, and which kind recharges you?",
+      "theme": "people"
+    },
+    {
+      "text": "What are you quietly working toward?",
+      "theme": "future"
+    },
+    {
+      "text": "Whose face did you really notice today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "When did you last act worse than you'd like to admit?",
+      "theme": "candid"
+    },
+    {
+      "text": "Write a one-sentence story with a twist.",
+      "theme": "creative"
+    },
+    {
+      "text": "What does \"enough\" mean to you?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you knew you'd be remembered for one thing only, what would you hope it was?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Cats, dogs, neither, or both?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which colour tastes like a Monday?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What went right this week that you didn't expect?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which trip, journey, or walk will you always remember?",
+      "theme": "memories"
+    },
+    {
+      "text": "When is a lie kind?",
+      "theme": "values"
+    },
+    {
+      "text": "How do you react when someone shares good news with you?",
+      "theme": "people"
+    },
+    {
+      "text": "Which next small step have you been avoiding?",
+      "theme": "future"
+    },
+    {
+      "text": "What did your mind wander to on your last walk, commute, or errand?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What are you lazy about without any shame?",
+      "theme": "candid"
+    },
+    {
+      "text": "Describe a smell as a landscape.",
+      "theme": "creative"
+    },
+    {
+      "text": "What are you tolerating that you probably shouldn't?",
+      "theme": "reflective"
+    },
+    {
+      "text": "Which invention would you un-invent if you could?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's the best time of day?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would your autobiography be called if a houseplant wrote it?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which of your skills are you quietly thankful for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which object from your past do you wish you'd kept?",
+      "theme": "memories"
+    },
+    {
+      "text": "What does fairness mean in everyday life?",
+      "theme": "values"
+    },
+    {
+      "text": "What makes you feel like you belong?",
+      "theme": "people"
+    },
+    {
+      "text": "What kind of home do you want to wake up in someday?",
+      "theme": "future"
+    },
+    {
+      "text": "What can you smell right now?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What's your most irrational dislike?",
+      "theme": "candid"
+    },
+    {
+      "text": "Give your current mood a recipe name.",
+      "theme": "creative"
+    },
+    {
+      "text": "Where did your sense of right and wrong come from?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you had to pick a brand-new name today and everyone adopted it, what would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your favorite sound?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If you had to join a circus, what would your act be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's a closed door that turned out to be a favor?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "When were you lost, literally or otherwise?",
+      "theme": "memories"
+    },
+    {
+      "text": "What would you never pay for?",
+      "theme": "values"
+    },
+    {
+      "text": "What first impression do you think you give, and is it accurate?",
+      "theme": "people"
+    },
+    {
+      "text": "What would you like to create before you die?",
+      "theme": "future"
+    },
+    {
+      "text": "What mood does the room you're in have?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you do to avoid being vulnerable?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a gadget that solves a tiny daily annoyance.",
+      "theme": "creative"
+    },
+    {
+      "text": "What's the most honest thing you've said recently?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If money didn't matter for a year, what would your days look like?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Book, film, or series tonight?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What's the most overqualified object in your home?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's something you're thankful you get to do?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which memory keeps coming back at odd moments?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do you believe in without any proof?",
+      "theme": "values"
+    },
+    {
+      "text": "When did a stranger last make your day?",
+      "theme": "people"
+    },
+    {
+      "text": "What goal do you secretly have?",
+      "theme": "future"
+    },
+    {
+      "text": "What song, if any, is stuck in your head?",
+      "theme": "noticing"
+    },
+    {
+      "text": "Which of your habits would embarrass you if it were recorded?",
+      "theme": "candid"
+    },
+    {
+      "text": "Review today as if it were a restaurant.",
+      "theme": "creative"
+    },
+    {
+      "text": "How do you behave when you're exhausted, and is that the real you?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could skip one part of every day forever, what would you skip?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which festival or holiday do you enjoy most?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would be the perfect job title for a pigeon?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Which meal in recent memory are you most grateful for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which day changed your direction?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do you consider a waste of time?",
+      "theme": "values"
+    },
+    {
+      "text": "Which kind of silence feels comfortable with someone?",
+      "theme": "people"
+    },
+    {
+      "text": "Which version of yourself are you growing into?",
+      "theme": "future"
+    },
+    {
+      "text": "What has kept catching your attention this week?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you secretly want but would never say out loud?",
+      "theme": "candid"
+    },
+    {
+      "text": "Describe your ideal secret hideout.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you secretly enjoy that doesn't fit your image?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could know the exact date of one future event, which would you choose?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which snack could you eat every single day?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What do you think birds say about us?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What small ritual makes your day better?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What's the best weather you've ever experienced?",
+      "theme": "memories"
+    },
+    {
+      "text": "Which habit is the most underrated?",
+      "theme": "values"
+    },
+    {
+      "text": "What makes someone feel safe to you?",
+      "theme": "people"
+    },
+    {
+      "text": "What will you be glad you started today?",
+      "theme": "future"
+    },
+    {
+      "text": "What was the first thing you thought of when you woke up?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What's the worst advice you've ever given with total confidence?",
+      "theme": "candid"
+    },
+    {
+      "text": "Design the cover of a book about your week.",
+      "theme": "creative"
+    },
+    {
+      "text": "What have you been slowly learning about yourself lately?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If your phone showed you exactly where your attention went this week, would you change it?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Spontaneous or planned?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If you could add one new button to every elevator, what would it do?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What do you appreciate about how you handle hard days?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What moment of unexpected kindness do you still remember?",
+      "theme": "memories"
+    },
+    {
+      "text": "What would you teach in every school on earth?",
+      "theme": "values"
+    },
+    {
+      "text": "Who taught you something without even trying?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you hope to forgive someday?",
+      "theme": "future"
+    },
+    {
+      "text": "What are you holding in your body right now: tension, ease, or hunger?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What are you bad at and sure you'll never improve?",
+      "theme": "candid"
+    },
+    {
+      "text": "What's the title of the chapter of life you're in?",
+      "theme": "creative"
+    },
+    {
+      "text": "Which small decision ended up shaping you more than you expected?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could talk to yourself at any past age for five minutes, which age?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your favorite number, and why?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would a sandwich named after you contain?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What do you have now that your past self wished for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which night do you remember best, and why?",
+      "theme": "memories"
+    },
+    {
+      "text": "Which tradition would you keep, and which would you drop?",
+      "theme": "values"
+    },
+    {
+      "text": "What's the difference between being lonely and being alone, for you?",
+      "theme": "people"
+    },
+    {
+      "text": "What are you curious about that you haven't explored yet?",
+      "theme": "future"
+    },
+    {
+      "text": "What small thing in your day deserved more attention?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What have you searched for that you'd never ask out loud?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a very specific superhero for a very specific problem.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you wish people asked you more often?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If a stranger found one thing in your pocket tomorrow, what would you want it to be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Hot drink or cold drink?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which ordinary building would you secretly turn into a castle?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's the best thing a book, song, or film ever gave you?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which food reminds you of a whole era?",
+      "theme": "memories"
+    },
+    {
+      "text": "When does ambition turn into greed?",
+      "theme": "values"
+    },
+    {
+      "text": "How can you tell when someone is having a hard time?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to say yes to more often?",
+      "theme": "future"
+    },
+    {
+      "text": "What's the oldest object in your line of sight?",
+      "theme": "noticing"
+    },
+    {
+      "text": "When do you feel like a fraud?",
+      "theme": "candid"
+    },
+    {
+      "text": "Write a postcard to your future self in under ten words.",
+      "theme": "creative"
+    },
+    {
+      "text": "Would your younger self be surprised by who you've become, and how?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If everyone could see your mood as a colour, how would that change your day?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "If you could keep only one app, which would it be?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What's the silliest rule you'd add to chess?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What do you take for granted that someone else would marvel at?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What's the oldest thing you still own or use?",
+      "theme": "memories"
+    },
+    {
+      "text": "When is being right worth less than being kind?",
+      "theme": "values"
+    },
+    {
+      "text": "What do you tend to ask for help with last?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you want to say no to more often?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you scroll past today that you wish you'd stopped for?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What silly thing are you proud of?",
+      "theme": "candid"
+    },
+    {
+      "text": "Build a playlist theme for a long train ride.",
+      "theme": "creative"
+    },
+    {
+      "text": "How do you tell the difference between resting and avoiding?",
+      "theme": "reflective"
+    },
+    {
+      "text": "What would you discover about yourself after a month without screens?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's a tiny hill you'd happily die on?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If silence had a flavor, what would it be?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "Whose absence would leave a noticeable gap, and do they know it?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which taste from long ago would you love to taste again?",
+      "theme": "memories"
+    },
+    {
+      "text": "What do people pretend not to care about but secretly do?",
+      "theme": "values"
+    },
+    {
+      "text": "What do you admire in the way other people live?",
+      "theme": "people"
+    },
+    {
+      "text": "What would feel like a win by the end of this week?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you do slowly today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "How do you act when you're wrong but don't want to admit it?",
+      "theme": "candid"
+    },
+    {
+      "text": "Invent a new emoji and say when you'd use it.",
+      "theme": "creative"
+    },
+    {
+      "text": "What do you give away too easily?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could instantly become world-class at something small and useless, what would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which game do you secretly love?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If your left hand and right hand argued, what would it be about?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What's something about this season you're grateful for?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What's something you did for the first time that you still remember clearly?",
+      "theme": "memories"
+    },
+    {
+      "text": "What's worth being inconvenienced for?",
+      "theme": "values"
+    },
+    {
+      "text": "What do strangers assume about you that's wrong?",
+      "theme": "people"
+    },
+    {
+      "text": "How would you like to spend your slowest days?",
+      "theme": "future"
+    },
+    {
+      "text": "What was the quietest moment of your day?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What's the most selfish thing you've done recently?",
+      "theme": "candid"
+    },
+    {
+      "text": "Make up a rule for a board game that doesn't exist.",
+      "theme": "creative"
+    },
+    {
+      "text": "What is hardest for you to forgive, in yourself or in others?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you were guaranteed a true answer to one question, what would you ask?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which cuisine could you never get tired of?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would a day look like if gravity were unreliable?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What do you like about waking up, however small?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "When did you last feel like a kid again?",
+      "theme": "memories"
+    },
+    {
+      "text": "What wouldn't you do for any amount of money?",
+      "theme": "values"
+    },
+    {
+      "text": "Which conversation do you wish you could have again?",
+      "theme": "people"
+    },
+    {
+      "text": "What risk do you hope to take?",
+      "theme": "future"
+    },
+    {
+      "text": "What's the most beautiful ordinary thing you've seen this week?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What do you judge yourself for most harshly?",
+      "theme": "candid"
+    },
+    {
+      "text": "Describe an ice cream flavor that doesn't exist yet.",
+      "theme": "creative"
+    },
+    {
+      "text": "Which role do you slip into in groups without noticing?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If a wall in your home could show anything, what would it show?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Pen, pencil, or keyboard?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What should a ghost haunt if not a house?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What recent bit of luck are you glad about?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which moment would you save in a jar?",
+      "theme": "memories"
+    },
+    {
+      "text": "What makes someone trustworthy to you?",
+      "theme": "values"
+    },
+    {
+      "text": "How do you like to celebrate other people?",
+      "theme": "people"
+    },
+    {
+      "text": "What do you hope people say about how you treated others?",
+      "theme": "future"
+    },
+    {
+      "text": "Which of your five senses had the quietest day?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What might a harsh critic say about you, and is any of it true?",
+      "theme": "candid"
+    },
+    {
+      "text": "Imagine a statue of yourself in a park: what are you doing?",
+      "theme": "creative"
+    },
+    {
+      "text": "If your inner critic had a voice, whose would it sound like?",
+      "theme": "reflective"
+    },
+    {
+      "text": "What would you bring if you had to move somewhere remote with only what you could carry?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which letter of the alphabet is your favorite?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If your mood were a kitchen appliance, which one would it be today?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What piece of technology are you secretly amazed by?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "Which quiet moment do you still think about?",
+      "theme": "memories"
+    },
+    {
+      "text": "Which of your opinions is out of fashion?",
+      "theme": "values"
+    },
+    {
+      "text": "What's the best way to cheer you up?",
+      "theme": "people"
+    },
+    {
+      "text": "What kind of energy do you want to carry into the next season?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you overhear today?",
+      "theme": "noticing"
+    },
+    {
+      "text": "Which bad habit would you honestly rather keep?",
+      "theme": "candid"
+    },
+    {
+      "text": "Come up with a name for a cafe that suits you.",
+      "theme": "creative"
+    },
+    {
+      "text": "What's one thing you'd stop explaining to people?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could relive one totally ordinary day, which would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Silence or background noise while you work?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would a sock puppet say at your next big meeting?",
+      "theme": "whimsical"
+    },
+    {
+      "text": "What did you learn lately that you're glad to know?",
+      "theme": "gratitude"
+    },
+    {
+      "text": "What past mistake can you now laugh about?",
+      "theme": "memories"
+    },
+    {
+      "text": "Is it more important to be consistent or to grow?",
+      "theme": "values"
+    },
+    {
+      "text": "Who makes you feel understood, or what would that feel like?",
+      "theme": "people"
+    },
+    {
+      "text": "What's one thing you'd love to finish?",
+      "theme": "future"
+    },
+    {
+      "text": "What did you do today purely out of habit?",
+      "theme": "noticing"
+    },
+    {
+      "text": "What embarrassingly basic thing do you enjoy?",
+      "theme": "candid"
+    },
+    {
+      "text": "Design a ritual for starting a new day.",
+      "theme": "creative"
+    },
+    {
+      "text": "When do you feel most free?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If your best skill vanished overnight, what would you become?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's the best way to spend a rainy afternoon?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What do you complain about but wouldn't actually change?",
+      "theme": "candid"
+    },
+    {
+      "text": "What are you guarding that doesn't actually need guarding?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could swap lives for a day with someone you've never met, how would you choose?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Beach day or city day?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What question have you been avoiding asking yourself?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If your choices today were broadcast live, what would you edit?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which texture do you love touching?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Which part of your day feels most like yours?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could watch any event completely unseen, which would you pick?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Train, plane, car, or walking?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What have you outgrown but still carry around?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If the whole world went silent for a day, what would you miss first?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your favorite thing to do alone?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would you try if failing were guaranteed to stay private?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could only eat from one place for the rest of your life, where would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Is breakfast for dinner a yes or a no?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What kind of attention do you actually want from the world?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If everyone had to answer honestly for one day, whose answers would you most want?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which fictional place would you most like to visit?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What makes you feel small, and what makes you feel big?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could instantly master one emotion, which would it be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Shower or bath?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Where do you hold back out of habit rather than reason?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you gave a farewell speech to this phase of your life, what would you say?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "When do you like being outside most?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What do you do to feel in control when things get messy?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could erase one event from your past with no side effects, would you?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which song do you never skip?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "How has the way you handle disagreement changed over time?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If a stranger inherited all your habits, what advice would you leave them?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "A great meal or a great nap?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What does success look like when no one is keeping score?",
+      "theme": "reflective"
+    },
+    {
+      "text": "Which unlived life do you think about most?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which month is the best one?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "How do you behave around strangers that differs from how you act around people you trust?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could change how others see one of your traits, which would you pick?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your favorite fruit?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What do you wish you could unlearn?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could be an animal for a day, which would you be and what would you do?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Big party or small gathering?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What would you do differently if you knew nobody would ever judge you?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you could be fluent in any art form overnight, which would you choose?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's the most comfortable thing you own?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "What are you most afraid of being ordinary at?",
+      "theme": "reflective"
+    },
+    {
+      "text": "If you woke up in a different century, which would you want it to be?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "What's your ideal sleeping weather?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "If you could rewrite one universal rule of everyday life, what would you change?",
+      "theme": "hypothetical"
+    },
+    {
+      "text": "Which shape do you find most satisfying?",
+      "theme": "quick-takes"
+    },
+    {
+      "text": "Sunrise or sunset?",
+      "theme": "quick-takes"
+    }
+  ]
+}

@@ -196,6 +196,24 @@ export function sanitizeNotificationPrefs(
     }
   }
 
+  if ('qotdReminder' in input && input.qotdReminder !== undefined) {
+    if (typeof input.qotdReminder !== 'boolean') {
+      return { ok: false, error: 'qotdReminder must be a boolean' }
+    }
+    out.qotdReminder = input.qotdReminder
+  } else if (!options.partial) {
+    out.qotdReminder = DEFAULT_NOTIFICATION_PREFS.qotdReminder
+  }
+
+  if ('qotdReminderTime' in input && input.qotdReminderTime !== undefined) {
+    if (typeof input.qotdReminderTime !== 'string' || !HHMM_RE.test(input.qotdReminderTime)) {
+      return { ok: false, error: 'qotdReminderTime must be HH:MM' }
+    }
+    out.qotdReminderTime = input.qotdReminderTime
+  } else if (!options.partial) {
+    out.qotdReminderTime = DEFAULT_NOTIFICATION_PREFS.qotdReminderTime
+  }
+
   if (options.partial && Object.keys(out).length === 0) {
     return { ok: false, error: 'No recognized preference fields provided' }
   }
