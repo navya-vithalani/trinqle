@@ -3,16 +3,22 @@ import { Calendar, Sparkles, GitCompare, MessageCircleHeart } from 'lucide-react
 import type { BookRenderedPage, BookTextChunk } from '../../core/book'
 import type { Theme } from '../../themes/types'
 import { getCharacter } from '../../characters/registry'
+import { formatDateForUser } from '../../core/settings'
 import { initCharacterAnimator } from '../../characters/animator'
 import { sanitizeSvg } from '../../characters/sanitizer'
 import { getStickerById, RATING_FACE_STICKERS } from '../../core/stickers'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
-import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
+import {
+  compileChartSpec,
+  type ChartDatasetInput,
+  type CompiledChartModel,
+} from '../../core/charts/compiler'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import type {
   ChapterFrozen,
   ChapterPhoto,
   DayRating,
+  FrozenChartModel,
   FrozenDayIdentifierStrip,
   FrozenDayLine,
   FrozenFormDiffItem,
@@ -164,7 +170,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
               color: skin.coverInk,
             }}
           >
-            {data.startDate} – {data.endDate}
+            {formatDateForUser(data.startDate)} – {formatDateForUser(data.endDate)}
           </span>
         </div>
 
@@ -197,7 +203,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
 
           {data.summary && (
             <p
-              className="text-xs leading-relaxed line-clamp-3 max-w-[260px]"
+              className="text-xs leading-relaxed max-w-[260px] break-words"
               style={{ color: skin.coverSubInk }}
             >
               {data.summary}
@@ -274,7 +280,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
           className="relative z-10 text-center text-[10px] opacity-85"
           style={{ color: skin.coverSubInk }}
         >
-          {data.title} · {data.startDate} to {data.endDate}
+          {data.title} · {formatDateForUser(data.startDate)} to {formatDateForUser(data.endDate)}
         </div>
       </div>
     )
@@ -314,8 +320,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         </span>
       </header>
 
-      {/* Scroll-free, unclipped inner page body */}
-      <div className="relative z-10 flex-1 overflow-y-auto pr-0.5 space-y-3">
+      <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-3">
         {page.section === 'overview' && <OverviewBody page={page} theme={theme} reducedMotion={reducedMotion} />}
         {page.section === 'day_strip' && <DayStripBody page={page} inkSoft={inkSoft} accent={accent} />}
         {(page.section === 'highlights' ||
@@ -353,6 +358,7 @@ const OverviewBody: React.FC<{
   reducedMotion: boolean
 }> = ({ page, theme, reducedMotion }) => {
   const d = page.data as {
+    chunks?: BookTextChunk[]
     title: string
     summary?: string
     startDate: string
@@ -361,8 +367,16 @@ const OverviewBody: React.FC<{
     daysPerRating: Record<DayRating, number>
     overviewStats: ChapterFrozen['overviewStats']
   }
+  if (d.chunks) {
+    return (
+      <FlowingTextBody
+        chunks={d.chunks}
+        accent={theme.tokens.color.accent}
+        inkSoft={theme.tokens.color.inkSoft}
+      />
+    )
+  }
   const ratingMax = Math.max(1, ...([1, 2, 3, 4, 5] as DayRating[]).map((r) => d.daysPerRating[r] || 0))
-  const metricList = Object.values(d.overviewStats.metricStats || {}).slice(0, 4)
 
   return (
     <div className="space-y-3 text-xs">
@@ -382,10 +396,10 @@ const OverviewBody: React.FC<{
           <p className="text-[11px] flex items-center gap-1 opacity-75">
             <Calendar size={11} />
             <span>
-              {d.startDate} to {d.endDate}
+              {formatDateForUser(d.startDate)} to {formatDateForUser(d.endDate)}
             </span>
           </p>
-          {d.summary && <p className="text-[11px] mt-1 opacity-85 line-clamp-2">{d.summary}</p>}
+          {d.summary && <p className="text-[11px] mt-1 opacity-85 break-words">{d.summary}</p>}
         </div>
       </div>
 
@@ -396,7 +410,7 @@ const OverviewBody: React.FC<{
         </div>
         <div className="p-2 rounded-lg bg-black/[0.04]">
           <div className="text-sm font-extrabold">
-            {Math.round((d.overviewStats.completionRate || 0) * 100)}%
+            {Math.round(d.overviewStats.completionRate || 0)}%
           </div>
           <div className="text-[10px] opacity-70">Completion</div>
         </div>
@@ -437,18 +451,6 @@ const OverviewBody: React.FC<{
         </div>
       </div>
 
-      {metricList.length > 0 && (
-        <div className="grid grid-cols-2 gap-1.5 pt-1">
-          {metricList.map((m) => (
-            <div key={m.metricKey} className="p-2 rounded-lg bg-black/[0.04] text-[10px]">
-              <div className="font-bold truncate">{m.metricKey.split('.').slice(-2).join(' ')}</div>
-              <div className="opacity-75">
-                avg {m.mean} · n={m.n}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -460,17 +462,17 @@ const DayStripBody: React.FC<{
 }> = ({ page, inkSoft, accent }) => {
   const { dayStrip } = page.data as { dayStrip: FrozenDayIdentifierStrip[] }
   return (
-    <div className="grid grid-cols-4 gap-1.5">
+    <div className="grid grid-cols-2 gap-1.5">
       {dayStrip.map((tile) => {
         const sticker = tile.stickerId ? getStickerById(tile.stickerId) : undefined
         const swatch = getColorSwatch(tile.colorKey)
         return (
           <div
             key={tile.date}
-            className="p-1.5 rounded-lg border border-black/10 bg-black/[0.03] flex flex-col items-center gap-0.5 text-center"
+            className="min-h-[76px] p-1.5 rounded-lg border border-black/10 bg-black/[0.03] flex flex-col items-center gap-0.5 text-center"
           >
             <span className="text-[9px] font-bold" style={{ color: inkSoft }}>
-              {tile.date.slice(5)}
+              {formatDateForUser(tile.date, { includeYear: false })}
             </span>
             {swatch && (
               <span
@@ -483,7 +485,7 @@ const DayStripBody: React.FC<{
             )}
             {tile.wordText && (
               <span
-                className="text-[9px] font-semibold truncate max-w-full"
+                className="text-[9px] font-semibold max-w-full break-words"
                 style={{ color: accent }}
               >
                 {tile.wordText}
@@ -526,10 +528,19 @@ const FlowingTextBody: React.FC<{
 )
 
 const PhotosBody: React.FC<{ page: BookRenderedPage; inkSoft: string }> = ({ page, inkSoft }) => {
-  const { photos } = page.data as { photos: ChapterPhoto[] }
+  const data = page.data as { photos?: ChapterPhoto[]; captionChunks?: BookTextChunk[] }
+  if (data.captionChunks) {
+    return (
+      <FlowingTextBody
+        chunks={data.captionChunks}
+        accent={inkSoft}
+        inkSoft={inkSoft}
+      />
+    )
+  }
   return (
     <div className="space-y-3">
-      {photos.map((p) => (
+      {(data.photos || []).map((p) => (
         <figure key={p.id} className="p-2 rounded-xl bg-black/[0.04] space-y-1.5">
           <div className="w-full h-36 rounded-lg overflow-hidden">
             <BlobImage blob={p.blob} alt={p.caption || 'Chapter memory'} className="w-full h-full object-cover" />
@@ -556,17 +567,26 @@ const ChartsBody: React.FC<{
   }
 
   const compiledList = useMemo(() => {
-    if (!chartDataset) return []
     return charts.map((c) => {
+      const frozenModel = (c.data as FrozenChartModel | undefined)?.model
+      if (isCompiledChartModel(frozenModel)) {
+        return { id: c.id, title: c.title, model: frozenModel, snapshot: c.data as FrozenChartModel }
+      }
       const maybeSpec = c.data as SavedChartSpec
-      if (maybeSpec && typeof maybeSpec === 'object' && 'chartType' in maybeSpec) {
+      if (chartDataset && maybeSpec && typeof maybeSpec === 'object' && 'chartType' in maybeSpec) {
         return {
           id: c.id,
           title: c.title,
           model: compileChartSpec(maybeSpec, chartDataset),
+          snapshot: undefined,
         }
       }
-      return { id: c.id, title: c.title, model: null }
+      return {
+        id: c.id,
+        title: c.title,
+        model: null,
+        snapshot: c.data as FrozenChartModel,
+      }
     })
   }, [charts, chartDataset])
 
@@ -581,6 +601,8 @@ const ChartsBody: React.FC<{
             <div className="pointer-events-none">
               <ChartRenderer model={entry.model} />
             </div>
+          ) : entry.snapshot ? (
+            <LegacyFrozenChart model={entry.snapshot} inkSoft={inkSoft} />
           ) : (
             <p className="text-[11px]" style={{ color: inkSoft }}>
               Saved snapshot chart ({entry.title})
@@ -592,6 +614,88 @@ const ChartsBody: React.FC<{
   )
 }
 
+function isCompiledChartModel(value: unknown): value is CompiledChartModel {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as { kind?: unknown; title?: unknown; spec?: unknown }
+  return (
+    typeof candidate.title === 'string' &&
+    typeof candidate.spec === 'object' &&
+    candidate.spec !== null &&
+    [
+      'yesno_heatmap',
+      'scale_number_series',
+      'text_heatmap',
+      'library_part',
+      'library_item',
+      'polar_clock',
+      'day_lines',
+      'timerange_summary',
+      'line',
+      'scatter',
+    ].includes(String(candidate.kind))
+  )
+}
+
+const LegacyFrozenChart: React.FC<{ model: FrozenChartModel; inkSoft: string }> = ({
+  model,
+  inkSoft,
+}) => {
+  const first = model.series[0] as Record<string, unknown> | undefined
+  if (model.type === 'line' && Array.isArray(first?.data)) {
+    const values = first.data as Array<number | null>
+    const finite = values.filter((value): value is number => typeof value === 'number')
+    const min = Math.min(...finite, 0)
+    const max = Math.max(...finite, 10)
+    const points = values
+      .map((value, index) =>
+        value === null
+          ? null
+          : `${(index / Math.max(1, values.length - 1)) * 300},${80 - ((value - min) / (max - min || 1)) * 70}`
+      )
+      .filter((point): point is string => point !== null)
+      .join(' ')
+    return (
+      <svg viewBox="0 0 300 90" role="img" aria-label="Frozen chart" className="w-full h-24">
+        <polyline points={points} fill="none" stroke="var(--color-accent)" strokeWidth="3" />
+      </svg>
+    )
+  }
+  if (model.type === 'time_distribution' && Array.isArray(first?.hourBins)) {
+    const bins = first.hourBins as number[]
+    const max = Math.max(1, ...bins)
+    return (
+      <div className="flex h-24 items-end gap-0.5" aria-label="Frozen time distribution chart">
+        {bins.map((value, index) => (
+          <div
+            key={index}
+            className="flex-1 rounded-t-sm bg-[var(--color-accent)]/70"
+            style={{ height: `${(value / max) * 100}%` }}
+            title={`${index}:00 · ${value}`}
+          />
+        ))}
+      </div>
+    )
+  }
+  if (model.type === 'library_frequency' && Array.isArray(first?.topItems)) {
+    return (
+      <div className="space-y-1">
+        {(first.topItems as Array<{ name: string; count: number }>).slice(0, 4).map((item) => (
+          <div key={item.name} className="flex justify-between gap-2 text-[10px]">
+            <span className="truncate">{item.name}</span>
+            <span>{item.count}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <p className="text-[10px]" style={{ color: inkSoft }}>
+      {String(first?.totalEntries ?? first?.totalUsages ?? first?.completionRate ?? '')}
+      {first?.completionRate !== undefined ? '% complete' : ' frozen chart'}
+    </p>
+  )
+}
+
 const DayLinesBody: React.FC<{
   page: BookRenderedPage
   accent: string
@@ -600,10 +704,10 @@ const DayLinesBody: React.FC<{
   const { dayLines } = page.data as { dayLines: FrozenDayLine[] }
   return (
     <div className="space-y-1.5">
-      {dayLines.slice(0, 18).map((row) => (
+      {dayLines.map((row) => (
         <div key={row.date} className="flex items-center gap-2 text-[10px]">
           <span className="w-12 shrink-0 font-semibold" style={{ color: inkSoft }}>
-            {row.date.slice(5)}
+            {formatDateForUser(row.date, { includeYear: false })}
           </span>
           <div className="relative flex-1 h-3 rounded-full bg-black/10 overflow-hidden">
             {row.sessions.map((s, idx) => {
@@ -638,7 +742,11 @@ const InsightsBody: React.FC<{
   accent: string
   inkSoft: string
 }> = ({ page, accent, inkSoft }) => {
-  const { insights } = page.data as { insights: Insight[] }
+  const data = page.data as { insights?: Insight[]; chunks?: BookTextChunk[] }
+  if (data.chunks) {
+    return <FlowingTextBody chunks={data.chunks} accent={accent} inkSoft={inkSoft} />
+  }
+  const insights = data.insights || []
   return (
     <div className="space-y-2.5">
       {insights.map((ins) => (
@@ -676,7 +784,7 @@ const FormDiffBody: React.FC<{ page: BookRenderedPage; inkSoft: string }> = ({
           key={`${item.kind}-${item.id}`}
           className="p-2 rounded-lg bg-black/[0.04] flex items-center justify-between gap-2 text-[11px]"
         >
-          <span className="font-semibold flex items-center gap-1.5 truncate">
+          <span className="font-semibold flex items-center gap-1.5 min-w-0 break-words">
             <GitCompare size={11} />
             <span>{item.label}</span>
           </span>

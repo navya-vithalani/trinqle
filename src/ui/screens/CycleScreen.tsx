@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Calendar, Droplets, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Droplets, Pencil, Sparkles, Trash2, X } from 'lucide-react'
 import type { Answer, Cycle, Item, Part, Question } from '../../data/types'
 import {
   CycleRepository,
@@ -11,6 +11,7 @@ import {
   PHASE_BORDER_COLORS,
   PHASE_COLORS,
   buildCycleRows,
+  calculateCompletedCycleDayAverages,
   buildPeriodConditionalTrends,
   calculateCycleDayPatterns,
   evaluateCycleTargetedInsights,
@@ -21,6 +22,7 @@ import {
 } from '../../core/cycle'
 import { logicalDate } from '../../core/logicalDay'
 import { loadAppSettings } from '../../core/settings'
+import { formatDateForUser } from '../../core/settings'
 
 interface CycleScreenProps {
   onBack: () => void
@@ -66,6 +68,9 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   const [selectedPatternPartId, setSelectedPatternPartId] = useState<string>('')
   const [detailRow, setDetailRow] = useState<CycleRowSummary | null>(null)
   const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false)
+  const [isEditCurrentCycleOpen, setIsEditCurrentCycleOpen] = useState(false)
+  const [editedStartDate, setEditedStartDate] = useState('')
+  const [editedEndDate, setEditedEndDate] = useState('')
   const [loading, setLoading] = useState(true)
 
   const loadData = useCallback(async () => {
@@ -206,6 +211,35 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     showToast('Period ended today')
   }
 
+  const openCurrentCycleDateEditor = () => {
+    const active = summary.activeCycle
+    if (!active) return
+    setEditedStartDate(active.startDate)
+    setEditedEndDate(active.endDate || '')
+    setIsEditCurrentCycleOpen(true)
+  }
+
+  const handleSaveCurrentCycleDates = async () => {
+    const active = summary.activeCycle
+    if (!active || !editedStartDate) return
+    if (editedStartDate > todayLogicalDate || (editedEndDate && editedEndDate > todayLogicalDate)) {
+      showToast('Cycle dates cannot be in the future')
+      return
+    }
+    if (editedEndDate && editedEndDate < editedStartDate) {
+      showToast('End date must be on or after the start date')
+      return
+    }
+    await cycleRepo.updateCycle({
+      ...active,
+      startDate: editedStartDate,
+      endDate: editedEndDate || undefined,
+    })
+    setIsEditCurrentCycleOpen(false)
+    await loadData()
+    await onChanged()
+  }
+
   const handleDeleteCycle = async (cycleId: string) => {
     await cycleRepo.deleteCycle(cycleId)
     setDetailRow(null)
@@ -294,13 +328,24 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               Start period
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => void handleQuickEnd(false)}
-              className="px-3 py-1.5 rounded-lg bg-[var(--color-ink)] text-[var(--color-surface)] text-xs font-bold transition-opacity hover:opacity-90"
-            >
-              End period
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={openCurrentCycleDateEditor}
+                aria-label="Edit current cycle dates"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold"
+              >
+                <Pencil size={12} />
+                Edit dates
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleQuickEnd(false)}
+                className="px-3 py-1.5 rounded-lg bg-[var(--color-ink)] text-[var(--color-surface)] text-xs font-bold transition-opacity hover:opacity-90"
+              >
+                End period
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -561,7 +606,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                       className="h-[74px] w-full px-2 py-1.5 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors text-left flex flex-col justify-center gap-0.5"
                     >
                       <span className="text-[11px] font-bold text-[var(--color-ink)] truncate">
-                        {row.cycle.startDate.slice(5)}
+                        {formatDateForUser(row.cycle.startDate, { includeYear: false })}
                       </span>
                       <span className="text-[10px] text-[var(--color-muted)] leading-tight">
                         {row.lengthDays}d cycle
@@ -603,6 +648,22 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                           return `${x},${y}`
                         })
                         .filter(Boolean)
+                        .join(' ')
+                      const averagePoints = !row.cycle.endDate
+                        ? calculateCompletedCycleDayAverages(rows, row.cycle.id)
+                        : []
+                      const averageByDay = new Map(
+                        averagePoints.map((point) => [point.dayInCycle, point.avgNormalized])
+                      )
+                      const avgPolyPoints = cells
+                        .map((cell, idx) => {
+                          const value = averageByDay.get(cell.dayInCycle)
+                          if (value === undefined) return null
+                          const x = idx * cellW + cellW / 2
+                          const y = chartH - (value / 10) * (chartH - 6) - 3
+                          return `${x},${y}`
+                        })
+                        .filter((point): point is string => point !== null)
                         .join(' ')
 
                       return (
@@ -666,6 +727,15 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                               height={chartH}
                               className="pointer-events-none absolute left-0 top-0"
                             >
+                              {avgPolyPoints && (
+                                <polyline
+                                  fill="none"
+                                  stroke="var(--color-ink-soft)"
+                                  strokeWidth="1.5"
+                                  strokeDasharray="4 3"
+                                  points={avgPolyPoints}
+                                />
+                              )}
                               <polyline
                                 fill="none"
                                 stroke="var(--color-accent)"
@@ -761,7 +831,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                     <div className="space-y-1">
                       {tr.recentSnippets.map((sn) => (
                         <p key={sn.date} className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
-                          <span className="font-semibold text-[var(--color-ink)]">{sn.date}:</span>{' '}
+                          <span className="font-semibold text-[var(--color-ink)]">{formatDateForUser(sn.date)}:</span>{' '}
                           {sn.text}
                         </p>
                       ))}
@@ -863,6 +933,71 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
       </main>
 
       {/* Cycle Detail Sheet: parts as rows x cycle days as columns */}
+      {isEditCurrentCycleOpen && summary.activeCycle && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit current cycle dates"
+        >
+          <div className="w-full max-w-sm p-5 space-y-4 rounded-[var(--radius-l)] bg-[var(--color-surface)] border border-[var(--color-line)] shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">Edit current cycle dates</h2>
+                <p className="text-xs text-[var(--color-muted)]">
+                  Adjust the current period only. Past periods remain unchanged.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditCurrentCycleOpen(false)}
+                aria-label="Close date editor"
+                className="p-1.5 rounded-lg hover:bg-[var(--color-bg)]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <label className="block space-y-1 text-xs font-semibold">
+              Start date
+              <input
+                type="date"
+                value={editedStartDate}
+                max={todayLogicalDate}
+                onChange={(event) => setEditedStartDate(event.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)]"
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold">
+              End date (optional)
+              <input
+                type="date"
+                value={editedEndDate}
+                min={editedStartDate}
+                max={todayLogicalDate}
+                onChange={(event) => setEditedEndDate(event.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)]"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsEditCurrentCycleOpen(false)}
+                className="px-3 py-2 rounded-lg border border-[var(--color-line)] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveCurrentCycleDates()}
+                className="px-3 py-2 rounded-lg bg-[var(--color-accent)] text-white text-xs font-bold"
+              >
+                Save dates
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {detailRow && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs"
@@ -874,7 +1009,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold text-[var(--color-ink)]">
-                  Cycle starting {detailRow.cycle.startDate}
+                  Cycle starting {formatDateForUser(detailRow.cycle.startDate)}
                 </h3>
                 <p className="text-xs text-[var(--color-muted)]">
                   {detailRow.lengthDays} days total · {detailRow.bleedDays} period days

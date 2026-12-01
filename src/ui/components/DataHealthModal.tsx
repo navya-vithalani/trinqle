@@ -15,6 +15,7 @@ import {
   fixOrphanedAnswers,
   type DataHealthReport,
 } from '../../core/healthCheck'
+import { formatDateForUser } from '../../core/settings'
 
 interface DataHealthModalProps {
   isOpen: boolean
@@ -158,7 +159,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                   <span className="text-[var(--color-ink-soft)]">Last Backup</span>
                   <span className="font-semibold text-[var(--color-ink)]">
                     {report.backupStatus.lastBackupDate
-                      ? `${report.backupStatus.lastBackupDate} (${report.backupStatus.nightsSinceBackup} nights since)`
+                      ? `${formatDateForUser(report.backupStatus.lastBackupDate)} (${report.backupStatus.nightsSinceBackup} nights since)`
                       : `Never (${report.backupStatus.totalActiveDays} nights unbacked)`}
                   </span>
                 </div>
@@ -236,7 +237,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                   <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-700">
                     {report.invalidValues.slice(0, 6).map((v) => (
                       <li key={v.id}>
-                        {v.date}: {v.detail}
+                        {formatDateForUser(v.date)}: {v.detail}
                       </li>
                     ))}
                   </ul>

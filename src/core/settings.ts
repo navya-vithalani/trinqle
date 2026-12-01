@@ -200,19 +200,93 @@ export function parseHourFromHHMM(hhmm: string | undefined, fallback: number): n
 }
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+export interface UserDateFormatOptions {
+  includeDay?: boolean
+  includeYear?: boolean
+  monthStyle?: 'numeric' | 'short' | 'long'
+  weekday?: 'short'
+  preset?: DateFormatPreset
+}
+
+let activeDateFormat: DateFormatPreset = DEFAULT_APP_SETTINGS.dateFormat
+let activeTimeFormat: AppSettings['timeFormat'] = DEFAULT_APP_SETTINGS.timeFormat
 
 export function formatDateByPreset(
   dateStr: string,
-  preset: DateFormatPreset = 'dmy'
+  preset: DateFormatPreset = 'dmy',
+  options: UserDateFormatOptions = {}
 ): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr
   const [y, mStr, dStr] = dateStr.split('-')
   const mIdx = parseInt(mStr, 10) - 1
   const dNum = parseInt(dStr, 10)
-  const monthName = MONTH_ABBR[mIdx] || mStr
-  if (preset === 'ymd') return dateStr
-  if (preset === 'mdy') return `${monthName} ${dNum}, ${y}`
-  return `${dNum} ${monthName} ${y}`
+  const includeDay = options.includeDay !== false
+  const includeYear = options.includeYear !== false
+  const month =
+    options.monthStyle === 'numeric'
+      ? mStr
+      : options.monthStyle === 'long'
+        ? MONTH_NAMES[mIdx] || mStr
+        : MONTH_ABBR[mIdx] || mStr
+
+  let result: string
+  if (preset === 'ymd') {
+    result = includeYear
+      ? `${y}-${mStr}${includeDay ? `-${dStr}` : ''}`
+      : includeDay
+        ? `${mStr}-${dStr}`
+        : month
+  } else {
+    const day = includeDay ? String(dNum) : ''
+    const year = includeYear ? y : ''
+    if (preset === 'mdy') {
+      result = [month, day].filter(Boolean).join(' ')
+      if (year) result = `${result}, ${year}`
+    } else {
+      result = [day, month, year].filter(Boolean).join(' ')
+    }
+  }
+
+  if (options.weekday === 'short') {
+    const weekday = new Date(Date.UTC(Number(y), mIdx, dNum)).getUTCDay()
+    const weekdayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday]
+    result = `${weekdayName}, ${result}`
+  }
+  return result
+}
+
+export function formatDateForUser(
+  dateStr: string,
+  options: UserDateFormatOptions = {}
+): string {
+  return formatDateByPreset(dateStr, options.preset || activeDateFormat, options)
+}
+
+export function formatDateTimeForUser(value: number | string | Date): string {
+  const date = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(date.getTime())) return String(value)
+  const dateStr = [
+    String(date.getFullYear()).padStart(4, '0'),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+  const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  return `${formatDateForUser(dateStr)} · ${formatTimeByPreference(timeStr, activeTimeFormat)}`
 }
 
 export function triggerHapticTick(enabled: boolean, durationMs = 12): void {
@@ -401,6 +475,8 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
   const rawDateFormat = map.get('dateFormat')
   const dateFormat: DateFormatPreset =
     rawDateFormat === 'mdy' || rawDateFormat === 'ymd' ? rawDateFormat : 'dmy'
+  activeDateFormat = dateFormat
+  activeTimeFormat = timeFormat
 
   const rawDayId = (map.get('dayIdentifiers') || {}) as Partial<DayIdentifierToggles>
   const dayIdentifiers: DayIdentifierToggles = {
@@ -517,6 +593,8 @@ export async function saveAppSetting<K extends keyof AppSettings>(
   }
 
   await db.settings.bulkPut(writes)
+  if (key === 'dateFormat') activeDateFormat = normalizedValue as DateFormatPreset
+  if (key === 'timeFormat') activeTimeFormat = normalizedValue as AppSettings['timeFormat']
   notifySettingsChanged()
 }
 
@@ -534,6 +612,8 @@ export async function updateAppSettings(
   }
   if (writes.length > 0) {
     await db.settings.bulkPut(writes)
+    if (patch.dateFormat) activeDateFormat = patch.dateFormat
+    if (patch.timeFormat) activeTimeFormat = patch.timeFormat
     notifySettingsChanged()
   }
 }

@@ -7,6 +7,7 @@ import {
   getPhaseForCycleDay,
   getCycleBannerSummary,
   buildCycleRows,
+  calculateCompletedCycleDayAverages,
   calculateCycleDayPatterns,
   evaluateCycleTargetedInsights,
   buildPeriodConditionalTrends,
@@ -14,8 +15,41 @@ import {
 import { getCyclePhaseForDate } from '../core/calendar'
 import { addDays } from '../core/logicalDay'
 import type { Answer, Cycle, Part, Question } from '../data/types'
+import type { CycleRowSummary } from '../core/cycle'
 
 describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () => {
+  it('averages only completed-cycle values where at least two other cycles have data', () => {
+    const makeRow = (
+      id: string,
+      endDate: string | undefined,
+      dayOne: number | null,
+      dayTwo: number | null
+    ): CycleRowSummary => ({
+      cycle: { id, startDate: '2026-01-01', endDate, createdAt: 0, updatedAt: 0 },
+      lengthDays: 2,
+      bleedDays: 0,
+      cells: [dayOne, dayTwo].map((value, index) => ({
+        date: addDays('2026-01-01', index),
+        dayInCycle: index + 1,
+        weekdayShort: 'Mo',
+        isPeriodDay: false,
+        selectedNormalizedValue: value,
+        valuesByPartId: {},
+      })),
+    })
+    const rows = [
+      makeRow('open', undefined, 9, 8),
+      makeRow('completed-1', '2026-01-02', 4, 10),
+      makeRow('completed-2', '2026-01-02', 6, null),
+      makeRow('completed-3', '2026-01-02', null, null),
+      makeRow('other-open', undefined, 0, 0),
+    ]
+
+    expect(calculateCompletedCycleDayAverages(rows, 'open')).toEqual([
+      { dayInCycle: 1, sampleCount: 2, avgNormalized: 5 },
+    ])
+  })
+
   it('requires at least 3 cycles for statistical predictions', () => {
     const fewCycles: Cycle[] = [
       {

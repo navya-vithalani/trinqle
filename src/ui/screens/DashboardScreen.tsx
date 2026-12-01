@@ -23,6 +23,7 @@ import type {
   Section,
 } from '../../data/types'
 import { DEFAULT_WINDOW, logicalDate } from '../../core/logicalDay'
+import { formatDateForUser } from '../../core/settings'
 import { deriveSessions, getDayBoundaryMinutes } from '../../core/sessions'
 import {
   buildChapterDashboardModels,
@@ -499,7 +500,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               {openChapter?.title || 'Current Chapter'}
             </h2>
             <p className="text-[11px] text-[var(--color-ink-soft)]">
-              {chapterStartDate} to {chapterEndDate}
+              {formatDateForUser(chapterStartDate)} to {formatDateForUser(chapterEndDate)}
             </p>
           </div>
           <button

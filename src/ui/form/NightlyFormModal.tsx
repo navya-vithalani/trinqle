@@ -5,6 +5,7 @@ import { useSetting } from '../hooks/useSetting'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
 import { CyclePopupModal } from '../cycle/CyclePopupModal'
 import { useNightlyForm } from './useNightlyForm'
+import { formatDateForUser } from '../../core/settings'
 import { DayHeaderStep } from './DayHeaderStep'
 import { FormBentoGrid } from './FormBentoGrid'
 
@@ -67,7 +68,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
         {/* Top Bar */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           <div className="flex items-center space-x-2">
-            <span className="text-sm font-bold text-[var(--color-ink)]">{date}</span>
+            <span className="text-sm font-bold text-[var(--color-ink)]">{formatDateForUser(date)}</span>
             {form.isBackfill && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 font-bold border border-amber-400">
                 Backfill

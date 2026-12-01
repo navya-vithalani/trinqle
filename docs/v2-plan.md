@@ -549,51 +549,73 @@ Three small items that many features depend on. Heavier shared pieces are built 
 - [ ] Every theme has a complete book skin.
 - [ ] Owner: flips through a demo book on the phone in portrait and landscape and approves the look of several themes.
 
-### Feature 17: Chapter screen and closing ceremony
-**Depends on:** Features 7 and 16. **Do not touch:** the viewer's internals.
+### Feature 17: Chapter popup, Storybook builder and closing ceremony
+**Depends on:** Features 7 and 16. **Do not touch:** the viewer's internals, except the changes listed under "Viewer changes" below.
 
-**1. Final vibe.** Tapping the thin chapter banner opens a Chapter screen. Two days before the end, a pre-close pop-up says: add anything you want in the book now, because the app locks after the end date. Once the logical date is past the planned end date, a ceremony covers the whole app and cannot be skipped. It is long on purpose: the owner steps through every page of the book with Next, with a book-like page-turn. If they do not want to spend time, they just keep pressing Next. At the end the chapter is frozen into its Storybook.
+**Decisions that replace parts of Feature 16.** Where Feature 16's text disagrees with this feature, this feature wins:
+- **Add to book** now adds straight to the book. Every page type has a maximum (highlights 10, QOTD 10, reflection blocks 10, charts 8, insights 8, photos 10). When a page is full, the control shows the items already on that page and asks the owner to remove one to add the new one (the same pattern as the Home chart limit). There is no shortlist. The maximums apply everywhere: the add controls, the builder and its popups.
+- The page list is no longer one fixed constant. Each chapter has its own ordered page list that the owner can reorder, delete from and add back to. The constant from Feature 16 is only the default.
+- The overview shows up to six chapter-level stats chosen by the owner. The per-metric blocks (for example `p_bath done avg n=43`) no longer appear on the first page at all.
+- The viewer has no theme switcher. The theme is chosen in the builder.
+- `backCoverText` is replaced by two one-line quotes (see Back cover). Old frozen chapters that have `backCoverText` keep showing it.
+- The preview exists only in the last two days (see Preview).
 
-**2. What to change and how.** `ChapterGate`, the chapter banner popup, `src/core/freeze.ts`, `src/core/chapters.ts`.
-- **Chapter screen** (replaces the old chapter popup and the Reflections row on Home, which is removed now): the chapter name and summary; the planned end date (validated on Done; cannot be changed in the last 2 days; keep the existing minimum-days rule); the reflection blocks (an **Add reflection** button with a title and text field and presets such as long-term goal, philosophy and what I learned; edit and delete); the cover image picker; a book builder list showing what is picked per type with a remove button and the counts against each maximum; a **Preview** button that opens the viewer. One **Done** button; drafts autosave.
-- **Ceremony** (today `ChapterGate` has 4 steps: reflections, title and summary, photos, confirm). The new steps: title and summary; photos and the cover image; then every book spread with Next and Back, each showing its picked items with remove controls (anything over the type's maximum must be removed before moving on) and, for empty slots, a choice of **leave empty** (the default) or **autofill**; the overview stats (which are shown); the back cover text (a synopsis, a quote or one line, up to 400 characters, typed here); a full preview; and **Freeze**. There is no browse-everything picker in the ceremony (parked). Show a clear "spread i of n" progress.
-- **Freeze.** Build `chapterFrozen` containing only what the book uses (copies of picked texts, QOTD entries and insights; picked chart models; the day-identifier strip data; day lines data; the start and end form snapshots and the then-vs-now diff; a copy of the theme tokens), set the chapter closed, lock it (the write-lock already covers the new tables), and start the next chapter the day after the end date with a fresh `formSnapshotStart`. The final screen offers the HTML, the PDF and the backup ZIP (Feature 18 supplies the generators; until then offer the ZIP).
-- The pre-close pop-up at 2 days before the end keeps its current timing and gets the new wording.
+**1. Final vibe.** Tapping the thin chapter banner opens a small popup with the chapter title, the summary, the planned end date and one button, **Build your storybook**, which replaces the old Add reflections button. Building the book is a form, visually like the nightly form, not editing inside the book. The book itself is meant to feel special, so it can be previewed only in the last two days, and only three times. When the ceremony moment arrives (a time of day the owner chose in Settings, on the day after the last day), the app locks behind a ceremony that cannot be skipped. The owner reads the finished book spread by spread, writes one closing line, freezes the chapter, and starts the next one.
+
+**2. What to change and how.** `ChapterGate`, the chapter banner popup, `src/core/freeze.ts`, `src/core/chapters.ts`, `src/core/book.ts`.
+
+- **Chapter popup** (replaces the old chapter popup, and the Reflections row on Home is removed): the chapter title and summary; the planned end date with a Change control (validated on Done; cannot be changed in the last 2 days; keep the existing minimum-days rule); **Build your storybook**; and, only in the last two days, **Preview** with the number of previews left.
+- **Builder, step 1: Setup page.** Title, summary, character (changing it updates this chapter's character), theme (`bookThemeId`), an optional cover image, and the overview stats: up to six, chosen from the chapter-level stats the app already calculates (for example days filled, completion, average day rating, days per rating, longest streak, highlights written, QOTD answered, photos added; the agent proposes the final list), each with a plain human name. A **Continue to book** button at the bottom goes to step 2. Drafts autosave on every change.
+- **Builder, step 2: pages.** Tabs along the top, one per page, named after the page. The owner can reorder the tabs, delete a page, and add a deleted page type back. Cover and overview come from the setup page and cannot be deleted; the back cover is fixed last and cannot be deleted. The tabs are of four kinds:
+  - **Pick pages** (highlights, QOTD, charts, insights, photos). Each has a drop-box area; tapping it opens a selection popup where the owner browses and selects from this chapter's items. The count against the maximum shows in the popup and in the form, and the form shows a preview of what is selected. For highlights, each chosen day lets the owner choose which of its highlight text, title and day identifier show. For photos, the popup picks from the device gallery and each photo gets an optional label (the caption). Each pick page has a small **Autofill** button that fills the empty slots with the deterministic autofill from Feature 16.
+  - **Reflections.** The current reflection blocks as previews and the same Add block button as today (title and text, with presets such as long-term goal, philosophy and what I learned; edit and delete). A small date beside each block's title shows the day it was added.
+  - **Automatic pages** (days at a glance, day lines, best vs worst days, form then vs now). The tab shows only a short text describing what the page contains. The page is reordered or deleted from its tab like any other page.
+  - **Back cover.** Shows the two quotes (see Back cover).
+- **Best vs worst days page** (new, automatic). Shows the best and worst days of the chapter as one picture: a single continuous line that starts at the left edge of the left page, curves like a snake across both pages, and ends at the right edge of the right page. Each chosen day sits at a point on the line in date order, and its point expands into a small card showing only the day's title and its day identifier (the word, colour or sticker, whichever is enabled). Nothing else appears on the page. Selection: up to 4 days for the best side and up to 4 for the worst side. The best side takes Great days and, only if there are fewer than 4, fills the rest with Good days; the worst side takes Awful days and, only if there are fewer than 4, fills the rest with Low days. Neutral days are never used. The page hides itself when the chapter has fewer than 4 rated days other than neutral. Days are picked automatically (a tie-break seeded from the chapter id keeps it stable), and a **Choose days** control, which opens a selection popup like the other pick pages, is available only in the last two days and during the ceremony, because earlier the chapter does not yet have enough data to choose from.
+- **Form then vs now page** (automatic). Compares `formSnapshotStart` with `formSnapshotEnd` and lists what was added, removed and changed. It appears only when something changed. For the very first chapter of an install, the start snapshot is treated as empty, so the page shows the whole form as a summary list.
+- **Back cover.** Two quotes, shown the way reviews appear on the back of a book: the **opening line**, written when the chapter is created (a line about what the owner expects from the chapter), and the **closing line**, written during the ceremony (a line about the chapter that just ended). Each is one line of up to 200 characters, attributed with the name from Settings and the date it was written, for example "Navya, 3 Dec". The opening line can never be edited after it is saved. A chapter created before this feature that has no opening line lets the owner write it once; after that it is fixed.
+- **Preview.** Available only in the last two days of the chapter, at most 3 times in total per chapter (opening it counts; flipping pages inside it does not, and the ceremony's own read-through does not count). It renders from the live picks, has no edit controls, and has a toggle at the top: **Web** (what the HTML export will look like, with the page-turn animation and the animated character) and **Print** (what the PDF will look like, see Viewer changes). Books of closed chapters in the Archive open any number of times with the same toggle.
+- **Viewer changes** (the only exceptions to "do not touch"): remove the theme switcher; read the page list and the chosen overview stats from the chapter; render the new pages (best vs worst days, then-vs-now, the two back-cover quotes); add the Web and Print toggle. **Print mode** shows fixed sheets with no animation and no scrolling; content that does not fit a sheet continues on numbered continuation sheets, and nothing is cut. It uses the same layout that the PDF export in Feature 18 prints.
+- **Ceremony time and reminder.** In Settings, a **Storybook** card with the ceremony time (a time of day, default 09:00, the same every chapter) and a **Ceremony reminder** toggle (on by default when notifications are enabled) that sends a push notification at the ceremony moment using the existing push scheduler. The ceremony moment is that time on the logical day after the planned end date; a time that falls before the day-change time (for example 02:00 with a 03:00 day change) means the early hours at the end of that logical day. The reminder is cancelled when the chapter is frozen or when the end date changes. Check that the existing push scheduler (the `api/` functions) can send a one-off notification at a given date and time, not only a daily reminder, and extend it if it cannot.
+- **Ceremony.** From the ceremony moment onward the app locks behind the ceremony the next time it is opened, and if the app is already open at that moment it locks right then (a timer plus a check when the app returns to the foreground). It cannot be skipped, and the last night can still be filled before it. Steps: (1) a calm opening screen; (2) if a pick page is empty, once per empty page type, **leave empty** (the default) or **autofill**; (3) the read-through, every spread of the finished book with Next and Back, the page-turn animation (a crossfade under reduced motion), a clear "spread i of n" and a small **Edit this page** link that jumps to that page's tab in the builder and returns to the same spot; (4) the closing line; (5) **Freeze**; (6) the final screen with the exports (the backup ZIP until Feature 18 supplies the HTML and PDF); (7) **Start next chapter**, a form with the title, theme, character, planned end date and opening line, prefilled from the previous chapter (same theme and character, same length), which creates the next chapter starting the day after the end date with a fresh `formSnapshotStart`, even if the ceremony is finished later (those days can be backfilled). If a chapter from before this feature has more picks than a maximum, the ceremony asks the owner to remove the extras before the read-through.
+- **Freeze.** Build `chapterFrozen` containing only what the book uses: copies of the picked texts, QOTD entries and insights; the picked chart models; the day-identifier strip data; the day lines data; the best vs worst picks; the chosen overview stats; the page list and its order; the start and end form snapshots and the then-vs-now diff; the opening and closing lines with the name and dates; and a copy of the theme tokens. Set the chapter closed and lock it (the write-lock already covers the new tables).
+- The pre-close pop-up at 2 days before the end keeps its timing and gets new wording: the preview is open now, build your book, and the app locks for the ceremony at the owner's chosen time.
 - Remove the `STOPGAP` code from Step 1 for the old reflections UI, the old ceremony and the old freeze.
 
-**3. UI redesigns.** The Chapter screen is a simple, quiet page with the Done button at the bottom. The ceremony is a full-screen, book-like flow with the page-turn animation; reduced motion falls back to a crossfade.
+**3. UI redesigns.** The popup is small and quiet. The builder looks and behaves like the nightly form (steps, a Continue button, tabs for pages). The ceremony is a full-screen, book-like flow. The best vs worst page is a clean picture, not a list.
 
 **4. End checks.**
 - [ ] Lint, unit tests, E2E and build pass.
-- [ ] Unit tests for the end-date rules, the maximum enforcement, autofill versus leave-empty, freeze contents (only what is used), and next-chapter creation.
-- [ ] E2E: write reflections, set a cover image, run a full ceremony with a chapter that exceeds a maximum, freeze, and confirm the chapter is read-only.
-- [ ] The app cannot be used before the ceremony is completed once the logical date passes the end date, and the last night can still be filled before that.
-- [ ] Owner: runs the whole ceremony on the phone and approves the length and feel.
+- [ ] Unit tests for the end-date rules; the maximums at every add control; the best vs worst selection (4 plus 4, the Great-to-Good and Awful-to-Low fallback, neutral never used, hidden under 4 rated days, stable tie-break); the then-vs-now diff including the first-chapter case; the opening line being immutable; the preview limit of 3; the ceremony moment calculation including a time before the day-change time; autofill versus leave-empty; freeze contents; and next-chapter creation.
+- [ ] E2E: add to book from several places and hit a limit; build a whole book in the builder (setup, reorder and delete pages, pick items, add a reflection); open the preview in both modes and run out of previews; run a full ceremony, freeze, start the next chapter, and confirm the frozen chapter is read-only.
+- [ ] No page in Web or Print mode scrolls or truncates text, including very long highlights.
+- [ ] The app cannot be used once the ceremony moment has passed until the ceremony is completed, whether the app was closed or open at that moment, and the last night can still be filled before that.
+- [ ] Owner: builds a book, uses the previews, runs the whole ceremony on the phone, and approves the length and feel.
 
 ### Feature 18: Storybook exports
 **Depends on:** Features 16 and 17. **Do not touch:** the viewer's behaviour.
 
-**1. Final vibe.** At freeze, and again any time from the book in the Archive, the owner can get three things: an **HTML** file (the animated full booklet, openable anywhere with no app), a **PDF** (a static book view), and an **import pack** (the chapter ZIP that can be imported back into the app).
+**1. Final vibe.** At freeze, and again any time from the book in the Archive, the owner can get three things: an **HTML** file (the animated full booklet, openable anywhere with no app), a **PDF** (the static print view), and an **import pack** (the chapter ZIP that can be imported back into the app). The HTML and the PDF are deliberately different: the HTML is a full, lively experience; the PDF is a calm, fixed-page book.
 
 **2. What to change and how.**
-- **HTML.** One self-contained file with everything inlined: the data, the copied theme tokens, the photos as base64, the theme fonts as base64 so it looks right without installed fonts, all CSS and JS, and no network requests. A simple theme-coloured background and the book, with the page-curl flip on laptops, a two-page spread on wide screens and phones in landscape, and a single page on narrow screens. Charts are inline SVG with a few toggles so it feels like a website. The character uses a simple CSS idle animation instead of the full animator. Show a "this file contains your writing" notice before sharing. Test by opening the file from disk in Chromium via Playwright with no app running.
-- **PDF.** Static pages through print styles (`@media print`, `print-color-adjust: exact`, page size, one book page per sheet) using the browser's print dialog. This is an **experiment**: test on the owner's phone, and if it is too fiddly or bad, remove it (it is UI-only).
-- **Import pack.** The existing chapter ZIP (`src/core/export.ts`) updated for the new tables (the chapter, days, answers, QOTD entries, picks, photos, frozen data) with a `formatVersion`. Importing it restores the chapter as closed. It needs only theme ids, not the theme files.
+- **HTML.** One self-contained file with everything inlined: the data, the copied theme tokens, the photos as base64, the theme fonts as base64 so it looks right without installed fonts, all CSS and JS, and no network requests. It has the full theme background and patterns, a detailed page-curl flip on laptops, a two-page spread on wide screens and phones in landscape, and a single page on narrow screens. The character is animated with CSS, reacts to hovering or tapping, and there are a few toggles and movable things so it feels like a website. Charts are inline SVG with toggles. Show a "this file contains your writing" notice before sharing. Keep the file size within the budget set in Feature 24. Test by opening the file from disk in Chromium via Playwright with no app running.
+- **PDF.** The Print view from Feature 17, sent through the browser's print dialog (`@media print`, `print-color-adjust: exact`, page size, one book page per sheet): fixed sheets, no animation, no scrolling, exact theme colours, continuation sheets when content overflows. This is an **experiment**: test on the owner's phone, and if it is too fiddly or bad, remove it (it is UI-only).
+- **Import pack.** The existing chapter ZIP (`src/core/export.ts`) updated for the new tables and fields (the chapter with its page list, overview stats, opening and closing lines, the days, answers, QOTD entries, picks, photos with labels, frozen data) with a `formatVersion`. Importing it restores the chapter as closed. It needs only theme ids, not the theme files.
 - Use the Web Share API with a file where available; otherwise download.
 
 **3. UI redesigns.** Three buttons on the final ceremony screen and in a menu on the book in the Archive.
 
 **4. End checks.**
 - [ ] Lint, unit tests, E2E and build pass.
-- [ ] The HTML opens from the file system with no server or app, works offline, shows the right fonts, and flips pages.
-- [ ] Export then import of the ZIP round-trips a chapter exactly.
-- [ ] The HTML for a book with several-page highlights has no cut text.
+- [ ] The HTML opens from the file system with no server or app, works offline, shows the right fonts, flips pages, and its character reacts.
+- [ ] The Print view and the PDF have no scrolling and no cut text, including for several-page highlights.
+- [ ] Export then import of the ZIP round-trips a chapter exactly, including the new fields.
 - [ ] Owner: opens the HTML on a laptop, tries the PDF on the phone, and decides whether to keep the PDF.
 
 ### Feature 19: Archive
 **Depends on:** Features 2, 16, 17, 18. **Do not touch:** the viewer and the reading view internals.
 
-**1. Final vibe.** The Archive tab is where finished chapters live as books. A search bar sits on top and searches everything you ever wrote. Below it are three horizontal carousels: **book covers** (theme-designed, with a gentle animation; tap one to open the book in the in-app viewer, with a menu for the exports), **good days** (rated Great) and **bad days** (rated Awful), in different colours, each card showing a highlight preview; tap a day to open it in the reading view. There are no tabs inside the tab.
+**1. Final vibe.** The Archive tab is where finished chapters live as books. A search bar sits on top and searches everything you ever wrote. Below it are three horizontal carousels: **book covers** (theme-designed, with a gentle animation; tap one to open the book in the in-app viewer with the Web and Print toggle, with a menu for the exports), **good days** (rated Great) and **bad days** (rated Awful), in different colours, each card showing a highlight preview; tap a day to open it in the reading view. There are no tabs inside the tab.
 
 **2. What to change and how.**
 - **Delete archive mode** entirely: `ArchiveHomeScreen`, `FrozenDashboardView`, the monochrome per-theme archive helper (kept alive by F2 until now), and the app-shell switch for archive mode. Closed chapters open in the book viewer; closed days open read-only in the reading view or from the calendar. There is no "all charts of a closed chapter" view (parked).
@@ -606,7 +628,7 @@ Three small items that many features depend on. Heavier shared pieces are built 
 **4. End checks.**
 - [ ] Lint, unit tests, E2E and build pass.
 - [ ] No references to archive mode, the monochrome helper or memorability remain.
-- [ ] E2E: open a book from the cover carousel, open a good day and a bad day, search for text from a highlight, a QOTD answer and a library item.
+- [ ] E2E: open a book from the cover carousel in both modes, open a good day and a bad day, search for text from a highlight, a QOTD answer and a library item.
 - [ ] Owner: browses the Archive with several demo chapters and approves it.
 
 ### Feature 20: Tracking extras
@@ -634,6 +656,7 @@ Three small items that many features depend on. Heavier shared pieces are built 
 - [ ] With all three toggles off, no tracking UI shows anywhere, including the editor sheet.
 - [ ] Owner: turns it on with demo data, checks each piece and the tone of the wording.
 
+
 ### Feature 21: PIN and app lock
 **Depends on:** F1, Feature 6, F2. **Do not touch:** other screens.
 
@@ -655,30 +678,46 @@ Three small items that many features depend on. Heavier shared pieces are built 
 - [ ] No data renders before unlock when a PIN is set (check the first paint).
 - [ ] Owner: sets a PIN, backgrounds the app, returns, and tests recovery.
 
-### Feature 22: Onboarding, Terms and Privacy, starter pack
-**Depends on:** Features 3, 6, 21. **Do not touch:** the form editor's importer (reuse it).
 
-**1. Final vibe.** On a fresh install, a pop-up carousel with Next, Previous, Done and Skip explains what Trinqle is in warm, flowery language. It ends by letting the new user choose the sample form or an empty form. A short Terms and Privacy page exists and is linked from Settings.
+
+### Feature 22: Onboarding, guide, header date, Terms and Privacy, starter pack
+**Depends on:** Features 3, 6, 17 and 21. **Do not touch:** the form editor's importer and the restore flow (reuse both).
+
+**1. Final vibe.** On a fresh install, a pop-up carousel with Next, Previous and Skip explains what Trinqle is in warm, flowery language. After it come a few quick setup screens and a deliberate start of the first chapter. The owner is never silently thrown into "day 1 of 28". From the very first screen to the last, a small **Restore backup** button lets someone who already has data restore it in one tap and carry on where they left off. A short Terms and Privacy page and a written icon guide exist and are linked from Settings.
 
 **2. What to change and how.**
-- **Carousel cards:** what Trinqle is (private, offline, no account, no AI); the nightly form; chapters and the Storybook; Dashboard and Insights; the optional modules; and that your data lives on this device (back it up, use a PIN). In a browser tab, show an install hint; on iPhone, explain that installing matters for storage and notifications. The last card offers the sample form or an empty form, using the form importer. First-chapter setup continues as it works today. Shown once (`onboardingDone`); a Replay intro button in the Settings About card.
+- **Carousel cards:** what Trinqle is (private, offline, no account, no AI); the nightly form; chapters and the Storybook; Dashboard and Insights; the optional modules; and that your data lives on this device (back it up, use a PIN). In a browser tab, show an install hint; on iPhone, explain that installing matters for storage and notifications. Progress dots and animation. Shown once (`onboardingDone`), and only on a fresh install: if the database already has days or a chapter (an existing install updating to v2), mark `onboardingDone` silently and show nothing. Delete all data and the PIN last-resort reset leave `onboardingDone` unset, so the next launch counts as a fresh install (add a test). Skip jumps to the setup screens, which always run once and have sensible defaults so the owner can just tap Continue.
+- **Setup screens.**
+  1. **Your name** (used on the back cover; reuse the existing name setting if there is one).
+  2. **When does your day change?** The logical-day time (default 03:00), with a plain explanation and an example (for example, "at 2 a.m. it still counts as yesterday").
+  3. **Modules.** A toggle with a one-line description for each optional module: Cycle, Tracking extras, and any other optional module the app has.
+  4. **Your form.** The sample form or an empty form, using the form importer.
+  5. **Begin your first chapter:** the theme, the character, a working title, the planned end date (default length, keep the minimum-days rule) and the **opening line** (one line about what you expect from this chapter; it cannot be changed later, and the screen says so). Saving it lands on Home.
+- **Restore backup button.** Visible on every onboarding screen (for example, bottom left). One tap opens the file picker and runs the existing verified restore. After a successful restore, the backup's settings, including `onboardingDone`, are restored, so onboarding does not run again. If something was already entered during setup, the existing restore confirmation applies.
+- **Header date.** A tiny logical date always shows in the app header, for example "1 Dec · Tue": the day and month without the year, then the first three letters of the weekday, using the shared date formatter and the date-format setting. It shows the logical date, so after midnight and before the day-change time it still shows the previous day. It updates live when the logical day changes (a timer to the next boundary, plus a refresh when the app returns to the foreground), not only on reload.
+- **Guide button in Settings** (About card, replacing Replay intro). Replays the text cards with the same animation, without the setup screens.
+- **Icon guide.** A written, interactive guide page with blocks grouped by area (journaling, Home and charts, chapters and Storybook, Cycle, and so on). Each block shows an icon, its name, what it does and where it appears, and expands for a short explanation. It is built from a single **icon registry** that is created in this step: every icon-only control in the app is defined once with its label and meaning, and the guide renders from the registry. Existing icon-only controls are switched to the registry (same look and behaviour) and take their accessible label from it. A unit test fails if an icon-only control does not come from the registry or lacks a label or meaning. The guide is linked from Settings, from beside Terms and Privacy, and from the last carousel card.
 - **Starter pack.** Update the sample form pack for v2: no cycle question; scales with `display` and `divisions`; the new part fields; the current `formatVersion`.
+- **Name for the back cover.** If no name is set when a quote needs one (an existing install), ask for it right there.
 - **Terms and Privacy page.** A short, plain-language page linked from Settings (About and privacy) and from onboarding: what is stored where (everything on the device; the notification server keeps only a push address and the reminder time), no account, no warranty, the app is not medical advice (cycle estimates are not for contraception), and backups are the user's own responsibility. Draft the text; it is not legal advice, so tell the owner to have it reviewed if the app is released publicly.
 
-**3. UI redesigns.** A friendly, themed carousel with progress dots; the Terms and Privacy page is a simple readable page.
+**3. UI redesigns.** A friendly, themed carousel with progress dots; calm setup screens; the Restore backup button small and always findable but never in the way; the guide as readable, tappable blocks; the Terms and Privacy page as a simple readable page.
 
 **4. End checks.**
 - [ ] Lint, unit tests, E2E and build pass.
-- [ ] E2E: fresh install shows the carousel once; Skip and Done work; choosing the sample form creates a valid form; choosing empty works; Replay intro works.
+- [ ] E2E: a fresh install shows the carousel once; Skip, Next and Previous work; each setup screen works; choosing the sample form creates a valid form; choosing empty works; the first chapter is created only from the setup screen; an existing install with data never sees onboarding; Restore backup works from the first card and from a setup screen and skips the rest of onboarding; the Settings Guide replays only the cards.
+- [ ] The header date shows the logical date and changes at the day-change time without a reload.
+- [ ] The icon-guide test passes (every icon-only control is in the registry with a label and meaning).
 - [ ] The starter pack validates against the current form pack format.
-- [ ] Owner: reads the wording and approves the tone and the legal text.
+- [ ] Owner: reads the wording and the guide, and approves the tone and the legal text.
 
 ### Feature 23: Backup, snapshots and Markdown export
-**Depends on:** Feature 6, F1. **Do not touch:** restore flows that already work.
+**Depends on:** Feature 6, F1. **Do not touch:** restore flows that already work (extending them for new data is allowed).
 
-**1. Final vibe.** True silent backup to a visible place is not possible in a PWA without an account, so the app makes backing up almost effortless and protects against mistakes: a scheduled reminder with a one-tap "Back up now" that opens the share sheet (send it to Drive, email, anywhere); automatic rolling internal snapshots; a backup produced at every chapter freeze; and a request for persistent storage. Writing can also be exported as plain Markdown.
+**1. Final vibe.** True silent backup to a visible place is not possible in a PWA without an account, so the app makes backing up almost effortless and protects against mistakes: a scheduled reminder with a one-tap "Back up now" that opens the share sheet (send it to Drive, email, anywhere); automatic rolling internal snapshots; a backup produced at every chapter freeze; and a request for persistent storage. A backup contains everything in the app, so a restore brings back all of it. Writing can also be exported as plain Markdown.
 
 **2. What to change and how.**
+- **Backup coverage.** The full backup and the restore must include every database table and every setting except the device-local ones (the PIN keys and push or notification registration), including everything added by Features 17 to 22: the chapters' page lists, overview stats and opening and closing lines, the best vs worst picks, photo labels, the ceremony time and reminder settings, the name, `onboardingDone` and the date-format and character settings. Raise the backup `formatVersion`. Backups made by earlier versions must still restore, with sensible defaults (no opening line, the default page list). After a restore, device-local things are set up again (for example, the ceremony reminder is rescheduled). Add a test that fails when a database table or a non-device-local setting is missing from the backup.
 - **Reminder and Back up now.** A schedule setting (default weekly) driving the existing Home backup nudge. "Back up now" builds the full backup ZIP and opens the Web Share API with the file (fall back to download).
 - **Rolling snapshots.** Automatically keep internal snapshots (for example weekly, keeping the last 3), in addition to the snapshots before every schema upgrade and every destructive action (reuse `snapshots.ts`).
 - **Chapter freeze** already produces the chapter ZIP (Feature 18).
@@ -690,27 +729,30 @@ Three small items that many features depend on. Heavier shared pieces are built 
 
 **4. End checks.**
 - [ ] Lint, unit tests, E2E and build pass.
-- [ ] Unit tests for the schedule logic, snapshot rotation (keeps the last 3), and the Markdown output on a demo chapter.
-- [ ] A full backup made here restores correctly.
-- [ ] Owner: backs up to the share sheet and opens the Markdown export.
+- [ ] Unit tests for the schedule logic, snapshot rotation (keeps the last 3), the Markdown output on a demo chapter, and the coverage test.
+- [ ] A full backup of the demo data, wipe, restore round-trips every table, the photos and the settings exactly; an older-format backup restores with the defaults.
+- [ ] Owner: backs up to the share sheet, restores that file into a second browser profile or device, checks that nothing is missing, and opens the Markdown export.
 
 ### Feature 24: Docs and final regression pass
 **Depends on:** every feature above.
 
-**1. Final vibe.** The project documents itself accurately and nothing from the old design is left behind.
+**1. Final vibe.** The project documents itself accurately, nothing from the old design is left behind, and a complete demo shows every feature working.
 
 **2. What to change and how.**
-- Rewrite `PRD.md`, `TRD.md`, `design.md` and `README.md` for v2. Archive `plan.md` and mark the old v2 plan as superseded. Add the entry list to `changes.md`. Keep `docs/code-map.md` current.
-- A dead-code sweep for every remaining `STOPGAP` marker and for everything removed (schedule, scope, quick/full mode, memorability, chapter answers, archive mode, Sports theme, the light/dark toggle, the old Dashboard toggles).
+- Rewrite `PRD.md`, `TRD.md`, `design.md` and `README.md` for v2. Archive `plan.md` and mark the old v2 plan as superseded. Add the entry list to `changes.md`. Keep `docs/code-map.md` current. Set the version to `2.0.0` in `package.json` and the README.
+- A dead-code sweep for every remaining `STOPGAP` marker and for everything removed (schedule, scope, quick/full mode, memorability, chapter answers, archive mode, Sports theme, the light/dark toggle, the old Dashboard toggles, the old Chapter screen, the viewer's theme switcher, the Replay intro button, the per-metric overview blocks, and `backCoverText` except where it is read for old frozen chapters).
 - A full regression pass: lint, unit, E2E, build, and the CI workflow.
 - An accessibility pass (reduced motion, contrast, colour never the only signal) and the performance budgets (an all-data insights run, the size of the HTML export, the page-turn on a mid-range Android phone).
+- Clear the lint warnings (including the real ones, such as a missing hook dependency and unused assignments) so lint is clean, and split any file that breaks the project's file-size rule (`CycleScreen`, `book.ts` and `BookPageContent` are the likely ones).
 - Propose tagging `v2.0.0` when the owner approves.
+- **Demo data (the very last step).** Regenerate the demo data so every new feature shows without real data: an open chapter, a chapter in its last two days, and several closed chapters; page lists, overview stats, opening and closing lines, best vs worst picks, form changes (including a first chapter), photos with labels, and frozen charts that render. Then use the demo data for a final walk through the whole app as the last verification.
 
 **3. UI redesigns.** None.
 
 **4. End checks.**
 - [ ] Every earlier feature's End checks still pass.
 - [ ] The docs describe the app as it is now; no document mentions removed features as current.
+- [ ] The demo data shows every page type and every new setting, and nothing in it is blank or broken.
 - [ ] Owner: a final tour of the whole app.
 
 ---

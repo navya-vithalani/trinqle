@@ -1,4 +1,5 @@
 import React from 'react'
+import { formatDateForUser } from '../../core/settings'
 import { Check, AlertTriangle, X } from 'lucide-react'
 import type { DraftDiffResult } from './draftEngine'
 
@@ -35,7 +36,7 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
         </div>
 
         <p className="text-xs text-[var(--color-ink-soft)]">
-          Applies cleanly from <strong className="text-[var(--color-ink)]">{diff.effectiveDate}</strong>. Past logged days keep their original form.
+          Applies cleanly from <strong className="text-[var(--color-ink)]">{formatDateForUser(diff.effectiveDate)}</strong>. Past logged days keep their original form.
         </p>
 
         <ul className="max-h-56 overflow-y-auto space-y-1.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">

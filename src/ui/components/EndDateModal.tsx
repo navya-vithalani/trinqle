@@ -8,6 +8,7 @@ import {
   MAX_CHAPTER_DAYS,
 } from '../../core/chapters'
 import { formatDate } from '../../core/logicalDay'
+import { formatDateForUser } from '../../core/settings'
 import type { Chapter } from '../../data/types'
 
 interface EndDateModalProps {
@@ -78,7 +79,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
 
         {!bounds.canExtend ? (
           <div className="p-3 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-            This chapter cannot be adjusted further because today + 3 days exceeds the {MAX_CHAPTER_DAYS}-day maximum ({bounds.maxDate}).
+            This chapter cannot be adjusted further because today + 3 days exceeds the {MAX_CHAPTER_DAYS}-day maximum ({formatDateForUser(bounds.maxDate)}).
           </div>
         ) : (
           <div className="space-y-2">
@@ -97,7 +98,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
               className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-sm font-semibold text-[var(--color-ink)]"
             />
             <div className="flex items-center justify-between text-xs text-[var(--color-ink-soft)] pt-1">
-              <span>Started: {chapter.startDate}</span>
+              <span>Started: {formatDateForUser(chapter.startDate)}</span>
               <span>Duration: <strong>{duration} days</strong></span>
             </div>
           </div>

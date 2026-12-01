@@ -59,7 +59,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
     setUserName(loaded.userName)
     setSelectedThemeId(loaded.themeId)
-    setSelectedCharacterId(loaded.characterId)
+    setSelectedCharacterId(ch?.characterId || loaded.characterId)
     setIsPersisted(persisted)
     setBackupStatus(status)
 
@@ -93,6 +93,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const handleCharacterChange = async (charId: string) => {
     setSelectedCharacterId(charId)
     await saveAppSetting('characterId', charId)
+    const chapterRepo = new ChapterRepository()
+    const openChapter = await chapterRepo.getOpenChapter()
+    if (openChapter) {
+      await chapterRepo.updateChapter({ ...openChapter, characterId: charId })
+    }
     onSettingsChanged?.()
     const char = CHARACTERS.find((c) => c.id === charId)
     showToast(`Selected character: ${char?.name || charId}`)

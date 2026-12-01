@@ -8,6 +8,7 @@ import {
   type PartTimeDayPoint,
 } from '../../core/sessions'
 import { calculateTimeRangeMinutes } from '../../core/metrics/calculator'
+import { formatDateForUser } from '../../core/settings'
 import { PolarClockVisual } from './PolarClockVisual'
 import { getSeriesStyle } from './palette'
 
@@ -23,7 +24,7 @@ interface ChartRendererProps {
 }
 
 function shortDate(d: string): string {
-  return d.length >= 10 ? d.slice(5) : d
+  return d.length >= 10 ? formatDateForUser(d, { includeYear: false }) : d
 }
 
 function getSvgPoint(
@@ -90,7 +91,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
 
           <div className="grid grid-cols-7 gap-1">
             {model.cells.map((cell, idx) => {
-              const baseTitle = `${cell.date}: ${
+              const baseTitle = `${formatDateForUser(cell.date)}: ${
                 cell.status === 'yes'
                   ? 'Yes'
                   : cell.status === 'no'
@@ -235,7 +236,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
         <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
           {inspectedPt ? (
             <>
-              <span className="font-bold text-[var(--color-ink)]">{inspectedPt.date}</span>
+              <span className="font-bold text-[var(--color-ink)]">{formatDateForUser(inspectedPt.date)}</span>
               <span className="font-bold text-[var(--color-accent)]">
                 {inspectedPt.value !== null
                   ? `${inspectedPt.value}${model.unit ? ` ${model.unit}` : ''}`
@@ -540,7 +541,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
         <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
           {inspectedTimePt ? (
             <>
-              <span className="font-bold text-[var(--color-ink)] shrink-0">{inspectedTimePt.date}</span>
+              <span className="font-bold text-[var(--color-ink)] shrink-0">{formatDateForUser(inspectedTimePt.date)}</span>
               <span className="font-bold text-[var(--color-accent)] truncate">
                 {inspectedTimePt.startMinutes !== null && inspectedTimePt.endMinutes !== null
                   ? `${minutesSinceBoundaryToClock(inspectedTimePt.startMinutes, model.boundaryMinutes, model.timeFormat)} – ${minutesSinceBoundaryToClock(inspectedTimePt.endMinutes, model.boundaryMinutes, model.timeFormat)} (${formatDurationMinutes(inspectedTimePt.totalMinutes)})`
@@ -823,8 +824,8 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 <button
                   key={cell.date}
                   type="button"
-                  title={`${cell.date}: ${cell.charCount} chars`}
-                  aria-label={`${cell.date}: ${cell.charCount > 0 ? `${cell.wordCount} words` : 'empty'}`}
+                  title={`${formatDateForUser(cell.date)}: ${cell.charCount} chars`}
+                  aria-label={`${formatDateForUser(cell.date)}: ${cell.charCount > 0 ? `${cell.wordCount} words` : 'empty'}`}
                   onClick={(e) => {
                     e.stopPropagation()
                     onSelectTextCell?.(cell)
@@ -1034,7 +1035,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
       <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
         {inspectedCustom ? (
           <>
-            <span className="font-bold text-[var(--color-ink)] shrink-0">{inspectedCustom.date}</span>
+            <span className="font-bold text-[var(--color-ink)] shrink-0">{formatDateForUser(inspectedCustom.date)}</span>
             <span className="font-bold text-[var(--color-accent)] truncate">
               {model.mode === 'scatter' && model.factorLabel
                 ? `${model.factorIsBinary ? (inspectedCustom.x > 0 ? 'Yes' : 'No') : Math.round(inspectedCustom.x * 10) / 10} → ${Math.round(inspectedCustom.y * 10) / 10}${model.outcomeUnit ? ` ${model.outcomeUnit}` : ''}`

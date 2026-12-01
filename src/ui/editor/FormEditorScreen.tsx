@@ -14,6 +14,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { Plus, Check, X, GripVertical } from 'lucide-react'
+import { formatDateForUser } from '../../core/settings'
 import type { Part } from '../../data/types'
 import { useFormEditorDraft } from './useFormEditorDraft'
 import { SectionTabBar } from './SectionTabBar'
@@ -177,7 +178,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
           <div className="min-w-0">
             <h1 className="text-base font-bold text-[var(--color-ink)] truncate">Edit form</h1>
             <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
-              Changes apply from {editor.effectiveDate}
+              Changes apply from {formatDateForUser(editor.effectiveDate)}
             </p>
           </div>
 

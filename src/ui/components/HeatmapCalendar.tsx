@@ -3,6 +3,7 @@ import type { Answer, Chapter, Cycle, Day, Part, Question } from '../../data/typ
 import { buildHeatmapTiles, type HeatmapTileData } from '../../core/heatmap'
 import { getStickerById, type StickerItem } from '../../core/stickers'
 import { getColorSwatch } from '../../core/colors'
+import { formatDateForUser } from '../../core/settings'
 import type { DayIdentifierToggles, HeatmapMarkerMode } from '../../core/settings'
 import { DayPreviewStrip } from '../home/DayPreviewStrip'
 
@@ -172,7 +173,7 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
               key={tile.date}
               type="button"
               data-date={tile.date}
-              aria-label={`Day ${tile.dayNumber}, ${tile.date}${tile.isFilled ? ', logged' : ''}`}
+              aria-label={`Day ${tile.dayNumber}, ${formatDateForUser(tile.date)}${tile.isFilled ? ', logged' : ''}`}
               aria-pressed={isSelected}
               onClick={() => setSelectedDate((curr) => (curr === tile.date ? null : tile.date))}
               style={tileStyle}

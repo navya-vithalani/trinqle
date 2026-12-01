@@ -13,6 +13,7 @@ import {
   BookMarked,
 } from 'lucide-react'
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
+import { formatDateForUser } from '../../core/settings'
 import { ChartRenderer } from './ChartRenderer'
 
 interface ChartCardProps {
@@ -343,7 +344,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-[var(--color-accent)]">
-              {selectedTextCell.date}
+              {formatDateForUser(selectedTextCell.date)}
               {selectedTextCell.wordCount > 0 ? ` • ${selectedTextCell.wordCount} words` : ''}
             </span>
             <div className="flex items-center gap-2">

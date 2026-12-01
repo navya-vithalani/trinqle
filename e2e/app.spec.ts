@@ -14,6 +14,28 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 }
 
 test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
+  test('remembers the selected companion and matching stage background after reload', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Change companion/i }).click()
+    await page.getByRole('button', { name: /Fluffy rabbit/i }).click()
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await page.getByRole('button', { name: 'Home' }).click()
+    const stage = page.locator('[data-character-id]')
+    await expect(stage).toHaveAttribute('data-character-id', 'rabbit')
+    const rabbitStageBackground = 'rgba(16, 185, 129, 0.09)'
+    await expect(stage).toHaveCSS('background-color', rabbitStageBackground)
+
+    await page.reload()
+    const reloadedStage = page.locator('[data-character-id]')
+    await expect(reloadedStage).toHaveAttribute('data-character-id', 'rabbit')
+    await expect(reloadedStage).toHaveCSS('background-color', rabbitStageBackground)
+  })
+
   test('1. Empty Home single-click demo seeds full scope & zero overflow across all 5 tabs', async ({
     page,
   }) => {

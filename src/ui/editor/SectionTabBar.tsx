@@ -3,6 +3,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 import { CSS } from '@dnd-kit/utilities'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
 import type { Section } from '../../data/types'
+import { formatDateForUser } from '../../core/settings'
 
 interface SortableTabProps {
   section: Section
@@ -181,7 +182,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
             {confirmDelete ? (
               <div className="space-y-2.5">
                 <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-                  Delete <strong className="text-[var(--color-ink)]">{activeSection.name}</strong> and all questions and parts inside it from {effectiveDate} onward? Past logged days keep their answers.
+                  Delete <strong className="text-[var(--color-ink)]">{activeSection.name}</strong> and all questions and parts inside it from {formatDateForUser(effectiveDate)} onward? Past logged days keep their answers.
                 </p>
                 <div className="flex gap-2">
                   <button

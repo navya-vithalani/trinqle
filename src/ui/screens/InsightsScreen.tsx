@@ -31,6 +31,7 @@ import {
   SavedChartRepository,
 } from '../../data/repositories'
 import { runInsightsAsync } from '../../core/engine/workerClient'
+import { formatDateForUser, formatDateTimeForUser } from '../../core/settings'
 import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
 import { toggleBookPick } from '../../core/book'
 import { ChartRenderer } from '../charts/ChartRenderer'
@@ -66,13 +67,7 @@ type StatusFilter = 'active' | 'rated' | 'discarded'
 type TypeFilterKey = 'numeric' | 'text' | 'target'
 
 function formatShortRunLabel(r: Run): string {
-  const dt = new Date(r.at)
-  const day = dt.getDate()
-  const month = dt.toLocaleDateString(undefined, { month: 'short' })
-  const timeStr = dt
-    .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })
-    .toLowerCase()
-  return `${day} ${month}, ${timeStr}, ${r.trigger}`
+  return `${formatDateTimeForUser(r.at)} · ${r.trigger}`
 }
 
 function renderHighlightedText(text: string, phrase?: string): React.ReactNode {
@@ -843,7 +838,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                             className="cursor-pointer hover:bg-[var(--color-bg)] p-1 rounded transition-colors"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-bold text-[var(--color-accent)]">{ed.date}</span>
+                              <span className="font-bold text-[var(--color-accent)]">{formatDateForUser(ed.date)}</span>
                               {ed.title && (
                                 <span className="text-[11px] font-semibold text-[var(--color-ink)] truncate max-w-[180px]">
                                   {ed.title}

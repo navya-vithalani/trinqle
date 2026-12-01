@@ -567,6 +567,37 @@ export interface CycleDayPatternPoint {
   avgNormalized: number
 }
 
+export function calculateCompletedCycleDayAverages(
+  rows: CycleRowSummary[],
+  excludedCycleId: string,
+  minCycles = 2
+): CycleDayPatternPoint[] {
+  const buckets = new Map<number, Array<{ cycleId: string; value: number }>>()
+  for (const row of rows) {
+    if (!row.cycle.endDate || row.cycle.id === excludedCycleId) continue
+    for (const cell of row.cells) {
+      const value = cell.selectedNormalizedValue
+      if (value === null) continue
+      const values = buckets.get(cell.dayInCycle) || []
+      values.push({ cycleId: row.cycle.id, value })
+      buckets.set(cell.dayInCycle, values)
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .map(([dayInCycle, samples]) => {
+      const cycleValues = new Map(samples.map((sample) => [sample.cycleId, sample.value]))
+      const values = Array.from(cycleValues.values())
+      return {
+        dayInCycle,
+        sampleCount: values.length,
+        avgNormalized: Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10,
+      }
+    })
+    .filter((point) => point.sampleCount >= minCycles)
+    .sort((a, b) => a.dayInCycle - b.dayInCycle)
+}
+
 export function calculateCycleDayPatterns(
   rows: CycleRowSummary[],
   partId: string,

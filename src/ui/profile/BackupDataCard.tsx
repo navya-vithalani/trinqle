@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { exportCSVData, downloadOrShareFile, requestPersistentStorage } from '../../core/export'
+import { formatDateForUser } from '../../core/settings'
 import { exportFullBackupZip, getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
 import { deleteAllData } from '../../data/reset'
 import { SettingsRepository } from '../../data/repositories'
@@ -114,7 +115,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
           <span className="text-[10px] text-[var(--color-ink-soft)] flex items-center gap-1 text-right">
             <Clock size={11} className="shrink-0" />
             {backupStatus?.lastBackupDate
-              ? `Last backup: ${backupStatus.lastBackupDate}, ${backupStatus.nightsSinceBackup} night${backupStatus.nightsSinceBackup === 1 ? '' : 's'} since`
+              ? `Last backup: ${formatDateForUser(backupStatus.lastBackupDate)}, ${backupStatus.nightsSinceBackup} night${backupStatus.nightsSinceBackup === 1 ? '' : 's'} since`
               : `Never backed up (${backupStatus?.totalActiveDays ?? 0} nights)`}
           </span>
         </div>

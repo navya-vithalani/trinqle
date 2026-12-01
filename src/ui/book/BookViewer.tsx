@@ -37,6 +37,13 @@ interface BookViewSlot {
   label: string
 }
 
+interface BookTurnOverlay {
+  page: BookRenderedPage
+  direction: 'next' | 'prev'
+  isSpread: boolean
+  key: number
+}
+
 export const BookViewer: React.FC<BookViewerProps> = ({
   chapterId,
   frozen,
@@ -57,6 +64,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const [viewIndex, setViewIndex] = useState(0)
   const [turnDir, setTurnDir] = useState<'none' | 'next' | 'prev'>('none')
   const [turnTick, setTurnTick] = useState(0)
+  const [turnOverlay, setTurnOverlay] = useState<BookTurnOverlay | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
   const [isWideSpread, setIsWideSpread] = useState<boolean>(() =>
@@ -266,11 +274,31 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const goToView = useCallback(
     (nextIdx: number) => {
       if (nextIdx < 0 || nextIdx >= views.length || nextIdx === viewIndex) return
-      setTurnDir(nextIdx > viewIndex ? 'next' : 'prev')
-      setTurnTick((t) => t + 1)
+      const direction = nextIdx > viewIndex ? 'next' : 'prev'
+      const current = views[viewIndex]
+      const target = views[nextIdx]
+      const page =
+        direction === 'next'
+          ? current?.right || current?.single
+          : current?.left || current?.single
+      const key = turnTick + 1
+      setTurnDir(direction)
+      setTurnTick(key)
+      setTurnOverlay(
+        page
+          ? {
+              page,
+              direction,
+              isSpread: Boolean(
+                current?.left || current?.right || target?.left || target?.right
+              ),
+              key,
+            }
+          : null
+      )
       setViewIndex(nextIdx)
     },
-    [viewIndex, views.length]
+    [turnTick, viewIndex, views]
   )
 
   // Keyboard navigation
@@ -322,15 +350,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   }
 
   const activeSlot = views[viewIndex]
-  const turnAnimClass =
-    turnDir === 'none'
-      ? ''
-      : reducedMotion
-        ? 'book-crossfade-turn'
-        : turnDir === 'next'
-          ? 'book-turn-next'
-          : 'book-turn-prev'
-
   return (
     <div
       ref={stageRef}
@@ -423,16 +442,13 @@ export const BookViewer: React.FC<BookViewerProps> = ({
         ) : (
           <div
             key={`${viewIndex}-${turnTick}`}
-            className={`relative flex items-center justify-center ${turnAnimClass}`}
+            onAnimationEnd={(event) => {
+              if (event.currentTarget === event.target) setTurnDir('none')
+            }}
+            className={`relative flex items-center justify-center ${
+              reducedMotion && turnDir !== 'none' ? 'book-crossfade-turn' : ''
+            }`}
           >
-            {/* Dynamic Page-Curl Leaf Flash Overlay */}
-            {turnDir !== 'none' && !reducedMotion && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-30 rounded-2xl bg-gradient-to-r from-white/25 via-black/15 to-transparent book-curl-leaf"
-              />
-            )}
-
             {activeSlot.single ? (
               <div className="w-[310px] sm:w-[340px] h-[440px] sm:h-[480px] rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] relative">
                 <BookPageContent
@@ -489,6 +505,33 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                     className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-black/20 to-transparent"
                   />
                 </div>
+              </div>
+            )}
+
+            {turnOverlay && !reducedMotion && (
+              <div
+                key={turnOverlay.key}
+                aria-hidden="true"
+                onAnimationEnd={(event) => {
+                  if (event.currentTarget !== event.target) return
+                  setTurnOverlay((current) =>
+                    current?.key === turnOverlay.key ? null : current
+                  )
+                  setTurnDir('none')
+                }}
+                className={`book-page-leaf ${
+                  turnOverlay.direction === 'next'
+                    ? 'book-page-leaf-next'
+                    : 'book-page-leaf-prev'
+                }`}
+                style={{ width: turnOverlay.isSpread ? '50%' : '100%' }}
+              >
+                <BookPageContent
+                  page={turnOverlay.page}
+                  theme={assembled.theme}
+                  chartDataset={chartDataset}
+                  reducedMotion={reducedMotion}
+                />
               </div>
             )}
 

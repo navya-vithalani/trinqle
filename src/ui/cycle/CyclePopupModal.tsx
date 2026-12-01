@@ -8,6 +8,7 @@ import {
   isEarlyEnd,
   isForgottenEnd,
 } from '../../core/cycle'
+import { formatDateForUser } from '../../core/settings'
 
 interface CyclePopupModalProps {
   isOpen: boolean
@@ -113,10 +114,10 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
           ...activeCycle,
           startDate: earlierDate,
         })
-        showToast(`Start date updated to ${earlierDate}`)
+        showToast(`Start date updated to ${formatDateForUser(earlierDate)}`)
       } else {
         await cycleRepo.startCycle(earlierDate)
-        showToast(`Period started ${earlierDate}`)
+        showToast(`Period started ${formatDateForUser(earlierDate)}`)
       }
       setShowEarlierInput(false)
       await reload()
@@ -171,8 +172,8 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
           {lastPeriod ? (
             <div className="text-xs text-[var(--color-ink)] space-y-0.5">
               <p className="font-semibold">
-                Started {lastPeriod.startDate}
-                {lastPeriod.endDate ? ` · Ended ${lastPeriod.endDate}` : ' · Ongoing'}
+                Started {formatDateForUser(lastPeriod.startDate)}
+                {lastPeriod.endDate ? ` · Ended ${formatDateForUser(lastPeriod.endDate)}` : ' · Ongoing'}
               </p>
               <p className="text-[var(--color-muted)]">
                 {activeCycle

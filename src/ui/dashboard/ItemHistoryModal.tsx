@@ -1,6 +1,7 @@
 import React from 'react'
 import { X, Calendar, Tag, ExternalLink } from 'lucide-react'
 import type { ItemDayAppearance } from '../../core/metrics/types'
+import { formatDateForUser } from '../../core/settings'
 
 interface ItemHistoryModalProps {
   isOpen: boolean
@@ -90,7 +91,7 @@ export const ItemHistoryModal: React.FC<ItemHistoryModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[var(--color-accent)] flex items-center gap-1">
                     <Calendar size={12} />
-                    {d.date}
+                    {formatDateForUser(d.date)}
                   </span>
                   <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--color-ink-soft)] group-hover:text-[var(--color-accent)] transition-colors">
                     <span>Open day</span>

@@ -10,6 +10,7 @@ import {
   FileText,
 } from 'lucide-react'
 import type { Chapter, ChapterFrozen, FrozenChartModel } from '../../data/types'
+import { formatDateForUser } from '../../core/settings'
 
 interface FrozenDashboardViewProps {
   chapter: Chapter
@@ -199,7 +200,7 @@ export const FrozenDashboardView: React.FC<FrozenDashboardViewProps> = ({
                   {history.map((h, i) => (
                     <div
                       key={i}
-                      title={`${h.date}: ${h.done === 'skipped' ? 'Skipped' : h.done ? 'Done' : 'No'}`}
+                      title={`${formatDateForUser(h.date)}: ${h.done === 'skipped' ? 'Skipped' : h.done ? 'Done' : 'No'}`}
                       className={`h-4 flex-1 min-w-[10px] rounded-xs ${
                         h.done === 'skipped'
                           ? 'border border-dashed border-[var(--color-line)]'

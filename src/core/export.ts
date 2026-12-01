@@ -16,6 +16,7 @@ import type {
 import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
 import { buildDailyMetricsTable } from './metrics'
 import { sanitizeSvg } from '../characters/sanitizer'
+import { formatDateForUser } from './settings'
 
 export const CHAPTER_ZIP_FORMAT_VERSION = 2
 
@@ -689,12 +690,13 @@ export async function exportCSVData(
   ]
 
   const wideRows: string[] = [wideHeaders.join(',')]
+  const csvDate = (date: string) => `"${formatDateForUser(date).replace(/"/g, '""')}"`
 
   for (const row of dailyTable.rows) {
     const day = dayMap.get(row.date)
     const safeTitle = (row.dayTitle || '').replace(/"/g, '""')
     const cols = [
-      row.date,
+      csvDate(row.date),
       row.chapterId || '',
       `"${safeTitle}"`,
       row.dayRating ?? '',
@@ -728,7 +730,7 @@ export async function exportCSVData(
       const tr = ans.value as { start?: string; end?: string; crossesMidnight?: boolean }
       sessionsRows.push(
         [
-          ans.date,
+          csvDate(ans.date),
           ans.questionId,
           ans.partId,
           ans.instance,

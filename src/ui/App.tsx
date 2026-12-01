@@ -224,6 +224,18 @@ export const App: React.FC = () => {
     appSettings.formWindowStart
   )
 
+  if (!settingsLoaded) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading preferences"
+        className="min-h-screen flex items-center justify-center bg-[var(--color-bg)] text-sm text-[var(--color-ink-soft)]"
+      >
+        Loading…
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-[var(--color-bg)] flex justify-center">
       {/* Mobile container constraint: phone-only (max 440px wide) */}

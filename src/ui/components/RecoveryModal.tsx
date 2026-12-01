@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { X, History, RotateCcw, Trash2, AlertCircle } from 'lucide-react'
+import { formatDateTimeForUser } from '../../core/settings'
 import {
   listSafetySnapshots,
   restoreSafetySnapshot,
@@ -61,7 +62,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
     setError(null)
     try {
       await restoreSafetySnapshot(snap.id)
-      onRestored(`Restored snapshot from ${new Date(snap.createdAt).toLocaleString()}`)
+      onRestored(`Restored snapshot from ${formatDateTimeForUser(snap.createdAt)}`)
       onClose()
       setTimeout(() => window.location.reload(), 900)
     } catch (e: unknown) {
@@ -128,7 +129,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                       {snap.label || REASON_LABELS[snap.reason]}
                     </span>
                     <span className="text-[10px] text-[var(--color-ink-soft)]">
-                      {new Date(snap.createdAt).toLocaleString()} · {REASON_LABELS[snap.reason]}
+                      {formatDateTimeForUser(snap.createdAt)} · {REASON_LABELS[snap.reason]}
                     </span>
                   </div>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">

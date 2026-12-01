@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
+import { formatDateForUser } from '../../core/settings'
 import { CharacterStage } from '../components/CharacterStage'
 import { BookViewer } from '../book/BookViewer'
 
@@ -69,7 +70,7 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
           </span>
           <span className="text-xs font-bold text-[var(--color-ink-soft)] flex items-center gap-1">
             <Calendar size={13} />
-            {chapter.startDate} to {chapter.endDate || chapter.plannedEndDate}
+            {formatDateForUser(chapter.startDate)} to {formatDateForUser(chapter.endDate || chapter.plannedEndDate)}
           </span>
         </div>
 

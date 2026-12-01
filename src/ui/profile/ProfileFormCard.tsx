@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { FileText, Sliders, Eye, X, ChevronRight } from 'lucide-react'
 import type { Day } from '../../data/types'
+import { formatDateForUser } from '../../core/settings'
 
 interface ProfileFormCardProps {
   openChapterDays: Day[]
@@ -97,7 +98,7 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
                     >
                       <div>
                         <span className="font-bold text-xs text-[var(--color-ink)] block">
-                          {d.date}
+                          {formatDateForUser(d.date)}
                         </span>
                         <span className="text-[11px] text-[var(--color-ink-soft)] truncate block max-w-[200px]">
                           {d.title || d.highlights || 'No headline recorded'}

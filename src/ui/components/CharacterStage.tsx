@@ -173,6 +173,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
   return (
     <div
       onClick={handleStageTap}
+      data-character-id={character.id}
       style={{
         backgroundColor: stageTheme.bgColor,
         borderColor: stageTheme.borderColor,

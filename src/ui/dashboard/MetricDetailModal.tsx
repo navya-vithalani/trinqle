@@ -3,6 +3,7 @@ import { X, Calendar, Activity, ExternalLink } from 'lucide-react'
 import type { CompiledChartModel } from '../../core/charts/compiler'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { formatDurationMinutes, minutesSinceBoundaryToClock } from '../../core/sessions'
+import { formatDateForUser } from '../../core/settings'
 
 interface MetricDetailModalProps {
   isOpen: boolean
@@ -158,7 +159,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                   className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--color-bg)] border border-transparent hover:border-[var(--color-accent)] cursor-pointer text-xs"
                 >
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-semibold text-[var(--color-accent)]">{row.date}</span>
+                    <span className="font-semibold text-[var(--color-accent)]">{formatDateForUser(row.date)}</span>
                   </div>
                   <div className="flex items-center gap-2 min-w-0">
                     <span

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowLeft, BookOpen, ChevronDown, List, Pencil } from 'lucide-react'
-import { formatDateByPreset, type DateFormatPreset } from '../../core/settings'
+import { formatDateForUser, type DateFormatPreset } from '../../core/settings'
 import { useReadingDay } from './useReadingDay'
 import { ReadingHeader } from './ReadingHeader'
 import { ReadingPartValue } from './ReadingPartValue'
@@ -38,7 +38,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   } = useReadingDay(date, todayLogicalDate, lockedClosed, reloadTick)
 
   const [tocOpen, setTocOpen] = useState(false)
-  const formattedDate = formatDateByPreset(date, dateFormat)
+  const formattedDate = formatDateForUser(date, { preset: dateFormat })
   const hasContent = Boolean(day) || sections.length > 0
 
   const handleScrollToSection = (sectionId: string) => {
@@ -63,7 +63,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
         <div className="text-center min-w-0">
           <span
             className="text-sm font-bold text-[var(--color-ink)] block truncate"
-            title={date}
+            title={formattedDate}
           >
             {formattedDate}
           </span>

@@ -7,6 +7,7 @@ import type {
 } from '../../data/types'
 import { DayRepository, FormRepository } from '../../data/repositories'
 import { addDays } from '../../core/logicalDay'
+import { formatDateForUser } from '../../core/settings'
 import { generateUUIDv7 } from '../../core/ids'
 
 export interface FormDraftSnapshot {
@@ -233,7 +234,7 @@ export function computeDraftDiff(
   for (const baseSec of baseline.sections) {
     if (!draftSecMap.has(baseSec.id)) {
       retiredSectionIds.push(baseSec.id)
-      summaryLines.push(`Delete section "${baseSec.name}" from ${effectiveDate}`)
+      summaryLines.push(`Delete section "${baseSec.name}" from ${formatDateForUser(effectiveDate)}`)
     }
   }
   for (const curSec of draft.sections) {
@@ -255,7 +256,7 @@ export function computeDraftDiff(
   for (const baseQ of baseline.questions) {
     if (!draftQMap.has(baseQ.id)) {
       retiredQuestionIds.push(baseQ.id)
-      summaryLines.push(`Delete question "${baseQ.label}" from ${effectiveDate}`)
+      summaryLines.push(`Delete question "${baseQ.label}" from ${formatDateForUser(effectiveDate)}`)
     }
   }
   for (const curQ of draft.questions) {
@@ -290,7 +291,7 @@ export function computeDraftDiff(
   for (const basePart of baseline.parts) {
     if (!draftPartMap.has(basePart.id)) {
       retiredPartIds.push(basePart.id)
-      summaryLines.push(`Delete part "${basePart.label}" from ${effectiveDate}`)
+      summaryLines.push(`Delete part "${basePart.label}" from ${formatDateForUser(effectiveDate)}`)
     }
   }
 

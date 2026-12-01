@@ -7,6 +7,7 @@ import {
   type CyclePhaseName,
 } from './cycle'
 import { getColorSwatch, DAY_RATING_LABELS } from './colors'
+import { formatDateForUser } from './settings'
 
 export interface CalendarLayerOption {
   id: string // 'rating' | 'colour' | 'sticker' | 'cycle' | `part:${string}`
@@ -51,8 +52,10 @@ export function shiftMonth(yearMonth: string, delta: number): string {
 
 export function getMonthLabel(yearMonth: string): string {
   const [yStr, mStr] = yearMonth.split('-')
-  const d = new Date(Number(yStr), (Number(mStr) || 1) - 1, 1, 12, 0, 0, 0)
-  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  return formatDateForUser(`${yStr}-${String(Number(mStr) || 1).padStart(2, '0')}-01`, {
+    includeDay: false,
+    monthStyle: 'long',
+  })
 }
 
 export function getMonthBounds(yearMonth: string): {

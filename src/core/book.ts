@@ -96,6 +96,11 @@ export const CSS_MULTICOLUMN_PAGE_BOX = {
   lineHeight: 1.55,
 } as const
 
+const DAY_STRIP_ITEMS_PER_PAGE = 6
+const DAY_LINE_ITEMS_PER_PAGE = 15
+const FORM_DIFF_ITEMS_PER_PAGE = 8
+const COVER_SUMMARY_MAX_CHARS = 100
+
 function hashStringSeed(input: string): number {
   let h = 2166136261
   for (let i = 0; i < input.length; i++) {
@@ -456,6 +461,20 @@ function buildNumberedBookPages(params: {
   const unnumbered: Array<Omit<BookRenderedPage, 'pageNumber'>> = []
 
   const coverPhoto = photos.find((p) => p.isCover) || photos[0]
+  const paginatedDayStrip = dayStrip.flatMap((tile) => {
+    if (!tile.wordText || tile.wordText.length <= 28) return [tile]
+    const text = Array.from(tile.wordText)
+    const chunks: FrozenDayIdentifierStrip[] = []
+    for (let offset = 0; offset < text.length; offset += 28) {
+      const wordText = text.slice(offset, offset + 28).join('')
+      chunks.push(
+        offset === 0
+          ? { ...tile, wordText }
+          : { date: tile.date, wordText }
+      )
+    }
+    return chunks
+  })
 
   for (const section of BOOK_PAGE_ORDER) {
     if (section === 'cover') {
@@ -465,7 +484,7 @@ function buildNumberedBookPages(params: {
         title,
         data: {
           title,
-          summary,
+          summary: summary && summary.length <= COVER_SUMMARY_MAX_CHARS ? summary : undefined,
           startDate,
           endDate,
           characterId,
@@ -480,7 +499,6 @@ function buildNumberedBookPages(params: {
         title: 'Chapter Overview',
         data: {
           title,
-          summary,
           startDate,
           endDate,
           characterId,
@@ -488,23 +506,38 @@ function buildNumberedBookPages(params: {
           overviewStats,
         },
       })
-    } else if (section === 'day_strip') {
-      if (dayStrip.length > 0) {
-        unnumbered.push({
-          id: 'day-strip',
-          section: 'day_strip',
-          title: 'Days at a glance',
-          data: { dayStrip },
+      if (summary && summary.length > COVER_SUMMARY_MAX_CHARS) {
+        const summaryPages = paginateLongTextBlocks({
+          items: [{ id: 'chapter-summary', heading: 'Chapter summary', text: summary }],
         })
+        summaryPages.forEach((chunks, idx) => {
+          unnumbered.push({
+            id: `chapter-summary-${idx}`,
+            section: 'overview',
+            title: idx === 0 ? 'Chapter Summary' : 'Chapter Summary (continued)',
+            data: { chunks },
+          })
+        })
+      }
+    } else if (section === 'day_strip') {
+      if (paginatedDayStrip.length > 0) {
+        for (let i = 0; i < paginatedDayStrip.length; i += DAY_STRIP_ITEMS_PER_PAGE) {
+          unnumbered.push({
+            id: `day-strip-${i}`,
+            section: 'day_strip',
+            title: i === 0 ? 'Days at a glance' : 'Days at a glance (continued)',
+            data: { dayStrip: paginatedDayStrip.slice(i, i + DAY_STRIP_ITEMS_PER_PAGE) },
+          })
+        }
       }
     } else if (section === 'highlights') {
       if (highlights.length > 0) {
         const hlPages = paginateLongTextBlocks({
           items: highlights.map((h) => ({
             id: `hl-${h.date}`,
-            heading: h.title ? `${h.date} — ${h.title}` : h.date,
+            heading: h.date,
             meta: h.dayRating ? `Rating ${h.dayRating}/5` : undefined,
-            text: h.highlights,
+            text: h.title ? `${h.title}\n\n${h.highlights}` : h.highlights,
           })),
         })
         hlPages.forEach((chunks, idx) => {
@@ -522,9 +555,8 @@ function buildNumberedBookPages(params: {
         const qotdPages = paginateLongTextBlocks({
           items: answered.map((q) => ({
             id: `qotd-${q.id}`,
-            heading: q.promptText,
-            meta: `${q.date} · ${q.theme}`,
-            text: q.answer || '',
+            heading: `${q.date} · ${q.theme}`,
+            text: `${q.promptText}\n\n${q.answer || ''}`,
           })),
         })
         qotdPages.forEach((chunks, idx) => {
@@ -541,9 +573,9 @@ function buildNumberedBookPages(params: {
         const reflPages = paginateLongTextBlocks({
           items: reflections.map((r) => ({
             id: `refl-${r.id}`,
-            heading: r.title,
+            heading: r.source?.date || 'Reflection',
             meta: r.source ? `${r.source.questionLabel} · ${r.source.date}` : undefined,
-            text: r.text,
+            text: `${r.title}\n\n${r.text}`,
           })),
         })
         reflPages.forEach((chunks, idx) => {
@@ -557,53 +589,89 @@ function buildNumberedBookPages(params: {
       }
     } else if (section === 'photos') {
       if (photos.length > 0) {
-        // Pair 2 photos per page
-        for (let i = 0; i < photos.length; i += 2) {
+        for (let i = 0; i < photos.length; i += 1) {
+          const photo = photos[i]
+          const captionPages = photo.caption
+            ? paginateLongTextBlocks({
+                items: [{ id: `caption-${photo.id}`, heading: 'Caption', text: photo.caption }],
+                  charsPerPage: 150,
+              })
+            : []
           unnumbered.push({
             id: `photos-${i}`,
             section: 'photos',
             title: 'Photos',
-            data: { photos: photos.slice(i, i + 2) },
+            data: {
+              photos: [{
+                ...photo,
+                caption: captionPages[0]?.[0]?.text ?? photo.caption,
+              }],
+            },
           })
+          for (let pageIdx = 1; pageIdx < captionPages.length; pageIdx++) {
+            unnumbered.push({
+              id: `photo-caption-${i}-${pageIdx}`,
+              section: 'photos',
+              title: 'Photo caption (continued)',
+              data: { captionChunks: captionPages[pageIdx] },
+            })
+          }
         }
       }
     } else if (section === 'charts') {
-      for (let i = 0; i < charts.length; i += 2) {
+      for (let i = 0; i < charts.length; i += 1) {
         unnumbered.push({
           id: `charts-${i}`,
           section: 'charts',
           title: 'Charts',
-          data: { charts: charts.slice(i, i + 2) },
+          data: { charts: charts.slice(i, i + 1) },
         })
       }
     } else if (section === 'day_lines') {
       if (dayLines.length > 0) {
-        unnumbered.push({
-          id: 'day-lines',
-          section: 'day_lines',
-          title: 'Day Lines',
-          data: { dayLines },
-        })
+        for (let i = 0; i < dayLines.length; i += DAY_LINE_ITEMS_PER_PAGE) {
+          unnumbered.push({
+            id: `day-lines-${i}`,
+            section: 'day_lines',
+            title: i === 0 ? 'Day Lines' : 'Day Lines (continued)',
+            data: { dayLines: dayLines.slice(i, i + DAY_LINE_ITEMS_PER_PAGE) },
+          })
+        }
       }
     } else if (section === 'insights') {
       if (insights.length > 0) {
-        for (let i = 0; i < insights.length; i += 3) {
+        const insightPages = paginateLongTextBlocks({
+          items: insights.map((insight) => ({
+            id: `insight-${insight.id}`,
+            heading: insight.payload.headline || 'Observation',
+            meta: `Score ${insight.score}`,
+            text: [
+              ...insight.payload.facts,
+              insight.payload.highlightPhrase
+                ? `“${insight.payload.highlightPhrase}”`
+                : '',
+            ].filter(Boolean).join('\n\n'),
+          })),
+        })
+        for (let i = 0; i < insightPages.length; i++) {
           unnumbered.push({
             id: `insights-${i}`,
             section: 'insights',
-            title: 'Noticed Patterns',
-            data: { insights: insights.slice(i, i + 3) },
+            title: i === 0 ? 'Noticed Patterns' : 'Noticed Patterns (continued)',
+            data: { chunks: insightPages[i] },
           })
         }
       }
     } else if (section === 'form_diff') {
       if (formDiff.length > 0) {
-        unnumbered.push({
-          id: 'form-diff',
-          section: 'form_diff',
-          title: 'Form Then vs Now',
-          data: { formDiff },
-        })
+        for (let i = 0; i < formDiff.length; i += FORM_DIFF_ITEMS_PER_PAGE) {
+          unnumbered.push({
+            id: `form-diff-${i}`,
+            section: 'form_diff',
+            title: i === 0 ? 'Form Then vs Now' : 'Form Then vs Now (continued)',
+            data: { formDiff: formDiff.slice(i, i + FORM_DIFF_ITEMS_PER_PAGE) },
+          })
+        }
       }
     } else if (section === 'back_cover') {
       unnumbered.push({
@@ -612,7 +680,7 @@ function buildNumberedBookPages(params: {
         title: 'Back Cover',
         data: {
           backCoverText:
-            backCoverText || summary || `${title} · ${startDate} to ${endDate}`,
+            backCoverText || `${title} · ${startDate} to ${endDate}`,
           title,
           startDate,
           endDate,
@@ -692,7 +760,7 @@ export function assembleBookFromLive(params: {
     daysFilled: chapterDays.length,
     totalDays,
     completionRate:
-      totalDays > 0 ? Math.round((chapterDays.length / totalDays) * 100) / 100 : 0,
+      totalDays > 0 ? Math.round((chapterDays.length / totalDays) * 100) : 0,
     avgDayRating: ratingStats.totalRatedDays > 0 ? ratingStats.avgRating : undefined,
     metricStats: {},
   }
@@ -709,7 +777,7 @@ export function assembleBookFromLive(params: {
         median: sorted[Math.floor(sorted.length / 2)],
         min: sorted[0],
         max: sorted[sorted.length - 1],
-        fillRate: Math.round((vals.length / Math.max(1, chapterDays.length)) * 100) / 100,
+        fillRate: Math.round((vals.length / Math.max(1, chapterDays.length)) * 100),
       }
     }
   }

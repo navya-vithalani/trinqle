@@ -85,6 +85,10 @@ export class ChapterRepository {
     const now = Date.now()
     const plannedEndDate = params.plannedEndDate || addDays(params.startDate, 27) // 28 days default
     const formSnapshotStart = await this.captureFormSnapshot(params.startDate)
+    const [savedTheme, savedCharacter] = await Promise.all([
+      this.db.settings.get('themeId'),
+      this.db.settings.get('characterId'),
+    ])
 
     const chapter: Chapter = {
       id: generateUUIDv7(now),
@@ -92,8 +96,12 @@ export class ChapterRepository {
       startDate: params.startDate,
       plannedEndDate,
       status: 'open',
-      themeId: params.themeId || 'cutesy-light',
-      characterId: params.characterId || 'white-cat',
+      themeId:
+        params.themeId ||
+        (typeof savedTheme?.value === 'string' ? savedTheme.value : 'cutesy-light'),
+      characterId:
+        params.characterId ||
+        (typeof savedCharacter?.value === 'string' ? savedCharacter.value : 'white-cat'),
       formSnapshotStart,
       createdAt: now,
       updatedAt: now,

@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { searchArchive, levenshteinDistance } from '../core/search'
+import { assembleBookFromFrozen } from '../core/book'
 import { createZipArchive, readZipArchive } from '../core/zip'
 import { buildFrozenChapter } from '../core/freeze'
+import { getTheme } from '../themes/registry'
+import { BookPageContent } from '../ui/book/BookPageContent'
 import type {
   Chapter,
   Day,
@@ -11,6 +16,7 @@ import type {
   Part,
   Item,
   Section,
+  BookPick,
 } from '../data/types'
 
 describe('Archive Search: Fuzzy matching & filtering', () => {
@@ -167,7 +173,7 @@ describe('Chapter Freeze: Stability across code updates', () => {
       { id: 'a2', date: '2026-05-02', questionId: 'q_mood', partId: 'p_mood_val', instance: 0, value: 9, createdAt: 0, updatedAt: 0 },
     ]
 
-    const frozen = buildFrozenChapter({
+    const frozenWithoutPicks = buildFrozenChapter({
       chapter,
       days,
       answers,
@@ -176,15 +182,45 @@ describe('Chapter Freeze: Stability across code updates', () => {
       parts,
       libraries: [],
     })
+    expect(frozenWithoutPicks.charts).toHaveLength(0)
+
+    const chartPick: BookPick = {
+      id: 'pick_mood_chart',
+      chapterId: chapter.id,
+      type: 'chart',
+      ref: { chartType: 'scale_number', partId: 'p_mood_val' },
+      order: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const frozen = buildFrozenChapter({
+      chapter,
+      days,
+      answers,
+      sections,
+      questions,
+      parts,
+      libraries: [],
+      bookPicks: [chartPick],
+    })
 
     expect(frozen.schemaVersion).toBe(2)
     expect(frozen.charts).toHaveLength(1)
-    expect(frozen.charts[0].chartId).toBe('chart_q_mood.p_mood_val.value')
+    expect(frozen.charts[0].chartId).toBe('pick_mood_chart')
     expect(frozen.charts[0].rendererVersion).toBe(1)
-    expect(frozen.charts[0].type).toBe('line')
+    expect(frozen.charts[0].type).toBe('scale_number_series')
+    expect(frozen.charts[0].model).toBeDefined()
     expect(frozen.daysPerRating[3]).toBe(1)
     expect(frozen.daysPerRating[5]).toBe(1)
     expect(frozen.overviewStats.daysFilled).toBe(2)
     expect(frozen.overviewStats.metricStats['q_mood.p_mood_val.value'].mean).toBe(8.5)
+
+    const frozenBook = assembleBookFromFrozen(frozen, [])
+    const chartPage = frozenBook.pages.find((page) => page.section === 'charts')!
+    const rendered = renderToStaticMarkup(
+      createElement(BookPageContent, { page: chartPage, theme: getTheme('cutesy-light') })
+    )
+    expect(rendered).toContain('Mood level')
+    expect(rendered).not.toContain('Saved snapshot chart')
   })
 })

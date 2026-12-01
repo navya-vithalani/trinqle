@@ -1,6 +1,7 @@
 import React from 'react'
 import { ShieldAlert, Download, X } from 'lucide-react'
 import type { BackupStatusInfo } from '../../core/fullBackup'
+import { formatDateForUser } from '../../core/settings'
 
 interface HomeBackupBarProps {
   backupStatus: BackupStatusInfo | null
@@ -50,7 +51,7 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
             </h4>
             <p className="text-xs text-[var(--color-ink-soft)] mt-0.5 leading-snug">
               {backupStatus.lastBackupDate
-                ? `Last backup was ${backupStatus.daysSinceBackup} days ago (${backupStatus.lastBackupDate}). All entries stay only on this device.`
+                ? `Last backup was ${backupStatus.daysSinceBackup} days ago (${formatDateForUser(backupStatus.lastBackupDate)}). All entries stay only on this device.`
                 : `Over 2 weeks of local entries (${backupStatus.totalActiveDays} nights saved) with no backup ZIP yet.`}
             </p>
           </div>

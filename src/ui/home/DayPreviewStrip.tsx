@@ -6,6 +6,7 @@ import type { UnansweredReachablePart } from '../../core/heatmap'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getStickerById, type StickerItem } from '../../core/stickers'
 import type { DayIdentifierToggles } from '../../core/settings'
+import { formatDateForUser } from '../../core/settings'
 
 interface DayPreviewStripProps {
   date: string
@@ -80,7 +81,7 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center flex-wrap gap-1.5">
               <span className="text-[11px] font-extrabold text-[var(--color-accent)]">
-                {date}
+                {formatDateForUser(date)}
               </span>
               {ratingLabel && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]">

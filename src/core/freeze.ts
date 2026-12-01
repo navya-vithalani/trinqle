@@ -19,17 +19,16 @@ import type {
   FrozenDayLine,
   FormSnapshotData,
   TimeRangeValue,
+  SavedChartSpec,
 } from '../data/types'
 import {
   buildDailyMetricsTable,
-  calculateScaleNumberStats,
-  calculateTimeRangeStats,
-  calculateStreak,
-  calculateLibraryStats,
   calculateDayRatingStats,
 } from './metrics'
 import { calculateChapterDuration } from './chapters'
 import { getTheme } from '../themes/registry'
+import { compileChartSpec } from './charts/compiler'
+import type { CompiledChartModel } from './charts/compiler'
 
 export const CURRENT_FROZEN_SCHEMA_VERSION = 2
 export const CURRENT_FROZEN_RENDERER_VERSION = 1
@@ -144,7 +143,6 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
   const dailyTable = buildDailyMetricsTable(sortedDays, answers, questions, parts)
   const ratingStats = calculateDayRatingStats(sortedDays)
 
-  const chartModels: FrozenChartModel[] = []
   const metricStats: Record<string, MetricChapterStats> = {}
 
   for (const metric of dailyTable.metrics) {
@@ -178,131 +176,52 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
       fillRate,
     }
 
-    if (metric.partKind === 'scale' || metric.partKind === 'number') {
-      const scaleStats = calculateScaleNumberStats(points)
-      chartModels.push({
-        chartId: `chart_${metric.key}`,
-        type: 'line',
-        rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
-        labels: points.map((p) => p.date),
-        series: [
-          {
-            name: metric.label,
-            data: points.map((p) => (p.isMissing ? null : p.value)),
-            unit: metric.unit,
-            mean: scaleStats.mean,
-            min: scaleStats.min,
-            max: scaleStats.max,
-          },
-        ],
-        axes: {
-          x: 'date',
-          y: metric.label,
-        },
-      })
-    } else if (metric.partKind === 'yesno') {
-      const streakStats = calculateStreak(
-        points.map((p) => ({
-          date: p.date,
-          done: p.value === 1,
-          isSkipped: p.isMissing,
-        }))
-      )
-      chartModels.push({
-        chartId: `chart_${metric.key}`,
-        type: 'heatmap_streak',
-        rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
-        labels: points.map((p) => p.date),
-        series: [
-          {
-            name: metric.label,
-            currentStreak: streakStats.currentStreak,
-            longestStreak: streakStats.longestStreak,
-            completionRate: streakStats.completionRate,
-            totalDone: streakStats.totalDone,
-            history: streakStats.history,
-          },
-        ],
-      })
-    } else if (metric.partKind === 'timerange') {
-      const answersMap = new Map<string, Answer[]>()
-      for (const a of answers) {
-        if (a.questionId === metric.questionId && a.partId === metric.partId) {
-          const list = answersMap.get(a.date) || []
-          list.push(a)
-          answersMap.set(a.date, list)
-        }
-      }
-      const trStats = calculateTimeRangeStats(answersMap)
-      chartModels.push({
-        chartId: `chart_${metric.key}`,
-        type: 'time_distribution',
-        rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
-        labels: points.map((p) => p.date),
-        series: [
-          {
-            name: metric.label,
-            totalMinutes: trStats.totalMinutes,
-            avgMinutesPerDay: trStats.avgMinutesPerDay,
-            hourBins: trStats.hourBins,
-            peakHour: trStats.peakHour,
-          },
-        ],
-      })
-    } else if (metric.partKind === 'library') {
-      const partAnswerIds = new Set(
-        answers
-          .filter((a) => a.questionId === metric.questionId && a.partId === metric.partId)
-          .map((a) => a.id)
-      )
-      const partLinks = answerLinks.filter((l) => partAnswerIds.has(l.answerId))
-      const libStats = calculateLibraryStats(partLinks, items)
-      chartModels.push({
-        chartId: `chart_${metric.key}`,
-        type: 'library_frequency',
-        rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
-        labels: libStats.topItems.slice(0, 10).map((it) => it.name),
-        series: [
-          {
-            name: metric.label,
-            totalUsages: libStats.totalUsages,
-            uniqueItemCount: libStats.uniqueItemCount,
-            topItems: libStats.topItems.slice(0, 10).map((it) => ({
-              name: it.name,
-              count: it.count,
-              firstUsed: it.firstUsed,
-              lastUsed: it.lastUsed,
-            })),
-          },
-        ],
-      })
-    } else if (metric.partKind === 'text' && metric.metric === 'written') {
-      const textStreak = calculateStreak(
-        points.map((p) => ({
-          date: p.date,
-          done: p.value === 1,
-          isSkipped: p.isMissing,
-        }))
-      )
-      chartModels.push({
-        chartId: `chart_${metric.key}`,
-        type: 'text_summary',
-        rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
-        labels: points.map((p) => p.date),
-        series: [
-          {
-            name: `${metric.questionLabel} - ${metric.label}`,
-            totalEntries: textStreak.totalDone,
-            completionRate: textStreak.completionRate,
-            currentStreak: textStreak.currentStreak,
-            longestStreak: textStreak.longestStreak,
-          },
-        ],
-      })
-    }
   }
 
-  // Picked items filtering (when bookPicks are provided, keep only picked items; otherwise stopgap keeps available models)
+  const pickedCharts = bookPicks.filter((pick) => pick.type === 'chart' && !pick.deletedAt)
+  const chartModels: FrozenChartModel[] = pickedCharts.flatMap((pick, index) => {
+    let spec: SavedChartSpec | undefined
+    if (typeof pick.ref === 'string') {
+      const part = parts.find((candidate) => candidate.id === pick.ref)
+      const chartType =
+        part?.kind === 'yesno'
+          ? 'yesno'
+          : part?.kind === 'timerange'
+            ? 'timerange'
+            : part?.kind === 'text'
+              ? 'text'
+              : part?.kind === 'library'
+                ? 'library_part'
+                : 'scale_number'
+      spec = part ? { chartType, partId: part.id } : undefined
+    } else {
+      spec = pick.ref
+    }
+
+    if (!spec) return []
+    const model = compileChartSpec(spec, {
+      chapterStartDate: chapter.startDate,
+      chapterEndDate: resolvedEndDate,
+      days: sortedDays,
+      answers,
+      answerLinks,
+      sections,
+      questions,
+      parts,
+      libraries,
+      items,
+    })
+    if (!model) return []
+    return [{
+      chartId: pick.id || `picked-chart-${index}`,
+      type: model.kind,
+      series: [],
+      rendererVersion: CURRENT_FROZEN_RENDERER_VERSION,
+      model: model satisfies CompiledChartModel,
+    }]
+  })
+
+  // Only explicitly picked items are frozen into the Storybook.
   const pickedHighlightDates = new Set(
     bookPicks.filter((p) => p.type === 'highlight' && typeof p.ref === 'string').map((p) => String(p.ref))
   )
@@ -316,7 +235,7 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
   const highlights = sortedDays
     .filter((d) => {
       if (!d.highlights?.trim()) return false
-      return pickedHighlightDates.size > 0 ? pickedHighlightDates.has(d.date) : true
+      return pickedHighlightDates.has(d.date)
     })
     .map((d) => ({
       date: d.date,
@@ -326,10 +245,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
       stickerId: d.stickerId,
     }))
 
-  const frozenQotd =
-    pickedQotdIds.size > 0 ? qotdEntries.filter((e) => pickedQotdIds.has(e.id)) : qotdEntries
-  const frozenInsights =
-    pickedInsightIds.size > 0 ? insights.filter((ins) => pickedInsightIds.has(ins.id)) : insights
+  const frozenQotd = qotdEntries.filter((e) => pickedQotdIds.has(e.id))
+  const frozenInsights = insights.filter((ins) => pickedInsightIds.has(ins.id))
 
   const itemNameMap = new Map(items.map((it) => [it.id, it.name]))
   const partMap = new Map(parts.map((p) => [p.id, p]))

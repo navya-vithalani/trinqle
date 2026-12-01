@@ -14,6 +14,7 @@ import {
   getSeriesStyle,
   polarPoint,
 } from './palette'
+import { formatDateForUser } from '../../core/settings'
 
 interface PolarClockVisualProps {
   mode: 'polar_clock' | 'day_lines'
@@ -164,7 +165,7 @@ const DayLinesRows: React.FC<{
               onSelectDay?.(row.date)
             }}
             className="w-full flex items-center gap-2 group text-left hover:bg-[var(--color-surface)]/70 rounded-lg px-1 py-0.5 transition-colors"
-            title={`Day ${row.dayNumber} (${row.date}) — tap to inspect`}
+            title={`Day ${row.dayNumber} (${formatDateForUser(row.date)}) — tap to inspect`}
           >
             <span className="w-9 text-[10px] font-bold text-[var(--color-ink-soft)] group-hover:text-[var(--color-accent)] shrink-0">
               D{row.dayNumber}
@@ -539,7 +540,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
                 e.stopPropagation()
                 onSelectDay?.(dc.date)
               }}
-              aria-label={`Inspect day ${dc.dayNumber} (${dc.date}) sessions`}
+              aria-label={`Inspect day ${dc.dayNumber} (${formatDateForUser(dc.date)}) sessions`}
               className="flex flex-col items-center gap-0.5 p-1 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors"
             >
               <svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true">

@@ -20,6 +20,7 @@ import {
   type MonthCalendarCell,
 } from '../../core/calendar'
 import { addDays } from '../../core/logicalDay'
+import { formatDateForUser } from '../../core/settings'
 import { getStickerById, type StickerItem } from '../../core/stickers'
 import type { CalendarLayerMode, DayIdentifierToggles } from '../../core/settings'
 import { saveAppSetting } from '../../core/settings'
@@ -466,7 +467,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
               draggable={false}
               data-cal-date={cell.date}
               data-adjacent-month={cell.isAdjacentMonth ? 'true' : undefined}
-              aria-label={`${cell.date}${cell.isAdjacentMonth ? ' (outside month)' : cell.day ? ', entry present' : ''}`}
+              aria-label={`${formatDateForUser(cell.date)}${cell.isAdjacentMonth ? ' (outside month)' : cell.day ? ', entry present' : ''}`}
               aria-pressed={isSelected}
               onClick={() => {
                 if (suppressNextClick.current) return

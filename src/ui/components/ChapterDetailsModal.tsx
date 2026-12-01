@@ -8,6 +8,7 @@ import {
   MAX_CHAPTER_DAYS,
 } from '../../core/chapters'
 import { formatDate } from '../../core/logicalDay'
+import { formatDateForUser } from '../../core/settings'
 import { LIMITS } from '../../core/limits'
 import type { Chapter } from '../../data/types'
 
@@ -197,7 +198,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
                 className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
               />
               <div className="flex items-center justify-between text-[11px] text-[var(--color-ink-soft)]">
-                <span>Started: {chapter.startDate}</span>
+                <span>Started: {formatDateForUser(chapter.startDate)}</span>
                 <span>
                   Planned length: <strong>{duration} days</strong>
                 </span>

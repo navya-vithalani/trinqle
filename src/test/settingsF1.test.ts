@@ -7,8 +7,10 @@ import {
   saveAppSetting,
   isDeviceLocalSettingKey,
   DEVICE_LOCAL_SETTING_KEYS,
+  formatDateForUser,
 } from '../core/settings'
 import { exportFullBackupZip, importFullBackupZip } from '../core/fullBackup'
+import { exportCSVData } from '../core/export'
 
 const mockStore: Record<string, string> = {}
 if (typeof globalThis.localStorage === 'undefined') {
@@ -87,6 +89,25 @@ describe('Foundation F1: Typed Settings, Legacy Migration & Device-Local Exclusi
     expect(loaded.themeId).toBe('cyberpunk')
     expect(loaded.dayIdentifiers).toEqual({ sticker: true, word: true, colour: true })
     expect(loaded.modules.cycle).toBe(true)
+  })
+
+  it('applies the selected date format to shared UI and CSV date output', async () => {
+    await loadAppSettings(db)
+    expect(formatDateForUser('2026-11-09')).toBe('9 Nov 2026')
+
+    await saveAppSetting('dateFormat', 'mdy', db)
+    expect(formatDateForUser('2026-11-09')).toBe('Nov 9, 2026')
+
+    await db.days.put({
+      date: '2026-11-09',
+      chapterId: 'chapter-date-format',
+      backfilled: false,
+      filledAt: 0,
+      updatedAt: 0,
+      tz: 'UTC',
+    })
+    const csv = await exportCSVData(db)
+    expect(csv.wideCSV).toContain('"Nov 9, 2026"')
   })
 
   it('excludes device-local PIN and push keys from full backups while including themeId & settings', async () => {

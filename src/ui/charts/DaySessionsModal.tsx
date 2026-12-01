@@ -2,7 +2,7 @@ import React from 'react'
 import { X, Clock, ExternalLink, Tag } from 'lucide-react'
 import type { Item } from '../../data/types'
 import { formatDurationMinutes, type SessionRecord } from '../../core/sessions'
-import { formatTimeByPreference } from '../../core/settings'
+import { formatDateForUser, formatTimeByPreference } from '../../core/settings'
 import { SingleDayPolarClock } from './PolarClockVisual'
 import { getSeriesStyle } from './palette'
 
@@ -45,7 +45,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]">
               {dayNumber ? `Day ${dayNumber} • ` : ''}
-              {date}
+              {formatDateForUser(date)}
             </span>
             <h3 className="text-base font-extrabold text-[var(--color-ink)] flex items-center gap-1.5">
               <Clock size={17} className="text-[var(--color-accent)]" />
@@ -68,7 +68,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
             partColorMap={partColorMap}
             boundaryMinutes={boundaryMinutes}
             size={128}
-            label={date}
+            label={formatDateForUser(date)}
           />
           <div className="space-y-1 text-xs">
             <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">

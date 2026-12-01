@@ -220,6 +220,7 @@ export interface FrozenChartModel {
   axes?: unknown
   labels?: string[]
   rendererVersion: number
+  model?: unknown
 }
 
 export interface QotdEntry extends BaseRecord {

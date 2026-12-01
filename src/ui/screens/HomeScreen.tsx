@@ -522,7 +522,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* 3. Greeting & Animated Character Stage */}
       <CharacterStage
-        characterId={effectiveSettings.characterId}
+        characterId={activeChapter?.characterId || effectiveSettings.characterId}
         greetingText={greetingText}
         ambientMood={ambientMood}
       />

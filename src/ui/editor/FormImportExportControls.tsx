@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { Download, Upload, ShieldCheck, X } from 'lucide-react'
+import { formatDateForUser } from '../../core/settings'
 import type { FormPack } from '../../data/types'
 import { exportFormPack } from '../../data/formPack/exporter'
 import { validateFormPack } from '../../data/formPack/validator'
@@ -83,7 +84,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
       setPreview(null)
       onImported(
         mode === 'override'
-          ? `Form overridden (${summary.partsAdded} new parts from ${effectiveDate}). Safety snapshot saved.`
+          ? `Form overridden (${summary.partsAdded} new parts from ${formatDateForUser(effectiveDate)}). Safety snapshot saved.`
           : `Merged ${summary.sectionsAdded} section(s), ${summary.questionsAdded} question(s), ${summary.partsAdded} part(s).`
       )
     } catch (err) {

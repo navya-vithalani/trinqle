@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { X, UploadCloud, CheckCircle, AlertCircle, FolderArchive, Database } from 'lucide-react'
 import type { FormPack } from '../../data/types'
 import { validateFormPack } from '../../data/formPack/validator'
+import { formatDateForUser, formatDateTimeForUser } from '../../core/settings'
 import { importFormPack } from '../../data/formPack/importer'
 import {
   inspectChapterZip,
@@ -291,7 +292,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 {fullBackupPreview.photosCount} photos
               </p>
               <p className="text-[10px] text-[var(--color-ink-soft)]">
-                Exported {new Date(fullBackupPreview.manifest.exportedAt).toLocaleString()}
+                Exported {formatDateTimeForUser(fullBackupPreview.manifest.exportedAt)}
               </p>
             </div>
 
@@ -354,8 +355,8 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 <span>{zipPreview.chapter.title || 'Chapter Archive'}</span>
               </div>
               <p className="text-[11px] text-[var(--color-ink-soft)]">
-                {zipPreview.chapter.startDate} to{' '}
-                {zipPreview.chapter.endDate || zipPreview.chapter.plannedEndDate} ·{' '}
+                {formatDateForUser(zipPreview.chapter.startDate)} to{' '}
+                {formatDateForUser(zipPreview.chapter.endDate || zipPreview.chapter.plannedEndDate)} ·{' '}
                 {zipPreview.manifest.kind}
               </p>
               <p className="text-[11px] text-[var(--color-ink-soft)]">

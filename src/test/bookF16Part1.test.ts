@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it, expect } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { db } from '../data/db'
-import { getAllThemes } from '../themes/registry'
+import { getAllThemes, getTheme } from '../themes/registry'
+import { BookPageContent } from '../ui/book/BookPageContent'
 import {
   BOOK_PAGE_ORDER,
   BOOK_PICK_MAX,
@@ -15,7 +18,20 @@ import {
   toggleBookPick,
 } from '../core/book'
 import { readChapterFrozen } from '../core/freeze'
-import type { Chapter, Day, Insight, Part, QotdEntry, Question, SavedChart, Section } from '../data/types'
+import type {
+  Answer,
+  BookPick,
+  Chapter,
+  ChapterPhoto,
+  Day,
+  Insight,
+  Item,
+  Part,
+  QotdEntry,
+  Question,
+  SavedChart,
+  Section,
+} from '../data/types'
 
 describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagination Spike', () => {
   beforeEach(async () => {
@@ -221,7 +237,7 @@ describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagi
       endDate: '2026-11-30',
       themeId: 'royal',
       characterId: 'cat',
-      overviewStats: { daysFilled: 1, totalDays: 30, completionRate: 0.03, metricStats: {} },
+      overviewStats: { daysFilled: 1, totalDays: 30, completionRate: 3, metricStats: {} },
       daysPerRating: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 },
       highlights: [{ date: '2026-11-10', highlights: veryLongHighlight }],
       qotdEntries: [],
@@ -309,5 +325,223 @@ describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagi
     // Starred charts & recent QOTD prioritized cleanly
     expect(first.qotdIds[0]).toBe('q_13')
     expect(first.insightIds[0]).toBe('ins_11')
+  })
+
+  it('paginates long text, day strips, photos, and day lines into fixed numbered pages', () => {
+    const longText = Array.from({ length: 180 }, (_, i) =>
+      `Entry ${i + 1} remembers the entire moment.`
+    ).join(' ')
+    const startDate = '2026-11-01'
+    const dates = Array.from({ length: 21 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
+    const chapter: Chapter = {
+      id: 'ch_long_book',
+      title: 'Long chapter',
+      summary: longText,
+      startDate,
+      plannedEndDate: dates[dates.length - 1],
+      status: 'open',
+      themeId: 'cutesy-light',
+      characterId: 'white-cat',
+      formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const days: Day[] = dates.map((date, index) => ({
+      date,
+      chapterId: chapter.id,
+      title: `Day ${index + 1}`,
+      highlights: index === 0 ? longText : undefined,
+      wordItemId: index === 0 ? 'long-word' : undefined,
+      dayRating: 5,
+      backfilled: false,
+      filledAt: 0,
+      updatedAt: 0,
+      tz: 'UTC',
+    }))
+    const sections: Section[] = [
+      { id: 's1', name: 'Daily', icon: 'Sun', order: 0, createdAt: 0, updatedAt: 0 },
+    ]
+    const questions: Question[] = [
+      { id: 'q1', sectionId: 's1', label: 'Sleep', repeats: false, order: 0, createdAt: 0, updatedAt: 0 },
+    ]
+    const parts: Part[] = [
+      { id: 'p_time', questionId: 'q1', kind: 'timerange', label: 'Sleep', order: 0, level: 'core', config: {}, createdAt: 0, updatedAt: 0 },
+    ]
+    const answers: Answer[] = dates.map((date, index) => ({
+      id: `a${index}`,
+      date,
+      questionId: 'q1',
+      partId: 'p_time',
+      instance: 0,
+      value: { start: '22:00', end: '23:00', crossesMidnight: false },
+      createdAt: index,
+      updatedAt: index,
+    }))
+    const qotdEntries: QotdEntry[] = [{
+      id: 'qotd-long',
+      date: dates[0],
+      promptText: 'A prompt.',
+      theme: 'gratitude',
+      answer: longText,
+      rerollCount: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    }]
+    const reflection = {
+      id: 'reflection-long',
+      kind: 'custom' as const,
+      title: 'Reflection',
+      text: longText,
+      order: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const photos: ChapterPhoto[] = [{
+      id: 'photo-long',
+      chapterId: chapter.id,
+      blob: new Blob(['photo']),
+      caption: longText,
+      order: 0,
+      isCover: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }]
+    const insights: Insight[] = [{
+      id: 'insight-long',
+      runId: 'run1',
+      signature: 'long-insight',
+      kind: 'text',
+      payload: { headline: 'A long observation', facts: [longText], evidenceDays: [] },
+      sureness: 8,
+      surprise: 8,
+      score: 8,
+      status: 'active',
+      createdAt: 0,
+      updatedAt: 0,
+    }]
+    const picks: BookPick[] = [
+      { id: 'pick-highlight', chapterId: chapter.id, type: 'highlight', ref: dates[0], order: 0, createdAt: 0, updatedAt: 0 },
+      { id: 'pick-qotd', chapterId: chapter.id, type: 'qotd', ref: 'qotd-long', order: 1, createdAt: 0, updatedAt: 0 },
+      { id: 'pick-insight', chapterId: chapter.id, type: 'insight', ref: 'insight-long', order: 2, createdAt: 0, updatedAt: 0 },
+      { id: 'pick-chart', chapterId: chapter.id, type: 'chart', ref: { chartType: 'day_lines' }, order: 3, createdAt: 0, updatedAt: 0 },
+    ]
+    const items: Item[] = [{
+      id: 'long-word',
+      libraryId: 'lib_words',
+      name: longText,
+      createdAt: 0,
+      updatedAt: 0,
+    }]
+
+    const book = assembleBookFromLive({
+      chapter: { ...chapter, reflections: { version: 1, blocks: [reflection] } },
+      days,
+      answers,
+      sections,
+      questions,
+      parts,
+      libraries: [],
+      items,
+      qotdEntries,
+      insights,
+      picks,
+      photos,
+      dayIdentifiers: { sticker: false, word: true, colour: false },
+    })
+    const pages = book.pages.filter((page) => page.pageNumber !== null)
+    const sectionPages = (section: string) => pages.filter((page) => page.section === section)
+    const normalize = (text: string) => text.replace(/\s+/g, ' ').trim()
+    const sectionText = (section: string) =>
+      sectionPages(section)
+        .flatMap((page) => (page.data as { chunks?: Array<{ text: string }> }).chunks || [])
+        .map((chunk) => chunk.text)
+        .join(' ')
+
+    expect(sectionPages('overview').length).toBeGreaterThan(1)
+    expect(sectionPages('day_strip').length).toBeGreaterThan(1)
+    expect(sectionPages('highlights').length).toBeGreaterThan(1)
+    expect(sectionPages('qotd').length).toBeGreaterThan(1)
+    expect(sectionPages('reflections').length).toBeGreaterThan(1)
+    expect(sectionPages('photos').length).toBeGreaterThan(1)
+    expect(sectionPages('charts')).toHaveLength(1)
+    expect(sectionPages('day_lines').length).toBeGreaterThan(1)
+    expect(sectionPages('insights').length).toBeGreaterThan(1)
+    expect(normalize(sectionText('overview'))).toBe(normalize(longText))
+    expect(normalize(sectionText('highlights'))).toContain(normalize(longText))
+    expect(normalize(sectionText('qotd'))).toContain(normalize(longText))
+    expect(normalize(sectionText('reflections'))).toContain(normalize(longText))
+    expect(normalize(sectionText('insights'))).toContain(normalize(longText))
+
+    const dayStripText = sectionPages('day_strip')
+      .flatMap((page) => (page.data as { dayStrip: Array<{ wordText?: string }> }).dayStrip)
+      .map((entry) => entry.wordText || '')
+      .join('')
+    expect(dayStripText).toBe(longText)
+    const captionText = sectionPages('photos')
+      .flatMap((page) => {
+        const data = page.data as {
+          photos?: ChapterPhoto[]
+          captionChunks?: Array<{ text: string }>
+        }
+        return data.photos?.map((photo) => photo.caption || '') ||
+          data.captionChunks?.map((chunk) => chunk.text) || []
+      })
+      .join(' ')
+    expect(normalize(captionText)).toBe(normalize(longText))
+    expect(sectionPages('day_lines').flatMap((page) =>
+      (page.data as { dayLines: unknown[] }).dayLines
+    )).toHaveLength(dates.length)
+
+    for (const section of ['overview', 'day_strip', 'highlights', 'qotd', 'reflections', 'photos', 'day_lines', 'insights']) {
+      const page = sectionPages(section)[0]
+      const markup = renderToStaticMarkup(
+        createElement(BookPageContent, { page, theme: getTheme('cutesy-light') })
+      )
+      expect(markup).not.toContain('overflow-y-auto')
+      expect(markup).not.toContain('line-clamp-')
+    }
+  })
+
+  it('uses 0-100 completion rates and omits raw metric-key blocks from live overviews', () => {
+    const chapter: Chapter = {
+      id: 'ch_completion',
+      title: 'Completion',
+      startDate: '2026-11-01',
+      plannedEndDate: '2026-11-02',
+      status: 'open',
+      themeId: 'cutesy-light',
+      characterId: 'white-cat',
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const book = assembleBookFromLive({
+      chapter,
+      days: [{
+        date: '2026-11-01',
+        chapterId: chapter.id,
+        backfilled: false,
+        filledAt: 0,
+        updatedAt: 0,
+        tz: 'UTC',
+      }],
+      answers: [],
+      sections: [],
+      questions: [],
+      parts: [],
+      libraries: [],
+      items: [],
+      qotdEntries: [],
+      insights: [],
+      picks: [],
+      photos: [],
+      dayIdentifiers: { sticker: false, word: false, colour: false },
+    })
+    const overview = book.pages.find((page) => page.section === 'overview')!
+    const markup = renderToStaticMarkup(
+      createElement(BookPageContent, { page: overview, theme: getTheme('cutesy-light') })
+    )
+    expect((overview.data as { overviewStats: { completionRate: number } }).overviewStats.completionRate).toBe(50)
+    expect(markup).toContain('50%')
+    expect(markup).not.toContain('p_bath done avg n=')
   })
 })

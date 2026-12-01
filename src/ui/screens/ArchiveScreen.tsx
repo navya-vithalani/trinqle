@@ -20,6 +20,7 @@ import {
   LibraryRepository,
 } from '../../data/repositories'
 import { DAY_RATING_LABELS } from '../../core/colors'
+import { formatDateForUser } from '../../core/settings'
 import {
   searchArchive,
   type SearchSourceKind,
@@ -301,7 +302,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                     </h3>
                     <span className="text-xs text-[var(--color-ink-soft)] flex items-center gap-1">
                       <Calendar size={12} />
-                      {ch.startDate} to {ch.endDate || ch.plannedEndDate}
+                      {formatDateForUser(ch.startDate)} to {formatDateForUser(ch.endDate || ch.plannedEndDate)}
                     </span>
                   </div>
                   {(photoCountByChapter[ch.id] ?? 0) > 0 && (
@@ -387,7 +388,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-extrabold text-[var(--color-accent)] flex items-center gap-1">
                       <Calendar size={12} />
-                      {d.date}
+                      {formatDateForUser(d.date)}
                     </span>
                     {d.dayRating === 5 && (
                       <span className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 text-[10px] font-bold border border-amber-500/30">
@@ -568,7 +569,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[var(--color-accent)] flex items-center gap-1">
                       <Calendar size={12} />
-                      {dayRes.date || 'Chapter Record'}
+                      {dayRes.date ? formatDateForUser(dayRes.date) : 'Chapter Record'}
                     </span>
                     {dayRes.dayTitle && (
                       <span className="text-xs font-semibold text-[var(--color-ink)] truncate max-w-[200px]">

@@ -17,6 +17,7 @@ import { createSafetySnapshot } from '../../core/snapshots'
 import { exportFullBackupZip } from '../../core/fullBackup'
 import { exportChapterZip, downloadOrShareFile } from '../../core/export'
 import { SettingsRepository } from '../../data/repositories'
+import { formatDateForUser } from '../../core/settings'
 import { TextWidget } from '../widgets/TextWidget'
 
 interface ChapterGateProps {
@@ -318,7 +319,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
               <div className="p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border border-[var(--color-line)] text-left text-xs space-y-1.5 max-w-xs mx-auto">
                 <div className="flex justify-between">
                   <span className="text-[var(--color-ink-soft)]">Duration:</span>
-                  <span className="font-semibold">{chapter.startDate} to {chapter.plannedEndDate}</span>
+                  <span className="font-semibold">{formatDateForUser(chapter.startDate)} to {formatDateForUser(chapter.plannedEndDate)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[var(--color-ink-soft)]">Photos:</span>
