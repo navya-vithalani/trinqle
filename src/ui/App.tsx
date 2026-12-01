@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import type { TabId } from './types'
 import { Navbar } from './components/Navbar'
 import { PWAUpdateBanner } from './components/PWAUpdateBanner'
@@ -15,6 +15,7 @@ import { ReadingView } from './reading/ReadingView'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { CycleScreen } from './screens/CycleScreen'
 import { CyclePopupModal } from './cycle/CyclePopupModal'
+import { PinLockScreen } from './security/PinLockScreen'
 import {
   applyThemeById,
   applyArchiveTheme,
@@ -124,6 +125,8 @@ export const App: React.FC = () => {
     getInitialPeriodActionFromUrl
   )
   const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [isLocked, setIsLocked] = useState(false)
+  const bootLockResolved = useRef(false)
 
   // STOPGAP: Archive Mode State removed in Feature 19
   const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
@@ -134,6 +137,10 @@ export const App: React.FC = () => {
     try {
       const loaded = await loadAppSettings()
       setAppSettings(loaded)
+      if (!bootLockResolved.current) {
+        setIsLocked(Boolean(loaded.pinHash))
+        bootLockResolved.current = true
+      }
       applyThemeById(loaded.themeId)
     } catch {
       // Ignore DB read errors during early boot/SSR
@@ -160,6 +167,29 @@ export const App: React.FC = () => {
       void refreshSettings()
     })
   }, [refreshSettings])
+
+  useEffect(() => {
+    if (!settingsLoaded || !appSettings.pinHash) return
+    let hiddenAt: number | null = null
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      if (hiddenAt === null) return
+      const lockAfterMs = appSettings.pinLockMinutes * 60_000
+      if (appSettings.pinLockMinutes === 0 || Date.now() - hiddenAt >= lockAfterMs) {
+        setIsLocked(true)
+      }
+      hiddenAt = null
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('pagehide', handleVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('pagehide', handleVisibility)
+    }
+  }, [settingsLoaded, appSettings.pinHash, appSettings.pinLockMinutes])
 
   // Manage monochrome archive theme vs full-colour Home in archive mode
   useEffect(() => {
@@ -234,6 +264,10 @@ export const App: React.FC = () => {
         Loading…
       </div>
     )
+  }
+
+  if (isLocked && appSettings.pinHash) {
+    return <PinLockScreen settings={appSettings} onUnlock={() => setIsLocked(false)} />
   }
 
   return (

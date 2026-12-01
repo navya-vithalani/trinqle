@@ -107,7 +107,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   firstNightPromptShown: false,
   pinHash: null,
   pinSalt: null,
-  pinLockMinutes: 0,
+  pinLockMinutes: 1,
   pinFailCount: 0,
   pinLockedUntil: null,
   pinRecoveryQuestion: null,
@@ -566,7 +566,9 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),
     pinLockMinutes:
-      typeof map.get('pinLockMinutes') === 'number' ? (map.get('pinLockMinutes') as number) : 0,
+      typeof map.get('pinLockMinutes') === 'number'
+        ? (map.get('pinLockMinutes') as number)
+        : DEFAULT_APP_SETTINGS.pinLockMinutes,
     pinFailCount:
       typeof map.get('pinFailCount') === 'number' ? (map.get('pinFailCount') as number) : 0,
     pinLockedUntil: asNullableNumber(map.get('pinLockedUntil'), null),

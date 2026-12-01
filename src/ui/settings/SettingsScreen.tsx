@@ -8,6 +8,7 @@ import { ModulesSettingsCard } from './ModulesSettingsCard'
 import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
+import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
 
 interface SettingsScreenProps {
@@ -63,6 +64,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
+          <PrivacySettingsCard showToast={showToast} />
           <AboutPrivacyCard />
           {isDevToolsEnabled() && (
             <DevToolsCard
