@@ -1,5 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  horizontalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
   ArrowLeft,
   ArrowRight,
   BookMarked,
@@ -7,13 +23,18 @@ import {
   ChevronLeft,
   ChevronRight,
   ImagePlus,
+  Palette,
   Plus,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
-import { getAllCharacters } from '../../characters/registry'
-import { getAllThemes } from '../../themes/registry'
+import {
+  getAllCharacters,
+  getCharacter,
+  getCharacterOfTheMonth,
+} from '../../characters/registry'
+import { getAllThemes, getTheme } from '../../themes/registry'
 import { compressPhoto } from '../../core/photoCompression'
 import {
   BOOK_OVERVIEW_STAT_OPTIONS,
@@ -27,7 +48,7 @@ import {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS } from '../../core/limits'
 import { formatDate } from '../../core/logicalDay'
-import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/settings'
+import { formatDateForUser } from '../../core/settings'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -43,7 +64,6 @@ import {
   type BookSectionKind,
   type Chapter,
   type ChapterPhoto,
-  type ChapterQuote,
   type Day,
   type Insight,
   type QotdEntry,
@@ -87,6 +107,52 @@ const ALL_DELETABLE_BODY_SECTIONS: BookSectionKind[] = DEFAULT_CHAPTER_BOOK_PAGE
 
 const REFLECTION_PRESETS = ['Long-term goal', 'Philosophy', 'What I learned']
 
+interface SortablePageTabProps {
+  section: BookSectionKind
+  label: string
+  active: boolean
+  onSelect: () => void
+}
+
+const SortablePageTab: React.FC<SortablePageTabProps> = ({
+  section,
+  label,
+  active,
+  onSelect,
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: section,
+  })
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : 1,
+    zIndex: isDragging ? 10 : undefined,
+  }
+
+  return (
+    <button
+      ref={setNodeRef}
+      style={style}
+      type="button"
+      aria-selected={active}
+      onClick={onSelect}
+      {...attributes}
+      {...listeners}
+      role="tab"
+      className={`touch-manipulation px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors select-none ${
+        isDragging ? 'scale-105 shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
+      } ${
+        active
+          ? 'bg-[var(--color-accent)] text-white'
+          : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
+      }`}
+    >
+      {label}
+    </button>
+  )
+}
+
 export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   isOpen,
   chapterId,
@@ -98,7 +164,6 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   onSaved,
   onClose,
 }) => {
-  const [storedUserName, setStoredUserName] = useState('')
   const [step, setStep] = useState<1 | 2>(initialStep)
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [days, setDays] = useState<Day[]>([])
@@ -111,22 +176,28 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const [activeTab, setActiveTab] = useState<BookSectionKind>(initialTab || 'highlights')
   const [pickerKind, setPickerKind] = useState<StorybookPickerKind | null>(null)
   const [addPageMenuOpen, setAddPageMenuOpen] = useState(false)
+  const [themePickerOpen, setThemePickerOpen] = useState(false)
+  const [draftThemeId, setDraftThemeId] = useState('warm-paper')
+  const [charPickerOpen, setCharPickerOpen] = useState(false)
+  const [draftCharId, setDraftCharId] = useState('fox')
 
-  // Opening quote composer (when an existing chapter lacks one)
-  const [quoteName, setQuoteName] = useState('')
-  const [openingQuoteDraft, setOpeningQuoteDraft] = useState('')
   const [newReflTitle, setNewReflTitle] = useState('')
   const [newReflText, setNewReflText] = useState('')
 
   const allThemes = useMemo(() => getAllThemes(), [])
   const allCharacters = useMemo(() => getAllCharacters(), [])
+  const featuredCharId = useMemo(() => getCharacterOfTheMonth().id, [])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
+  )
 
   const loadAll = useCallback(async () => {
     if (!isOpen || !chapterId) return
     const chapterRepo = new ChapterRepository()
-    const [ch, settings, allDays, allQotd, allCharts, chPicks, chPhotos, runs] = await Promise.all([
+    const [ch, allDays, allQotd, allCharts, chPicks, chPhotos, runs] = await Promise.all([
       chapterRepo.getChapterById(chapterId),
-      loadAppSettings(),
       new DayRepository().getAllDays(),
       new QotdRepository().getAll(),
       new SavedChartRepository().getAll(),
@@ -146,8 +217,6 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
     setSavedCharts(allCharts)
     setPicks(chPicks)
     setPhotos(chPhotos)
-    setStoredUserName(settings.userName || '')
-    setQuoteName(settings.userName || '')
   }, [chapterId, isOpen])
 
   useEffect(() => {
@@ -168,13 +237,28 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const activeBodyPages: BookSectionKind[] = (
     chapter.bookPageList || [...DEFAULT_CHAPTER_BOOK_PAGE_LIST]
   ).filter((s) => s !== 'cover' && s !== 'overview' && s !== 'back_cover')
-  const visibleTabs: BookSectionKind[] = [...activeBodyPages, 'back_cover']
+  const visibleTabs: BookSectionKind[] = activeBodyPages
   const currentTab: BookSectionKind = visibleTabs.includes(activeTab)
     ? activeTab
-    : visibleTabs[0]
+    : visibleTabs[0] || 'highlights'
   const deletedBodyPages = ALL_DELETABLE_BODY_SECTIONS.filter(
     (section) => !activeBodyPages.includes(section)
   )
+  const activeBookTheme = getTheme(chapter.bookThemeId || chapter.themeId)
+  const activeChar = getCharacter(chapter.characterId)
+
+  const handlePageDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = activeBodyPages.indexOf(active.id as BookSectionKind)
+    const newIndex = activeBodyPages.indexOf(over.id as BookSectionKind)
+    if (oldIndex < 0 || newIndex < 0) return
+    const reordered = arrayMove(activeBodyPages, oldIndex, newIndex)
+    await persistChapter({
+      ...chapter,
+      bookPageList: ['cover', 'overview', ...reordered, 'back_cover'],
+    })
+  }
 
   const overviewStatKeys: BookOverviewStatKey[] =
     chapter.overviewStatKeys || [...DEFAULT_OVERVIEW_STAT_KEYS]
@@ -240,7 +324,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
       ...chapter,
       bookPageList: ['cover', 'overview', ...nextBody, 'back_cover'],
     })
-    setActiveTab(nextBody[0] || 'back_cover')
+    if (nextBody[0]) setActiveTab(nextBody[0])
   }
 
   const addBackTab = async (section: BookSectionKind) => {
@@ -346,23 +430,6 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
     )
     setChapter({ ...chapter, reflections: nextRefl })
     onSaved?.()
-  }
-
-  const saveImmutableOpeningQuote = async () => {
-    const clean = openingQuoteDraft.trim().slice(0, 200)
-    const author = quoteName.trim() || storedUserName.trim()
-    if (!clean || !author) return
-    if (author !== storedUserName.trim()) {
-      await saveAppSetting('userName', author)
-      setStoredUserName(author)
-    }
-    const quote: ChapterQuote = {
-      text: clean,
-      name: author,
-      date: todayLogicalDate,
-    }
-    await persistChapter({ ...chapter, openingQuote: quote })
-    setOpeningQuoteDraft('')
   }
 
   const activePicks = picks.filter((p) => !p.deletedAt)
@@ -567,54 +634,82 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[var(--color-ink)]">Character</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {allCharacters.map((char) => {
-                    const active = chapter.characterId === char.id
-                    return (
-                      <button
-                        key={char.id}
-                        type="button"
-                        onClick={() => void persistChapter({ ...chapter, characterId: char.id })}
-                        className={`p-2 rounded-xl border-2 text-left text-xs font-bold transition-colors ${
-                          active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-[var(--color-ink)]'
-                            : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                        }`}
-                      >
-                        {char.name}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-[var(--color-ink)]">
-                  Book Theme
+                  Book Theme &amp; Companion
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {allThemes.map((t) => {
-                    const active = (chapter.bookThemeId || chapter.themeId) === t.id
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => void persistChapter({ ...chapter, bookThemeId: t.id })}
-                        className={`p-2 rounded-xl border-2 flex items-center gap-2 text-xs font-bold ${
-                          active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-[var(--color-ink)]'
-                            : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                        }`}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    aria-label={`Change book theme (${activeBookTheme.name})`}
+                    onClick={() => {
+                      setDraftThemeId(activeBookTheme.id)
+                      setThemePickerOpen(true)
+                    }}
+                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all active:scale-[0.98]"
+                    style={{
+                      backgroundColor: activeBookTheme.tokens.color.surface,
+                      color: activeBookTheme.tokens.color.ink,
+                    }}
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-70 inline-flex items-center gap-1">
+                      <Palette size={11} />
+                      Book Theme
+                    </span>
+                    <div className="space-y-1.5">
+                      <div
+                        className="h-5 rounded-md border flex items-center gap-1.5 px-1.5"
+                        style={{
+                          backgroundColor: activeBookTheme.tokens.color.bg,
+                          borderColor: activeBookTheme.tokens.color.line,
+                        }}
+                        aria-hidden="true"
                       >
                         <span
-                          className="w-4 h-4 rounded-full border border-black/15 shrink-0"
-                          style={{ backgroundColor: t.tokens.color.accent }}
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: activeBookTheme.tokens.color.accent }}
                         />
-                        <span className="truncate">{t.name}</span>
-                      </button>
-                    )
-                  })}
+                        <span
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: activeBookTheme.tokens.color.accent2 }}
+                        />
+                        <span
+                          className="w-5 h-1.5 rounded-full ml-auto opacity-75"
+                          style={{ backgroundColor: activeBookTheme.tokens.color.ink }}
+                        />
+                      </div>
+                      <span className="text-xs font-bold block truncate">{activeBookTheme.name}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={`Change companion (${activeChar.name})`}
+                    onClick={() => {
+                      setDraftCharId(activeChar.id)
+                      setCharPickerOpen(true)
+                    }}
+                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all active:scale-[0.98]"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] inline-flex items-center gap-1">
+                      <Sparkles size={11} className="text-[var(--color-accent)]" />
+                      Companion
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <img
+                        src={activeChar.svg}
+                        alt={activeChar.name}
+                        className="w-10 h-10 object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[var(--color-ink)] block truncate">
+                          {activeChar.name}
+                        </span>
+                        <span className="text-[10px] text-[var(--color-ink-soft)] block">
+                          Tap to change
+                        </span>
+                      </div>
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -682,44 +777,42 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
             </>
           ) : (
             <>
-              {/* Horizontal Page Tabs */}
+              {/* Horizontal Page Tabs (long-press to drag-reorder) */}
               <div className="space-y-2">
-                <div
-                  role="tablist"
-                  aria-label="Storybook pages"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={(event) => void handlePageDragEnd(event)}
                 >
-                  {visibleTabs.map((section) => {
-                    const active = currentTab === section
-                    return (
-                      <button
-                        key={section}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setActiveTab(section)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors ${
-                          active
-                            ? 'bg-[var(--color-accent)] text-white'
-                            : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                        }`}
-                      >
-                        {SECTION_LABELS[section]}
-                      </button>
-                    )
-                  })}
+                  <div
+                    role="tablist"
+                    aria-label="Storybook pages"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                  >
+                    <SortableContext items={visibleTabs} strategy={horizontalListSortingStrategy}>
+                      {visibleTabs.map((section) => (
+                        <SortablePageTab
+                          key={section}
+                          section={section}
+                          label={SECTION_LABELS[section]}
+                          active={currentTab === section}
+                          onSelect={() => setActiveTab(section)}
+                        />
+                      ))}
+                    </SortableContext>
 
-                  {deletedBodyPages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setAddPageMenuOpen((prev) => !prev)}
-                      className="px-2.5 py-1.5 rounded-full border border-dashed border-[var(--color-accent)] text-[11px] font-bold text-[var(--color-accent)] shrink-0 inline-flex items-center gap-1"
-                    >
-                      <Plus size={12} />
-                      <span>Add page</span>
-                    </button>
-                  )}
-                </div>
+                    {deletedBodyPages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAddPageMenuOpen((prev) => !prev)}
+                        className="px-2.5 py-1.5 rounded-full border border-dashed border-[var(--color-accent)] text-[11px] font-bold text-[var(--color-accent)] shrink-0 inline-flex items-center gap-1"
+                      >
+                        <Plus size={12} />
+                        <span>Add page</span>
+                      </button>
+                    )}
+                  </div>
+                </DndContext>
 
                 {addPageMenuOpen && deletedBodyPages.length > 0 && (
                   <div className="p-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] flex flex-wrap gap-1.5">
@@ -736,7 +829,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                   </div>
                 )}
 
-                {currentTab !== 'back_cover' && (
+                {visibleTabs.length > 0 && (
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] text-[11px]">
                     <div className="flex items-center gap-1">
                       <button
@@ -757,7 +850,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       >
                         <ChevronRight size={14} />
                       </button>
-                      <span className="font-semibold text-[var(--color-ink-soft)]">Reorder</span>
+                      <span className="font-semibold text-[var(--color-ink-soft)]">
+                        Hold &amp; drag tabs to reorder
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -919,74 +1014,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 </div>
               )}
 
-              {currentTab === 'back_cover' && (
-                <div className="space-y-3">
-                  <div className="p-3.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] space-y-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] block">
-                      Opening line
-                    </span>
-                    {chapter.openingQuote ? (
-                      <blockquote className="space-y-1">
-                        <p className="text-xs italic text-[var(--color-ink)]">
-                          &ldquo;{chapter.openingQuote.text}&rdquo;
-                        </p>
-                        <footer className="text-[10px] text-[var(--color-ink-soft)]">
-                          — {chapter.openingQuote.name},{' '}
-                          {formatDateForUser(chapter.openingQuote.date, { includeYear: false })} (locked)
-                        </footer>
-                      </blockquote>
-                    ) : (
-                      <div className="space-y-2">
-                        <p className="text-[11px] text-[var(--color-ink-soft)]">
-                          Write one line about what you expect from this chapter. It cannot be edited after saving.
-                        </p>
-                        {!storedUserName.trim() && (
-                          <input
-                            type="text"
-                            maxLength={40}
-                            value={quoteName}
-                            onChange={(e) => setQuoteName(e.target.value)}
-                            placeholder="Your name for quote attribution..."
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs"
-                          />
-                        )}
-                        <input
-                          type="text"
-                          maxLength={200}
-                          value={openingQuoteDraft}
-                          onChange={(e) => setOpeningQuoteDraft(e.target.value)}
-                          placeholder="One line (up to 200 chars)..."
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={
-                            !openingQuoteDraft.trim() ||
-                            !(quoteName.trim() || storedUserName.trim())
-                          }
-                          onClick={() => void saveImmutableOpeningQuote()}
-                          className="px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold disabled:opacity-40"
-                        >
-                          Save opening line
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] block">
-                      Closing line
-                    </span>
-                    {chapter.closingQuote ? (
-                      <p className="text-xs italic text-[var(--color-ink)]">
-                        &ldquo;{chapter.closingQuote.text}&rdquo; — {chapter.closingQuote.name}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-[var(--color-ink-soft)]">
-                        You&apos;ll write your closing line at the end of the Closing Ceremony.
-                      </p>
-                    )}
-                  </div>
+              {visibleTabs.length === 0 && (
+                <div className="p-4 rounded-2xl border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-center text-xs text-[var(--color-ink-soft)]">
+                  All body pages have been removed. Use <strong>Add page</strong> above to add sections back.
                 </div>
               )}
             </>
@@ -1051,6 +1081,177 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
           }}
           onClose={() => setPickerKind(null)}
         />
+      )}
+
+      {themePickerOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose Book Theme"
+        >
+          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[82vh] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Book Theme</h3>
+              <button
+                type="button"
+                aria-label="Close book theme picker"
+                onClick={() => setThemePickerOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-2 gap-2.5 overflow-y-auto">
+              {allThemes.map((t) => {
+                const isSelected = draftThemeId === t.id
+                const { bg, surface, ink, accent, accent2, line } = t.tokens.color
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setDraftThemeId(t.id)}
+                    className={`p-2.5 rounded-[var(--radius-m)] border-2 text-left transition-all flex flex-col gap-2 active:scale-[0.98] ${
+                      isSelected
+                        ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/25'
+                        : 'border-[var(--color-line)]'
+                    }`}
+                    style={{ backgroundColor: surface, color: ink }}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold truncate">{t.name}</span>
+                      {isSelected && (
+                        <span
+                          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-white"
+                          style={{ backgroundColor: accent }}
+                        >
+                          <Check size={10} />
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className="h-5 rounded-md border flex items-center gap-1 px-1.5"
+                      style={{ backgroundColor: bg, borderColor: line }}
+                      aria-hidden="true"
+                    >
+                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: accent }} />
+                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: accent2 }} />
+                      <span
+                        className="w-6 h-1.5 rounded-full ml-auto opacity-75"
+                        style={{ backgroundColor: ink }}
+                      />
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setThemePickerOpen(false)}
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void persistChapter({ ...chapter, bookThemeId: draftThemeId })
+                  setThemePickerOpen(false)
+                }}
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+              >
+                <Check size={14} />
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {charPickerOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose Companion"
+        >
+          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[82vh] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Companion</h3>
+              <button
+                type="button"
+                aria-label="Close companion picker"
+                onClick={() => setCharPickerOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-3 gap-2.5 overflow-y-auto">
+              {allCharacters.map((char) => {
+                const isSelected = draftCharId === char.id
+                const isFeatured = featuredCharId === char.id
+                return (
+                  <button
+                    key={char.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setDraftCharId(char.id)}
+                    className={`flex flex-col items-center p-2.5 rounded-[var(--radius-m)] border-2 transition-all relative ${
+                      isSelected
+                        ? 'border-[var(--color-accent)] bg-[var(--color-bg)] shadow-xs font-bold ring-2 ring-[var(--color-accent)]/25'
+                        : 'border-[var(--color-line)] bg-[var(--color-surface)] hover:border-[var(--color-ink-soft)]'
+                    }`}
+                  >
+                    {isFeatured && (
+                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                        Featured
+                      </span>
+                    )}
+                    {char.hasMultiView && (
+                      <span className="absolute -top-1.5 -left-1 px-1.5 py-0.2 rounded-full bg-[var(--color-accent)] text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                        2 Views
+                      </span>
+                    )}
+                    <img src={char.svg} alt={char.name} className="w-12 h-12 object-contain mb-1.5" />
+                    <span className="text-xs font-semibold text-[var(--color-ink)] text-center line-clamp-1">
+                      {char.name}
+                    </span>
+                    <span className="text-[9px] text-[var(--color-ink-soft)] text-center">
+                      {char.hasMultiView ? 'Front + Side' : `${char.limbs} limbs`}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCharPickerOpen(false)}
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void persistChapter({ ...chapter, characterId: draftCharId })
+                  setCharPickerOpen(false)
+                }}
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+              >
+                <Check size={14} />
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

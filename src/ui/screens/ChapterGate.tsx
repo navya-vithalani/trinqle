@@ -31,8 +31,9 @@ import {
   getPlannedEndBounds,
   isPlannedEndDateValid,
 } from '../../core/chapters'
-import { downloadOrShareFile, exportChapterZip } from '../../core/export'
+import { downloadOrShareFile } from '../../core/export'
 import { exportFullBackupZip } from '../../core/fullBackup'
+import { BookExportActions } from '../book/BookExportActions'
 import { addDays, formatDate } from '../../core/logicalDay'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
 import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/settings'
@@ -998,7 +999,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   <span>Chapter Frozen &amp; Preserved</span>
                 </h2>
                 <p className="text-xs text-[var(--color-ink-soft)]">
-                  Download a backup before starting your next chapter. HTML and PDF Storybook exports will unlock in Feature 18.
+                  Download your keepsake Storybook (HTML or PDF), Chapter ZIP, or a full device backup before starting your next chapter.
                 </p>
               </div>
 
@@ -1022,20 +1023,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   <Download size={14} />
                   <span>Download Full Backup ZIP</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const { filename, blob } = await exportChapterZip(closedChapter.id)
-                    const outcome = await downloadOrShareFile(filename, blob)
-                    if (outcome !== 'cancelled') {
-                      setExportMessage('Chapter import pack ZIP saved.')
-                    }
-                  }}
-                  className="w-full py-2.5 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] flex items-center justify-center gap-1.5"
-                >
-                  <Download size={14} />
-                  <span>Download Chapter ZIP</span>
-                </button>
+                <BookExportActions
+                  chapterId={closedChapter.id}
+                  onStatusMessage={setExportMessage}
+                />
               </div>
 
               <button

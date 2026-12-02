@@ -18,7 +18,9 @@ import { buildDailyMetricsTable } from './metrics'
 import { sanitizeSvg } from '../characters/sanitizer'
 import { formatDateForUser } from './settings'
 
-export const CHAPTER_ZIP_FORMAT_VERSION = 2
+export const CHAPTER_ZIP_FORMAT_VERSION = 3
+
+const SUPPORTED_CHAPTER_ZIP_VERSIONS = new Set([2, CHAPTER_ZIP_FORMAT_VERSION])
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024
@@ -363,9 +365,9 @@ export async function inspectChapterZip(zipData: Uint8Array): Promise<ChapterZip
   if (manifest.kind !== 'chapter' && manifest.kind !== 'backup') {
     throw new Error(`Invalid chapter archive kind: ${String(manifest.kind)}`)
   }
-  if (manifest.formatVersion !== CHAPTER_ZIP_FORMAT_VERSION) {
+  if (!SUPPORTED_CHAPTER_ZIP_VERSIONS.has(manifest.formatVersion)) {
     throw new Error(
-      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle v2 requires formatVersion ${CHAPTER_ZIP_FORMAT_VERSION}.`
+      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle requires formatVersion 2 or ${CHAPTER_ZIP_FORMAT_VERSION}.`
     )
   }
 
@@ -431,9 +433,9 @@ export async function importChapterZip(
   if (manifest.kind !== 'chapter' && manifest.kind !== 'backup') {
     throw new Error(`Invalid archive kind: ${String(manifest.kind)}`)
   }
-  if (manifest.formatVersion !== CHAPTER_ZIP_FORMAT_VERSION) {
+  if (!SUPPORTED_CHAPTER_ZIP_VERSIONS.has(manifest.formatVersion)) {
     throw new Error(
-      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle v2 requires formatVersion ${CHAPTER_ZIP_FORMAT_VERSION}.`
+      `Unsupported chapter archive formatVersion (${manifest.formatVersion}); Trinqle requires formatVersion 2 or ${CHAPTER_ZIP_FORMAT_VERSION}.`
     )
   }
 
@@ -558,6 +560,15 @@ export async function importChapterZip(
     }
   }
 
+  const restoredChapter: Chapter =
+    manifest.kind === 'chapter' || parsedFrozen !== null
+      ? {
+          ...chapter,
+          status: 'closed',
+          endDate: chapter.endDate || chapter.plannedEndDate,
+        }
+      : chapter
+
   await db.runBypassingClosedGuard(() =>
     db.transaction(
       'rw',
@@ -578,7 +589,7 @@ export async function importChapterZip(
         db.chapterFrozen,
       ],
       async () => {
-        await db.chapters.put(chapter)
+        await db.chapters.put(restoredChapter)
 
         if (days.length > 0) {
           await db.days.bulkPut(days)
@@ -658,7 +669,7 @@ export async function importChapterZip(
   )
 
   return {
-    chapter,
+    chapter: restoredChapter,
     daysCount: days.length,
     answersCount: answers.length,
   }

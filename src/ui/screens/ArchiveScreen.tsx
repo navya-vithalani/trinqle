@@ -5,7 +5,6 @@ import {
   Search,
   Award,
   Star,
-  Download,
   Upload,
   ChevronRight,
   RefreshCw,
@@ -26,7 +25,7 @@ import {
   type SearchSourceKind,
   type DaySearchResult,
 } from '../../core/search'
-import { exportChapterZip, downloadOrShareFile } from '../../core/export'
+import { BookExportActions } from '../book/BookExportActions'
 import { ImportDialog } from '../dialogs/ImportDialog'
 
 interface ArchiveScreenProps {
@@ -183,16 +182,6 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     chapters,
   ])
 
-  const handleExportZip = async (chapter: Chapter) => {
-    try {
-      const { filename, blob } = await exportChapterZip(chapter.id)
-      await downloadOrShareFile(filename, blob)
-      showToast('Chapter zip exported successfully')
-    } catch {
-      showToast('Failed to export chapter zip')
-    }
-  }
-
   const handleZipFileDrop = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -318,24 +307,21 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                   </p>
                 )}
 
-                <div className="flex items-center gap-2 pt-1 border-t border-[var(--color-line)]/50">
+                <div className="space-y-2 pt-2 border-t border-[var(--color-line)]/50">
                   <button
                     type="button"
                     onClick={() => onSelectArchiveChapter?.(ch)}
-                    className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-98 transition-all"
+                    className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-98 transition-all"
                   >
                     <Eye size={14} />
                     <span>View in Archive Mode</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleExportZip(ch)}
-                    title="Export Chapter ZIP"
-                    className="p-2 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] hover:border-[var(--color-accent)] transition-colors"
-                  >
-                    <Download size={16} />
-                  </button>
+                  <BookExportActions
+                    chapterId={ch.id}
+                    compact
+                    onStatusMessage={showToast}
+                  />
                 </div>
               </div>
             ))

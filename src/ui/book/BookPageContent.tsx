@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Calendar, Sparkles, GitCompare, MessageCircleHeart } from 'lucide-react'
+import { Calendar, Sparkles, GitCompare, MessageCircleHeart, Maximize2, Minimize2 } from 'lucide-react'
 import type { BookRenderedPage, BookTextChunk } from '../../core/book'
 import type { Theme } from '../../themes/types'
 import { getCharacter } from '../../characters/registry'
@@ -38,6 +38,7 @@ export const BookMascot: React.FC<BookMascotProps> = ({
   sizeClass = 'w-24 h-24',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<ReturnType<typeof initCharacterAnimator> | null>(null)
   const character = getCharacter(characterId)
   const [svgMarkup, setSvgMarkup] = useState<string>('')
 
@@ -64,20 +65,31 @@ export const BookMascot: React.FC<BookMascotProps> = ({
     const controls = initCharacterAnimator(el, {
       characterId: character.id,
     })
+    controlsRef.current = controls
     if (!reducedMotion) {
       controls.playClip('sparkle')
     }
     return () => {
+      controlsRef.current = null
       controls.destroy()
       el.innerHTML = ''
     }
   }, [character.id, svgMarkup, reducedMotion])
 
+  const triggerReaction = () => {
+    if (reducedMotion) return
+    controlsRef.current?.playClip('sparkle')
+  }
+
   return (
     <div
       ref={containerRef}
       aria-label={character.name}
-      className={`${sizeClass} mx-auto flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full`}
+      onMouseEnter={triggerReaction}
+      onClick={triggerReaction}
+      className={`${sizeClass} mx-auto flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full ${
+        reducedMotion ? '' : 'cursor-pointer transition-transform hover:scale-105 active:scale-95'
+      }`}
     />
   )
 }
@@ -105,6 +117,7 @@ interface BookPageContentProps {
   theme: Theme
   chartDataset?: ChartDatasetInput
   reducedMotion?: boolean
+  interactive?: boolean
 }
 
 export const BookPageContent: React.FC<BookPageContentProps> = ({
@@ -112,6 +125,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
   theme,
   chartDataset,
   reducedMotion = false,
+  interactive = false,
 }) => {
   const skin = theme.book!
   const ink = theme.tokens.color.ink
@@ -358,7 +372,9 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
 
       <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-3">
         {page.section === 'overview' && <OverviewBody page={page} theme={theme} reducedMotion={reducedMotion} />}
-        {page.section === 'day_strip' && <DayStripBody page={page} inkSoft={inkSoft} accent={accent} />}
+        {page.section === 'day_strip' && (
+          <DayStripBody page={page} inkSoft={inkSoft} accent={accent} interactive={interactive} />
+        )}
         {(page.section === 'highlights' ||
           page.section === 'qotd' ||
           page.section === 'reflections') && (
@@ -366,7 +382,13 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         )}
         {page.section === 'photos' && <PhotosBody page={page} inkSoft={inkSoft} />}
         {page.section === 'charts' && (
-          <ChartsBody page={page} chartDataset={chartDataset} accent={accent} inkSoft={inkSoft} />
+          <ChartsBody
+            page={page}
+            chartDataset={chartDataset}
+            accent={accent}
+            inkSoft={inkSoft}
+            interactive={interactive}
+          />
         )}
         {page.section === 'day_lines' && <DayLinesBody page={page} accent={accent} inkSoft={inkSoft} />}
         {page.section === 'insights' && <InsightsBody page={page} accent={accent} inkSoft={inkSoft} />}
@@ -513,33 +535,36 @@ const DayStripBody: React.FC<{
   page: BookRenderedPage
   inkSoft: string
   accent: string
-}> = ({ page, inkSoft, accent }) => {
+  interactive?: boolean
+}> = ({ page, inkSoft, accent, interactive = false }) => {
   const { dayStrip } = page.data as { dayStrip: FrozenDayIdentifierStrip[] }
   return (
-    <div className="grid grid-cols-2 gap-1.5">
+    <div className="grid grid-cols-4 gap-1">
       {dayStrip.map((tile) => {
         const sticker = tile.stickerId ? getStickerById(tile.stickerId) : undefined
         const swatch = getColorSwatch(tile.colorKey)
         return (
           <div
             key={tile.date}
-            className="min-h-[76px] p-1.5 rounded-lg border border-black/10 bg-black/[0.03] flex flex-col items-center gap-0.5 text-center"
+            className={`min-h-[44px] p-1 rounded-md border border-black/10 bg-black/[0.03] flex flex-col items-center justify-center gap-0.5 text-center ${
+              interactive ? 'transition-transform hover:-translate-y-0.5 hover:bg-black/[0.06]' : ''
+            }`}
           >
-            <span className="text-[9px] font-bold" style={{ color: inkSoft }}>
+            <span className="text-[8px] font-bold leading-none" style={{ color: inkSoft }}>
               {formatDateForUser(tile.date, { includeYear: false })}
             </span>
             {swatch && (
               <span
-                className="w-full h-1.5 rounded-full"
+                className="w-full h-1 rounded-full"
                 style={{ backgroundColor: swatch.hex }}
               />
             )}
             {sticker && (
-              <img src={sticker.url} alt={sticker.name} className="w-5 h-5 object-contain" />
+              <img src={sticker.url} alt={sticker.name} className="w-4 h-4 object-contain" />
             )}
             {tile.wordText && (
               <span
-                className="text-[9px] font-semibold max-w-full break-words"
+                className="text-[8px] font-semibold max-w-full leading-tight break-words"
                 style={{ color: accent }}
               >
                 {tile.wordText}
@@ -615,10 +640,12 @@ const ChartsBody: React.FC<{
   chartDataset?: ChartDatasetInput
   accent: string
   inkSoft: string
-}> = ({ page, chartDataset, accent, inkSoft }) => {
+  interactive?: boolean
+}> = ({ page, chartDataset, accent, inkSoft, interactive = false }) => {
   const { charts } = page.data as {
     charts: Array<{ id: string; title: string; data: unknown }>
   }
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const compiledList = useMemo(() => {
     return charts.map((c) => {
@@ -648,25 +675,45 @@ const ChartsBody: React.FC<{
   }, [charts, chartDataset])
 
   return (
-    <div className="space-y-3">
-      {compiledList.map((entry) => (
-        <div key={entry.id} className="p-2.5 rounded-xl bg-black/[0.04] space-y-1.5">
-          <div className="text-[11px] font-bold" style={{ color: accent }}>
-            {entry.model?.title || entry.title}
-          </div>
-          {entry.model ? (
-            <div className="pointer-events-none">
-              <ChartRenderer model={entry.model} />
+    <div className="space-y-2">
+      {compiledList.map((entry) => {
+        const isExpanded = interactive && expandedId === entry.id
+        return (
+          <div
+            key={entry.id}
+            className={`p-2 rounded-xl bg-black/[0.04] space-y-1 ${
+              interactive ? 'transition-all hover:bg-black/[0.07]' : ''
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-bold truncate" style={{ color: accent }}>
+                {entry.model?.title || entry.title}
+              </div>
+              {interactive && entry.model && (
+                <button
+                  type="button"
+                  aria-label={isExpanded ? 'Collapse chart' : 'Expand chart'}
+                  onClick={() => setExpandedId((prev) => (prev === entry.id ? null : entry.id))}
+                  className="p-1 rounded hover:bg-black/10 opacity-75 hover:opacity-100 shrink-0"
+                >
+                  {isExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+                </button>
+              )}
             </div>
-          ) : entry.snapshot ? (
-            <LegacyFrozenChart model={entry.snapshot} inkSoft={inkSoft} />
-          ) : (
-            <p className="text-[11px]" style={{ color: inkSoft }}>
-              Saved snapshot chart ({entry.title})
-            </p>
-          )}
-        </div>
-      ))}
+            {entry.model ? (
+              <div className={interactive ? '' : 'pointer-events-none'}>
+                <ChartRenderer model={entry.model} expanded={isExpanded} />
+              </div>
+            ) : entry.snapshot ? (
+              <LegacyFrozenChart model={entry.snapshot} inkSoft={inkSoft} />
+            ) : (
+              <p className="text-[11px]" style={{ color: inkSoft }}>
+                Saved snapshot chart ({entry.title})
+              </p>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -1,0 +1,972 @@
+import type { BookRenderedPage, BookTextChunk } from './book'
+import { compileChartSpec, type ChartDatasetInput, type CompiledChartModel } from './charts/compiler'
+import { loadChapterExportPayload, type ChapterExportPayload } from './bookChapterData'
+import { buildEmbeddedThemeFontCss } from './exportFonts'
+import { formatDateForUser } from './settings'
+import type {
+  BookOverviewStatKey,
+  ChapterFrozen,
+  ChapterPhoto,
+  DayRating,
+  FrozenChartModel,
+  FrozenDayIdentifierStrip,
+  FrozenDayLine,
+  FrozenFormDiffItem,
+  Insight,
+} from '../data/types'
+import { DAY_RATING_LABELS, getColorSwatch } from './colors'
+
+interface OverviewPageData {
+  summary?: string
+  daysPerRating: Record<DayRating, number>
+  overviewStats: ChapterFrozen['overviewStats']
+  selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
+}
+
+function renderChunksHtml(chunks: BookTextChunk[]): string {
+  return chunks
+    .map(
+      (c) => `<div class="entry-card">
+        ${
+          c.heading || c.meta
+            ? `<div class="entry-meta">${escapeHtml(c.heading || '')}${
+                c.meta ? ` · ${escapeHtml(c.meta)}` : ''
+              }${c.isContinuation ? ' (cont.)' : ''}</div>`
+            : ''
+        }
+        <p class="entry-text">${escapeHtml(c.text)}</p>
+      </div>`
+    )
+    .join('')
+}
+
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function serializeForInlineScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+}
+
+function isCompiledChartModel(value: unknown): value is CompiledChartModel {
+  if (!value || typeof value !== 'object') return false
+  const c = value as { kind?: unknown; title?: unknown; spec?: unknown }
+  return (
+    typeof c.title === 'string' &&
+    typeof c.spec === 'object' &&
+    c.spec !== null &&
+    [
+      'yesno_heatmap',
+      'scale_number_series',
+      'text_heatmap',
+      'library_part',
+      'library_item',
+      'polar_clock',
+      'day_lines',
+      'timerange_part',
+      'custom_xy',
+    ].includes(String(c.kind))
+  )
+}
+
+function renderCompiledChartSvg(model: CompiledChartModel, accent: string, accent2: string): string {
+  if (model.kind === 'scale_number_series') {
+    const finite = model.points.filter((p) => typeof p.value === 'number' && !p.isMissing && !p.isUnreachable)
+    if (finite.length === 0) {
+      return '<p class="muted small">No numeric readings in this chapter window.</p>'
+    }
+    const vals = finite.map((p) => p.value as number)
+    const min = Math.min(...vals)
+    const max = Math.max(...vals)
+    const span = max - min || 1
+    const coords = finite.map((p, idx) => {
+      const val = p.value as number
+      const x = Math.round(16 + (idx / Math.max(1, finite.length - 1)) * 268)
+      const y = Math.round(74 - ((val - min) / span) * 58)
+      return { label: formatDateForUser(p.date, { includeYear: false }), value: val, x, y }
+    })
+    const polyline = coords.map((c) => `${c.x},${c.y}`).join(' ')
+    const dots = coords
+      .map(
+        (c) =>
+          `<circle cx="${c.x}" cy="${c.y}" r="3.6" fill="${escapeHtml(accent)}" stroke="#ffffff" stroke-width="1.2" class="chart-dot" tabindex="0" data-tip="${escapeHtml(
+            `${c.label}: ${Math.round(c.value * 100) / 100}`
+          )}" />`
+      )
+      .join('')
+    return `<svg viewBox="0 0 300 92" class="chart-svg" role="img" aria-label="${escapeHtml(model.title)}">
+      <line x1="16" y1="74" x2="284" y2="74" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />
+      <polyline points="${polyline}" fill="none" stroke="${escapeHtml(accent)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+      ${dots}
+    </svg>`
+  }
+
+  if (model.kind === 'yesno_heatmap') {
+    const cells = model.cells
+      .map((cell) => {
+        const cls = cell.status === 'yes' ? 'yes' : cell.status === 'no' ? 'no' : 'empty'
+        const tip = `${formatDateForUser(cell.date, { includeYear: false })}: ${cell.status}`
+        return `<span class="hm-cell ${cls}" tabindex="0" data-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}">${
+          cell.status === 'yes' ? 'Y' : cell.status === 'no' ? 'N' : ''
+        }</span>`
+      })
+      .join('')
+    return `<div class="hm-grid">${cells}</div><p class="muted tiny">Yes: ${model.yesCount} · No: ${model.noCount}</p>`
+  }
+
+  if (model.kind === 'library_part') {
+    const bars = model.items.slice(0, 6)
+    const maxCount = Math.max(1, ...bars.map((b) => b.count))
+    return `<div class="bar-list">${bars
+      .map(
+        (b) => `<div class="bar-row" tabindex="0" data-tip="${escapeHtml(`${b.name}: ${b.count}x`)}">
+          <span class="bar-label">${escapeHtml(b.name)}</span>
+          <span class="bar-track"><span class="bar-fill" style="width:${Math.round(
+            (b.count / maxCount) * 100
+          )}%;background:${escapeHtml(accent)}"></span></span>
+          <span class="bar-val">${b.count}</span>
+        </div>`
+      )
+      .join('')}</div>`
+  }
+
+  if (model.kind === 'polar_clock' || model.kind === 'day_lines') {
+    const hourBins = new Array<number>(24).fill(0)
+    for (const b of model.blocks) {
+      const hr = Math.floor(((b.meanStartMinutes % 1440) + 1440) % 1440 / 60)
+      hourBins[hr] += b.sessionCount
+    }
+    const maxBin = Math.max(1, ...hourBins)
+    const rects = hourBins
+      .map((val, hr) => {
+        const h = Math.max(4, Math.round((val / maxBin) * 62))
+        const x = 10 + hr * 11.8
+        const y = 76 - h
+        return `<rect x="${x.toFixed(1)}" y="${y}" width="9" height="${h}" rx="2" fill="${escapeHtml(
+          hr % 2 === 0 ? accent : accent2
+        )}" fill-opacity="0.82" tabindex="0" data-tip="${escapeHtml(`${hr}:00 · ${val} blocks`)}" />`
+      })
+      .join('')
+    return `<svg viewBox="0 0 300 84" class="chart-svg" role="img" aria-label="${escapeHtml(model.title)}">${rects}</svg>`
+  }
+
+  if (model.kind === 'timerange_part') {
+    return `<div class="bar-list">
+      <div class="bar-row" tabindex="0" data-tip="${escapeHtml(`${model.sessionCount} sessions across ${model.activeDays} days`)}">
+        <span class="bar-label">Sessions</span>
+        <span class="bar-val">${model.sessionCount} (${model.activeDays}d)</span>
+      </div>
+      <div class="bar-row" tabindex="0" data-tip="${escapeHtml(`Average ${Math.round(model.avgSessionMinutes)} min/session`)}">
+        <span class="bar-label">Avg length</span>
+        <span class="bar-val">${Math.round(model.avgSessionMinutes)}m</span>
+      </div>
+    </div>`
+  }
+
+  if (model.kind === 'custom_xy') {
+    const valid = model.points.filter((p) => typeof p.x === 'number' && typeof p.y === 'number')
+    if (valid.length === 0) return '<p class="muted small">Not enough paired points.</p>'
+    const xs = valid.map((p) => p.x)
+    const ys = valid.map((p) => p.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const dots = valid
+      .map((p) => {
+        const cx = Math.round(18 + ((p.x - minX) / (maxX - minX || 1)) * 264)
+        const cy = Math.round(74 - ((p.y - minY) / (maxY - minY || 1)) * 58)
+        return `<circle cx="${cx}" cy="${cy}" r="3.8" fill="${escapeHtml(accent)}" fill-opacity="0.85" tabindex="0" data-tip="${escapeHtml(
+          `${formatDateForUser(p.date, { includeYear: false })}: (${p.x}, ${p.y})`
+        )}" />`
+      })
+      .join('')
+    return `<svg viewBox="0 0 300 90" class="chart-svg" role="img" aria-label="${escapeHtml(model.title)}">${dots}</svg>`
+  }
+
+  return `<p class="muted small">${escapeHtml(model.title)}</p>`
+}
+
+function renderFrozenSnapshotChart(model: FrozenChartModel, accent: string): string {
+  const first = Array.isArray(model.series) ? (model.series[0] as Record<string, unknown> | undefined) : undefined
+  if (model.type === 'line' && Array.isArray(first?.data)) {
+    const values = (first.data as Array<number | null>).filter((v): v is number => typeof v === 'number')
+    if (values.length === 0) return '<p class="muted small">Empty line chart</p>'
+    const min = Math.min(...values, 0)
+    const max = Math.max(...values, 10)
+    const pts = values.map((v, i) => {
+      const x = Math.round((i / Math.max(1, values.length - 1)) * 280 + 10)
+      const y = Math.round(74 - ((v - min) / (max - min || 1)) * 58)
+      return { x, y, v, i }
+    })
+    return `<svg viewBox="0 0 300 88" class="chart-svg" role="img" aria-label="Frozen chart">
+      <polyline points="${pts.map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${escapeHtml(accent)}" stroke-width="2.5" />
+      ${pts
+        .map(
+          (p) =>
+            `<circle cx="${p.x}" cy="${p.y}" r="3.2" fill="${escapeHtml(accent)}" tabindex="0" data-tip="Point ${p.i + 1}: ${p.v}" />`
+        )
+        .join('')}
+    </svg>`
+  }
+  return `<p class="muted small">${escapeHtml(model.type)} snapshot</p>`
+}
+
+function renderBookPageInner(
+  page: BookRenderedPage,
+  payload: ChapterExportPayload,
+  dataset: ChartDatasetInput | undefined
+): string {
+  const { theme } = payload.assembled
+  const skin = theme.book
+  const accent = theme.tokens.color.accent
+  const accent2 = theme.tokens.color.accent2
+  const coverGrad = skin?.coverGradients
+    ? `linear-gradient(135deg, ${skin.coverGradients[0]}, ${skin.coverGradients[1]})`
+    : accent
+  const coverStyle = `background-color:${escapeHtml(
+    skin?.coverGradients?.[0] || accent
+  )};color:${escapeHtml(skin?.coverInk || '#ffffff')};background-image:${
+    skin?.coverPatternCss ? `${skin.coverPatternCss}, ` : ''
+  }${coverGrad};`
+  const pageStyle = `background:${escapeHtml(skin?.pageBg || theme.tokens.color.surface)};color:${escapeHtml(
+    theme.tokens.color.ink
+  )};${skin?.pagePatternCss ? `background-image:${skin.pagePatternCss};` : ''}`
+
+  if (page.section === 'cover') {
+    const data = page.data as {
+      title: string
+      summary?: string
+      startDate: string
+      endDate: string
+      coverPhotoId?: string
+    }
+    const coverUrl = data.coverPhotoId ? payload.photoDataUrls[data.coverPhotoId] : undefined
+    const mascotHtml = payload.characterSvgText
+      ? `<div class="mascot-stage" role="button" tabindex="0" aria-label="Tap companion" title="Tap mascot">${payload.characterSvgText}</div>`
+      : ''
+    return `<article class="book-sheet book-cover" style="${coverStyle}">
+      <div class="cover-top">
+        <span class="pill-badge">CHAPTER STORYBOOK</span>
+        <h1>${escapeHtml(data.title)}</h1>
+        <p class="date-span">${escapeHtml(formatDateForUser(data.startDate))} - ${escapeHtml(
+      formatDateForUser(data.endDate)
+    )}</p>
+      </div>
+      ${coverUrl ? `<div class="cover-photo"><img src="${coverUrl}" alt="Chapter cover photo" /></div>` : ''}
+      ${data.summary ? `<p class="cover-summary">${escapeHtml(data.summary)}</p>` : ''}
+      ${mascotHtml}
+    </article>`
+  }
+
+  if (page.section === 'back_cover') {
+    const data = page.data as {
+      openingQuote?: { text: string; name: string; date: string }
+      closingQuote?: { text: string; name: string; date: string }
+      backCoverText?: string
+    }
+    const mascotHtml =
+      payload.characterSideSvgText || payload.characterSvgText
+        ? `<div class="mascot-stage mascot-small" role="button" tabindex="0" aria-label="Tap companion">${
+            payload.characterSideSvgText || payload.characterSvgText
+          }</div>`
+        : ''
+    return `<article class="book-sheet book-back" style="${coverStyle}">
+      <div class="back-quotes">
+        ${
+          data.openingQuote
+            ? `<blockquote class="quote-box"><span class="quote-label">OPENING LINE</span><p>&ldquo;${escapeHtml(
+                data.openingQuote.text
+              )}&rdquo;</p><footer>— ${escapeHtml(data.openingQuote.name)}, ${escapeHtml(
+                formatDateForUser(data.openingQuote.date, { includeYear: false })
+              )}</footer></blockquote>`
+            : ''
+        }
+        ${
+          data.closingQuote
+            ? `<blockquote class="quote-box"><span class="quote-label">CLOSING LINE</span><p>&ldquo;${escapeHtml(
+                data.closingQuote.text
+              )}&rdquo;</p><footer>— ${escapeHtml(data.closingQuote.name)}, ${escapeHtml(
+                formatDateForUser(data.closingQuote.date, { includeYear: false })
+              )}</footer></blockquote>`
+            : ''
+        }
+        ${data.backCoverText ? `<p class="back-note">${escapeHtml(data.backCoverText)}</p>` : ''}
+      </div>
+      ${mascotHtml}
+      <p class="colophon">Preserved offline by Trinqle</p>
+    </article>`
+  }
+
+  let bodyHtml = ''
+
+  if (page.section === 'overview') {
+    const d = page.data as OverviewPageData
+    const ratingsHtml = ([5, 4, 3, 2, 1] as const)
+      .map((r) => {
+        const count = d.daysPerRating[r] || 0
+        const pct =
+          d.overviewStats.daysFilled > 0 ? Math.round((count / d.overviewStats.daysFilled) * 100) : 0
+        return `<div class="rating-row"><span>${escapeHtml(
+          DAY_RATING_LABELS[r]
+        )}</span><span class="rating-track"><span class="rating-fill" style="width:${pct}%;background:${escapeHtml(
+          accent
+        )}"></span></span><span>${count}d</span></div>`
+      })
+      .join('')
+    const statsHtml = (d.selectedOverviewStats || [])
+      .map(
+        (st) =>
+          `<div class="stat-card"><span class="stat-val">${escapeHtml(st.value)}</span><span class="stat-lbl">${escapeHtml(
+            st.label
+          )}</span></div>`
+      )
+      .join('')
+    bodyHtml = `${d.summary ? `<p class="muted small">${escapeHtml(d.summary)}</p>` : ''}
+      <div class="stat-grid">${statsHtml}</div>
+      <div class="panel-box"><p class="panel-title">Mood &amp; Day Ratings</p>${ratingsHtml}</div>`
+  } else if (page.section === 'day_strip') {
+    const { dayStrip = [] } = page.data as { dayStrip?: FrozenDayIdentifierStrip[] }
+    bodyHtml = `<div class="strip-grid">${dayStrip
+      .map((it) => {
+        const swatch = getColorSwatch(it.colorKey)
+        return `<div class="strip-tile" title="${escapeHtml(it.title || it.date)}">
+          <div class="strip-top"><span>${escapeHtml(
+            formatDateForUser(it.date, { includeYear: false })
+          )}</span>${
+          swatch ? `<span class="swatch-dot" style="background:${escapeHtml(swatch.hex)}"></span>` : ''
+        }</div>
+          ${it.wordText ? `<div class="strip-word">${escapeHtml(it.wordText)}</div>` : ''}
+          ${it.title ? `<div class="strip-title">${escapeHtml(it.title)}</div>` : ''}
+        </div>`
+      })
+      .join('')}</div>`
+  } else if (
+    page.section === 'highlights' ||
+    page.section === 'qotd' ||
+    page.section === 'reflections'
+  ) {
+    const { chunks = [] } = page.data as { chunks?: BookTextChunk[] }
+    bodyHtml = renderChunksHtml(chunks)
+  } else if (page.section === 'photos') {
+    const { photos = [], captionChunks = [] } = page.data as {
+      photos?: ChapterPhoto[]
+      captionChunks?: BookTextChunk[]
+    }
+    const photoGrid = photos.length
+      ? `<div class="photo-grid">${photos
+          .map((ph) => {
+            const src = payload.photoDataUrls[ph.id]
+            return `<figure class="photo-card">${
+              src ? `<img src="${src}" alt="${escapeHtml(ph.caption || 'Chapter memory')}" />` : ''
+            }${ph.caption ? `<figcaption>${escapeHtml(ph.caption)}</figcaption>` : ''}</figure>`
+          })
+          .join('')}</div>`
+      : ''
+    const captions = captionChunks.length ? renderChunksHtml(captionChunks) : ''
+    bodyHtml = `${photoGrid}${captions}`
+  } else if (page.section === 'charts') {
+    const { charts = [] } = page.data as {
+      charts?: Array<{ id: string; title: string; data: unknown }>
+    }
+    bodyHtml = charts
+      .map((item) => {
+        let model: CompiledChartModel | null = null
+        let snapshot: FrozenChartModel | null = null
+        if (isCompiledChartModel(item.data)) {
+          model = item.data
+        } else if (dataset && item.data && typeof item.data === 'object' && 'chartType' in item.data) {
+          model = compileChartSpec(item.data as never, dataset)
+        } else if (item.data && typeof item.data === 'object' && 'chartId' in item.data) {
+          snapshot = item.data as FrozenChartModel
+        }
+        const chartBody = model
+          ? renderCompiledChartSvg(model, accent, accent2)
+          : snapshot
+            ? renderFrozenSnapshotChart(snapshot, accent)
+            : `<p class="muted small">${escapeHtml(item.title)}</p>`
+
+        return `<div class="chart-card" data-chart-card>
+          <div class="chart-head">
+            <span class="chart-title">${escapeHtml(model?.title || item.title)}</span>
+            <button type="button" class="chart-expand-btn" data-chart-expand aria-label="Toggle expand chart">Expand</button>
+          </div>
+          <div class="chart-body">${chartBody}</div>
+          <div class="chart-tip" data-chart-tip>Hover or tap points for values</div>
+        </div>`
+      })
+      .join('')
+  } else if (page.section === 'day_lines') {
+    const { dayLines = [] } = page.data as { dayLines?: FrozenDayLine[] }
+    bodyHtml = `<div class="daylines-list">${dayLines
+      .map(
+        (row) => `<div class="dayline-row">
+        <span class="dayline-date">${escapeHtml(
+          formatDateForUser(row.date, { includeYear: false })
+        )}</span>
+        <span class="dayline-bar">${row.sessions
+          .map((s) => {
+            const left = Math.max(0, Math.min(97, (s.startMinutes / 1440) * 100))
+            const width = Math.max(
+              4,
+              Math.min(100 - left, ((s.endMinutes - s.startMinutes) / 1440) * 100)
+            )
+            return `<span class="dayline-seg" title="${escapeHtml(
+              s.label
+            )}" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;background:${escapeHtml(accent)}"></span>`
+          })
+          .join('')}</span>
+      </div>`
+      )
+      .join('')}</div>`
+  } else if (page.section === 'insights') {
+    const data = page.data as { insights?: Insight[]; chunks?: BookTextChunk[] }
+    if (data.chunks) {
+      bodyHtml = renderChunksHtml(data.chunks)
+    } else {
+      bodyHtml = (data.insights || [])
+        .map(
+          (ins) => `<div class="entry-card">
+          <div class="entry-meta">${escapeHtml(ins.payload.headline)}</div>
+          ${ins.payload.facts.slice(0, 3).map((f) => `<p class="small">• ${escapeHtml(f)}</p>`).join('')}
+        </div>`
+        )
+        .join('')
+    }
+  } else if (page.section === 'best_worst') {
+    const data = page.data as {
+      bestWorstPicks?: { best: string[]; worst: string[] }
+      days?: FrozenDayIdentifierStrip[]
+      dayStrip?: FrozenDayIdentifierStrip[]
+    }
+    const list = (data.days || data.dayStrip || []).slice(0, 4)
+    const bestSet = new Set(data.bestWorstPicks?.best || [])
+    bodyHtml = `<div class="bw-list">${list
+      .map((it) => {
+        const isBest = bestSet.has(it.date)
+        return `<div class="bw-card ${isBest ? 'best' : 'worst'}">
+        <span class="bw-tag">${isBest ? 'BEST' : 'TOUGH'} · ${escapeHtml(
+          formatDateForUser(it.date, { includeYear: false })
+        )}</span>
+        <p class="entry-text">${escapeHtml(it.title || it.wordText || 'Logged day')}</p>
+      </div>`
+      })
+      .join('')}</div>`
+  } else if (page.section === 'form_diff') {
+    const { formDiff = [] } = page.data as { formDiff?: FrozenFormDiffItem[] }
+    bodyHtml = formDiff
+      .map(
+        (item) => `<div class="diff-row">
+        <span class="diff-kind">${escapeHtml(item.kind.toUpperCase())}</span>
+        <span>${escapeHtml(item.label)}</span>
+      </div>`
+      )
+      .join('')
+  }
+
+  return `<article class="book-sheet" style="${pageStyle}">
+    <header class="sheet-head">
+      <h2>${escapeHtml(page.title)}</h2>
+      ${page.pageNumber !== null ? `<span class="page-num">${page.pageNumber}</span>` : ''}
+    </header>
+    <div class="sheet-body">${bodyHtml}</div>
+  </article>`
+}
+
+function buildStorybookCss(payload: ChapterExportPayload, fontCss: string): string {
+  const { theme } = payload.assembled
+  const c = theme.tokens.color
+  const t = theme.tokens.type
+  return `${fontCss}
+:root {
+  --bg: ${c.bg};
+  --surface: ${c.surface};
+  --ink: ${c.ink};
+  --ink-soft: ${c.inkSoft};
+  --line: ${c.line};
+  --accent: ${c.accent};
+  --accent2: ${c.accent2};
+  --font-display: ${theme.book?.fontTitle || t.fontDisplay};
+  --font-body: ${theme.book?.fontBody || t.fontBody};
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at top, var(--surface), var(--bg));
+  color: var(--ink);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  background: var(--surface);
+  border-bottom: 2px solid var(--line);
+}
+.brand-title { font-family: var(--font-display); font-weight: 700; font-size: 16px; margin: 0; }
+.brand-sub { font-size: 11px; color: var(--ink-soft); margin: 2px 0 0; }
+.view-toggle { display: inline-flex; gap: 6px; background: var(--bg); padding: 4px; border-radius: 999px; border: 1.5px solid var(--line); }
+.view-btn {
+  border: 0; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 700;
+  background: transparent; color: var(--ink-soft); cursor: pointer; font-family: inherit;
+}
+.view-btn.active { background: var(--accent); color: #fff; }
+.stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 12px 26px; gap: 14px; }
+.hidden { display: none !important; }
+.spread-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 820px; perspective: 1800px; }
+.nav-arrow {
+  width: 38px; height: 38px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--ink); font-weight: 800; font-size: 16px; cursor: pointer; flex-shrink: 0;
+}
+.nav-arrow:disabled { opacity: 0.3; cursor: default; }
+.book-frame {
+  display: flex; border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.28);
+  border: 2px solid var(--line); background: var(--surface); transform-style: preserve-3d;
+}
+.book-frame.flip-next { animation: leafNext 0.36s ease; }
+.book-frame.flip-prev { animation: leafPrev 0.36s ease; }
+@keyframes leafNext { 0% { transform: rotateY(10deg) scale(0.985); } 100% { transform: rotateY(0); } }
+@keyframes leafPrev { 0% { transform: rotateY(-10deg) scale(0.985); } 100% { transform: rotateY(0); } }
+.book-slot { width: 320px; height: 455px; overflow: hidden; position: relative; }
+.book-slot + .book-slot { border-left: 2px solid rgba(0,0,0,0.16); }
+.book-sheet { width: 100%; height: 100%; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.book-cover, .book-back { justify-content: space-between; text-align: center; }
+.book-cover h1 { font-family: var(--font-display); font-size: 22px; margin: 8px 0 4px; line-height: 1.2; }
+.pill-badge { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.85; }
+.date-span { font-size: 11px; opacity: 0.85; margin: 0; }
+.cover-photo img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 12px; border: 2px solid rgba(255,255,255,0.4); }
+.cover-summary { font-size: 12px; line-height: 1.45; margin: 0; }
+.mascot-stage { width: 108px; height: 108px; margin: 0 auto; cursor: pointer; transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.mascot-stage.mascot-small { width: 82px; height: 82px; }
+.mascot-stage svg { width: 100%; height: 100%; animation: mascotFloat 3.4s ease-in-out infinite; }
+.mascot-stage:hover, .mascot-stage.pop { transform: scale(1.1) translateY(-4px); }
+@keyframes mascotFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.sheet-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1.5px solid var(--line); padding-bottom: 6px; }
+.sheet-head h2 { margin: 0; font-size: 14px; font-family: var(--font-display); }
+.page-num { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
+.sheet-body { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.stat-card { border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 9px; background: var(--bg); }
+.stat-val { display: block; font-size: 15px; font-weight: 800; color: var(--accent); }
+.stat-lbl { display: block; font-size: 10px; color: var(--ink-soft); }
+.panel-box, .entry-card, .chart-card { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; background: rgba(255,255,255,0.45); }
+.panel-title { margin: 0 0 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+.rating-row { display: grid; grid-template-columns: 48px 1fr 28px; align-items: center; gap: 6px; font-size: 10px; margin: 4px 0; }
+.rating-track { height: 7px; border-radius: 999px; background: rgba(0,0,0,0.1); overflow: hidden; }
+.rating-fill { display: block; height: 100%; border-radius: 999px; }
+.strip-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.strip-tile { border: 1px solid var(--line); border-radius: 8px; padding: 5px; font-size: 9px; background: var(--bg); min-height: 44px; }
+.strip-top { display: flex; justify-content: space-between; align-items: center; color: var(--ink-soft); font-weight: 700; }
+.swatch-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+.strip-word { font-weight: 800; color: var(--accent); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-title { opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-meta { font-size: 10px; font-weight: 800; color: var(--accent); margin-bottom: 3px; }
+.entry-text { margin: 0; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.small { font-size: 11px; line-height: 1.4; margin: 0; }
+.tiny { font-size: 10px; margin: 4px 0 0; }
+.muted { color: var(--ink-soft); }
+.photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.photo-card { margin: 0; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--line); background: var(--bg); }
+.photo-card img { width: 100%; height: 110px; object-fit: cover; display: block; }
+.photo-card figcaption { padding: 4px 6px; font-size: 10px; }
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.chart-title { font-size: 11px; font-weight: 800; }
+.chart-expand-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; font-size: 10px; font-weight: 700; padding: 2px 8px; cursor: pointer; }
+.chart-card.expanded .chart-svg { height: 145px; }
+.chart-svg { width: 100%; height: 92px; display: block; }
+.chart-tip { font-size: 10px; color: var(--ink-soft); margin-top: 4px; min-height: 14px; }
+.hm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.hm-cell { height: 18px; border-radius: 4px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
+.hm-cell.yes { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bar-row { display: grid; grid-template-columns: 70px 1fr 24px; align-items: center; gap: 6px; font-size: 10px; margin: 4px 0; }
+.bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { height: 8px; border-radius: 999px; background: rgba(0,0,0,0.08); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 999px; }
+.dayline-row { display: flex; align-items: center; gap: 8px; font-size: 10px; margin: 4px 0; }
+.dayline-date { width: 52px; color: var(--ink-soft); font-weight: 700; flex-shrink: 0; }
+.dayline-bar { flex: 1; height: 12px; border-radius: 999px; background: rgba(0,0,0,0.08); position: relative; overflow: hidden; }
+.dayline-seg { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; }
+.bw-list { display: grid; gap: 6px; }
+.bw-card { border-radius: 10px; padding: 7px 9px; border: 1.5px solid var(--line); background: var(--bg); }
+.bw-tag { font-size: 9px; font-weight: 800; color: var(--accent); }
+.diff-row { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); }
+.diff-kind { font-size: 9px; font-weight: 800; color: var(--accent); }
+.quote-box { margin: 0 0 10px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.28); text-align: left; }
+.quote-label { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; opacity: 0.85; display: block; margin-bottom: 4px; }
+.quote-box p { margin: 0; font-style: italic; font-size: 12px; }
+.quote-box footer { font-size: 10px; margin-top: 5px; opacity: 0.85; }
+.colophon { font-size: 10px; opacity: 0.72; margin: 0; }
+.controls-bar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 440px; }
+.controls-bar input[type="range"] { flex: 1; accent-color: var(--accent); }
+.controls-label { font-size: 11px; font-weight: 700; color: var(--ink-soft); min-width: 72px; text-align: center; }
+.daily-shell { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 12px; }
+.daily-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 16px; background: var(--surface); border: 2px solid var(--line); }
+.daily-pill-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.day-pill { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-soft); border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.day-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.daily-card { background: var(--surface); border: 2px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 18px 42px rgba(0,0,0,0.12); display: flex; flex-direction: column; gap: 14px; }
+.daily-header { display: flex; align-items: flex-start; gap: 12px; border-bottom: 1.5px solid var(--line); padding-bottom: 12px; }
+.sticker-frame { width: 52px; height: 52px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 6px; flex-shrink: 0; }
+.sticker-frame img { width: 100%; height: 100%; object-fit: contain; }
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
+.chip img { width: 14px; height: 14px; object-fit: contain; }
+.rv-block { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--bg); }
+.rv-block-title { margin: 0 0 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.rv-q { padding: 8px 0; border-top: 1px solid var(--line); }
+.rv-q:first-of-type { border-top: 0; padding-top: 0; }
+.rv-q-prompt { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.rv-part { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 2px 0; }
+.rv-part.long { flex-direction: column; gap: 3px; }
+.rv-part-val { font-weight: 700; }
+.qotd-box { border: 2px solid var(--accent); border-radius: 14px; padding: 12px 14px; background: var(--surface); }
+@media (max-width: 720px) {
+  .book-slot { width: min(92vw, 340px); height: 455px; }
+  .book-slot.hide-mobile { display: none; }
+}
+`
+}
+
+export async function generateStorybookHtml(payload: ChapterExportPayload): Promise<string> {
+  const { assembled, chartDataset, dailyEntries } = payload
+  const fontCss = await buildEmbeddedThemeFontCss(assembled.theme)
+  const css = buildStorybookCss(payload, fontCss)
+
+  const pageHtmlList = assembled.pages.map((p) => renderBookPageInner(p, payload, chartDataset))
+
+  const bootstrapData = serializeForInlineScript({
+    pages: pageHtmlList,
+    dailyEntries,
+  })
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(assembled.title)} - Trinqle Storybook</title>
+<style>${css}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 class="brand-title">${escapeHtml(assembled.title)}</h1>
+      <p class="brand-sub">${escapeHtml(formatDateForUser(assembled.startDate))} - ${escapeHtml(
+    formatDateForUser(assembled.endDate)
+  )}</p>
+    </div>
+    <div class="view-toggle" role="group" aria-label="View switcher">
+      <button type="button" class="view-btn active" data-mode-btn="book" aria-pressed="true">Storybook</button>
+      <button type="button" class="view-btn" data-mode-btn="daily" aria-pressed="false">Daily Forms (${dailyEntries.length})</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section id="bookView" aria-label="Storybook viewer">
+      <div class="spread-wrap">
+        <button type="button" id="prevBookBtn" class="nav-arrow" aria-label="Previous page">&lsaquo;</button>
+        <div id="bookFrame" class="book-frame">
+          <div id="slotLeft" class="book-slot"></div>
+          <div id="slotRight" class="book-slot hide-mobile"></div>
+        </div>
+        <button type="button" id="nextBookBtn" class="nav-arrow" aria-label="Next page">&rsaquo;</button>
+      </div>
+      <div class="controls-bar" style="margin:12px auto 0;">
+        <input id="bookSlider" type="range" min="0" max="0" value="0" aria-label="Jump to page" />
+        <span id="bookCounter" class="controls-label">1 / 1</span>
+      </div>
+    </section>
+
+    <section id="dailyView" class="daily-shell hidden" aria-label="Daily Forms Carousel">
+      <div class="daily-nav">
+        <button type="button" id="prevDayBtn" class="nav-arrow" aria-label="Previous day">&lsaquo;</button>
+        <div style="text-align:center;">
+          <strong id="dailyTitleLabel" style="font-size:13px;">Daily Forms</strong>
+          <div id="dailyCounterLabel" class="muted tiny">Day 1 of ${dailyEntries.length} (loops continuously)</div>
+        </div>
+        <button type="button" id="nextDayBtn" class="nav-arrow" aria-label="Next day">&rsaquo;</button>
+      </div>
+      <div id="dailyPills" class="daily-pill-strip" aria-label="Select day"></div>
+      <div id="dailyCardMount"></div>
+    </section>
+  </main>
+
+<script>
+(function() {
+  var DATA = ${bootstrapData};
+  var pages = DATA.pages || [];
+  var entries = DATA.dailyEntries || [];
+  var mode = 'book';
+  var bookIdx = 0;
+  var dayIdx = 0;
+
+  var bookView = document.getElementById('bookView');
+  var dailyView = document.getElementById('dailyView');
+  var modeBtns = document.querySelectorAll('[data-mode-btn]');
+  var bookFrame = document.getElementById('bookFrame');
+  var slotLeft = document.getElementById('slotLeft');
+  var slotRight = document.getElementById('slotRight');
+  var prevBookBtn = document.getElementById('prevBookBtn');
+  var nextBookBtn = document.getElementById('nextBookBtn');
+  var bookSlider = document.getElementById('bookSlider');
+  var bookCounter = document.getElementById('bookCounter');
+
+  var prevDayBtn = document.getElementById('prevDayBtn');
+  var nextDayBtn = document.getElementById('nextDayBtn');
+  var dailyCounterLabel = document.getElementById('dailyCounterLabel');
+  var dailyPills = document.getElementById('dailyPills');
+  var dailyCardMount = document.getElementById('dailyCardMount');
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function isDesktopSpread() {
+    return window.innerWidth > 720;
+  }
+
+  function getSlots() {
+    if (!isDesktopSpread()) {
+      return pages.map(function(p, idx) { return { left: p, right: null, label: (idx + 1) + ' / ' + pages.length }; });
+    }
+    var slots = [];
+    if (pages.length > 0) slots.push({ left: pages[0], right: null, label: 'Cover' });
+    for (var i = 1; i < pages.length - 1; i += 2) {
+      var rightPage = i + 1 < pages.length - 1 ? pages[i + 1] : null;
+      slots.push({ left: pages[i], right: rightPage, label: 'Pages ' + i + (rightPage ? '-' + (i + 1) : '') });
+    }
+    if (pages.length > 1) slots.push({ left: pages[pages.length - 1], right: null, label: 'Back cover' });
+    return slots;
+  }
+
+  function wirePageInteractions(root) {
+    root.querySelectorAll('.mascot-stage').forEach(function(m) {
+      m.addEventListener('click', function() {
+        m.classList.add('pop');
+        setTimeout(function() { m.classList.remove('pop'); }, 280);
+      });
+    });
+    root.querySelectorAll('[data-chart-card]').forEach(function(card) {
+      var btn = card.querySelector('[data-chart-expand]');
+      var tip = card.querySelector('[data-chart-tip]');
+      if (btn) {
+        btn.addEventListener('click', function() {
+          var expanded = card.classList.toggle('expanded');
+          btn.textContent = expanded ? 'Collapse' : 'Expand';
+        });
+      }
+      card.querySelectorAll('[data-tip]').forEach(function(el) {
+        var show = function() { if (tip) tip.textContent = el.getAttribute('data-tip') || ''; };
+        el.addEventListener('mouseenter', show);
+        el.addEventListener('click', show);
+        el.addEventListener('focus', show);
+      });
+    });
+  }
+
+  function renderBook(dir) {
+    var slots = getSlots();
+    if (slots.length === 0) return;
+    if (bookIdx >= slots.length) bookIdx = slots.length - 1;
+    if (bookIdx < 0) bookIdx = 0;
+    var slot = slots[bookIdx];
+    slotLeft.innerHTML = slot.left || '';
+    if (slot.right && isDesktopSpread()) {
+      slotRight.style.display = 'block';
+      slotRight.innerHTML = slot.right;
+    } else {
+      slotRight.style.display = 'none';
+      slotRight.innerHTML = '';
+    }
+    wirePageInteractions(bookFrame);
+    bookFrame.classList.remove('flip-next', 'flip-prev');
+    if (dir === 'next') { void bookFrame.offsetWidth; bookFrame.classList.add('flip-next'); }
+    if (dir === 'prev') { void bookFrame.offsetWidth; bookFrame.classList.add('flip-prev'); }
+    bookSlider.max = String(Math.max(0, slots.length - 1));
+    bookSlider.value = String(bookIdx);
+    bookCounter.textContent = (bookIdx + 1) + ' / ' + slots.length;
+    prevBookBtn.disabled = bookIdx <= 0;
+    nextBookBtn.disabled = bookIdx >= slots.length - 1;
+  }
+
+  function renderDailyCarousel() {
+    if (!entries.length) {
+      dailyCounterLabel.textContent = 'No logged days in this chapter';
+      dailyCardMount.innerHTML = '<div class="daily-card"><p class="muted small">No logged daily forms found for this chapter.</p></div>';
+      dailyPills.innerHTML = '';
+      return;
+    }
+    dayIdx = ((dayIdx % entries.length) + entries.length) % entries.length;
+    var entry = entries[dayIdx];
+    dailyCounterLabel.textContent = 'Day ' + (dayIdx + 1) + ' of ' + entries.length + ' (endless loop)';
+
+    dailyPills.innerHTML = entries.map(function(e, i) {
+      return '<button type="button" class="day-pill' + (i === dayIdx ? ' active' : '') + '" data-day-pill="' + i + '">' + esc(e.formattedDate) + '</button>';
+    }).join('');
+    dailyPills.querySelectorAll('[data-day-pill]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        dayIdx = Number(btn.getAttribute('data-day-pill') || '0');
+        renderDailyCarousel();
+      });
+    });
+    var activePill = dailyPills.querySelector('.day-pill.active');
+    if (activePill && activePill.scrollIntoView) activePill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+    var html = '<article class="daily-card">';
+    html += '<div class="daily-header">';
+    if (entry.stickerUrl) {
+      html += '<div class="sticker-frame"><img src="' + esc(entry.stickerUrl) + '" alt="' + esc(entry.stickerName || 'Sticker') + '" /></div>';
+    }
+    html += '<div style="min-width:0;flex:1;">';
+    html += '<div class="muted tiny">' + esc(entry.formattedDate) + '</div>';
+    html += '<h2 style="margin:2px 0 0;font-size:18px;font-family:var(--font-display);">' + esc(entry.title || 'Journal entry') + '</h2>';
+    html += '<div class="badge-row">';
+    if (entry.ratingLabel) {
+      html += '<span class="chip">';
+      if (entry.ratingFaceUrl) html += '<img src="' + esc(entry.ratingFaceUrl) + '" alt="" />';
+      html += esc(entry.ratingLabel) + '</span>';
+    }
+    if (entry.word) html += '<span class="chip">' + esc(entry.word) + '</span>';
+    if (entry.colorLabel) html += '<span class="chip"><span class="swatch-dot" style="background:' + esc(entry.colorHex || '#888') + '"></span>' + esc(entry.colorLabel) + '</span>';
+    if (entry.backfilled) html += '<span class="chip">Backfilled</span>';
+    html += '</div></div></div>';
+
+    if (entry.highlights) {
+      html += '<div class="rv-block"><p class="rv-block-title">Highlights</p><p class="entry-text">' + esc(entry.highlights) + '</p></div>';
+    }
+
+    if (entry.dayLines && entry.dayLines.length > 0) {
+      html += '<div class="rv-block"><p class="rv-block-title">Day Line</p>';
+      html += entry.dayLines.map(function(dl) {
+        var left = Math.max(0, Math.min(97, (dl.startMinutes / 1440) * 100));
+        var width = Math.max(4, Math.min(100 - left, ((dl.endMinutes - dl.startMinutes) / 1440) * 100));
+        return '<div style="margin:6px 0;"><div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:3px;"><span>' + esc(dl.label) + '</span><span class="muted">' + esc(dl.rangeLabel) + '</span></div>' +
+          '<div class="dayline-bar"><span class="dayline-seg" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%;background:var(--accent)"></span></div></div>';
+      }).join('');
+      html += '</div>';
+    }
+
+    (entry.sections || []).forEach(function(sec) {
+      html += '<div class="rv-block"><p class="rv-block-title">' + esc(sec.name) + '</p>';
+      sec.questions.forEach(function(q) {
+        html += '<div class="rv-q"><p class="rv-q-prompt">' + esc(q.prompt) + '</p>';
+        q.sessions.forEach(function(sess, sIdx) {
+          if (q.sessions.length > 1) html += '<div class="muted tiny" style="margin:4px 0;">Session ' + (sIdx + 1) + '</div>';
+          sess.parts.forEach(function(p) {
+            html += '<div class="rv-part' + (p.isLong ? ' long' : '') + '"><span class="muted">' + esc(p.label) + '</span><span class="rv-part-val">' + esc(p.valueText) + '</span></div>';
+          });
+          sess.subQuestions.forEach(function(sq) {
+            html += '<div style="padding-left:10px;border-left:2px solid var(--line);margin-top:4px;"><div class="tiny" style="font-weight:700;">' + esc(sq.prompt) + '</div>';
+            sq.parts.forEach(function(sp) {
+              html += '<div class="rv-part' + (sp.isLong ? ' long' : '') + '"><span class="muted">' + esc(sp.label) + '</span><span class="rv-part-val">' + esc(sp.valueText) + '</span></div>';
+            });
+            html += '</div>';
+          });
+        });
+        html += '</div>';
+      });
+      html += '</div>';
+    });
+
+    if (entry.qotd) {
+      html += '<div class="qotd-box"><p class="rv-block-title">Question of the Day</p><p class="small" style="font-weight:700;margin-bottom:4px;">' + esc(entry.qotd.promptText) + '</p><p class="entry-text">' + esc(entry.qotd.answer) + '</p></div>';
+    }
+
+    html += '</article>';
+    dailyCardMount.innerHTML = html;
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    modeBtns.forEach(function(b) {
+      var active = b.getAttribute('data-mode-btn') === mode;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    bookView.classList.toggle('hidden', mode !== 'book');
+    dailyView.classList.toggle('hidden', mode !== 'daily');
+    if (mode === 'daily') renderDailyCarousel();
+    else renderBook();
+  }
+
+  modeBtns.forEach(function(b) {
+    b.addEventListener('click', function() { setMode(b.getAttribute('data-mode-btn') || 'book'); });
+  });
+
+  prevBookBtn.addEventListener('click', function() { bookIdx--; renderBook('prev'); });
+  nextBookBtn.addEventListener('click', function() { bookIdx++; renderBook('next'); });
+  bookSlider.addEventListener('input', function() {
+    var next = Number(bookSlider.value);
+    var dir = next > bookIdx ? 'next' : 'prev';
+    bookIdx = next;
+    renderBook(dir);
+  });
+
+  prevDayBtn.addEventListener('click', function() { dayIdx--; renderDailyCarousel(); });
+  nextDayBtn.addEventListener('click', function() { dayIdx++; renderDailyCarousel(); });
+
+  var touchX = null;
+  document.addEventListener('touchstart', function(e) { touchX = e.touches && e.touches[0] ? e.touches[0].clientX : null; }, { passive: true });
+  document.addEventListener('touchend', function(e) {
+    if (touchX == null || !e.changedTouches || !e.changedTouches[0]) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) < 48) return;
+    if (mode === 'book') {
+      if (dx < 0 && !nextBookBtn.disabled) { bookIdx++; renderBook('next'); }
+      if (dx > 0 && !prevBookBtn.disabled) { bookIdx--; renderBook('prev'); }
+    } else {
+      if (dx < 0) dayIdx++;
+      else dayIdx--;
+      renderDailyCarousel();
+    }
+  }, { passive: true });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowRight') {
+      if (mode === 'book' && !nextBookBtn.disabled) { bookIdx++; renderBook('next'); }
+      else if (mode === 'daily') { dayIdx++; renderDailyCarousel(); }
+    } else if (e.key === 'ArrowLeft') {
+      if (mode === 'book' && !prevBookBtn.disabled) { bookIdx--; renderBook('prev'); }
+      else if (mode === 'daily') { dayIdx--; renderDailyCarousel(); }
+    }
+  });
+
+  window.addEventListener('resize', function() { if (mode === 'book') renderBook(); });
+  renderBook();
+})();
+</script>
+</body>
+</html>`
+}
+
+export async function exportChapterHtml(chapterId: string): Promise<{
+  filename: string
+  blob: Blob
+  html: string
+}> {
+  const payload = await loadChapterExportPayload(chapterId)
+  const html = await generateStorybookHtml(payload)
+  const safeTitle = (payload.assembled.title || 'storybook')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  const filename = `${safeTitle || 'chapter'}_storybook.html`
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+  return { filename, blob, html }
+}

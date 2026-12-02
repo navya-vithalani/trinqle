@@ -417,3 +417,67 @@ html[data-theme="newspaper"] body {
 .book-crossfade-turn {
   animation: book-crossfade 240ms ease-out both;
 }
+
+/* Fixed print-to-PDF layout for Storybook PDF & Daily Forms PDF (Feature 18) */
+.trinqle-print-root * {
+  scrollbar-width: none;
+}
+
+@media print {
+  @page {
+    size: portrait;
+    margin: 10mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.trinqle-printing > *:not(.trinqle-print-portal) {
+    display: none !important;
+  }
+
+  .trinqle-print-modal-chrome {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+
+  .trinqle-print-hide {
+    display: none !important;
+  }
+
+  .trinqle-print-root {
+    overflow: visible !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  .trinqle-print-root * {
+    overflow: visible !important;
+  }
+
+  .trinqle-print-sheet {
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+    margin: 0 auto 0 auto !important;
+  }
+
+  .trinqle-print-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}

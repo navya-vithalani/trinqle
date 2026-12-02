@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Minimize2, Printer, Sparkles } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Maximize2,
+  Minimize2,
+  Printer,
+  Sparkles,
+} from 'lucide-react'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -18,6 +27,7 @@ import {
 } from '../../core/book'
 import type { ChartDatasetInput } from '../../core/charts/compiler'
 import { loadAppSettings } from '../../core/settings'
+import { BookExportActions } from './BookExportActions'
 import { BookPageContent } from './BookPageContent'
 
 interface BookViewerProps {
@@ -62,6 +72,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const [turnTick, setTurnTick] = useState(0)
   const [turnOverlay, setTurnOverlay] = useState<BookTurnOverlay | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   const [isWideSpread, setIsWideSpread] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -398,6 +409,18 @@ export const BookViewer: React.FC<BookViewerProps> = ({
             </button>
           </div>
 
+          {frozen && (
+            <button
+              type="button"
+              onClick={() => setExportOpen((prev) => !prev)}
+              aria-label="Export storybook"
+              aria-expanded={exportOpen}
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+            >
+              <Download size={15} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void handleToggleFullscreenLandscape()}
@@ -409,6 +432,14 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           </button>
         </div>
       </header>
+
+      {frozen && exportOpen && (
+        <div className="px-4 py-2.5 bg-neutral-900 border-b border-white/10 shrink-0">
+          <div className="max-w-md mx-auto">
+            <BookExportActions chapterId={chapterId} compact />
+          </div>
+        </div>
+      )}
 
       {/* Book Stage (only renders active view slot; edge tap & swipe turn pages) */}
       <div
@@ -464,6 +495,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                   theme={assembled.theme}
                   chartDataset={chartDataset}
                   reducedMotion={reducedMotion}
+                  interactive={mode === 'web'}
                 />
               </div>
             ) : (
@@ -482,6 +514,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       theme={assembled.theme}
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
+                      interactive={mode === 'web'}
                     />
                   )}
                   <div
@@ -502,6 +535,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       theme={assembled.theme}
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
+                      interactive={mode === 'web'}
                     />
                   ) : (
                     <div

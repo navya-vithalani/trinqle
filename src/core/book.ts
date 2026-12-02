@@ -87,7 +87,8 @@ export const CSS_MULTICOLUMN_PAGE_BOX = {
   lineHeight: 1.55,
 } as const
 
-const DAY_STRIP_ITEMS_PER_PAGE = 6
+const DAY_STRIP_ITEMS_PER_PAGE = 16
+const CHARTS_PER_PAGE = 2
 const DAY_LINE_ITEMS_PER_PAGE = 15
 const FORM_DIFF_ITEMS_PER_PAGE = 8
 const COVER_SUMMARY_MAX_CHARS = 100
@@ -673,12 +674,12 @@ function buildNumberedBookPages(params: {
         }
       }
     } else if (section === 'charts') {
-      for (let i = 0; i < charts.length; i += 1) {
+      for (let i = 0; i < charts.length; i += CHARTS_PER_PAGE) {
         unnumbered.push({
           id: `charts-${i}`,
           section: 'charts',
-          title: 'Charts',
-          data: { charts: charts.slice(i, i + 1) },
+          title: i === 0 ? 'Charts' : 'Charts (continued)',
+          data: { charts: charts.slice(i, i + CHARTS_PER_PAGE) },
         })
       }
     } else if (section === 'day_lines') {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Calendar, BookOpen, BookMarked, Check, Shield } from 'lucide-react'
+import { X, Calendar, BookOpen, BookMarked, Shield } from 'lucide-react'
 import {
   getPlannedEndBounds,
   calculateChapterDuration,
@@ -49,14 +49,12 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   const [workingSummary, setWorkingSummary] = useState<string>(chapter.summary || '')
   const [selectedDate, setSelectedDate] = useState<string>(chapter.plannedEndDate)
   const [error, setError] = useState<string | null>(null)
-  const [savingDate, setSavingDate] = useState(false)
-  const [dateSaved, setDateSaved] = useState(false)
-  const [titleSaved, setTitleSaved] = useState(false)
+  const [savingDone, setSavingDone] = useState(false)
 
   useEffect(() => {
     setSelectedDate(chapter.plannedEndDate)
     setError(null)
-    setDateSaved(false)
+    setSavingDone(false)
   }, [chapter.plannedEndDate, isOpen])
 
   useEffect(() => {
@@ -75,68 +73,39 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   const canPreview = daysRemaining <= 2
   const previewsRemaining = Math.max(0, 3 - (chapter.previewCount ?? 0))
 
-  const handleTitleSubmit = async () => {
-    if (workingTitle.trim()) {
-      await onSaveTitle(workingTitle.trim())
-    }
-    if (onSaveSummary && workingSummary !== (chapter.summary || '')) {
-      await onSaveSummary(workingSummary.trim())
-    }
-    setTitleSaved(true)
-    setTimeout(() => setTitleSaved(false), 2000)
-  }
+  const handleDone = async () => {
+    const isNewDate = canAdjustDate && bounds.canExtend && selectedDate !== chapter.plannedEndDate
+    const trimmedTitle = workingTitle.trim()
+    const isNewTitle =
+      trimmedTitle.length > 0 &&
+      trimmedTitle !== (chapter.title || `Chapter ${chapterIndex}`)
+    const isNewSummary = workingSummary.trim() !== (chapter.summary || '').trim()
 
-  const handleDateConfirm = async () => {
-    if (!isValidDate) {
+    if (isNewDate && !isValidDate) {
       setError(
         `Chapter length must be between ${MIN_CHAPTER_DAYS} and ${MAX_CHAPTER_DAYS} days and at least 3 days after today.`
       )
       return
     }
-    setSavingDate(true)
+
+    setSavingDone(true)
     setError(null)
     try {
-      await onSavePlannedEndDate(selectedDate)
-      setDateSaved(true)
-      setTimeout(() => {
-        onClose()
-      }, 400)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to update end date')
-      setSavingDate(false)
-    }
-  }
-
-  const handleDone = async () => {
-    const isNewDate = selectedDate !== chapter.plannedEndDate
-    const isNewTitle =
-      workingTitle.trim().length > 0 &&
-      workingTitle.trim() !== (chapter.title || `Chapter ${chapterIndex}`)
-    const isNewSummary = workingSummary.trim() !== (chapter.summary || '').trim()
-
-    if (isNewDate) {
-      if (!isValidDate) {
-        setError(
-          `Chapter length must be between ${MIN_CHAPTER_DAYS} and ${MAX_CHAPTER_DAYS} days and at least 3 days after today.`
-        )
-        return
-      }
-      try {
+      if (isNewDate) {
         await onSavePlannedEndDate(selectedDate)
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to update end date')
-        return
       }
+      if (isNewTitle) {
+        await onSaveTitle(trimmedTitle)
+      }
+      if (isNewSummary && onSaveSummary) {
+        await onSaveSummary(workingSummary.trim())
+      }
+      onClose()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save chapter details')
+    } finally {
+      setSavingDone(false)
     }
-
-    if (isNewTitle) {
-      await onSaveTitle(workingTitle.trim()).catch(() => {})
-    }
-    if (isNewSummary && onSaveSummary) {
-      await onSaveSummary(workingSummary.trim()).catch(() => {})
-    }
-
-    onClose()
   }
 
   return (
@@ -166,23 +135,14 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
             <label className="block text-xs font-bold text-[var(--color-ink)]">
               Chapter Title
             </label>
-            <div className="flex items-center space-x-2">
-              <input
-                type="text"
-                maxLength={LIMITS.CHAPTER_NAME}
-                value={workingTitle}
-                onChange={(e) => setWorkingTitle(e.target.value)}
-                placeholder="e.g. Health & Habits Reset"
-                className="flex-1 py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
-              />
-              <button
-                type="button"
-                onClick={handleTitleSubmit}
-                className="py-2 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs active:scale-95 flex items-center space-x-1"
-              >
-                {titleSaved ? <Check size={14} /> : <span>Save</span>}
-              </button>
-            </div>
+            <input
+              type="text"
+              maxLength={LIMITS.CHAPTER_NAME}
+              value={workingTitle}
+              onChange={(e) => setWorkingTitle(e.target.value)}
+              placeholder="e.g. Health & Habits Reset"
+              className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
+            />
           </div>
 
           <div className="space-y-1">
@@ -230,23 +190,6 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
                 </span>
               </div>
               {error && <p className="text-xs text-rose-600 font-semibold">{error}</p>}
-              <button
-                type="button"
-                disabled={selectedDate === chapter.plannedEndDate || savingDate}
-                onClick={handleDateConfirm}
-                className="w-full py-2 rounded-[var(--radius-pill)] bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-40 active:scale-95 flex items-center justify-center space-x-1.5"
-              >
-                {dateSaved ? (
-                  <>
-                    <Check size={14} className="text-emerald-600" />
-                    <span className="text-emerald-600">Saved! Closing...</span>
-                  </>
-                ) : savingDate ? (
-                  <span>Saving...</span>
-                ) : (
-                  <span>Update End Date</span>
-                )}
-              </button>
             </div>
           ) : (
             <div className="p-2.5 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
@@ -320,10 +263,11 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
         <div className="pt-2 border-t border-[var(--color-line)]">
           <button
             type="button"
-            onClick={handleDone}
-            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95"
+            disabled={savingDone}
+            onClick={() => void handleDone()}
+            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95 disabled:opacity-60"
           >
-            Done
+            {savingDone ? 'Saving...' : 'Done'}
           </button>
         </div>
       </div>

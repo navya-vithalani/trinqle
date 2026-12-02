@@ -11,6 +11,7 @@ import {
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { formatDateForUser } from '../../core/settings'
 import { CharacterStage } from '../components/CharacterStage'
+import { BookExportActions } from '../book/BookExportActions'
 import { BookViewer } from '../book/BookViewer'
 
 interface ArchiveHomeScreenProps {
@@ -85,14 +86,17 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
         )}
 
         {frozen && (
-          <button
-            type="button"
-            onClick={() => setIsBookOpen(true)}
-            className="w-full py-2.5 px-4 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
-          >
-            <BookOpen size={14} />
-            <span>Open Storybook</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setIsBookOpen(true)}
+              className="w-full py-2.5 px-4 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
+            >
+              <BookOpen size={14} />
+              <span>Open Storybook</span>
+            </button>
+            <BookExportActions chapterId={chapter.id} compact />
+          </div>
         )}
       </div>
 

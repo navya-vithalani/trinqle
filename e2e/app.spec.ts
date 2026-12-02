@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import path from 'path'
 import fs from 'fs'
+import { pathToFileURL } from 'url'
 
 async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
@@ -243,10 +244,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     const minAttr = await endDateInput.getAttribute('min')
     expect(minAttr).toBeTruthy()
     expect(maxAttr).toBeTruthy()
-    // Valid update within bounds
+    // Valid update within bounds via unified Done button
     if (maxAttr) {
       await endDateInput.fill(maxAttr)
-      await page.getByRole('button', { name: /Update End Date/i }).click()
     }
     await page.getByRole('button', { name: /^Done$/i }).click()
 
@@ -817,11 +817,15 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     const builder = page.getByRole('dialog', { name: 'Storybook builder' })
     await expect(builder).toBeVisible()
-    // Setup step: choose Royal theme & toggle 4th overview stat
-    await builder.getByRole('button', { name: /Royal/i }).click()
+    // Setup step: choose Royal theme via picker modal, verify Back cover is not a tab, & toggle 4th overview stat
+    await builder.getByRole('button', { name: /Change book theme/i }).click()
+    const themeDialog = page.getByRole('dialog', { name: 'Choose Book Theme' })
+    await themeDialog.getByRole('button', { name: /Royal/i }).click()
+    await themeDialog.getByRole('button', { name: /^Save$/i }).click()
     await builder.getByRole('button', { name: /Longest streak/i }).click()
     await expect(builder.getByText(/4 \/ 6 chosen/i)).toBeVisible()
     await builder.getByRole('button', { name: /Continue to book/i }).click()
+    await expect(builder.getByRole('tab', { name: 'Back cover' })).toHaveCount(0)
 
     // Pages step: remove a page then add it back, and add a reflection block with date
     await builder.getByRole('tab', { name: 'Day lines' }).click()
@@ -942,5 +946,60 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await expect(ceremony).toHaveCount(0, { timeout: 15_000 })
     await expect(page.getByText(/Chapter 4/i).first()).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('12. Storybook Exports (Feature 18): Offline HTML file:// test with Daily Forms looping carousel & PDF Print preview', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Archive -> HTML export with privacy notice -> download HTML file
+    await page.getByRole('button', { name: 'Archive' }).click()
+    await page.getByRole('button', { name: /^HTML$/i }).first().click()
+    await expect(page.getByText(/Private writing inside/i)).toBeVisible()
+
+    const htmlDownloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: /^Export HTML$/i }).click()
+    const htmlDownload = await htmlDownloadPromise
+    expect(htmlDownload.suggestedFilename()).toMatch(/_storybook\.html$/i)
+    const htmlPath = testInfo.outputPath(htmlDownload.suggestedFilename())
+    await htmlDownload.saveAs(htmlPath)
+
+    // Test PDF Print Preview (both Storybook PDF & Daily Forms PDF)
+    await page.getByRole('button', { name: /^PDF$/i }).first().click()
+    const printDialog = page.getByRole('dialog', { name: 'PDF print preview' })
+    await expect(printDialog).toBeVisible()
+    await expect(printDialog.locator('[data-print-sheet="book"]').first()).toBeVisible({ timeout: 15_000 })
+    await printDialog.getByRole('button', { name: /Daily Forms PDF/i }).click()
+    const firstDailySheet = printDialog.locator('[data-print-sheet="daily_form"]').first()
+    await expect(firstDailySheet).toBeVisible({ timeout: 15_000 })
+    await printDialog.getByRole('button', { name: 'Close print preview' }).click()
+
+    // Open exported standalone HTML directly via file:// with offline network check
+    const offlinePage = await page.context().newPage()
+    const externalRequests: string[] = []
+    offlinePage.on('request', (req) => {
+      if (req.url().startsWith('http://') || req.url().startsWith('https://')) {
+        externalRequests.push(req.url())
+      }
+    })
+    await offlinePage.goto(pathToFileURL(htmlPath).href)
+    await expect(offlinePage.getByRole('button', { name: /^Storybook$/i })).toBeVisible()
+    await expect(offlinePage.getByRole('button', { name: /Daily Forms \(/i })).toBeVisible()
+
+    // Switch to Daily Forms Endless Looping Carousel and verify wrap-around
+    await offlinePage.getByRole('button', { name: /Daily Forms \(/i }).click()
+    await expect(offlinePage.getByText(/Day 1 of \d+ \(endless loop\)/i)).toBeVisible()
+    await offlinePage.getByRole('button', { name: 'Previous day' }).click()
+    await expect(offlinePage.getByText(/Day \d+ of \d+ \(endless loop\)/i)).not.toContainText('Day 1 of')
+    await offlinePage.getByRole('button', { name: 'Next day' }).click()
+    await expect(offlinePage.getByText(/Day 1 of \d+ \(endless loop\)/i)).toBeVisible()
+
+    expect(externalRequests).toEqual([])
+    await offlinePage.close()
   })
 })
