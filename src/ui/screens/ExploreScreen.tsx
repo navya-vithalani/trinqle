@@ -28,6 +28,7 @@ import { matchesBookPickRef, toggleBookPick } from '../../core/book'
 import { getDayBoundaryMinutes } from '../../core/sessions'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { ReplaceHomeChartModal } from '../charts/ReplaceHomeChartModal'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 
 interface ExploreScreenProps {
   windowStart?: string
@@ -72,6 +73,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [showReplaceModal, setShowReplaceModal] = useState(false)
+  const [showBookReplaceModal, setShowBookReplaceModal] = useState(false)
 
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
   const bookPickRepo = useMemo(() => new BookPickRepository(), [])
@@ -577,6 +579,10 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                         type: 'chart',
                         ref: spec,
                       })
+                      if (res.limitReached) {
+                        setShowBookReplaceModal(true)
+                        return
+                      }
                       setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
                       showToast(res.added ? 'Added chart to book' : 'Removed chart from book')
                     }}
@@ -603,6 +609,31 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
         onPinIncoming={handleConfirmPinAfterRemove}
         onCancel={() => setShowReplaceModal(false)}
       />
+
+      {openChapter?.id && (
+        <ReplaceBookPickModal
+          isOpen={showBookReplaceModal}
+          chapterId={openChapter.id}
+          pickType="chart"
+          incomingLabel={compiledModel?.title || 'Custom chart'}
+          onRemoved={async () => {
+            if (openChapter?.id) {
+              setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+            }
+          }}
+          onAddIncoming={async () => {
+            if (!openChapter?.id) return
+            const res = await toggleBookPick({
+              chapterId: openChapter.id,
+              type: 'chart',
+              ref: spec,
+            })
+            setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+            if (res.added) showToast('Added chart to book')
+          }}
+          onClose={() => setShowBookReplaceModal(false)}
+        />
+      )}
     </div>
   )
 }

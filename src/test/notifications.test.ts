@@ -307,4 +307,57 @@ describe('Notifications & Push API Hardening (S1-S5)', () => {
     }
     expect(evaluateNotificationDue(farSub, chapterEndUtc).due).toBe(false)
   })
+
+  it('schedules one-off ceremony_reminder on target date+time and stops after sent or cancelled', async () => {
+    const keys = makeTestKeys()
+    const sub: StoredSubscription = {
+      id: 'sub_ceremony_1',
+      subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/ceremony',
+        keys,
+      },
+      tz: 'UTC',
+      prefs: {
+        dailyReminder: false,
+        dailyReminderTime: '21:00',
+        mondayInsights: false,
+        mondayInsightsTime: '09:00',
+        chapterEnding: false,
+        ceremonyReminder: true,
+        ceremonyTime: '09:00',
+        ceremonyTargetDate: '2026-11-29',
+      },
+      createdAt: 1000,
+      updatedAt: 1000,
+    }
+
+    // Wrong date -> not due
+    expect(evaluateNotificationDue(sub, new Date('2026-11-28T09:05:00.000Z')).due).toBe(false)
+
+    // Matching date + window -> fires ceremony_reminder once
+    const due = evaluateNotificationDue(sub, new Date('2026-11-29T09:05:00.000Z'))
+    expect(due.due).toBe(true)
+    expect(due.type).toBe('ceremony_reminder')
+    expect(due.dateStr).toBe('2026-11-29')
+
+    // Marked sent -> does not re-fire
+    const afterSent: StoredSubscription = {
+      ...sub,
+      lastSent: { ceremonyReminder: '2026-11-29' },
+    }
+    expect(evaluateNotificationDue(afterSent, new Date('2026-11-29T09:10:00.000Z')).due).toBe(false)
+
+    // Cancelled via empty ceremonyTargetDate -> does not fire
+    const parsedCancel = sanitizeNotificationPrefs({ ceremonyTargetDate: '' }, { partial: true })
+    expect(parsedCancel.ok).toBe(true)
+    if (parsedCancel.ok) {
+      expect(parsedCancel.value.ceremonyTargetDate).toBe('')
+    }
+
+    // SubscriptionStore recordSent handles ceremony_reminder cleanly
+    await subscriptionStore.save(sub)
+    await subscriptionStore.recordSent(sub.subscription.endpoint, 'ceremony_reminder', '2026-11-29')
+    const reloaded = await subscriptionStore.get(sub.subscription.endpoint)
+    expect(reloaded?.lastSent?.ceremonyReminder).toBe('2026-11-29')
+  })
 })

@@ -221,14 +221,17 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
     )
   }
 
-  // 2. BACK COVER (Unnumbered closing cover)
+  // 2. BACK COVER (Unnumbered closing cover: opening + closing review quotes, or legacy backCoverText)
   if (page.section === 'back_cover') {
     const data = page.data as {
-      backCoverText: string
+      backCoverText?: string
+      openingQuote?: { text: string; name: string; date: string }
+      closingQuote?: { text: string; name: string; date: string }
       title: string
       startDate: string
       endDate: string
     }
+    const hasQuotes = Boolean(data.openingQuote || data.closingQuote)
     return (
       <div
         className="relative h-full w-full flex flex-col justify-between p-6 overflow-hidden select-none"
@@ -259,17 +262,50 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
           Colophon
         </div>
 
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-3 space-y-4">
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-3 space-y-5">
           <div
             className="w-10 h-0.5 rounded-full"
             style={{ backgroundColor: skin.coverSubInk }}
           />
-          <p
-            className="text-sm leading-relaxed whitespace-pre-wrap break-words max-w-[260px]"
-            style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
-          >
-            {data.backCoverText}
-          </p>
+          {hasQuotes ? (
+            <div className="space-y-5 max-w-[270px]">
+              {data.openingQuote && (
+                <blockquote className="space-y-1.5">
+                  <p
+                    className="text-xs leading-relaxed italic whitespace-pre-wrap break-words"
+                    style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
+                  >
+                    &ldquo;{data.openingQuote.text}&rdquo;
+                  </p>
+                  <footer className="text-[10px] opacity-85" style={{ color: skin.coverSubInk }}>
+                    — {data.openingQuote.name},{' '}
+                    {formatDateForUser(data.openingQuote.date, { includeYear: false })}
+                  </footer>
+                </blockquote>
+              )}
+              {data.closingQuote && (
+                <blockquote className="space-y-1.5">
+                  <p
+                    className="text-xs leading-relaxed italic whitespace-pre-wrap break-words"
+                    style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
+                  >
+                    &ldquo;{data.closingQuote.text}&rdquo;
+                  </p>
+                  <footer className="text-[10px] opacity-85" style={{ color: skin.coverSubInk }}>
+                    — {data.closingQuote.name},{' '}
+                    {formatDateForUser(data.closingQuote.date, { includeYear: false })}
+                  </footer>
+                </blockquote>
+              )}
+            </div>
+          ) : (
+            <p
+              className="text-sm leading-relaxed whitespace-pre-wrap break-words max-w-[260px]"
+              style={{ fontFamily: skin.fontTitle, color: skin.coverInk }}
+            >
+              {data.backCoverText}
+            </p>
+          )}
           <div
             className="w-10 h-0.5 rounded-full"
             style={{ backgroundColor: skin.coverSubInk }}
@@ -334,6 +370,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         )}
         {page.section === 'day_lines' && <DayLinesBody page={page} accent={accent} inkSoft={inkSoft} />}
         {page.section === 'insights' && <InsightsBody page={page} accent={accent} inkSoft={inkSoft} />}
+        {page.section === 'best_worst' && <BestWorstBody page={page} accent={accent} inkSoft={inkSoft} />}
         {page.section === 'form_diff' && <FormDiffBody page={page} inkSoft={inkSoft} />}
       </div>
 
@@ -366,6 +403,7 @@ const OverviewBody: React.FC<{
     characterId: string
     daysPerRating: Record<DayRating, number>
     overviewStats: ChapterFrozen['overviewStats']
+    selectedOverviewStats?: Array<{ key: string; label: string; value: string }>
   }
   if (d.chunks) {
     return (
@@ -377,6 +415,22 @@ const OverviewBody: React.FC<{
     )
   }
   const ratingMax = Math.max(1, ...([1, 2, 3, 4, 5] as DayRating[]).map((r) => d.daysPerRating[r] || 0))
+  const statTiles =
+    d.selectedOverviewStats && d.selectedOverviewStats.length > 0
+      ? d.selectedOverviewStats.slice(0, 6)
+      : [
+          { key: 'days_filled', label: 'Days filled', value: String(d.overviewStats.daysFilled) },
+          {
+            key: 'completion',
+            label: 'Completion',
+            value: `${Math.round(d.overviewStats.completionRate || 0)}%`,
+          },
+          {
+            key: 'average_rating',
+            label: 'Avg rating',
+            value: d.overviewStats.avgDayRating ? d.overviewStats.avgDayRating.toFixed(1) : '—',
+          },
+        ]
 
   return (
     <div className="space-y-3 text-xs">
@@ -403,23 +457,23 @@ const OverviewBody: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="p-2 rounded-lg bg-black/[0.04]">
-          <div className="text-sm font-extrabold">{d.overviewStats.daysFilled}</div>
-          <div className="text-[10px] opacity-70">Days filled</div>
-        </div>
-        <div className="p-2 rounded-lg bg-black/[0.04]">
-          <div className="text-sm font-extrabold">
-            {Math.round(d.overviewStats.completionRate || 0)}%
+      <div
+        className={`grid gap-2 text-center ${
+          statTiles.length === 1
+            ? 'grid-cols-1'
+            : statTiles.length === 2 || statTiles.length === 4
+              ? 'grid-cols-2'
+              : 'grid-cols-3'
+        }`}
+      >
+        {statTiles.map((stat) => (
+          <div key={stat.key} className="p-2 rounded-lg bg-black/[0.04] min-w-0">
+            <div className="text-xs sm:text-sm font-extrabold break-words leading-snug">
+              {stat.value}
+            </div>
+            <div className="text-[10px] opacity-70 truncate">{stat.label}</div>
           </div>
-          <div className="text-[10px] opacity-70">Completion</div>
-        </div>
-        <div className="p-2 rounded-lg bg-black/[0.04]">
-          <div className="text-sm font-extrabold">
-            {d.overviewStats.avgDayRating ? d.overviewStats.avgDayRating.toFixed(1) : '—'}
-          </div>
-          <div className="text-[10px] opacity-70">Avg rating</div>
-        </div>
+        ))}
       </div>
 
       <div className="space-y-1.5">
@@ -585,7 +639,10 @@ const ChartsBody: React.FC<{
         id: c.id,
         title: c.title,
         model: null,
-        snapshot: c.data as FrozenChartModel,
+        snapshot:
+          c.data && typeof c.data === 'object' && 'series' in c.data
+            ? (c.data as FrozenChartModel)
+            : undefined,
       }
     })
   }, [charts, chartDataset])
@@ -640,7 +697,9 @@ const LegacyFrozenChart: React.FC<{ model: FrozenChartModel; inkSoft: string }> 
   model,
   inkSoft,
 }) => {
-  const first = model.series[0] as Record<string, unknown> | undefined
+  const first = Array.isArray(model.series)
+    ? (model.series[0] as Record<string, unknown> | undefined)
+    : undefined
   if (model.type === 'line' && Array.isArray(first?.data)) {
     const values = first.data as Array<number | null>
     const finite = values.filter((value): value is number => typeof value === 'number')
@@ -768,6 +827,117 @@ const InsightsBody: React.FC<{
           )}
         </div>
       ))}
+    </div>
+  )
+}
+
+const BestWorstBody: React.FC<{
+  page: BookRenderedPage
+  accent: string
+  inkSoft: string
+}> = ({ page, accent, inkSoft }) => {
+  const data = page.data as {
+    side?: 'left' | 'right'
+    bestWorstPicks?: { best: string[]; worst: string[] }
+    days?: FrozenDayIdentifierStrip[]
+    dayStrip?: FrozenDayIdentifierStrip[]
+  }
+  const list = (data.days || data.dayStrip || []).slice(0, 4)
+  const bestSet = new Set(data.bestWorstPicks?.best || [])
+  // Continuous cubic-Bezier snake curve passing y=150 at spine seamlessly between left and right halves
+  const curvePath =
+    data.side === 'right'
+      ? 'M 0 150 C 75 65, 225 235, 300 150'
+      : 'M 0 150 C 75 235, 225 65, 300 150'
+
+  const evalSnakeY = (t: number) => {
+    const u = 1 - t
+    const y0 = 150
+    const y1 = data.side === 'right' ? 65 : 235
+    const y2 = data.side === 'right' ? 235 : 65
+    const y3 = 150
+    return u ** 3 * y0 + 3 * u ** 2 * t * y1 + 3 * u * t ** 2 * y2 + t ** 3 * y3
+  }
+
+  return (
+    <div className="relative h-full w-full min-h-[300px] overflow-hidden select-none">
+      <svg
+        viewBox="0 0 300 300"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <path
+          d={curvePath}
+          fill="none"
+          stroke={accent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          opacity="0.55"
+        />
+        {list.map((tile, idx) => {
+          const t = (idx + 0.5) / Math.max(1, list.length)
+          const cx = t * 300
+          const cy = evalSnakeY(t)
+          const isBest = bestSet.has(tile.date)
+          return (
+            <circle
+              key={`dot-${tile.date}`}
+              cx={cx}
+              cy={cy}
+              r={6}
+              fill={isBest ? accent : 'var(--color-surface, #ffffff)'}
+              stroke={isBest ? accent : inkSoft}
+              strokeWidth={isBest ? 2 : 2.5}
+            />
+          )
+        })}
+      </svg>
+
+      {list.map((tile, idx) => {
+        const t = (idx + 0.5) / Math.max(1, list.length)
+        const leftPct = Math.min(82, Math.max(18, t * 100))
+        const yPct = (evalSnakeY(t) / 300) * 100
+        const placeBelow = yPct < 50
+        const sticker = tile.stickerId ? getStickerById(tile.stickerId) : undefined
+        const swatch = getColorSwatch(tile.colorKey)
+        const isBest = bestSet.has(tile.date)
+
+        return (
+          <div
+            key={tile.date}
+            style={{
+              left: `${leftPct}%`,
+              top: placeBelow ? `${Math.min(72, yPct + 8)}%` : `${Math.max(8, yPct - 24)}%`,
+              transform: 'translateX(-50%)',
+              borderColor: isBest ? accent : inkSoft,
+            }}
+            className="absolute w-[112px] p-1.5 rounded-xl border bg-white/85 backdrop-blur-xs shadow-xs text-center space-y-1"
+          >
+            <div className="flex items-center justify-center gap-1">
+              {swatch && (
+                <span
+                  className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                  style={{ backgroundColor: swatch.hex }}
+                />
+              )}
+              {sticker && (
+                <img src={sticker.url} alt={sticker.name} className="w-4 h-4 object-contain shrink-0" />
+              )}
+              {tile.wordText && (
+                <span className="text-[9px] font-bold truncate" style={{ color: accent }}>
+                  {tile.wordText}
+                </span>
+              )}
+            </div>
+            {tile.title && (
+              <p className="text-[10px] font-semibold leading-tight break-words">
+                {tile.title}
+              </p>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

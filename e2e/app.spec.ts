@@ -438,7 +438,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       if (svgBox) {
         await page.mouse.move(svgBox.x + svgBox.width * 0.5, svgBox.y + svgBox.height * 0.5)
       }
-      await expect(page.getByText(/202\d-\d{2}-\d{2}/).first()).toBeVisible()
+      await expect(
+        page.getByText(/(\d{1,2}\s+[A-Z][a-z]{2}\s+202\d|202\d-\d{2}-\d{2})/).first()
+      ).toBeVisible()
     }
     await page.getByRole('button', { name: /Bar view for Sleep > Slept from \/ until/i }).click()
     await expect(
@@ -793,7 +795,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'Cycle Tracking Feature 14')
   })
 
-  test('10. Storybook Viewer (Feature 16 Part 2): icon picks, Preview Storybook, theme skins, portrait page flips & landscape 2-page spread', async ({
+  test('10. Storybook Builder, Preview & Archive Viewer (Features 16 & 17): Builder tabs, page reorder/delete, Web vs Print toggle & Spread layout', async ({
     page,
   }) => {
     await page.goto('/')
@@ -807,28 +809,52 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Add insight to book' }).first().click()
     await expect(page.getByRole('button', { name: 'Added to book' }).first()).toBeVisible()
 
-    // Return to Home, open Chapter Overview via banner -> Preview Storybook
+    // Open Chapter Popup from Home -> Build your storybook (no live Preview before last 2 days)
     await page.getByRole('button', { name: 'Home', exact: true }).click()
     await page.getByText(/Chapter 3: Current Journey/i).first().click()
-    await page.getByRole('button', { name: /Preview Storybook/i }).click()
+    await expect(page.getByRole('button', { name: /Preview/i })).toHaveCount(0)
+    await page.getByRole('button', { name: /Build your storybook/i }).click()
+
+    const builder = page.getByRole('dialog', { name: 'Storybook builder' })
+    await expect(builder).toBeVisible()
+    // Setup step: choose Royal theme & toggle 4th overview stat
+    await builder.getByRole('button', { name: /Royal/i }).click()
+    await builder.getByRole('button', { name: /Longest streak/i }).click()
+    await expect(builder.getByText(/4 \/ 6 chosen/i)).toBeVisible()
+    await builder.getByRole('button', { name: /Continue to book/i }).click()
+
+    // Pages step: remove a page then add it back, and add a reflection block with date
+    await builder.getByRole('tab', { name: 'Day lines' }).click()
+    await builder.getByRole('button', { name: /Remove page/i }).click()
+    await builder.getByRole('button', { name: /Add page/i }).click()
+    await builder.getByRole('button', { name: /\+ Day lines/i }).click()
+    await expect(builder.getByRole('tab', { name: 'Day lines' })).toBeVisible()
+
+    await builder.getByRole('tab', { name: 'Reflections' }).click()
+    await builder.getByPlaceholder('Block title...').fill('Ceremony Note')
+    await builder.getByPlaceholder('Write reflection...').fill('A calm chapter checkpoint.')
+    await builder.getByRole('button', { name: /Add block/i }).click()
+    await expect(builder.getByText('Ceremony Note')).toBeVisible()
+    await builder.getByRole('button', { name: 'Close builder' }).click()
+
+    // Open closed Chapter 1 Storybook from Archive -> test Web vs Print toggle & landscape spread
+    await page.getByRole('button', { name: 'Archive' }).click()
+    await page.getByRole('button', { name: /View in Archive Mode/i }).first().click()
+    await page.getByRole('button', { name: /Open Storybook/i }).first().click()
 
     const viewer = page.getByRole('dialog', { name: 'Storybook viewer' })
     await expect(viewer).toBeVisible()
     await expect(viewer.getByText(/1-page view/i)).toBeVisible()
-    await expect(viewer.getByText(/Storybook/i)).toBeVisible()
 
-    // Switch book themes inside live preview
-    await viewer.getByLabel('Book theme').selectOption('royal')
-    await expect(viewer.getByText(/Royal Edition/i)).toBeVisible()
-    await viewer.getByLabel('Book theme').selectOption('newspaper')
-    await expect(viewer.getByText(/Newspaper Edition/i)).toBeVisible()
+    // Theme switcher was removed from viewer; Web & Print toggle is present
+    await expect(viewer.getByLabel('Book theme')).toHaveCount(0)
+    await viewer.getByRole('button', { name: 'Print', exact: true }).click()
+    await expect(viewer.getByText(/Fixed print sheet/i)).toBeVisible()
+    await viewer.getByRole('button', { name: 'Web', exact: true }).click()
 
-    // Flip forward to Overview & Inner pages in portrait
+    // Flip forward to Overview & switch to landscape viewport -> verifies 2-page spread layout
     await viewer.getByRole('button', { name: 'Next spread' }).click()
     await expect(viewer.getByText(/Chapter Overview/i)).toBeVisible()
-    await expect(viewer.getByText(/Days per rating/i)).toBeVisible()
-
-    // Switch to landscape viewport -> verifies 2-page spread layout
     await page.setViewportSize({ width: 844, height: 390 })
     await expect(viewer.getByText(/2-page spread/i)).toBeVisible()
     await viewer.getByRole('button', { name: 'Prev spread' }).click()
@@ -836,5 +862,85 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await viewer.getByRole('button', { name: 'Close storybook' }).click()
     await expect(viewer).toHaveCount(0)
+  })
+
+  test('11. Closing Ceremony & Timed Settings (Feature 17): Settings Storybook card, full ceremony flow, Edit this page jump, freeze & start next chapter', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Verify Storybook Settings card & enable Dev Tools for Dev Ceremony test
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Settings/i }).click()
+    await expect(page.getByRole('heading', { name: 'Storybook' })).toBeVisible()
+    const timeInput = page.getByLabel('Closing ceremony time')
+    await expect(timeInput).toHaveValue('09:00')
+    await page.getByRole('button', { name: /^Back$/i }).click()
+
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await page.evaluate(() => localStorage.setItem('trinqle_dev_mode', '1'))
+    await page.reload()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Launch Ceremony via Dev Test button
+    await page.getByText(/Chapter 3: Current Journey/i).first().click()
+    await page.getByRole('button', { name: /Close Chapter \(Dev Test\)/i }).click()
+
+    const ceremony = page.getByRole('dialog', { name: 'Chapter closing ceremony' })
+    await expect(ceremony).toBeVisible()
+    await ceremony.getByRole('button', { name: /Begin Ceremony/i }).click()
+
+    // Empty slots step (if shown) -> Open Storybook Read-Through
+    const openReadBtn = ceremony.getByRole('button', { name: /Open Storybook Read-Through/i })
+    if ((await openReadBtn.count()) > 0) {
+      await openReadBtn.click()
+    }
+    await expect(ceremony.getByText(/Spread 1 of /i).first()).toBeVisible()
+
+    // Advance one spread -> test "Edit this page" opens Builder & returns
+    await ceremony.getByRole('button', { name: /^Next$/i }).click()
+    const editLink = ceremony.getByRole('button', { name: /Edit this page/i })
+    if ((await editLink.count()) > 0) {
+      await editLink.click()
+      await expect(page.getByRole('dialog', { name: 'Storybook builder' })).toBeVisible()
+      await page.getByRole('button', { name: 'Close builder' }).click()
+    }
+
+    // Step through remaining spreads to Closing Line
+    for (let i = 0; i < 40; i++) {
+      const writeQuoteBtn = ceremony.getByRole('button', { name: /Write Closing Line/i })
+      if ((await writeQuoteBtn.count()) > 0) {
+        await writeQuoteBtn.click()
+        break
+      }
+      await ceremony.getByRole('button', { name: /^Next$/i }).click()
+    }
+
+    // Enter Name + Opening Line (if legacy) + Closing Line -> Freeze
+    const nameInput = ceremony.getByPlaceholder('Your name...')
+    if ((await nameInput.count()) > 0) {
+      await nameInput.fill('Navya')
+    }
+    const opInput = ceremony.getByPlaceholder('What you expected from this chapter...')
+    if ((await opInput.count()) > 0) {
+      await opInput.fill('Start steady habits.')
+    }
+    await ceremony.getByPlaceholder('How it felt looking back...').fill('Felt grounded every week.')
+    await ceremony.getByRole('button', { name: /Freeze Chapter/i }).click()
+
+    // Exports screen -> Continue to start next chapter -> Fill Opening Line -> Start Chapter
+    await expect(ceremony.getByText(/Chapter Frozen & Preserved/i)).toBeVisible({ timeout: 15_000 })
+    await ceremony.getByRole('button', { name: /Start Next Chapter/i }).click()
+    await ceremony
+      .getByPlaceholder('One line about what you expect from this chapter...')
+      .fill('Keep showing up with lightness.')
+    await ceremony.getByRole('button', { name: /^Start Chapter$/i }).click()
+
+    await expect(ceremony).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.getByText(/Chapter 4/i).first()).toBeVisible({ timeout: 15_000 })
   })
 })

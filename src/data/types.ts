@@ -255,7 +255,7 @@ export interface SavedChart extends BaseRecord {
   homeOrder?: number
 }
 
-export type BookPickType = 'highlight' | 'qotd' | 'insight' | 'chart'
+export type BookPickType = 'highlight' | 'qotd' | 'insight' | 'chart' | 'photo'
 
 export interface BookPick extends BaseRecord {
   chapterId: string
@@ -311,13 +311,20 @@ export interface ChapterFrozen {
   themeId: string
   characterId: string
   bookThemeId?: string
+  pageList?: BookSectionKind[]
+  overviewStatKeys?: BookOverviewStatKey[]
+  selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
   backCoverText?: string
+  openingQuote?: ChapterQuote
+  closingQuote?: ChapterQuote
+  bestWorstPicks?: { best: string[]; worst: string[] }
+  pickedPhotoIds?: string[]
   overviewStats: {
     daysFilled: number
     totalDays: number
     completionRate: number
     avgDayRating?: number
-    metricStats: Record<string, {
+    metricStats?: Record<string, {
       metricKey: string
       n: number
       mean: number
@@ -334,6 +341,11 @@ export interface ChapterFrozen {
     highlights: string
     dayRating?: DayRating
     stickerId?: string
+    wordText?: string
+    colorKey?: ColorKey
+    showText?: boolean
+    showTitle?: boolean
+    showIdentifier?: boolean
   }>
   qotdEntries: QotdEntry[]
   reflections: ReflectionBlock[]
@@ -345,6 +357,65 @@ export interface ChapterFrozen {
   formSnapshotEnd: FormSnapshotData
   formDiff: FrozenFormDiffItem[]
   themeTokens: Record<string, unknown>
+}
+
+export type BookSectionKind =
+  | 'cover'
+  | 'overview'
+  | 'day_strip'
+  | 'highlights'
+  | 'qotd'
+  | 'reflections'
+  | 'photos'
+  | 'charts'
+  | 'day_lines'
+  | 'insights'
+  | 'best_worst'
+  | 'form_diff'
+  | 'back_cover'
+
+export type BookOverviewStatKey =
+  | 'days_filled'
+  | 'completion'
+  | 'average_rating'
+  | 'rating_counts'
+  | 'longest_streak'
+  | 'highlights_written'
+  | 'qotd_answered'
+  | 'photos_added'
+
+export const DEFAULT_CHAPTER_BOOK_PAGE_LIST: readonly BookSectionKind[] = [
+  'cover',
+  'overview',
+  'day_strip',
+  'highlights',
+  'qotd',
+  'reflections',
+  'photos',
+  'charts',
+  'day_lines',
+  'insights',
+  'best_worst',
+  'form_diff',
+  'back_cover',
+]
+
+export const DEFAULT_CHAPTER_OVERVIEW_STATS: readonly BookOverviewStatKey[] = [
+  'days_filled',
+  'completion',
+  'average_rating',
+]
+
+export interface ChapterQuote {
+  text: string
+  name: string
+  date: string
+}
+
+export interface HighlightDisplayPrefs {
+  text?: boolean
+  title?: boolean
+  identifier?: boolean
 }
 
 export type ChapterStatus = 'open' | 'closed'
@@ -360,6 +431,13 @@ export interface Chapter extends BaseRecord {
   characterId: string
   bookThemeId?: string
   backCoverText?: string
+  bookPageList?: BookSectionKind[]
+  overviewStatKeys?: BookOverviewStatKey[]
+  highlightDisplay?: Record<string, HighlightDisplayPrefs>
+  openingQuote?: ChapterQuote
+  closingQuote?: ChapterQuote
+  bestWorstPicks?: { best: string[]; worst: string[] }
+  previewCount?: number
   reflections?: ChapterReflections
   formSnapshotStart?: FormSnapshotData
   closedAt?: number

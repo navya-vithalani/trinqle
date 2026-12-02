@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { ExternalLink, Lock, Sparkles, CircleDashed, BookMarked } from 'lucide-react'
 import type { Day } from '../../data/types'
 import { isBookPickSelected, toggleBookPick } from '../../core/book'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 import type { UnansweredReachablePart } from '../../core/heatmap'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getStickerById, type StickerItem } from '../../core/stickers'
@@ -47,6 +48,7 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
   const hasEntry = Boolean(day)
   const ratingLabel = day?.dayRating ? DAY_RATING_LABELS[day.dayRating] : undefined
   const [hlInBook, setHlInBook] = useState(false)
+  const [limitPromptOpen, setLimitPromptOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -135,6 +137,10 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
                         type: 'highlight',
                         ref: date,
                       })
+                      if (res.limitReached) {
+                        setLimitPromptOpen(true)
+                        return
+                      }
                       setHlInBook(res.added)
                     }}
                     className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
@@ -207,6 +213,24 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {day?.chapterId && (
+        <ReplaceBookPickModal
+          isOpen={limitPromptOpen}
+          chapterId={day.chapterId}
+          pickType="highlight"
+          incomingLabel={day.title || formatDateForUser(date)}
+          onAddIncoming={async () => {
+            const res = await toggleBookPick({
+              chapterId: day.chapterId,
+              type: 'highlight',
+              ref: date,
+            })
+            setHlInBook(res.added)
+          }}
+          onClose={() => setLimitPromptOpen(false)}
+        />
       )}
     </div>
   )

@@ -49,6 +49,8 @@ export interface AppSettings {
   notifications: NotificationPrefs
   heatmapMarker: HeatmapMarkerMode
   calendarLayer: CalendarLayerMode
+  ceremonyTime: string // HH:mm e.g. "09:00"
+  ceremonyReminder: boolean
   backupSchedule: BackupSchedulePreset
   lastBackupAt: number | null
   onboardingDone: boolean
@@ -101,6 +103,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   notifications: { ...DEFAULT_NOTIFICATION_PREFS },
   heatmapMarker: 'face',
   calendarLayer: 'completion',
+  ceremonyTime: '09:00',
+  ceremonyReminder: true,
   backupSchedule: 'weekly',
   lastBackupAt: null,
   onboardingDone: false,
@@ -141,6 +145,8 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   notifications: 'notifications',
   heatmapMarker: 'heatmapMarker',
   calendarLayer: 'calendarLayer',
+  ceremonyTime: 'ceremonyTime',
+  ceremonyReminder: 'ceremonyReminder',
   backupSchedule: 'backupSchedule',
   lastBackupAt: 'last_backup_timestamp',
   onboardingDone: 'onboardingDone',
@@ -553,6 +559,15 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     notifications,
     heatmapMarker,
     calendarLayer,
+    ceremonyTime:
+      typeof map.get('ceremonyTime') === 'string' &&
+      /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(map.get('ceremonyTime')))
+        ? String(map.get('ceremonyTime'))
+        : DEFAULT_APP_SETTINGS.ceremonyTime,
+    ceremonyReminder: asBoolean(
+      map.get('ceremonyReminder'),
+      DEFAULT_APP_SETTINGS.ceremonyReminder
+    ),
     backupSchedule,
     lastBackupAt: asNullableNumber(
       map.get('last_backup_timestamp') ?? map.get('lastBackupAt'),

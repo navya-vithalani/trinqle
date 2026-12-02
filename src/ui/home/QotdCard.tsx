@@ -4,6 +4,8 @@ import type { BookPick, QotdEntry } from '../../data/types'
 import { BookPickRepository, QotdRepository } from '../../data/repositories'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS } from '../../core/limits'
+import { toggleBookPick } from '../../core/book'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 import {
   formatQotdThemeLabel,
   getDefaultQotdBank,
@@ -32,6 +34,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
   const [entry, setEntry] = useState<QotdEntry | null>(null)
   const [chapterUsedTexts, setChapterUsedTexts] = useState<string[]>([])
   const [bookPick, setBookPick] = useState<BookPick | null>(null)
+  const [limitPromptOpen, setLimitPromptOpen] = useState(false)
   const [isLoaded, setIsLoaded] = useState(false)
   const [isComposing, setIsComposing] = useState(false)
   const [draftAnswer, setDraftAnswer] = useState('')
@@ -169,17 +172,16 @@ export const QotdCard: React.FC<QotdCardProps> = ({
 
   const handleToggleBookPick = async () => {
     if (!chapterId || !entry?.id) return
-    if (bookPick) {
-      await bookPickRepo.removePick(bookPick.id)
-      setBookPick(null)
-    } else {
-      const added = await bookPickRepo.addPick({
-        chapterId,
-        type: 'qotd',
-        ref: entry.id,
-      })
-      setBookPick(added)
+    const res = await toggleBookPick({
+      chapterId,
+      type: 'qotd',
+      ref: entry.id,
+    })
+    if (res.limitReached) {
+      setLimitPromptOpen(true)
+      return
     }
+    setBookPick(res.added ? res.pick ?? null : null)
   }
 
   const showCounter = draftAnswer.length >= Math.floor(LIMITS.LONG_TEXT * 0.85)
@@ -319,6 +321,24 @@ export const QotdCard: React.FC<QotdCardProps> = ({
             Answer
           </button>
         </div>
+      )}
+
+      {chapterId && entry?.id && (
+        <ReplaceBookPickModal
+          isOpen={limitPromptOpen}
+          chapterId={chapterId}
+          pickType="qotd"
+          incomingLabel={entry.promptText}
+          onAddIncoming={async () => {
+            const res = await toggleBookPick({
+              chapterId,
+              type: 'qotd',
+              ref: entry.id,
+            })
+            setBookPick(res.added ? res.pick ?? null : null)
+          }}
+          onClose={() => setLimitPromptOpen(false)}
+        />
       )}
     </section>
   )

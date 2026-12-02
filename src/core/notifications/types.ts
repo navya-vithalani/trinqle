@@ -5,6 +5,9 @@ export interface NotificationPrefs {
   mondayInsightsTime: string // HH:mm e.g. "09:00" (9:00 AM)
   chapterEnding: boolean // whether chapter ending alert (T-2/T-1) is enabled
   chapterPlannedEndDate?: string // YYYY-MM-DD planned end of the active chapter
+  ceremonyReminder?: boolean // whether one-off closing ceremony alert is enabled
+  ceremonyTime?: string // HH:mm e.g. "09:00"
+  ceremonyTargetDate?: string // YYYY-MM-DD exact calendar date for the active chapter ceremony
   qotdReminder?: boolean // whether daily QOTD reminder is enabled
   qotdReminderTime?: string // HH:mm e.g. "20:00"
 }
@@ -15,6 +18,8 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   mondayInsights: true,
   mondayInsightsTime: '09:00',
   chapterEnding: true,
+  ceremonyReminder: true,
+  ceremonyTime: '09:00',
   qotdReminder: false,
   qotdReminderTime: '20:00',
 }
@@ -42,6 +47,7 @@ export interface StoredSubscription {
     dailyReminder?: string // last YYYY-MM-DD sent
     mondayInsights?: string // last YYYY-MM-DD sent
     chapterEnding?: string // last YYYY-MM-DD sent
+    ceremonyReminder?: string // last YYYY-MM-DD sent
     qotdReminder?: string // last YYYY-MM-DD sent
   }
 }

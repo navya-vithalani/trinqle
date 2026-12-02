@@ -3,7 +3,12 @@ import type {
   GenericNotificationPayload,
 } from './types.js'
 
-export type DueNotificationType = 'daily' | 'monday_insights' | 'chapter_ending' | 'qotd_reminder'
+export type DueNotificationType =
+  | 'daily'
+  | 'monday_insights'
+  | 'chapter_ending'
+  | 'ceremony_reminder'
+  | 'qotd_reminder'
 
 export interface DueNotificationResult {
   due: boolean
@@ -145,6 +150,33 @@ export function evaluateNotificationDue(
           body: 'Your chapter wraps up soon. Remember to review your reflections.',
           url: '/?tab=home',
           tag: 'chapter-ending',
+        },
+        dateStr,
+      }
+    }
+  }
+
+  // 2b. One-off Closing Ceremony Reminder (fires once at exact target date + ceremonyTime)
+  if (
+    sub.prefs.ceremonyReminder !== false &&
+    sub.prefs.ceremonyTargetDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(sub.prefs.ceremonyTargetDate) &&
+    dateStr === sub.prefs.ceremonyTargetDate
+  ) {
+    const targetMinutes = parseTimeToMinutes(sub.prefs.ceremonyTime || '09:00')
+    if (
+      currentMinutes >= targetMinutes &&
+      currentMinutes < targetMinutes + cronWindowMinutes &&
+      sub.lastSent?.ceremonyReminder !== dateStr
+    ) {
+      return {
+        due: true,
+        type: 'ceremony_reminder',
+        payload: {
+          title: 'Trinqle Chapter',
+          body: 'Your chapter closing ceremony is ready.',
+          url: '/?tab=home',
+          tag: `ceremony-${dateStr}`,
         },
         dateStr,
       }

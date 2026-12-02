@@ -119,8 +119,8 @@ describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagi
       answerText: longAnswer,
     })
     expect(r1.added).toBe(true)
-    expect(r1.block.text.length).toBe(4200)
-    expect(r1.block.source?.questionLabel).toBe('Evening notes')
+    expect(r1.block?.text.length).toBe(4200)
+    expect(r1.block?.source?.questionLabel).toBe('Evening notes')
 
     // Repeating same exact answer deduplicates instead of creating a duplicate block
     const r2 = await addAnswerToReflections({

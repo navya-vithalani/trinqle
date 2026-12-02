@@ -4,6 +4,8 @@ import type { Day, Item } from '../../data/types'
 import { getStickerById, RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { isBookPickSelected, toggleBookPick } from '../../core/book'
+import { formatDateForUser } from '../../core/settings'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 
 interface ReadingHeaderProps {
   day: Day | null
@@ -19,6 +21,7 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
   canPickForBook = false,
 }) => {
   const [hlInBook, setHlInBook] = useState(false)
+  const [limitPromptOpen, setLimitPromptOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -141,6 +144,10 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
                     type: 'highlight',
                     ref: day.date,
                   })
+                  if (res.limitReached) {
+                    setLimitPromptOpen(true)
+                    return
+                  }
                   setHlInBook(res.added)
                 }}
                 className={`p-1.5 rounded-xl border transition-colors ${
@@ -154,6 +161,24 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {day.chapterId && (
+        <ReplaceBookPickModal
+          isOpen={limitPromptOpen}
+          chapterId={day.chapterId}
+          pickType="highlight"
+          incomingLabel={day.title || formatDateForUser(day.date)}
+          onAddIncoming={async () => {
+            const res = await toggleBookPick({
+              chapterId: day.chapterId,
+              type: 'highlight',
+              ref: day.date,
+            })
+            setHlInBook(res.added)
+          }}
+          onClose={() => setLimitPromptOpen(false)}
+        />
       )}
     </header>
   )

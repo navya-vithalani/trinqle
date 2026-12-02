@@ -12,6 +12,7 @@ import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { formatTimeByPreference } from '../../core/settings'
 import { calculateMinutes } from '../../core/logicalDay'
 import { addAnswerToReflections } from '../../core/book'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 
 interface ReadingPartValueProps {
   part: Part
@@ -48,6 +49,7 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
   canAddToReflections = false,
 }) => {
   const [addedToRefl, setAddedToRefl] = useState(false)
+  const [limitPromptOpen, setLimitPromptOpen] = useState(false)
   if (part.kind === 'yesno') {
     const isYes = value === true
     return (
@@ -293,13 +295,17 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
             title={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
             aria-pressed={addedToRefl}
             onClick={async () => {
-              await addAnswerToReflections({
+              const res = await addAnswerToReflections({
                 chapterId,
                 date,
                 partId: part.id,
                 questionLabel: questionLabel || part.label,
                 answerText: textVal,
               })
+              if (res.limitReached) {
+                setLimitPromptOpen(true)
+                return
+              }
               setAddedToRefl(true)
             }}
             className={`p-1.5 rounded-xl border transition-colors ${
@@ -315,6 +321,25 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
       <p className="text-[15px] leading-relaxed text-[var(--color-ink)] whitespace-pre-wrap break-words">
         {textVal}
       </p>
+      {chapterId && date && (
+        <ReplaceBookPickModal
+          isOpen={limitPromptOpen}
+          chapterId={chapterId}
+          pickType="reflection"
+          incomingLabel={`${questionLabel || part.label} (${date})`}
+          onAddIncoming={async () => {
+            const res = await addAnswerToReflections({
+              chapterId,
+              date,
+              partId: part.id,
+              questionLabel: questionLabel || part.label,
+              answerText: textVal,
+            })
+            if (res.added) setAddedToRefl(true)
+          }}
+          onClose={() => setLimitPromptOpen(false)}
+        />
+      )}
     </div>
   )
 }

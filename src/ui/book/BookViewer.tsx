@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Minimize2, Palette } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Minimize2, Printer, Sparkles } from 'lucide-react'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -9,7 +9,7 @@ import {
   LibraryRepository,
   QotdRepository,
 } from '../../data/repositories'
-import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
+import type { ChapterFrozen, ChapterPhoto } from '../../data/types'
 import {
   assembleBookFromFrozen,
   assembleBookFromLive,
@@ -17,7 +17,6 @@ import {
   type BookRenderedPage,
 } from '../../core/book'
 import type { ChartDatasetInput } from '../../core/charts/compiler'
-import { getAllThemes } from '../../themes/registry'
 import { loadAppSettings } from '../../core/settings'
 import { BookPageContent } from './BookPageContent'
 
@@ -25,9 +24,8 @@ interface BookViewerProps {
   chapterId: string
   frozen?: ChapterFrozen
   frozenPhotos?: ChapterPhoto[]
-  initialThemeId?: string
+  initialMode?: 'web' | 'print'
   onClose: () => void
-  onThemeSaved?: (themeId: string) => void
 }
 
 interface BookViewSlot {
@@ -48,18 +46,16 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   chapterId,
   frozen,
   frozenPhotos,
-  initialThemeId,
+  initialMode = 'web',
   onClose,
-  onThemeSaved,
 }) => {
   const stageRef = useRef<HTMLDivElement>(null)
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
 
   const [loading, setLoading] = useState(true)
-  const [liveChapter, setLiveChapter] = useState<Chapter | null>(null)
+  const [mode, setMode] = useState<'web' | 'print'>(initialMode)
   const [assembled, setAssembled] = useState<AssembledBook | null>(null)
   const [chartDataset, setChartDataset] = useState<ChartDatasetInput | undefined>(undefined)
-  const [selectedThemeId, setSelectedThemeId] = useState<string>(initialThemeId || '')
 
   const [viewIndex, setViewIndex] = useState(0)
   const [turnDir, setTurnDir] = useState<'none' | 'next' | 'prev'>('none')
@@ -73,15 +69,14 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       : false
   )
 
-  const reducedMotion = useMemo(
+  const osReducedMotion = useMemo(
     () =>
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     []
   )
-
-  const allThemes = useMemo(() => getAllThemes(), [])
+  const reducedMotion = mode === 'print' || osReducedMotion
 
   // Track responsive portrait (1-page) vs landscape/wide (2-page spread)
   useEffect(() => {
@@ -116,117 +111,103 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     }
   }, [])
 
-  const loadBook = useCallback(
-    async (overrideTheme?: string) => {
-      setLoading(true)
-      try {
-        const chapterRepo = new ChapterRepository()
-        if (frozen) {
-          const photos = frozenPhotos ?? (await chapterRepo.getChapterPhotos(chapterId))
-          const book = assembleBookFromFrozen(
-            frozen,
-            photos,
-            overrideTheme || selectedThemeId || undefined
-          )
-          setAssembled(book)
-          setSelectedThemeId((prev) => prev || frozen.bookThemeId || frozen.themeId)
-          setChartDataset(undefined)
-          return
-        }
-
-        const dayRepo = new DayRepository()
-        const formRepo = new FormRepository()
-        const libRepo = new LibraryRepository()
-        const qotdRepo = new QotdRepository()
-        const insightRepo = new InsightRepository()
-        const pickRepo = new BookPickRepository()
-
-        const [
-          chapter,
-          settings,
-          days,
-          answers,
-          answerLinks,
-          sections,
-          questions,
-          parts,
-          libraries,
-          items,
-          qotdEntries,
-          runs,
-          picks,
-          photos,
-        ] = await Promise.all([
-          chapterRepo.getChapterById(chapterId),
-          loadAppSettings(),
-          dayRepo.getAllDays(),
-          dayRepo.getAllAnswers(),
-          formRepo.getAllAnswerLinks(),
-          formRepo.getSections(),
-          formRepo.getQuestions(),
-          formRepo.getParts(),
-          libRepo.getLibraries(),
-          libRepo.getAllItems(),
-          qotdRepo.getAll(),
-          insightRepo.getAllRuns(),
-          pickRepo.getByChapter(chapterId),
-          chapterRepo.getChapterPhotos(chapterId),
-        ])
-
-        if (!chapter) return
-        setLiveChapter(chapter)
-        const latestRun = runs[0]
-        const insights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
-        const themeToUse =
-          overrideTheme || selectedThemeId || chapter.bookThemeId || chapter.themeId
-        setSelectedThemeId((prev) => prev || themeToUse)
-
-        const endDate = chapter.endDate || chapter.plannedEndDate
-        setChartDataset({
-          chapterStartDate: chapter.startDate,
-          chapterEndDate: endDate,
-          days,
-          answers,
-          answerLinks,
-          sections,
-          questions,
-          parts,
-          libraries,
-          items,
-          dayBoundaryMinutes: 180,
-          timeFormat: settings.timeFormat,
-        })
-
-        const book = assembleBookFromLive({
-          chapter,
-          days,
-          answers,
-          sections,
-          questions,
-          parts,
-          libraries,
-          items,
-          qotdEntries,
-          insights,
-          picks,
-          photos,
-          dayIdentifiers: settings.dayIdentifiers,
-          overrideThemeId: themeToUse,
-        })
+  const loadBook = useCallback(async () => {
+    setLoading(true)
+    try {
+      const chapterRepo = new ChapterRepository()
+      if (frozen) {
+        const photos = frozenPhotos ?? (await chapterRepo.getChapterPhotos(chapterId))
+        const book = assembleBookFromFrozen(frozen, photos)
         setAssembled(book)
-      } finally {
-        setLoading(false)
+        setChartDataset(undefined)
+        return
       }
-    },
-    [chapterId, frozen, frozenPhotos, selectedThemeId]
-  )
+
+      const dayRepo = new DayRepository()
+      const formRepo = new FormRepository()
+      const libRepo = new LibraryRepository()
+      const qotdRepo = new QotdRepository()
+      const insightRepo = new InsightRepository()
+      const pickRepo = new BookPickRepository()
+
+      const [
+        chapter,
+        settings,
+        days,
+        answers,
+        answerLinks,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        qotdEntries,
+        runs,
+        picks,
+        photos,
+      ] = await Promise.all([
+        chapterRepo.getChapterById(chapterId),
+        loadAppSettings(),
+        dayRepo.getAllDays(),
+        dayRepo.getAllAnswers(),
+        formRepo.getAllAnswerLinks(),
+        formRepo.getSections(),
+        formRepo.getQuestions(),
+        formRepo.getParts(),
+        libRepo.getLibraries(),
+        libRepo.getAllItems(),
+        qotdRepo.getAll(),
+        insightRepo.getAllRuns(),
+        pickRepo.getByChapter(chapterId),
+        chapterRepo.getChapterPhotos(chapterId),
+      ])
+
+      if (!chapter) return
+      const latestRun = runs[0]
+      const insights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
+
+      const endDate = chapter.endDate || chapter.plannedEndDate
+      setChartDataset({
+        chapterStartDate: chapter.startDate,
+        chapterEndDate: endDate,
+        days,
+        answers,
+        answerLinks,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        dayBoundaryMinutes: 180,
+        timeFormat: settings.timeFormat,
+      })
+
+      const book = assembleBookFromLive({
+        chapter,
+        days,
+        answers,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        qotdEntries,
+        insights,
+        picks,
+        photos,
+        dayIdentifiers: settings.dayIdentifiers,
+      })
+      setAssembled(book)
+    } finally {
+      setLoading(false)
+    }
+  }, [chapterId, frozen, frozenPhotos])
 
   useEffect(() => {
     void loadBook()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapterId, frozen])
+  }, [loadBook])
 
-  // Build views list (1 page per view in portrait; 2-page spread in landscape)
+  // Build views list (1 page per view in portrait; 2-page spread in landscape with paired best_worst spreads)
   const views: BookViewSlot[] = useMemo(() => {
     if (!assembled) return []
     const pages = assembled.pages
@@ -238,31 +219,46 @@ export const BookViewer: React.FC<BookViewerProps> = ({
             ? 'Cover'
             : p.section === 'back_cover'
               ? 'Back cover'
-              : `Page ${p.pageNumber}`,
+              : mode === 'print'
+                ? `Sheet ${p.pageNumber}`
+                : `Page ${p.pageNumber}`,
       }))
     }
 
-    // Two-page spread grouping: Cover alone -> paired inner spreads -> Back cover alone
     const slots: BookViewSlot[] = []
     if (pages[0]) {
       slots.push({ single: pages[0], label: 'Cover' })
     }
     const inner = pages.filter((p) => p.section !== 'cover' && p.section !== 'back_cover')
-    for (let i = 0; i < inner.length; i += 2) {
+    let i = 0
+    while (i < inner.length) {
       const l = inner[i]
-      const r = inner[i + 1]
+      const next = inner[i + 1]
+      // Guarantee two-page best_worst curve aligns across left + right pages
+      if (l.section !== 'best_worst' && next?.section === 'best_worst') {
+        slots.push({
+          left: l,
+          right: undefined,
+          label: mode === 'print' ? `Sheet ${l.pageNumber}` : `Page ${l.pageNumber}`,
+        })
+        i += 1
+        continue
+      }
       slots.push({
         left: l,
-        right: r,
-        label: r ? `Pages ${l.pageNumber}–${r.pageNumber}` : `Page ${l.pageNumber}`,
+        right: next,
+        label: next
+          ? `${mode === 'print' ? 'Sheets' : 'Pages'} ${l.pageNumber}–${next.pageNumber}`
+          : `${mode === 'print' ? 'Sheet' : 'Page'} ${l.pageNumber}`,
       })
+      i += next ? 2 : 1
     }
     const back = pages[pages.length - 1]
     if (back && back.section === 'back_cover') {
       slots.push({ single: back, label: 'Back cover' })
     }
     return slots
-  }, [assembled, isWideSpread])
+  }, [assembled, isWideSpread, mode])
 
   // Clamp index cleanly if toggling portrait <-> landscape
   useEffect(() => {
@@ -335,20 +331,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     }
   }
 
-  const handleChangeBookTheme = async (nextThemeId: string) => {
-    setSelectedThemeId(nextThemeId)
-    if (liveChapter && liveChapter.status === 'open') {
-      const repo = new ChapterRepository()
-      const updated = await repo.updateChapter({
-        ...liveChapter,
-        bookThemeId: nextThemeId,
-      })
-      setLiveChapter(updated)
-      onThemeSaved?.(nextThemeId)
-    }
-    await loadBook(nextThemeId)
-  }
-
   const activeSlot = views[viewIndex]
   return (
     <div
@@ -356,7 +338,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Storybook viewer"
-      className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white select-none overflow-hidden"
+      data-view-mode={mode}
+      className={`fixed inset-0 z-50 flex flex-col text-white select-none overflow-hidden ${
+        mode === 'print' ? 'bg-zinc-900' : 'bg-neutral-950'
+      }`}
     >
       {/* Top Bar */}
       <header className="px-3 py-2.5 bg-black/55 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -373,28 +358,45 @@ export const BookViewer: React.FC<BookViewerProps> = ({
         <div className="min-w-0 text-center">
           <p className="text-xs font-bold truncate">{assembled?.title || 'Storybook'}</p>
           <p className="text-[10px] text-white/65">
-            {activeSlot?.label || 'Loading'} · {isWideSpread ? '2-page spread' : '1-page view'}
+            {activeSlot?.label || 'Loading'} · {mode === 'print' ? 'Fixed print sheet' : isWideSpread ? '2-page spread' : '1-page view'}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {!frozen && (
-            <label className="inline-flex items-center gap-1 bg-white/10 rounded-lg px-2 py-1 text-[11px]">
-              <Palette size={12} className="text-white/80 shrink-0" />
-              <select
-                aria-label="Book theme"
-                value={selectedThemeId}
-                onChange={(e) => void handleChangeBookTheme(e.target.value)}
-                className="bg-transparent text-white text-[11px] font-semibold focus:outline-none max-w-[95px] truncate"
-              >
-                {allThemes.map((t) => (
-                  <option key={t.id} value={t.id} className="text-neutral-900">
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <div
+            role="group"
+            aria-label="Storybook layout mode"
+            className="inline-flex items-center rounded-lg bg-white/10 p-0.5 text-[11px] font-bold"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMode('web')
+                setTurnOverlay(null)
+              }}
+              aria-pressed={mode === 'web'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                mode === 'web' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Sparkles size={11} />
+              <span>Web</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('print')
+                setTurnOverlay(null)
+              }}
+              aria-pressed={mode === 'print'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                mode === 'print' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Printer size={11} />
+              <span>Print</span>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -450,7 +452,13 @@ export const BookViewer: React.FC<BookViewerProps> = ({
             }`}
           >
             {activeSlot.single ? (
-              <div className="w-[310px] sm:w-[340px] h-[440px] sm:h-[480px] rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] relative">
+              <div
+                className={`w-[310px] sm:w-[340px] h-[440px] sm:h-[480px] overflow-hidden relative ${
+                  mode === 'print'
+                    ? 'rounded-sm border border-white/20 shadow-lg'
+                    : 'rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+                }`}
+              >
                 <BookPageContent
                   page={activeSlot.single}
                   theme={assembled.theme}
@@ -460,7 +468,13 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               </div>
             ) : (
               /* Two-page Book Spread with realistic center spine seam */
-              <div className="flex items-stretch rounded-2xl overflow-hidden shadow-[0_26px_65px_rgba(0,0,0,0.7)] relative">
+              <div
+                className={`flex items-stretch overflow-hidden relative ${
+                  mode === 'print'
+                    ? 'rounded-sm border border-white/20 shadow-lg'
+                    : 'rounded-2xl shadow-[0_26px_65px_rgba(0,0,0,0.7)]'
+                }`}
+              >
                 <div className="w-[300px] lg:w-[340px] h-[430px] lg:h-[470px] relative overflow-hidden">
                   {activeSlot.left && (
                     <BookPageContent

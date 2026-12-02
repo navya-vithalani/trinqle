@@ -2,6 +2,8 @@ import type {
   Answer,
   BookPick,
   BookPickType,
+  BookOverviewStatKey,
+  BookSectionKind,
   Chapter,
   ChapterFrozen,
   ChapterPhoto,
@@ -23,15 +25,29 @@ import type {
   SavedChartSpec,
   Section,
 } from '../data/types'
+import { DEFAULT_CHAPTER_BOOK_PAGE_LIST } from '../data/types'
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import { BookPickRepository } from '../data/repositories/V2Repositories'
 import { ChapterRepository } from '../data/repositories/ChapterRepository'
 import { generateUUIDv7 } from './ids'
 import { computeFormDiff } from './freeze'
-import { buildDailyMetricsTable, calculateDayRatingStats } from './metrics/calculator'
+import { calculateDayRatingStats } from './metrics/calculator'
 import { calculateChapterDuration } from './chapters'
 import { deriveSessions } from './sessions'
+import {
+  DEFAULT_OVERVIEW_STAT_KEYS,
+  computeBestWorstPicks,
+  computeSelectedOverviewStats,
+  seededRankHash,
+} from './bookStats'
+export {
+  BOOK_OVERVIEW_STAT_OPTIONS,
+  DEFAULT_OVERVIEW_STAT_KEYS,
+  computeBestWorstPicks,
+  computeSelectedOverviewStats,
+  seededRankHash,
+} from './bookStats'
 import { getTheme } from '../themes/registry'
 import type { Theme } from '../themes/types'
 
@@ -48,37 +64,12 @@ export const BOOK_PICK_MAX = {
   photo: 10,
 } as const
 
-export type BookSectionKind =
-  | 'cover'
-  | 'overview'
-  | 'day_strip'
-  | 'highlights'
-  | 'qotd'
-  | 'reflections'
-  | 'photos'
-  | 'charts'
-  | 'day_lines'
-  | 'insights'
-  | 'form_diff'
-  | 'back_cover'
-
 /**
  * Single source of truth for Storybook section order.
  */
-export const BOOK_PAGE_ORDER: readonly BookSectionKind[] = [
-  'cover',
-  'overview',
-  'day_strip',
-  'highlights',
-  'qotd',
-  'reflections',
-  'photos',
-  'charts',
-  'day_lines',
-  'insights',
-  'form_diff',
-  'back_cover',
-] as const
+export const BOOK_PAGE_ORDER: readonly BookSectionKind[] = DEFAULT_CHAPTER_BOOK_PAGE_LIST
+
+export const DEFAULT_BOOK_PAGE_LIST: readonly BookSectionKind[] = BOOK_PAGE_ORDER
 
 export const DEFAULT_FLOW_CHARS_PER_PAGE = 950
 
@@ -101,19 +92,6 @@ const DAY_LINE_ITEMS_PER_PAGE = 15
 const FORM_DIFF_ITEMS_PER_PAGE = 8
 const COVER_SUMMARY_MAX_CHARS = 100
 
-function hashStringSeed(input: string): number {
-  let h = 2166136261
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-export function seededRankHash(seed: string, key: string): number {
-  return hashStringSeed(`${seed}::${key}`)
-}
-
 export function canonicalChartSpecKey(spec: SavedChartSpec): string {
   const ordered: Record<string, unknown> = {
     chartType: spec.chartType,
@@ -130,6 +108,17 @@ export function canonicalChartSpecKey(spec: SavedChartSpec): string {
     filters: spec.filters ?? null,
   }
   return JSON.stringify(ordered)
+}
+
+export function getChartSpecDisplayTitle(spec: SavedChartSpec): string {
+  if (spec.chartType === 'day_lines') return 'Day lines timeline'
+  if (spec.chartType === 'scatter') {
+    return `${spec.factorKey || 'Factor'} vs ${spec.outcomeKey || 'Outcome'}`
+  }
+  if (spec.chartType === 'library_item' && spec.itemId) return `Tag: ${spec.itemId}`
+  if (spec.outcomeKey) return spec.outcomeKey
+  if (spec.partId) return `Chart (${spec.chartType})`
+  return spec.chartType
 }
 
 export function matchesBookPickRef(
@@ -151,6 +140,7 @@ export function countBookPicksByType(picks: BookPick[]): Record<BookPickType, nu
     qotd: 0,
     insight: 0,
     chart: 0,
+    photo: 0,
   }
   for (const p of picks) {
     if (p.deletedAt) continue
@@ -177,7 +167,7 @@ export async function toggleBookPick(params: {
   type: BookPickType
   ref: string | SavedChartSpec
   db?: TrinqleDB
-}): Promise<{ added: boolean; pick?: BookPick }> {
+}): Promise<{ added: boolean; pick?: BookPick; limitReached?: boolean }> {
   const repo = new BookPickRepository(params.db || defaultDb)
   const picks = await repo.getByChapter(params.chapterId)
   const existing = picks.find(
@@ -186,6 +176,10 @@ export async function toggleBookPick(params: {
   if (existing) {
     await repo.removePick(existing.id)
     return { added: false }
+  }
+  const max = BOOK_PICK_MAX[params.type]
+  if (picks.filter((p) => !p.deletedAt && p.type === params.type).length >= max) {
+    return { added: false, limitReached: true }
   }
   const pick = await repo.addPick({
     chapterId: params.chapterId,
@@ -206,7 +200,7 @@ export async function addAnswerToReflections(params: {
   questionLabel: string
   answerText: string
   db?: TrinqleDB
-}): Promise<{ added: boolean; block: ReflectionBlock }> {
+}): Promise<{ added: boolean; block?: ReflectionBlock; limitReached?: boolean }> {
   const trimmed = params.answerText.trim()
   if (!trimmed) {
     throw new Error('Cannot add an empty answer to reflections')
@@ -222,6 +216,9 @@ export async function addAnswerToReflections(params: {
   )
   if (duplicate) {
     return { added: false, block: duplicate }
+  }
+  if (existing.blocks.length >= BOOK_PICK_MAX.reflection) {
+    return { added: false, limitReached: true }
   }
 
   const now = Date.now()
@@ -352,6 +349,7 @@ export interface AutofillSelection {
   qotdIds: string[]
   insightIds: string[]
   charts: SavedChartSpec[]
+  photoIds: string[]
 }
 
 /**
@@ -360,6 +358,7 @@ export interface AutofillSelection {
  * - QOTD: most recent answered entries first
  * - Insights: highest score first
  * - Charts: starred first, then newest
+ * - Photos: existing non-cover photos sorted by order then seeded tie-break
  */
 export function computeAutofillBookPicks(params: {
   chapterId: string
@@ -367,8 +366,9 @@ export function computeAutofillBookPicks(params: {
   qotdEntries: QotdEntry[]
   insights: Insight[]
   savedCharts: SavedChart[]
+  photos?: ChapterPhoto[]
 }): AutofillSelection {
-  const { chapterId, days, qotdEntries, insights, savedCharts } = params
+  const { chapterId, days, qotdEntries, insights, savedCharts, photos = [] } = params
 
   const withHighlights = days.filter((d) => !d.deletedAt && Boolean(d.highlights?.trim()))
   const scoreHighlightPriority = (d: Day): [number, number, number] => {
@@ -409,11 +409,19 @@ export function computeAutofillBookPicks(params: {
       return seededRankHash(chapterId, b.id) - seededRankHash(chapterId, a.id)
     })
 
+  const activePhotos = [...photos]
+    .filter((photo) => !photo.deletedAt && !photo.isCover)
+    .sort((a, b) => {
+      if (a.order !== b.order) return a.order - b.order
+      return seededRankHash(chapterId, b.id) - seededRankHash(chapterId, a.id)
+    })
+
   return {
     highlightDates: sortedHighlights.slice(0, BOOK_PICK_MAX.highlight).map((d) => d.date),
     qotdIds: answeredQotd.slice(0, BOOK_PICK_MAX.qotd).map((q) => q.id),
     insightIds: activeInsights.slice(0, BOOK_PICK_MAX.insight).map((i) => i.id),
     charts: activeCharts.slice(0, BOOK_PICK_MAX.chart).map((c) => c.spec),
+    photoIds: activePhotos.slice(0, BOOK_PICK_MAX.photo).map((p) => p.id),
   }
 }
 
@@ -436,6 +444,12 @@ function buildNumberedBookPages(params: {
   dayLines: FrozenDayLine[]
   insights: Insight[]
   formDiff: FrozenFormDiffItem[]
+  pageList?: BookSectionKind[]
+  overviewStatKeys?: BookOverviewStatKey[]
+  selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
+  openingQuote?: Chapter['openingQuote']
+  closingQuote?: Chapter['closingQuote']
+  bestWorstPicks?: { best: string[]; worst: string[] } | null
 }): { innerPageCount: number; pages: BookRenderedPage[] } {
   const {
     title,
@@ -456,6 +470,12 @@ function buildNumberedBookPages(params: {
     dayLines,
     insights,
     formDiff,
+    pageList,
+    overviewStatKeys,
+    selectedOverviewStats,
+    openingQuote,
+    closingQuote,
+    bestWorstPicks,
   } = params
 
   const unnumbered: Array<Omit<BookRenderedPage, 'pageNumber'>> = []
@@ -476,7 +496,15 @@ function buildNumberedBookPages(params: {
     return chunks
   })
 
-  for (const section of BOOK_PAGE_ORDER) {
+  const requestedPages = (pageList || [...DEFAULT_BOOK_PAGE_LIST]).filter((section) =>
+    BOOK_PAGE_ORDER.includes(section)
+  )
+  const bodyPages = requestedPages.filter(
+    (section) => section !== 'cover' && section !== 'overview' && section !== 'back_cover'
+  )
+  const orderedPages: BookSectionKind[] = ['cover', 'overview', ...bodyPages, 'back_cover']
+
+  for (const section of orderedPages) {
     if (section === 'cover') {
       unnumbered.push({
         id: 'cover',
@@ -504,6 +532,8 @@ function buildNumberedBookPages(params: {
           characterId,
           daysPerRating,
           overviewStats,
+          overviewStatKeys,
+          selectedOverviewStats,
         },
       })
       if (summary && summary.length > COVER_SUMMARY_MAX_CHARS) {
@@ -533,12 +563,28 @@ function buildNumberedBookPages(params: {
     } else if (section === 'highlights') {
       if (highlights.length > 0) {
         const hlPages = paginateLongTextBlocks({
-          items: highlights.map((h) => ({
-            id: `hl-${h.date}`,
-            heading: h.date,
-            meta: h.dayRating ? `Rating ${h.dayRating}/5` : undefined,
-            text: h.title ? `${h.title}\n\n${h.highlights}` : h.highlights,
-          })),
+          items: highlights.map((h) => {
+            const showTitle = h.showTitle !== false
+            const showText = h.showText !== false
+            const parts: string[] = []
+            if (showTitle && h.title) parts.push(h.title)
+            if (h.showIdentifier) {
+              const identBits = [
+                h.wordText,
+                h.colorKey ? `Color: ${h.colorKey}` : undefined,
+                h.stickerId ? 'Sticker attached' : undefined,
+              ].filter(Boolean)
+              if (identBits.length > 0) parts.push(identBits.join(' · '))
+            }
+            if (showText && h.highlights) parts.push(h.highlights)
+            const bodyText = parts.join('\n\n') || h.highlights || h.title || h.date
+            return {
+              id: `hl-${h.date}`,
+              heading: h.date,
+              meta: h.dayRating ? `Rating ${h.dayRating}/5` : undefined,
+              text: bodyText,
+            }
+          }),
         })
         hlPages.forEach((chunks, idx) => {
           unnumbered.push({
@@ -571,12 +617,20 @@ function buildNumberedBookPages(params: {
     } else if (section === 'reflections') {
       if (reflections.length > 0) {
         const reflPages = paginateLongTextBlocks({
-          items: reflections.map((r) => ({
-            id: `refl-${r.id}`,
-            heading: r.source?.date || 'Reflection',
-            meta: r.source ? `${r.source.questionLabel} · ${r.source.date}` : undefined,
-            text: `${r.title}\n\n${r.text}`,
-          })),
+          items: reflections.map((r) => {
+            const created = new Date(r.createdAt)
+            const addedDate = r.source?.date || (
+              Number.isFinite(created.getTime())
+                ? `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`
+                : 'Reflection'
+            )
+            return {
+              id: `refl-${r.id}`,
+              heading: r.title ? `${r.title} · ${addedDate}` : addedDate,
+              meta: r.source ? `${r.source.questionLabel} · ${r.source.date}` : addedDate,
+              text: r.text,
+            }
+          }),
         })
         reflPages.forEach((chunks, idx) => {
           unnumbered.push({
@@ -662,6 +716,38 @@ function buildNumberedBookPages(params: {
           })
         }
       }
+    } else if (section === 'best_worst') {
+      if (bestWorstPicks) {
+        const selectedDates = [...bestWorstPicks.best, ...bestWorstPicks.worst]
+        const selectedStrip = dayStrip
+          .filter((day) => selectedDates.includes(day.date))
+          .sort((a, b) => a.date.localeCompare(b.date))
+        if (selectedStrip.length > 0) {
+          const mid = Math.ceil(selectedStrip.length / 2)
+          const leftDays = selectedStrip.slice(0, mid)
+          const rightDays = selectedStrip.slice(mid)
+          unnumbered.push({
+            id: 'best-worst-left',
+            section: 'best_worst',
+            title: 'Best & worst days',
+            data: {
+              side: 'left',
+              bestWorstPicks,
+              days: leftDays,
+            },
+          })
+          unnumbered.push({
+            id: 'best-worst-right',
+            section: 'best_worst',
+            title: 'Best & worst days',
+            data: {
+              side: 'right',
+              bestWorstPicks,
+              days: rightDays,
+            },
+          })
+        }
+      }
     } else if (section === 'form_diff') {
       if (formDiff.length > 0) {
         for (let i = 0; i < formDiff.length; i += FORM_DIFF_ITEMS_PER_PAGE) {
@@ -681,6 +767,8 @@ function buildNumberedBookPages(params: {
         data: {
           backCoverText:
             backCoverText || `${title} · ${startDate} to ${endDate}`,
+          openingQuote,
+          closingQuote,
           title,
           startDate,
           endDate,
@@ -755,31 +843,12 @@ export function assembleBookFromLive(params: {
     }
   }
 
-  const dailyTable = buildDailyMetricsTable(chapterDays, answers, questions, parts)
   const overviewStats: ChapterFrozen['overviewStats'] = {
     daysFilled: chapterDays.length,
     totalDays,
     completionRate:
       totalDays > 0 ? Math.round((chapterDays.length / totalDays) * 100) : 0,
     avgDayRating: ratingStats.totalRatedDays > 0 ? ratingStats.avgRating : undefined,
-    metricStats: {},
-  }
-  for (const m of dailyTable.metrics) {
-    const vals = dailyTable.rows
-      .map((r) => r.values[m.key])
-      .filter((v): v is number => v !== null && !Number.isNaN(v))
-    if (vals.length > 0) {
-      const sorted = [...vals].sort((a, b) => a - b)
-      overviewStats.metricStats[m.key] = {
-        metricKey: m.key,
-        n: vals.length,
-        mean: Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100,
-        median: sorted[Math.floor(sorted.length / 2)],
-        min: sorted[0],
-        max: sorted[sorted.length - 1],
-        fillRate: Math.round((vals.length / Math.max(1, chapterDays.length)) * 100),
-      }
-    }
   }
 
   const itemMap = new Map(items.map((it) => [it.id, it.name]))
@@ -798,13 +867,21 @@ export function assembleBookFromLive(params: {
   )
   const highlights = chapterDays
     .filter((d) => pickedDates.has(d.date) && Boolean(d.highlights?.trim()))
-    .map((d) => ({
-      date: d.date,
-      title: d.title,
-      highlights: d.highlights!,
-      dayRating: d.dayRating,
-      stickerId: d.stickerId,
-    }))
+    .map((d) => {
+      const prefs = chapter.highlightDisplay?.[d.date]
+      return {
+        date: d.date,
+        title: d.title,
+        highlights: d.highlights!,
+        dayRating: d.dayRating,
+        stickerId: d.stickerId,
+        wordText: dayIdentifiers.word && d.wordItemId ? itemMap.get(d.wordItemId) : undefined,
+        colorKey: dayIdentifiers.colour ? d.colorKey : undefined,
+        showText: prefs?.text,
+        showTitle: prefs?.title,
+        showIdentifier: prefs?.identifier,
+      }
+    })
 
   const pickedQotdIds = new Set(
     activePicks.filter((p) => p.type === 'qotd').map((p) => String(p.ref))
@@ -859,9 +936,24 @@ export function assembleBookFromLive(params: {
     parts,
     libraries,
   }
-  const formDiff = chapter.formSnapshotStart
-    ? computeFormDiff(chapter.formSnapshotStart, currentSnapshot)
-    : []
+  const formDiff = computeFormDiff(
+    chapter.formSnapshotStart || { sections: [], questions: [], parts: [], libraries: [] },
+    currentSnapshot
+  )
+  const pickedPhotoIds = activePicks
+    .filter((pick) => pick.type === 'photo' && typeof pick.ref === 'string')
+    .map((pick) => String(pick.ref))
+  const bookPhotos = chapter.bookPageList
+    ? photos.filter((photo) => photo.isCover || pickedPhotoIds.includes(photo.id))
+    : photos
+  const overviewStatKeys = chapter.overviewStatKeys || [...DEFAULT_OVERVIEW_STAT_KEYS]
+  const selectedOverviewStats = computeSelectedOverviewStats({
+    keys: overviewStatKeys,
+    days: chapterDays,
+    totalDays,
+    qotdEntries,
+    photosCount: bookPhotos.filter((photo) => !photo.deletedAt && !photo.isCover).length,
+  })
 
   const title = chapter.title || 'Chapter'
   const built = buildNumberedBookPages({
@@ -872,7 +964,7 @@ export function assembleBookFromLive(params: {
     theme,
     characterId: chapter.characterId,
     backCoverText: chapter.backCoverText,
-    photos: photos.filter((p) => !p.deletedAt),
+    photos: bookPhotos.filter((p) => !p.deletedAt),
     daysPerRating,
     overviewStats,
     dayStrip,
@@ -883,6 +975,16 @@ export function assembleBookFromLive(params: {
     dayLines,
     insights: pickedInsights,
     formDiff,
+    pageList: chapter.bookPageList,
+    overviewStatKeys,
+    selectedOverviewStats,
+    openingQuote: chapter.openingQuote,
+    closingQuote: chapter.closingQuote,
+    bestWorstPicks: computeBestWorstPicks(
+      chapter.id,
+      chapterDays,
+      chapter.bestWorstPicks
+    ),
   })
 
   return {
@@ -918,7 +1020,13 @@ export function assembleBookFromFrozen(
     theme,
     characterId: frozen.characterId,
     backCoverText: frozen.backCoverText,
-    photos: photos.filter((p) => !p.deletedAt),
+    photos: photos.filter(
+      (photo) =>
+        !photo.deletedAt &&
+        (photo.isCover ||
+          frozen.pickedPhotoIds === undefined ||
+          frozen.pickedPhotoIds.includes(photo.id))
+    ),
     daysPerRating: frozen.daysPerRating,
     overviewStats: frozen.overviewStats,
     dayStrip: frozen.dayStrip,
@@ -933,6 +1041,20 @@ export function assembleBookFromFrozen(
     dayLines: frozen.dayLines,
     insights: frozen.insights,
     formDiff: frozen.formDiff,
+    pageList: frozen.pageList,
+    overviewStatKeys: frozen.overviewStatKeys,
+    selectedOverviewStats: frozen.selectedOverviewStats,
+    openingQuote: frozen.openingQuote,
+    closingQuote: frozen.closingQuote,
+    bestWorstPicks:
+      frozen.bestWorstPicks ||
+      computeBestWorstPicks(
+        frozen.chapterId,
+        frozen.dayStrip.map((day) => ({
+          date: day.date,
+          dayRating: day.dayRating,
+        }))
+      ),
   })
 
   return {

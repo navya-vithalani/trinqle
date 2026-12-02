@@ -13,6 +13,8 @@ import type {
   Insight,
   QotdEntry,
   BookPick,
+  BookOverviewStatKey,
+  BookSectionKind,
   FrozenChartModel,
   FrozenFormDiffItem,
   FrozenDayIdentifierStrip,
@@ -21,16 +23,17 @@ import type {
   TimeRangeValue,
   SavedChartSpec,
 } from '../data/types'
+import { DEFAULT_CHAPTER_BOOK_PAGE_LIST, DEFAULT_CHAPTER_OVERVIEW_STATS } from '../data/types'
 import {
-  buildDailyMetricsTable,
   calculateDayRatingStats,
 } from './metrics'
 import { calculateChapterDuration } from './chapters'
 import { getTheme } from '../themes/registry'
 import { compileChartSpec } from './charts/compiler'
 import type { CompiledChartModel } from './charts/compiler'
+import { computeBestWorstPicks, computeSelectedOverviewStats } from './bookStats'
 
-export const CURRENT_FROZEN_SCHEMA_VERSION = 2
+export const CURRENT_FROZEN_SCHEMA_VERSION = 3
 export const CURRENT_FROZEN_RENDERER_VERSION = 1
 
 export interface FreezeChapterOptions {
@@ -73,6 +76,18 @@ export function computeFormDiff(
     startList: T[],
     endList: T[]
   ) => {
+    const comparable = (value: unknown): string => {
+      const normalize = (entry: unknown): unknown => {
+        if (Array.isArray(entry)) return entry.map(normalize)
+        if (!entry || typeof entry !== 'object') return entry
+        return Object.fromEntries(
+          Object.entries(entry as Record<string, unknown>)
+            .filter(([key]) => !['id', 'createdAt', 'updatedAt', 'deletedAt', 'order'].includes(key))
+            .map(([key, child]) => [key, normalize(child)])
+        )
+      }
+      return JSON.stringify(normalize(value))
+    }
     const startMap = new Map(startList.map((x) => [x.id, x]))
     const endMap = new Map(endList.map((x) => [x.id, x]))
 
@@ -82,7 +97,7 @@ export function computeFormDiff(
         diff.push({ kind, id, label, change: 'added' })
       } else {
         const prev = startMap.get(id)!
-        if ((prev.label || prev.name) !== (item.label || item.name)) {
+        if (comparable(prev) !== comparable(item)) {
           diff.push({ kind, id, label, change: 'modified' })
         }
       }
@@ -140,45 +155,13 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
 
   const resolvedEndDate = endDate || chapter.endDate || chapter.plannedEndDate
   const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date))
-  const dailyTable = buildDailyMetricsTable(sortedDays, answers, questions, parts)
   const ratingStats = calculateDayRatingStats(sortedDays)
+  const pageList: BookSectionKind[] = chapter.bookPageList || [...DEFAULT_CHAPTER_BOOK_PAGE_LIST]
+  const pageSet = new Set(pageList)
 
-  const metricStats: Record<string, MetricChapterStats> = {}
-
-  for (const metric of dailyTable.metrics) {
-    const points = dailyTable.byMetricKey[metric.key] || []
-    const validPoints = points.filter((p) => !p.isMissing)
-    const values = validPoints.map((p) => p.value)
-
-    const n = validPoints.length
-    const fillRate = sortedDays.length > 0 ? Math.round((n / sortedDays.length) * 100) : 0
-    let mean = 0
-    let median = 0
-    let min = 0
-    let max = 0
-
-    if (values.length > 0) {
-      const sum = values.reduce((a, b) => a + b, 0)
-      mean = Math.round((sum / values.length) * 10) / 10
-      const sortedVals = [...values].sort((a, b) => a - b)
-      median = sortedVals[Math.floor(sortedVals.length / 2)]
-      min = sortedVals[0]
-      max = sortedVals[sortedVals.length - 1]
-    }
-
-    metricStats[metric.key] = {
-      metricKey: metric.key,
-      n,
-      mean,
-      median,
-      min,
-      max,
-      fillRate,
-    }
-
-  }
-
-  const pickedCharts = bookPicks.filter((pick) => pick.type === 'chart' && !pick.deletedAt)
+  const pickedCharts = pageSet.has('charts')
+    ? bookPicks.filter((pick) => pick.type === 'chart' && !pick.deletedAt)
+    : []
   const chartModels: FrozenChartModel[] = pickedCharts.flatMap((pick, index) => {
     let spec: SavedChartSpec | undefined
     if (typeof pick.ref === 'string') {
@@ -232,33 +215,48 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     bookPicks.filter((p) => p.type === 'insight' && typeof p.ref === 'string').map((p) => String(p.ref))
   )
 
-  const highlights = sortedDays
-    .filter((d) => {
-      if (!d.highlights?.trim()) return false
-      return pickedHighlightDates.has(d.date)
-    })
-    .map((d) => ({
-      date: d.date,
-      title: d.title,
-      highlights: d.highlights!,
-      dayRating: d.dayRating,
-      stickerId: d.stickerId,
-    }))
-
-  const frozenQotd = qotdEntries.filter((e) => pickedQotdIds.has(e.id))
-  const frozenInsights = insights.filter((ins) => pickedInsightIds.has(ins.id))
-
   const itemNameMap = new Map(items.map((it) => [it.id, it.name]))
   const partMap = new Map(parts.map((p) => [p.id, p]))
 
-  const dayStrip: FrozenDayIdentifierStrip[] = sortedDays.map((d) => ({
-    date: d.date,
-    title: d.title,
-    dayRating: d.dayRating,
-    stickerId: d.stickerId,
-    wordText: d.wordItemId ? itemNameMap.get(d.wordItemId) : undefined,
-    colorKey: d.colorKey,
-  }))
+  const highlights = pageSet.has('highlights')
+    ? sortedDays
+        .filter((d) => Boolean(d.highlights?.trim()) && pickedHighlightDates.has(d.date))
+        .map((d) => {
+          const prefs = chapter.highlightDisplay?.[d.date]
+          return {
+            date: d.date,
+            title: d.title,
+            highlights: d.highlights!,
+            dayRating: d.dayRating,
+            stickerId: d.stickerId,
+            wordText: d.wordItemId ? itemNameMap.get(d.wordItemId) : undefined,
+            colorKey: d.colorKey,
+            showText: prefs?.text,
+            showTitle: prefs?.title,
+            showIdentifier: prefs?.identifier,
+          }
+        })
+    : []
+
+  const frozenQotd = pageSet.has('qotd') ? qotdEntries.filter((e) => pickedQotdIds.has(e.id)) : []
+  const frozenInsights = pageSet.has('insights') ? insights.filter((ins) => pickedInsightIds.has(ins.id)) : []
+  const pickedPhotoIds = pageSet.has('photos')
+    ? bookPicks
+        .filter((pick) => pick.type === 'photo' && !pick.deletedAt && typeof pick.ref === 'string')
+        .map((pick) => String(pick.ref))
+    : []
+
+  const dayStrip: FrozenDayIdentifierStrip[] =
+    pageSet.has('day_strip') || pageSet.has('best_worst')
+      ? sortedDays.map((d) => ({
+          date: d.date,
+          title: d.title,
+          dayRating: d.dayRating,
+          stickerId: d.stickerId,
+          wordText: d.wordItemId ? itemNameMap.get(d.wordItemId) : undefined,
+          colorKey: d.colorKey,
+        }))
+      : []
 
   const answersByDate = new Map<string, Answer[]>()
   for (const ans of answers) {
@@ -267,30 +265,37 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     answersByDate.set(ans.date, list)
   }
 
-  const dayLines: FrozenDayLine[] = sortedDays.map((d) => {
-    const dayAnswers = answersByDate.get(d.date) || []
-    const sessions = dayAnswers
-      .filter((a) => {
-        const part = partMap.get(a.partId)
-        return part?.kind === 'timerange' && a.value && typeof a.value === 'object' && 'start' in a.value
+  const dayLines: FrozenDayLine[] = pageSet.has('day_lines')
+    ? sortedDays.map((d) => {
+        const dayAnswers = answersByDate.get(d.date) || []
+        const sessions = dayAnswers
+          .filter((a) => {
+            const part = partMap.get(a.partId)
+            return (
+              part?.kind === 'timerange' &&
+              a.value &&
+              typeof a.value === 'object' &&
+              'start' in a.value
+            )
+          })
+          .map((a) => {
+            const part = partMap.get(a.partId)
+            const tr = a.value as TimeRangeValue
+            const startMinutes = hhmmToMinutes(tr.start)
+            let endMinutes = hhmmToMinutes(tr.end)
+            if (tr.crossesMidnight || endMinutes < startMinutes) {
+              endMinutes += 1440
+            }
+            return {
+              partId: a.partId,
+              label: part?.label || 'Session',
+              startMinutes,
+              endMinutes,
+            }
+          })
+        return { date: d.date, sessions }
       })
-      .map((a) => {
-        const part = partMap.get(a.partId)
-        const tr = a.value as TimeRangeValue
-        const startMinutes = hhmmToMinutes(tr.start)
-        let endMinutes = hhmmToMinutes(tr.end)
-        if (tr.crossesMidnight || endMinutes < startMinutes) {
-          endMinutes += 1440
-        }
-        return {
-          partId: a.partId,
-          label: part?.label || 'Session',
-          startMinutes,
-          endMinutes,
-        }
-      })
-    return { date: d.date, sessions }
-  })
+    : []
 
   const formSnapshotEnd: FormSnapshotData = {
     sections,
@@ -298,11 +303,28 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     parts,
     libraries,
   }
-  const formSnapshotStart: FormSnapshotData = chapter.formSnapshotStart || formSnapshotEnd
-  const formDiff = computeFormDiff(formSnapshotStart, formSnapshotEnd)
+  const formSnapshotStart: FormSnapshotData = chapter.formSnapshotStart || {
+    sections: [],
+    questions: [],
+    parts: [],
+    libraries: [],
+  }
+  const formDiff = pageSet.has('form_diff') ? computeFormDiff(formSnapshotStart, formSnapshotEnd) : []
 
   const totalDays = calculateChapterDuration(chapter.startDate, resolvedEndDate)
   const completionRate = totalDays > 0 ? Math.round((sortedDays.length / totalDays) * 100) : 0
+  const overviewStatKeys: BookOverviewStatKey[] =
+    chapter.overviewStatKeys || [...DEFAULT_CHAPTER_OVERVIEW_STATS]
+  const selectedOverviewStats = computeSelectedOverviewStats({
+    keys: overviewStatKeys,
+    days: sortedDays,
+    totalDays,
+    qotdEntries,
+    photosCount: pickedPhotoIds.length,
+  })
+  const bestWorstPicks = pageSet.has('best_worst')
+    ? computeBestWorstPicks(chapter.id, sortedDays, chapter.bestWorstPicks)
+    : null
 
   const resolvedThemeId = chapter.bookThemeId || chapter.themeId
   const theme = getTheme(resolvedThemeId)
@@ -320,18 +342,24 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     themeId: chapter.themeId,
     characterId: chapter.characterId,
     bookThemeId: chapter.bookThemeId,
+    pageList,
+    overviewStatKeys,
+    selectedOverviewStats,
     backCoverText: chapter.backCoverText,
+    openingQuote: chapter.openingQuote,
+    closingQuote: chapter.closingQuote,
+    bestWorstPicks: bestWorstPicks || undefined,
+    pickedPhotoIds,
     overviewStats: {
       daysFilled: sortedDays.length,
       totalDays,
       completionRate,
       avgDayRating: ratingStats.totalRatedDays > 0 ? ratingStats.avgRating : undefined,
-      metricStats,
     },
     daysPerRating: ratingStats.counts,
     highlights,
     qotdEntries: frozenQotd,
-    reflections: chapter.reflections?.blocks || [],
+    reflections: pageSet.has('reflections') ? chapter.reflections?.blocks || [] : [],
     insights: frozenInsights,
     charts: chartModels,
     dayStrip,
@@ -377,8 +405,11 @@ export function readChapterFrozen(record: unknown): ChapterFrozen | undefined {
   if (!record || typeof record !== 'object') return undefined
 
   const raw = record as Partial<ChapterFrozen> & LegacyFrozenRecord
-  if (raw.schemaVersion === 2) {
-    return raw as ChapterFrozen
+  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion >= 2) {
+    return {
+      ...raw,
+      schemaVersion: CURRENT_FROZEN_SCHEMA_VERSION,
+    } as ChapterFrozen
   }
 
   // Convert legacy v1 frozen record (either wrapped with `legacyFrozen` or raw v1 object) in memory

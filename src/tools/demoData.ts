@@ -976,6 +976,21 @@ export async function generateDemoData(
         updatedAt: nowTs,
       })
     }
+    const chartPart = primaryOutcome || parts[0]
+    if (chartPart) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'chart',
+        ref: {
+          chartType: chartPart.kind === 'yesno' ? 'yesno' : 'scale_number',
+          partId: chartPart.id,
+        },
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
   }
 
   const ch3Days = days.filter((d) => d.chapterId === chapter3Id)

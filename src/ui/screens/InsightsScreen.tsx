@@ -35,6 +35,7 @@ import { formatDateForUser, formatDateTimeForUser } from '../../core/settings'
 import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
 import { toggleBookPick } from '../../core/book'
 import { ChartRenderer } from '../charts/ChartRenderer'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 import type {
   Run,
   Insight,
@@ -116,6 +117,10 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
 
   const [expandedEvidence, setExpandedEvidence] = useState<Record<string, boolean>>({})
   const [bookPicks, setBookPicks] = useState<BookPick[]>([])
+  const [bookReplacePrompt, setBookReplacePrompt] = useState<{
+    chapterId: string
+    insight: Insight
+  } | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // Full dataset cached for "See as chart" modal preview
@@ -782,6 +787,10 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                               type: 'insight',
                               ref: ins.id,
                             })
+                            if (res.limitReached) {
+                              setBookReplacePrompt({ chapterId: openChId, insight: ins })
+                              return
+                            }
                             setBookPicks(await bookPickRepo.getByChapter(openChId))
                             showToast(res.added ? 'Added insight to book' : 'Removed insight from book')
                           }}
@@ -979,6 +988,28 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {bookReplacePrompt && (
+        <ReplaceBookPickModal
+          isOpen={true}
+          chapterId={bookReplacePrompt.chapterId}
+          pickType="insight"
+          incomingLabel={bookReplacePrompt.insight.payload.headline || 'Insight'}
+          onRemoved={async () => {
+            setBookPicks(await bookPickRepo.getByChapter(bookReplacePrompt.chapterId))
+          }}
+          onAddIncoming={async () => {
+            const res = await toggleBookPick({
+              chapterId: bookReplacePrompt.chapterId,
+              type: 'insight',
+              ref: bookReplacePrompt.insight.id,
+            })
+            setBookPicks(await bookPickRepo.getByChapter(bookReplacePrompt.chapterId))
+            if (res.added) showToast('Added insight to book')
+          }}
+          onClose={() => setBookReplacePrompt(null)}
+        />
       )}
     </div>
   )

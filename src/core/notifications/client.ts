@@ -4,6 +4,7 @@ import type {
 } from './types.js'
 import { DEFAULT_NOTIFICATION_PREFS } from './types.js'
 import { urlBase64ToUint8Array } from './vapid.js'
+import { getCeremonyMoment } from '../chapters.js'
 
 const PREFS_STORAGE_KEY = 'trinqle_notification_prefs'
 const MANAGE_TOKEN_STORAGE_KEY = 'trinqle_push_manage_token'
@@ -352,6 +353,54 @@ export async function syncChapterPlannedEndDate(plannedEndDate?: string): Promis
   const updated: NotificationPrefs = {
     ...current,
     chapterPlannedEndDate: normalized,
+  }
+  saveNotificationPrefs(updated)
+
+  const sub = await getCurrentPushSubscription()
+  if (sub && loadManageToken()) {
+    await syncDevicePrefs(updated).catch(() => {})
+  }
+}
+
+/**
+ * Keeps the one-off Closing Ceremony push schedule synchronized with active chapter + Settings.
+ * Passing `isClosed: true` or missing plannedEndDate cancels the scheduled ceremony reminder.
+ */
+export async function syncChapterCeremonySchedule(params: {
+  plannedEndDate?: string
+  ceremonyTime: string
+  dayChangeTime: string
+  ceremonyReminder: boolean
+  isClosed?: boolean
+}): Promise<void> {
+  const current = loadNotificationPrefs()
+  const validPlanned =
+    !params.isClosed &&
+    params.plannedEndDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(params.plannedEndDate)
+      ? params.plannedEndDate
+      : undefined
+  const nextTargetDate =
+    validPlanned && params.ceremonyReminder
+      ? getCeremonyMoment(validPlanned, params.ceremonyTime, params.dayChangeTime).calendarDate
+      : ''
+  const nextCeremonyTime = params.ceremonyTime || '09:00'
+
+  if (
+    current.chapterPlannedEndDate === validPlanned &&
+    current.ceremonyReminder === params.ceremonyReminder &&
+    current.ceremonyTime === nextCeremonyTime &&
+    (current.ceremonyTargetDate || '') === nextTargetDate
+  ) {
+    return
+  }
+
+  const updated: NotificationPrefs = {
+    ...current,
+    chapterPlannedEndDate: validPlanned,
+    ceremonyReminder: params.ceremonyReminder,
+    ceremonyTime: nextCeremonyTime,
+    ceremonyTargetDate: nextTargetDate,
   }
   saveNotificationPrefs(updated)
 

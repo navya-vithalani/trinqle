@@ -204,7 +204,7 @@ describe('Chapter Freeze: Stability across code updates', () => {
       bookPicks: [chartPick],
     })
 
-    expect(frozen.schemaVersion).toBe(2)
+    expect(frozen.schemaVersion).toBe(3)
     expect(frozen.charts).toHaveLength(1)
     expect(frozen.charts[0].chartId).toBe('pick_mood_chart')
     expect(frozen.charts[0].rendererVersion).toBe(1)
@@ -213,7 +213,7 @@ describe('Chapter Freeze: Stability across code updates', () => {
     expect(frozen.daysPerRating[3]).toBe(1)
     expect(frozen.daysPerRating[5]).toBe(1)
     expect(frozen.overviewStats.daysFilled).toBe(2)
-    expect(frozen.overviewStats.metricStats['q_mood.p_mood_val.value'].mean).toBe(8.5)
+    expect(frozen.selectedOverviewStats?.find((s) => s.key === 'days_filled')?.value).toBe('2')
 
     const frozenBook = assembleBookFromFrozen(frozen, [])
     const chartPage = frozenBook.pages.find((page) => page.section === 'charts')!

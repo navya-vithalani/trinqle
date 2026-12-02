@@ -196,6 +196,37 @@ export function sanitizeNotificationPrefs(
     }
   }
 
+  if ('ceremonyReminder' in input && input.ceremonyReminder !== undefined) {
+    if (typeof input.ceremonyReminder !== 'boolean') {
+      return { ok: false, error: 'ceremonyReminder must be a boolean' }
+    }
+    out.ceremonyReminder = input.ceremonyReminder
+  } else if (!options.partial) {
+    out.ceremonyReminder = DEFAULT_NOTIFICATION_PREFS.ceremonyReminder
+  }
+
+  if ('ceremonyTime' in input && input.ceremonyTime !== undefined) {
+    if (typeof input.ceremonyTime !== 'string' || !HHMM_RE.test(input.ceremonyTime)) {
+      return { ok: false, error: 'ceremonyTime must be HH:MM' }
+    }
+    out.ceremonyTime = input.ceremonyTime
+  } else if (!options.partial) {
+    out.ceremonyTime = DEFAULT_NOTIFICATION_PREFS.ceremonyTime
+  }
+
+  if ('ceremonyTargetDate' in input && input.ceremonyTargetDate !== undefined) {
+    if (input.ceremonyTargetDate === '') {
+      out.ceremonyTargetDate = ''
+    } else if (
+      typeof input.ceremonyTargetDate !== 'string' ||
+      !YYYYMMDD_RE.test(input.ceremonyTargetDate)
+    ) {
+      return { ok: false, error: 'ceremonyTargetDate must be YYYY-MM-DD' }
+    } else {
+      out.ceremonyTargetDate = input.ceremonyTargetDate
+    }
+  }
+
   if ('qotdReminder' in input && input.qotdReminder !== undefined) {
     if (typeof input.qotdReminder !== 'boolean') {
       return { ok: false, error: 'qotdReminder must be a boolean' }

@@ -21,8 +21,9 @@ interface ChapterDetailsModalProps {
   isDevMode?: boolean
   onClose: () => void
   onSaveTitle: (newTitle: string) => Promise<void>
+  onSaveSummary?: (newSummary: string) => Promise<void>
   onSavePlannedEndDate: (newPlannedEndDate: string) => Promise<void>
-  onOpenReflections: () => void
+  onOpenBuilder: () => void
   onOpenStorybookPreview?: () => void
   onCloseChapterDev: () => void
 }
@@ -36,14 +37,16 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   isDevMode = false,
   onClose,
   onSaveTitle,
+  onSaveSummary,
   onSavePlannedEndDate,
-  onOpenReflections,
+  onOpenBuilder,
   onOpenStorybookPreview,
   onCloseChapterDev,
 }) => {
   const [workingTitle, setWorkingTitle] = useState<string>(
     chapter.title || `Chapter ${chapterIndex}`
   )
+  const [workingSummary, setWorkingSummary] = useState<string>(chapter.summary || '')
   const [selectedDate, setSelectedDate] = useState<string>(chapter.plannedEndDate)
   const [error, setError] = useState<string | null>(null)
   const [savingDate, setSavingDate] = useState(false)
@@ -58,7 +61,8 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
 
   useEffect(() => {
     setWorkingTitle(chapter.title || `Chapter ${chapterIndex}`)
-  }, [chapter.title, chapterIndex, isOpen])
+    setWorkingSummary(chapter.summary || '')
+  }, [chapter.title, chapter.summary, chapterIndex, isOpen])
 
   if (!isOpen) return null
 
@@ -68,10 +72,16 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   const isValidDate =
     bounds.canExtend && isPlannedEndDateValid(chapter.startDate, selectedDate, effectiveToday)
   const canAdjustDate = daysRemaining > 2
+  const canPreview = daysRemaining <= 2
+  const previewsRemaining = Math.max(0, 3 - (chapter.previewCount ?? 0))
 
   const handleTitleSubmit = async () => {
-    if (!workingTitle.trim()) return
-    await onSaveTitle(workingTitle.trim())
+    if (workingTitle.trim()) {
+      await onSaveTitle(workingTitle.trim())
+    }
+    if (onSaveSummary && workingSummary !== (chapter.summary || '')) {
+      await onSaveSummary(workingSummary.trim())
+    }
     setTitleSaved(true)
     setTimeout(() => setTitleSaved(false), 2000)
   }
@@ -102,6 +112,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
     const isNewTitle =
       workingTitle.trim().length > 0 &&
       workingTitle.trim() !== (chapter.title || `Chapter ${chapterIndex}`)
+    const isNewSummary = workingSummary.trim() !== (chapter.summary || '').trim()
 
     if (isNewDate) {
       if (!isValidDate) {
@@ -119,11 +130,10 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
     }
 
     if (isNewTitle) {
-      try {
-        await onSaveTitle(workingTitle.trim())
-      } catch {
-        // Proceed to close
-      }
+      await onSaveTitle(workingTitle.trim()).catch(() => {})
+    }
+    if (isNewSummary && onSaveSummary) {
+      await onSaveSummary(workingSummary.trim()).catch(() => {})
     }
 
     onClose()
@@ -143,33 +153,50 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close chapter popup"
             className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/50 active:scale-95"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* 1. Working Chapter Name */}
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-[var(--color-ink)]">
-            Working Chapter Name
-          </label>
-          <div className="flex items-center space-x-2">
-            <input
-              type="text"
-              maxLength={LIMITS.CHAPTER_NAME}
-              value={workingTitle}
-              onChange={(e) => setWorkingTitle(e.target.value)}
-              placeholder="e.g. Health & Habits Reset"
-              className="flex-1 py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
+        {/* 1. Chapter Title & Summary */}
+        <div className="space-y-2.5">
+          <div className="space-y-1">
+            <label className="block text-xs font-bold text-[var(--color-ink)]">
+              Chapter Title
+            </label>
+            <div className="flex items-center space-x-2">
+              <input
+                type="text"
+                maxLength={LIMITS.CHAPTER_NAME}
+                value={workingTitle}
+                onChange={(e) => setWorkingTitle(e.target.value)}
+                placeholder="e.g. Health & Habits Reset"
+                className="flex-1 py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
+              />
+              <button
+                type="button"
+                onClick={handleTitleSubmit}
+                className="py-2 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs active:scale-95 flex items-center space-x-1"
+              >
+                {titleSaved ? <Check size={14} /> : <span>Save</span>}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs font-bold text-[var(--color-ink)]">
+              Summary
+            </label>
+            <textarea
+              rows={2}
+              maxLength={LIMITS.CHAPTER_SUMMARY}
+              value={workingSummary}
+              onChange={(e) => setWorkingSummary(e.target.value)}
+              placeholder="A short note about this chapter..."
+              className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)] resize-none"
             />
-            <button
-              type="button"
-              onClick={handleTitleSubmit}
-              className="py-2 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs active:scale-95 flex items-center space-x-1"
-            >
-              {titleSaved ? <Check size={14} /> : <span>Save</span>}
-            </button>
           </div>
         </div>
 
@@ -179,13 +206,12 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
             <div className="space-y-2 pt-2 border-t border-[var(--color-line)]">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold text-[var(--color-ink)]">
-                  Adjust Chapter End Date
+                  Planned End Date
                 </label>
                 <span className="text-[10px] text-[var(--color-ink-soft)]">
                   {MIN_CHAPTER_DAYS}–{MAX_CHAPTER_DAYS} days
                 </span>
               </div>
-              {/* HTML date input with min and max locks dates outside allowed bounds */}
               <input
                 type="date"
                 value={selectedDate}
@@ -229,50 +255,45 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
           )
         ) : (
           <div className="p-2.5 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
-            Final 2 days: Chapter end date is locked to ensure smooth closing preparation.
+            Final 2 days: Chapter end date is locked while your storybook preview is open.
           </div>
         )}
 
-        {/* 3. Chapter Reflections Sheet (Item 23) */}
+        {/* 3. Storybook Builder & Last-2-Days Preview */}
         <div className="space-y-2 pt-2 border-t border-[var(--color-line)]">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Chapter Reflections
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Record thoughts, highlights, and milestones throughout the chapter.
-              </span>
-            </div>
-          </div>
           <button
             type="button"
             onClick={() => {
               onClose()
-              onOpenReflections()
+              onOpenBuilder()
             }}
-            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-xs font-semibold text-[var(--color-accent)] flex items-center justify-center space-x-1.5 active:scale-95 hover:border-[var(--color-accent)]"
+            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 shadow-xs"
           >
             <BookOpen size={14} />
-            <span>Open Chapter Reflections</span>
+            <span>Build your storybook</span>
           </button>
 
-          {onOpenStorybookPreview && (
+          {canPreview && onOpenStorybookPreview && (
             <button
               type="button"
+              disabled={previewsRemaining <= 0}
               onClick={() => {
                 onClose()
                 onOpenStorybookPreview()
               }}
-              className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 shadow-xs"
+              className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-surface)] border-2 border-[var(--color-accent)] text-[var(--color-accent)] text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 disabled:opacity-45"
             >
               <BookMarked size={14} />
-              <span>Preview Storybook</span>
+              <span>
+                {previewsRemaining > 0
+                  ? `Preview (${previewsRemaining} of 3 left)`
+                  : 'Preview limit reached (3 / 3)'}
+              </span>
             </button>
           )}
         </div>
 
-        {/* 4. Dev Mode Troubleshooting: Close Chapter (Item 23) */}
+        {/* 4. Dev Mode Troubleshooting: Close Chapter */}
         {isDevMode && (
           <div className="p-3 rounded-[var(--radius-m)] bg-rose-50 border border-rose-200 space-y-1.5 pt-2">
             <div className="flex items-center space-x-1 text-rose-700 font-bold text-[11px]">

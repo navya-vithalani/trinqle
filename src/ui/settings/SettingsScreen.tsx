@@ -7,6 +7,7 @@ import { PreferencesCard } from './PreferencesCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
 import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
+import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
@@ -63,6 +64,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
+          <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
           <PrivacySettingsCard showToast={showToast} />
           <AboutPrivacyCard />

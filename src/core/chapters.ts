@@ -71,6 +71,62 @@ export function isChapterHardLocked(chapter: Chapter, currentLogicalDate: string
   return currentLogicalDate > chapter.plannedEndDate
 }
 
+function parseHHMMMinutes(hhmm: string | undefined, fallbackMinutes: number): number {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return fallbackMinutes
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h % 24) * 60 + (m % 60)
+}
+
+/**
+ * Computes the exact local Closing Ceremony moment:
+ * `ceremonyTime` on the logical day after `plannedEndDate`.
+ * If `ceremonyTime` falls before `dayChangeTime` (e.g. 02:00 with a 03:00 day change),
+ * it falls in the early morning hours at the end of that logical day (`plannedEndDate + 2` calendar days).
+ */
+export function getCeremonyMoment(
+  plannedEndDate: string,
+  ceremonyTime = '09:00',
+  dayChangeTime = '03:00'
+): {
+  logicalDateAfter: string
+  calendarDate: string
+  ceremonyTime: string
+  momentMs: number
+} {
+  const logicalDateAfter = addDays(plannedEndDate, 1)
+  const ceremonyMinutes = parseHHMMMinutes(ceremonyTime, 9 * 60)
+  const boundaryMinutes = parseHHMMMinutes(dayChangeTime, 3 * 60)
+  const normalizedTime = `${String(Math.floor(ceremonyMinutes / 60)).padStart(2, '0')}:${String(
+    ceremonyMinutes % 60
+  ).padStart(2, '0')}`
+  const calendarDate =
+    ceremonyMinutes < boundaryMinutes ? addDays(logicalDateAfter, 1) : logicalDateAfter
+  const [y, m, d] = calendarDate.split('-').map(Number)
+  const hh = Math.floor(ceremonyMinutes / 60)
+  const mm = ceremonyMinutes % 60
+  const momentMs = new Date(y, m - 1, d, hh, mm, 0, 0).getTime()
+  return {
+    logicalDateAfter,
+    calendarDate,
+    ceremonyTime: normalizedTime,
+    momentMs,
+  }
+}
+
+/**
+ * True when an open chapter has reached or passed the owner's configured Closing Ceremony moment.
+ */
+export function isCeremonyDue(
+  chapter: Chapter,
+  now: Date = new Date(),
+  ceremonyTime = '09:00',
+  dayChangeTime = '03:00'
+): boolean {
+  if (chapter.status === 'closed') return false
+  const { momentMs } = getCeremonyMoment(chapter.plannedEndDate, ceremonyTime, dayChangeTime)
+  return now.getTime() >= momentMs
+}
+
 /**
  * Determines whether the pre-close popup should be shown (T-2 days until plannedEndDate).
  */

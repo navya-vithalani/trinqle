@@ -43,6 +43,7 @@ import {
 import { ChartCard } from '../charts/ChartCard'
 import { matchesBookPickRef, toggleBookPick } from '../../core/book'
 import { ReplaceHomeChartModal } from '../charts/ReplaceHomeChartModal'
+import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
 import { DaySessionsModal } from '../charts/DaySessionsModal'
 import { MetricDetailModal } from '../dashboard/MetricDetailModal'
 import { ItemHistoryModal } from '../dashboard/ItemHistoryModal'
@@ -116,6 +117,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     spec: SavedChartSpec
     kind: 'premade' | 'custom'
     existing?: SavedChart
+  } | null>(null)
+  const [bookReplacePrompt, setBookReplacePrompt] = useState<{
+    title: string
+    spec: SavedChartSpec
   } | null>(null)
 
   const showToast = (msg: string) => {
@@ -438,6 +443,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       type: 'chart',
       ref: spec,
     })
+    if (res.limitReached) {
+      setBookReplacePrompt({ title, spec })
+      return
+    }
     setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
     showToast(res.added ? `Added "${title}" to book` : `Removed "${title}" from book`)
   }
@@ -721,6 +730,31 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         onPinIncoming={handleConfirmPinIncoming}
         onCancel={() => setReplacePrompt(null)}
       />
+
+      {openChapter?.id && (
+        <ReplaceBookPickModal
+          isOpen={bookReplacePrompt !== null}
+          chapterId={openChapter.id}
+          pickType="chart"
+          incomingLabel={bookReplacePrompt?.title || 'Chart'}
+          onRemoved={async () => {
+            if (openChapter?.id) {
+              setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+            }
+          }}
+          onAddIncoming={async () => {
+            if (!openChapter?.id || !bookReplacePrompt) return
+            const res = await toggleBookPick({
+              chapterId: openChapter.id,
+              type: 'chart',
+              ref: bookReplacePrompt.spec,
+            })
+            setBookPicks(await bookPickRepo.getByChapter(openChapter.id))
+            if (res.added) showToast(`Added "${bookReplacePrompt.title}" to book`)
+          }}
+          onClose={() => setBookReplacePrompt(null)}
+        />
+      )}
 
       {/* Floating Explore Entry Icon */}
       {onOpenExplore && (

@@ -5,7 +5,7 @@ import {
   getNotificationPermission,
   loadNotificationPrefs,
   subscribeDeviceToPush,
-  syncChapterPlannedEndDate,
+  syncChapterCeremonySchedule,
 } from '../../core/notifications/client'
 import { NightlyFormModal } from '../form/NightlyFormModal'
 import { ImportDialog } from '../dialogs/ImportDialog'
@@ -40,13 +40,13 @@ import {
   type AppSettings,
 } from '../../core/settings'
 import { getDayBoundaryMinutes } from '../../core/sessions'
-import { isChapterHardLocked, getChapterProgress } from '../../core/chapters'
+import { isCeremonyDue, getChapterProgress } from '../../core/chapters'
 import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { CharacterStage } from '../components/CharacterStage'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { BookViewer } from '../book/BookViewer'
-import { ReflectionsSheet } from './ReflectionsSheet'
+import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
 import { ChapterGate } from './ChapterGate'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { TonightFormCard } from '../home/TonightFormCard'
@@ -128,7 +128,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [modalInitialPartId, setModalInitialPartId] = useState<string | undefined>(undefined)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isChapterDetailsOpen, setIsChapterDetailsOpen] = useState(false)
-  const [isReflectionsOpen, setIsReflectionsOpen] = useState(false)
+  const [isBuilderOpen, setIsBuilderOpen] = useState(false)
   const [isChapterGateOpen, setIsChapterGateOpen] = useState(false)
   const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
   const [isBookPreviewOpen, setIsBookPreviewOpen] = useState(false)
@@ -200,9 +200,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setAllChapters(fetchedChapters)
     setAllChaptersCount(currentChapterIdx)
     setActiveChapter(chapter)
-    void syncChapterPlannedEndDate(chapter.plannedEndDate)
+    void syncChapterCeremonySchedule({
+      plannedEndDate: chapter.plannedEndDate,
+      ceremonyTime: settings.ceremonyTime,
+      dayChangeTime: settings.formWindowEnd,
+      ceremonyReminder: settings.ceremonyReminder,
+      isClosed: false,
+    })
 
-    if (isChapterHardLocked(chapter, todayStr)) {
+    if (isCeremonyDue(chapter, new Date(), settings.ceremonyTime, settings.formWindowEnd)) {
       setIsChapterGateOpen(true)
     }
 
@@ -391,6 +397,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     showToast('Chapter name updated')
   }
 
+  const handleSaveChapterSummary = async (newSummary: string) => {
+    if (!activeChapter) return
+    const updated = { ...activeChapter, summary: newSummary, updatedAt: Date.now() }
+    await chapterRepo.updateChapter(updated)
+    setActiveChapter(updated)
+    showToast('Chapter summary updated')
+  }
+
   const handleSavePlannedEndDate = async (newPlannedEndDate: string) => {
     if (!activeChapter) return
     const updated = await chapterRepo.updatePlannedEndDate(
@@ -399,9 +413,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       todayStr
     )
     setActiveChapter(updated)
-    void syncChapterPlannedEndDate(updated.plannedEndDate)
+    void syncChapterCeremonySchedule({
+      plannedEndDate: updated.plannedEndDate,
+      ceremonyTime: effectiveSettings.ceremonyTime,
+      dayChangeTime: windowEndStr,
+      ceremonyReminder: effectiveSettings.ceremonyReminder,
+      isClosed: false,
+    })
     showToast('Chapter end date updated!')
     await loadState()
+  }
+
+  const handleOpenPreview = async () => {
+    if (!activeChapter) return
+    try {
+      const updated = await chapterRepo.consumeStorybookPreview(activeChapter.id, todayStr)
+      setActiveChapter(updated)
+      setIsBookPreviewOpen(true)
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Preview is unavailable')
+    }
   }
 
   const historySpanDays = useMemo(() => {
@@ -457,11 +488,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           activeChapter={activeChapter}
           allChaptersCount={allChaptersCount}
           todayLogicalDate={todayStr}
+          ceremonyTimeLabel={formatTimeByPreference(effectiveSettings.ceremonyTime, timeFormat)}
+          previewsRemaining={Math.max(0, 3 - (activeChapter.previewCount ?? 0))}
           isPreCloseDismissed={isPreCloseDismissed}
           cycleBanner={cycleBanner}
           onDismissPreClose={() => setIsPreCloseDismissed(true)}
           onOpenChapterDetails={() => setIsChapterDetailsOpen(true)}
-          onOpenReflections={() => setIsReflectionsOpen(true)}
+          onOpenBuilder={() => setIsBuilderOpen(true)}
+          onOpenPreview={progress.daysRemaining <= 2 ? () => void handleOpenPreview() : undefined}
           onOpenCyclePopup={onOpenCyclePopup}
         />
       )}
@@ -636,9 +670,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           isDevMode={isDevToolsEnabled()}
           onClose={() => setIsChapterDetailsOpen(false)}
           onSaveTitle={handleSaveChapterTitle}
+          onSaveSummary={handleSaveChapterSummary}
           onSavePlannedEndDate={handleSavePlannedEndDate}
-          onOpenReflections={() => setIsReflectionsOpen(true)}
-          onOpenStorybookPreview={() => setIsBookPreviewOpen(true)}
+          onOpenBuilder={() => setIsBuilderOpen(true)}
+          onOpenStorybookPreview={() => void handleOpenPreview()}
           onCloseChapterDev={() => setIsChapterGateOpen(true)}
         />
       )}
@@ -647,17 +682,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <BookViewer
           chapterId={activeChapter.id}
           onClose={() => setIsBookPreviewOpen(false)}
-          onThemeSaved={() => void loadState()}
         />
       )}
 
-      {/* Reflections Sheet */}
-      {isReflectionsOpen && activeChapter && (
-        <ReflectionsSheet
-          isOpen={isReflectionsOpen}
-          chapter={activeChapter}
+      {/* Form-style Storybook Builder */}
+      {isBuilderOpen && activeChapter && (
+        <StorybookBuilderModal
+          isOpen={isBuilderOpen}
+          chapterId={activeChapter.id}
+          daysRemaining={progress.daysRemaining}
+          todayLogicalDate={todayStr}
+          onSaved={() => void loadState()}
           onClose={() => {
-            setIsReflectionsOpen(false)
+            setIsBuilderOpen(false)
             void loadState()
           }}
         />

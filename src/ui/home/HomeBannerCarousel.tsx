@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Droplets, ShieldAlert, Sparkles, Sliders, X } from 'lucide-react'
+import { Droplets, ShieldAlert, BookMarked, Sliders, X } from 'lucide-react'
 import type { Chapter } from '../../data/types'
 import { getChapterProgress } from '../../core/chapters'
 
@@ -13,11 +13,14 @@ interface HomeBannerCarouselProps {
   activeChapter: Chapter
   allChaptersCount: number
   todayLogicalDate: string
+  ceremonyTimeLabel?: string
+  previewsRemaining?: number
   isPreCloseDismissed: boolean
   cycleBanner?: CycleBannerData | null
   onDismissPreClose: () => void
   onOpenChapterDetails: () => void
-  onOpenReflections: () => void
+  onOpenBuilder: () => void
+  onOpenPreview?: () => void
   onOpenCyclePopup?: () => void
 }
 
@@ -25,11 +28,14 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   activeChapter,
   allChaptersCount,
   todayLogicalDate,
+  ceremonyTimeLabel = '9:00 AM',
+  previewsRemaining = 3,
   isPreCloseDismissed,
   cycleBanner,
   onDismissPreClose,
   onOpenChapterDetails,
-  onOpenReflections,
+  onOpenBuilder,
+  onOpenPreview,
   onOpenCyclePopup,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -90,8 +96,8 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                   !
                 </h4>
                 <p className="text-xs text-white/90 mt-0.5">
-                  Prepare your closing ceremony: finish reflections, pick up to 10 photos, and review
-                  your title.
+                  Preview is open now — build your storybook before the closing ceremony locks at{' '}
+                  {ceremonyTimeLabel}.
                 </p>
               </div>
             </div>
@@ -111,19 +117,29 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/30">
             <button
               type="button"
-              onClick={onOpenReflections}
+              onClick={onOpenBuilder}
               className="px-3 py-1.5 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
             >
-              <Sparkles size={13} className="text-[var(--color-warn)]" />
-              <span>Finish reflections</span>
+              <BookMarked size={13} className="text-[var(--color-warn)]" />
+              <span>Build your storybook</span>
             </button>
+            {onOpenPreview && (
+              <button
+                type="button"
+                disabled={previewsRemaining <= 0}
+                onClick={onOpenPreview}
+                className="px-3 py-1.5 bg-black/20 hover:bg-black/30 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors"
+              >
+                Preview ({previewsRemaining} left)
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenChapterDetails}
               className="px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
             >
               <Sliders size={13} />
-              <span>Review chapter details</span>
+              <span>Chapter details</span>
             </button>
           </div>
         </div>

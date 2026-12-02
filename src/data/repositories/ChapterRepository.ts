@@ -11,6 +11,7 @@ import type {
 import { generateUUIDv7 } from '../../core/ids'
 import { addDays } from '../../core/logicalDay'
 import {
+  calculateChapterDuration,
   isPlannedEndDateValid,
   MIN_CHAPTER_DAYS,
   MAX_CHAPTER_DAYS,
@@ -81,10 +82,14 @@ export class ChapterRepository {
     title?: string
     themeId?: string
     characterId?: string
+    openingQuote?: Chapter['openingQuote']
   }): Promise<Chapter> {
     const now = Date.now()
     const plannedEndDate = params.plannedEndDate || addDays(params.startDate, 27) // 28 days default
-    const formSnapshotStart = await this.captureFormSnapshot(params.startDate)
+    const hasPreviousChapter = await this.db.chapters.filter((chapter) => !chapter.deletedAt).count()
+    const formSnapshotStart = hasPreviousChapter
+      ? await this.captureFormSnapshot(params.startDate)
+      : { sections: [], questions: [], parts: [], libraries: [] }
     const [savedTheme, savedCharacter] = await Promise.all([
       this.db.settings.get('themeId'),
       this.db.settings.get('characterId'),
@@ -102,6 +107,7 @@ export class ChapterRepository {
       characterId:
         params.characterId ||
         (typeof savedCharacter?.value === 'string' ? savedCharacter.value : 'white-cat'),
+      openingQuote: params.openingQuote,
       formSnapshotStart,
       createdAt: now,
       updatedAt: now,
@@ -120,10 +126,15 @@ export class ChapterRepository {
     if (existing && existing.status === 'closed') {
       throw new Error('Chapter is closed and write-protected')
     }
+    if (existing?.openingQuote && JSON.stringify(existing.openingQuote) !== JSON.stringify(chapter.openingQuote)) {
+      throw new Error('The chapter opening line cannot be changed after it is saved')
+    }
+    if (chapter.openingQuote && chapter.openingQuote.text.length > 200) {
+      throw new Error('The chapter opening line must be 200 characters or fewer')
+    }
     const sanitized: Chapter = {
       ...chapter,
       title: chapter.title !== undefined ? clampText(chapter.title, LIMITS.CHAPTER_NAME) : undefined,
-      summary: chapter.summary !== undefined ? clampText(chapter.summary, LIMITS.CHAPTER_SUMMARY) : undefined,
       backCoverText:
         chapter.backCoverText !== undefined
           ? clampText(chapter.backCoverText, LIMITS.BACK_COVER_TEXT)
@@ -131,6 +142,19 @@ export class ChapterRepository {
     }
     await this.db.chapters.put(sanitized)
     return sanitized
+  }
+
+  async consumeStorybookPreview(chapterId: string, todayLogicalDate: string): Promise<Chapter> {
+    const chapter = await this.getChapterById(chapterId)
+    if (!chapter || chapter.status !== 'open') throw new Error('Only an open chapter can be previewed')
+    const remainingDays = calculateChapterDuration(todayLogicalDate, chapter.plannedEndDate)
+    if (remainingDays < 1 || remainingDays > 3) {
+      throw new Error('Storybook preview opens only in the final two days')
+    }
+    if ((chapter.previewCount ?? 0) >= 3) throw new Error('No Storybook previews remain')
+    const updated = { ...chapter, previewCount: (chapter.previewCount ?? 0) + 1, updatedAt: Date.now() }
+    await this.db.chapters.put(updated)
+    return updated
   }
 
   async updatePlannedEndDate(
@@ -220,6 +244,44 @@ export class ChapterRepository {
     return records
   }
 
+  async addChapterPhoto(params: {
+    chapterId: string
+    blob: Blob
+    caption?: string
+    isCover?: boolean
+    order?: number
+  }): Promise<ChapterPhoto> {
+    await this.assertChapterIsOpen(params.chapterId)
+    const now = Date.now()
+    const existing = await this.getChapterPhotos(params.chapterId)
+    const photo: ChapterPhoto = {
+      id: generateUUIDv7(now),
+      chapterId: params.chapterId,
+      blob: params.blob,
+      order: params.order ?? existing.length,
+      caption: params.caption,
+      isCover: Boolean(params.isCover),
+      createdAt: now,
+      updatedAt: now,
+    }
+    await this.db.chapterPhotos.put(photo)
+    return photo
+  }
+
+  async updateChapterPhoto(photo: ChapterPhoto): Promise<ChapterPhoto> {
+    await this.assertChapterIsOpen(photo.chapterId)
+    const updated: ChapterPhoto = { ...photo, updatedAt: Date.now() }
+    await this.db.chapterPhotos.put(updated)
+    return updated
+  }
+
+  async deleteChapterPhoto(photoId: string): Promise<void> {
+    const existing = await this.db.chapterPhotos.get(photoId)
+    if (!existing) return
+    await this.assertChapterIsOpen(existing.chapterId)
+    await this.db.chapterPhotos.delete(photoId)
+  }
+
   async getChapterFrozen(chapterId: string): Promise<ChapterFrozen | undefined> {
     const raw = await this.db.chapterFrozen.get(chapterId)
     return readChapterFrozen(raw)
@@ -231,21 +293,27 @@ export class ChapterRepository {
     title?: string,
     summary?: string,
     photos?: Blob[],
-    endDate?: string
+    endDate?: string,
+    closingQuote?: Chapter['closingQuote']
   ): Promise<Chapter> {
     const chapter = await this.getChapterById(chapterId)
     if (!chapter) throw new Error(`Chapter ${chapterId} not found`)
     if (chapter.status === 'closed') throw new Error('Chapter is already closed')
+    if (closingQuote && closingQuote.text.length > 200) {
+      throw new Error('The chapter closing line must be 200 characters or fewer')
+    }
 
     const now = Date.now()
     const cleanTitle = title ? clampText(title, LIMITS.CHAPTER_NAME) : chapter.title
     const cleanSummary = summary ? clampText(summary, LIMITS.CHAPTER_SUMMARY) : chapter.summary
     const resolvedEndDate = endDate || chapter.plannedEndDate
+    const resolvedClosingQuote = closingQuote ?? chapter.closingQuote
 
     const updated: Chapter = {
       ...chapter,
       title: cleanTitle,
       summary: cleanSummary,
+      closingQuote: resolvedClosingQuote,
       status: 'closed',
       endDate: resolvedEndDate,
       closedAt: now,
@@ -275,6 +343,7 @@ export class ChapterRepository {
           chapterId,
           title: cleanTitle,
           summary: cleanSummary,
+          closingQuote: resolvedClosingQuote,
           endDate: resolvedEndDate,
         })
 
@@ -289,15 +358,42 @@ export class ChapterRepository {
    * Builds the complete ChapterFrozen payload from current DB state,
    * closes the chapter, and auto-creates the next chapter starting the next day.
    */
+  async closeChapterWithCeremony(
+    params: {
+      chapterId: string
+      title?: string
+      summary?: string
+      photos?: Blob[]
+      endDate: string
+      closingQuote?: Chapter['closingQuote']
+      createNextChapter: false
+    }
+  ): Promise<{ closedChapter: Chapter }>
+  async closeChapterWithCeremony(
+    params: {
+      chapterId: string
+      title?: string
+      summary?: string
+      photos?: Blob[]
+      endDate: string
+      closingQuote?: Chapter['closingQuote']
+      createNextChapter?: true
+    }
+  ): Promise<{ closedChapter: Chapter; nextChapter: Chapter }>
   async closeChapterWithCeremony(params: {
     chapterId: string
     title?: string
     summary?: string
     photos?: Blob[]
     endDate: string
-  }): Promise<{ closedChapter: Chapter; nextChapter: Chapter }> {
-    const chapter = await this.getChapterById(params.chapterId)
-    if (!chapter) throw new Error(`Chapter ${params.chapterId} not found`)
+    closingQuote?: Chapter['closingQuote']
+    createNextChapter?: boolean
+  }): Promise<{ closedChapter: Chapter; nextChapter?: Chapter }> {
+    const baseChapter = await this.getChapterById(params.chapterId)
+    if (!baseChapter) throw new Error(`Chapter ${params.chapterId} not found`)
+    const chapter = params.closingQuote
+      ? { ...baseChapter, closingQuote: params.closingQuote }
+      : baseChapter
 
     const days = await this.db.days
       .where('chapterId')
@@ -360,7 +456,8 @@ export class ChapterRepository {
       params.title,
       params.summary,
       params.photos,
-      params.endDate
+      params.endDate,
+      params.closingQuote
     )
 
     try {
@@ -416,13 +513,41 @@ export class ChapterRepository {
       // Non-fatal baseline update failure must not block chapter close
     }
 
-    const nextStartDate = addDays(params.endDate, 1)
+    if (params.createNextChapter === false) return { closedChapter }
     const nextChapter = await this.createChapter({
-      startDate: nextStartDate,
-      themeId: chapter.themeId,
+      startDate: addDays(params.endDate, 1),
+      themeId: chapter.bookThemeId || chapter.themeId,
       characterId: chapter.characterId,
     })
-
     return { closedChapter, nextChapter }
+  }
+
+  async createNextChapterFrom(
+    closedChapterId: string,
+    params: {
+      title?: string
+      themeId: string
+      characterId: string
+      plannedEndDate?: string
+      openingQuote: NonNullable<Chapter['openingQuote']>
+    }
+  ): Promise<Chapter> {
+    const previous = await this.getChapterById(closedChapterId)
+    if (!previous || previous.status !== 'closed') {
+      throw new Error('A next chapter can only follow a closed chapter')
+    }
+    if (await this.getOpenChapter()) throw new Error('An open chapter already exists')
+    const endDate = previous.endDate || previous.plannedEndDate
+    const startDate = addDays(endDate, 1)
+    const length = calculateChapterDuration(previous.startDate, endDate)
+    const resolvedEnd = params.plannedEndDate || addDays(startDate, length - 1)
+    return this.createChapter({
+      startDate,
+      plannedEndDate: resolvedEnd,
+      title: params.title,
+      themeId: params.themeId,
+      characterId: params.characterId,
+      openingQuote: params.openingQuote,
+    })
   }
 }

@@ -265,7 +265,7 @@ export class SubscriptionStore {
    */
   async recordSent(
     endpoint: string,
-    type: 'daily' | 'monday_insights' | 'chapter_ending' | 'qotd_reminder',
+    type: 'daily' | 'monday_insights' | 'chapter_ending' | 'ceremony_reminder' | 'qotd_reminder',
     dateStr: string
   ): Promise<void> {
     const key = endpointToKey(endpoint)
@@ -274,9 +274,11 @@ export class SubscriptionStore {
         ? 'dailyReminder'
         : type === 'monday_insights'
           ? 'mondayInsights'
-          : type === 'qotd_reminder'
-            ? 'qotdReminder'
-            : 'chapterEnding'
+          : type === 'ceremony_reminder'
+            ? 'ceremonyReminder'
+            : type === 'qotd_reminder'
+              ? 'qotdReminder'
+              : 'chapterEnding'
     const nowMs = Date.now()
     const cfg = getKvConfig()
 

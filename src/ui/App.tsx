@@ -15,6 +15,7 @@ import { ReadingView } from './reading/ReadingView'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { CycleScreen } from './screens/CycleScreen'
 import { CyclePopupModal } from './cycle/CyclePopupModal'
+import { ChapterGate } from './screens/ChapterGate'
 import { PinLockScreen } from './security/PinLockScreen'
 import {
   applyThemeById,
@@ -32,6 +33,7 @@ import {
 } from '../core/settings'
 import { requestPersistentStorage } from '../core/export'
 import { logicalDate } from '../core/logicalDay'
+import { getCeremonyMoment } from '../core/chapters'
 import { getDayBoundaryMinutes } from '../core/sessions'
 import { ArrowLeft, Lock } from 'lucide-react'
 
@@ -126,6 +128,7 @@ export const App: React.FC = () => {
   )
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
+  const [ceremonyLockChapter, setCeremonyLockChapter] = useState<Chapter | null>(null)
   const bootLockResolved = useRef(false)
 
   // STOPGAP: Archive Mode State removed in Feature 19
@@ -190,6 +193,61 @@ export const App: React.FC = () => {
       window.removeEventListener('pagehide', handleVisibility)
     }
   }, [settingsLoaded, appSettings.pinHash, appSettings.pinLockMinutes])
+
+  // Monitor exact Closing Ceremony moment (locks app immediately when open or resuming past ceremonyTime)
+  useEffect(() => {
+    if (!settingsLoaded || archiveViewingChapter) return
+    let cancelled = false
+    let timerId: number | undefined
+
+    const evaluateCeremonyLock = async () => {
+      try {
+        const openChapter = await new ChapterRepository().getOpenChapter()
+        if (cancelled || !openChapter) {
+          if (!cancelled) setCeremonyLockChapter(null)
+          return
+        }
+        const { momentMs } = getCeremonyMoment(
+          openChapter.plannedEndDate,
+          appSettings.ceremonyTime,
+          appSettings.formWindowEnd
+        )
+        const remainingMs = momentMs - Date.now()
+        if (remainingMs <= 0) {
+          setCeremonyLockChapter(openChapter)
+          return
+        }
+        setCeremonyLockChapter(null)
+        timerId = window.setTimeout(() => {
+          void evaluateCeremonyLock()
+        }, Math.min(remainingMs + 250, 2_147_483_647))
+      } catch {
+        // Ignore transient IDB errors during teardown/tests
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void evaluateCeremonyLock()
+      }
+    }
+
+    void evaluateCeremonyLock()
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', onVisibility)
+    return () => {
+      cancelled = true
+      if (timerId !== undefined) window.clearTimeout(timerId)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', onVisibility)
+    }
+  }, [
+    settingsLoaded,
+    archiveViewingChapter,
+    appSettings.ceremonyTime,
+    appSettings.formWindowEnd,
+    refreshTick,
+  ])
 
   // Manage monochrome archive theme vs full-colour Home in archive mode
   useEffect(() => {
@@ -465,6 +523,19 @@ export const App: React.FC = () => {
           onChanged={() => setRefreshTick((t) => t + 1)}
           onOpenCyclePage={() => setIsCyclePageOpen(true)}
         />
+
+        {ceremonyLockChapter && !archiveViewingChapter && (
+          <ChapterGate
+            isOpen={true}
+            chapter={ceremonyLockChapter}
+            todayLogicalDate={todayLogicalStr}
+            onChapterClosed={() => {
+              setCeremonyLockChapter(null)
+              setActiveTab('home')
+              setRefreshTick((t) => t + 1)
+            }}
+          />
+        )}
       </div>
     </div>
   )
