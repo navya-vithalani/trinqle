@@ -18,16 +18,12 @@ import { AppearanceCard } from '../profile/AppearanceCard'
 import { BackupDataCard } from '../profile/BackupDataCard'
 
 interface ProfileScreenProps {
-  archiveReadOnly?: boolean
-  onExitArchive?: () => void
   onInspectDate?: (date: string) => void
   onOpenSettings?: () => void
   onSettingsChanged?: () => void
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
-  archiveReadOnly = false,
-  onExitArchive,
   onInspectDate,
   onOpenSettings,
   onSettingsChanged,
@@ -105,28 +101,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <div className="space-y-4 pb-20">
-      {archiveReadOnly && (
-        <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-between gap-2">
-          <div className="text-xs">
-            <span className="font-bold text-[var(--color-ink)] block">
-              Archive Mode (Read-Only)
-            </span>
-            <span className="text-[11px] text-[var(--color-ink-soft)]">
-              Settings, form editing, and data deletion are locked while viewing a closed chapter.
-            </span>
-          </div>
-          {onExitArchive && (
-            <button
-              type="button"
-              onClick={onExitArchive}
-              className="px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold shrink-0"
-            >
-              Exit Archive
-            </button>
-          )}
-        </div>
-      )}
-
       {toastMessage && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-white text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
           {toastMessage}
@@ -161,18 +135,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             type="text"
             maxLength={LIMITS.USER_NAME}
             placeholder="Add your name..."
-            disabled={archiveReadOnly}
             value={userName}
             onChange={(e) => handleSaveUserName(e.target.value)}
-            className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] font-semibold text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-60"
+            className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] font-semibold text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
           />
         </div>
       </div>
 
-      <fieldset
-        disabled={archiveReadOnly}
-        className={archiveReadOnly ? 'opacity-60 pointer-events-none space-y-4' : 'space-y-4'}
-      >
+      <div className="space-y-4">
         <ProfileFormCard
           openChapterDays={openChapterDays}
           onOpenEditor={() => setIsFormEditorOpen(true)}
@@ -195,7 +165,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onDataMutated={loadProfileData}
           showToast={showToast}
         />
-      </fieldset>
+      </div>
 
       {isFormEditorOpen && (
         <FormEditorScreen

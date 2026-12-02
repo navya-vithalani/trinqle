@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { Shield } from 'lucide-react'
-import { createSecretCredential, isValidPin, normalizeRecoveryAnswer, verifySecretCredential } from '../../core/pinLock'
+import { Check, Eye, EyeOff, Shield } from 'lucide-react'
+import {
+  createSecretCredential,
+  isValidPin,
+  normalizeRecoveryAnswer,
+  verifySecretCredential,
+} from '../../core/pinLock'
 import { updateAppSettings } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
 
@@ -9,41 +14,47 @@ interface PrivacySettingsCardProps {
 }
 
 export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showToast }) => {
-  const [pinHash, setPinHash] = useSetting('pinHash')
-  const [pinSalt, setPinSalt] = useSetting('pinSalt')
+  const [pinHash] = useSetting('pinHash')
+  const [pinSalt] = useSetting('pinSalt')
   const [pinLockMinutes, setPinLockMinutes] = useSetting('pinLockMinutes')
-  const [pinRecoveryQuestion, setPinRecoveryQuestion] = useSetting('pinRecoveryQuestion')
-  const [, setPinRecoveryHash] = useSetting('pinRecoveryHash')
-  const [, setPinRecoverySalt] = useSetting('pinRecoverySalt')
+  const [pinRecoveryQuestion] = useSetting('pinRecoveryQuestion')
+  const [pinRecoveryHash] = useSetting('pinRecoveryHash')
+  const [pinRecoverySalt] = useSetting('pinRecoverySalt')
+
   const [editing, setEditing] = useState<'set' | 'change' | 'off' | null>(null)
   const [currentPin, setCurrentPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
+  const [pinError, setPinError] = useState('')
+
   const [question, setQuestion] = useState(pinRecoveryQuestion || '')
   const [answer, setAnswer] = useState('')
-  const [error, setError] = useState('')
+  const [showAnswer, setShowAnswer] = useState(false)
+  const [recoveryError, setRecoveryError] = useState('')
 
   useEffect(() => {
     setQuestion(pinRecoveryQuestion || '')
   }, [pinRecoveryQuestion])
 
   const hasPin = Boolean(pinHash && pinSalt)
+  const hasRecovery = Boolean(pinRecoveryQuestion && pinRecoveryHash && pinRecoverySalt)
+
   const resetForm = () => {
     setEditing(null)
     setCurrentPin('')
     setNewPin('')
     setConfirmPin('')
-    setError('')
+    setPinError('')
   }
 
   const savePin = async () => {
-    setError('')
+    setPinError('')
     if (hasPin && !(await verifySecretCredential(currentPin, pinHash, pinSalt))) {
-      setError('Current PIN is incorrect.')
+      setPinError('Current PIN is incorrect.')
       return
     }
     if (!isValidPin(newPin) || newPin !== confirmPin) {
-      setError('Enter the same 4–8 digit PIN twice.')
+      setPinError('Enter the same 4–8 digit PIN twice.')
       return
     }
     const credential = await createSecretCredential(newPin)
@@ -53,16 +64,14 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       pinFailCount: 0,
       pinLockedUntil: null,
     })
-    setPinHash(credential.hash)
-    setPinSalt(credential.salt)
     resetForm()
     showToast(hasPin ? 'PIN changed' : 'PIN enabled')
   }
 
   const disablePin = async () => {
-    setError('')
+    setPinError('')
     if (!(await verifySecretCredential(currentPin, pinHash, pinSalt))) {
-      setError('Current PIN is incorrect.')
+      setPinError('Current PIN is incorrect.')
       return
     }
     await updateAppSettings({
@@ -74,19 +83,21 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       pinRecoveryHash: null,
       pinRecoverySalt: null,
     })
-    setPinHash(null)
-    setPinSalt(null)
-    setPinRecoveryQuestion(null)
-    setPinRecoveryHash(null)
-    setPinRecoverySalt(null)
+    setAnswer('')
+    setRecoveryError('')
     resetForm()
     showToast('PIN turned off')
   }
 
   const saveRecovery = async () => {
+    setRecoveryError('')
     const normalized = normalizeRecoveryAnswer(answer)
-    if (!question.trim() || normalized.length < 4 || /\s/.test(normalized)) {
-      setError('Add a question and a one-word answer of at least 4 characters.')
+    if (!question.trim()) {
+      setRecoveryError('Please enter a security question.')
+      return
+    }
+    if (normalized.length < 4 || /\s/.test(normalized)) {
+      setRecoveryError('Enter a single one-word answer with at least 4 characters (no spaces).')
       return
     }
     const credential = await createSecretCredential(normalized)
@@ -95,11 +106,8 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       pinRecoveryHash: credential.hash,
       pinRecoverySalt: credential.salt,
     })
-    setPinRecoveryQuestion(question.trim())
-    setPinRecoveryHash(credential.hash)
-    setPinRecoverySalt(credential.salt)
     setAnswer('')
-    setError('')
+    setRecoveryError('')
     showToast('Recovery question saved')
   }
 
@@ -112,16 +120,36 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       <p className="text-xs text-[var(--color-ink-soft)]">
         Optional PIN for casual privacy. It is device-local and does not encrypt your data; include regular backups in your routine.
       </p>
+
       <div className="flex flex-wrap gap-2">
         {!hasPin ? (
-          <button type="button" onClick={() => setEditing('set')} className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white">Set PIN</button>
+          <button
+            type="button"
+            onClick={() => setEditing('set')}
+            className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white"
+          >
+            Set PIN
+          </button>
         ) : (
           <>
-            <button type="button" onClick={() => setEditing('change')} className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-bold">Change PIN</button>
-            <button type="button" onClick={() => setEditing('off')} className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-bold">Turn off</button>
+            <button
+              type="button"
+              onClick={() => setEditing('change')}
+              className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-bold"
+            >
+              Change PIN
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing('off')}
+              className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-bold"
+            >
+              Turn off
+            </button>
           </>
         )}
       </div>
+
       {hasPin && (
         <>
           <label className="flex items-center justify-between gap-3 text-xs">
@@ -136,31 +164,129 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
               className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1"
             >
               {[0, 1, 5, 15].map((minutes) => (
-                <option key={minutes} value={minutes}>{minutes === 0 ? 'Immediately' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>
+                <option key={minutes} value={minutes}>
+                  {minutes === 0 ? 'Immediately' : `${minutes} minute${minutes === 1 ? '' : 's'}`}
+                </option>
               ))}
             </select>
           </label>
+
           <div className="space-y-2 border-t border-[var(--color-line)] pt-3">
-            <h3 className="text-xs font-bold">Recovery question</h3>
-            <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Your question" className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs" />
-            <input value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="One-word answer (4+ characters)" autoComplete="off" className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs" />
-            <button type="button" onClick={() => void saveRecovery()} className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-bold">Save recovery</button>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[var(--color-ink)]">Recovery question</h3>
+              {hasRecovery && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  <Check size={10} />
+                  Saved
+                </span>
+              )}
+            </div>
+            <input
+              aria-label="Recovery question"
+              value={question}
+              onChange={(event) => {
+                setQuestion(event.target.value)
+                setRecoveryError('')
+              }}
+              placeholder="Your security question (e.g. Childhood pet name)"
+              className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
+            />
+            <div className="relative">
+              <input
+                aria-label="Recovery answer setup"
+                type={showAnswer ? 'text' : 'password'}
+                value={answer}
+                onChange={(event) => {
+                  setAnswer(event.target.value)
+                  setRecoveryError('')
+                }}
+                placeholder="One-word answer (4+ chars, no spaces)"
+                autoComplete="off"
+                className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] pl-3 pr-9 py-2 text-xs"
+              />
+              <button
+                type="button"
+                aria-label={showAnswer ? 'Hide answer' : 'Show answer'}
+                onClick={() => setShowAnswer((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                {showAnswer ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            {recoveryError && (
+              <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+                {recoveryError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void saveRecovery()}
+              className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:border-[var(--color-accent)] px-3 py-2 text-xs font-bold"
+            >
+              {hasRecovery ? 'Update recovery' : 'Save recovery'}
+            </button>
           </div>
         </>
       )}
+
       {editing && (
         <div className="space-y-2 border-t border-[var(--color-line)] pt-3">
-          {hasPin && <input type="password" inputMode="numeric" maxLength={8} aria-label="Current PIN" value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))} placeholder="Current PIN" className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest" />}
+          {hasPin && (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={8}
+              aria-label="Current PIN"
+              value={currentPin}
+              onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))}
+              placeholder="Current PIN"
+              className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest"
+            />
+          )}
           {editing !== 'off' && (
             <>
-              <input type="password" inputMode="numeric" maxLength={8} aria-label="New PIN" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))} placeholder="New 4–8 digit PIN" className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest" />
-              <input type="password" inputMode="numeric" maxLength={8} aria-label="Confirm new PIN" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))} placeholder="Confirm PIN" className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest" />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                aria-label="New PIN"
+                value={newPin}
+                onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
+                placeholder="New 4–8 digit PIN"
+                className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                aria-label="Confirm new PIN"
+                value={confirmPin}
+                onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
+                placeholder="Confirm PIN"
+                className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-center tracking-widest"
+              />
             </>
           )}
-          {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+          {pinError && (
+            <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+              {pinError}
+            </p>
+          )}
           <div className="flex gap-2">
-            <button type="button" onClick={() => void (editing === 'off' ? disablePin() : savePin())} className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white">Save</button>
-            <button type="button" onClick={resetForm} className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs">Cancel</button>
+            <button
+              type="button"
+              onClick={() => void (editing === 'off' ? disablePin() : savePin())}
+              className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-full border border-[var(--color-line)] px-3 py-2 text-xs"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}

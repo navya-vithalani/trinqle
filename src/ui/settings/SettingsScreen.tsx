@@ -13,13 +13,11 @@ import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
 
 interface SettingsScreenProps {
-  archiveReadOnly?: boolean
   onBack: () => void
   onSettingsChanged?: () => void
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
-  archiveReadOnly = false,
   onBack,
   onSettingsChanged,
 }) => {
@@ -55,10 +53,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       )}
 
       <main className="flex-1 p-4 space-y-4 pb-12 overflow-y-auto">
-        <fieldset
-          disabled={archiveReadOnly}
-          className={archiveReadOnly ? 'opacity-60 pointer-events-none space-y-4' : 'space-y-4'}
-        >
+        <div className="space-y-4">
           <DayTimeSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <DaySetupCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
@@ -74,7 +69,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               showToast={showToast}
             />
           )}
-        </fieldset>
+        </div>
       </main>
     </div>
   )

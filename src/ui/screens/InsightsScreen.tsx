@@ -10,8 +10,6 @@ import {
   Calendar,
   AlertCircle,
   Zap,
-  Lock,
-  ArrowLeft,
   Search,
   BarChart2,
   Compass,
@@ -41,7 +39,6 @@ import type {
   Insight,
   BookPick,
   Chapter,
-  ChapterFrozen,
   Day,
   Answer,
   AnswerLink,
@@ -54,12 +51,9 @@ import type {
 } from '../../data/types'
 
 interface InsightsScreenProps {
-  frozenChapter?: Chapter
-  frozenData?: ChapterFrozen
   dayBoundaryMinutes?: number
   timeFormat?: '12h' | '24h'
   trackingExtras?: { streaks?: boolean; targets?: boolean; addedLater?: boolean }
-  onExitArchive?: () => void
   onNavigateToProfileBrowse?: (date: string) => void
   onOpenExplore?: (initialSpec?: SavedChartSpec) => void
 }
@@ -90,16 +84,12 @@ function renderHighlightedText(text: string, phrase?: string): React.ReactNode {
 }
 
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({
-  frozenChapter,
-  frozenData,
   dayBoundaryMinutes = 180,
   timeFormat = '12h',
   trackingExtras,
-  onExitArchive,
   onNavigateToProfileBrowse,
   onOpenExplore,
 }) => {
-  const isArchiveMode = Boolean(frozenChapter)
   const [runs, setRuns] = useState<Run[]>([])
   const [selectedRun, setSelectedRun] = useState<Run | null>(null)
   const [insights, setInsights] = useState<Insight[]>([])
@@ -177,16 +167,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     async (preferredRunId?: string) => {
       setIsLoading(true)
       try {
-        if (frozenChapter) {
-          const archivedInsights = (frozenData?.insights || []) as Insight[]
-          setRuns([])
-          setSelectedRun(null)
-          setInsights(archivedInsights)
-          setKnownSignatures(new Set())
-          setPrevRunSignatures(new Set())
-          return
-        }
-
         const [
           allRuns,
           known,
@@ -251,7 +231,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
         setIsLoading(false)
       }
     },
-    [frozenChapter, frozenData, insightRepo, chapterRepo, dayRepo, formRepo, libRepo, loadRunSignatures]
+    [insightRepo, chapterRepo, dayRepo, formRepo, libRepo, loadRunSignatures]
   )
 
   useEffect(() => {
@@ -369,7 +349,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   }
 
   const handleRate = async (insightId: string, rating: 1 | 2 | 3 | 4 | 5) => {
-    if (isArchiveMode) return
     await insightRepo.rateInsight(insightId, rating)
     setInsights((prev) =>
       prev.map((ins) => (ins.id === insightId ? { ...ins, rating } : ins))
@@ -377,7 +356,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   }
 
   const handleDiscard = async (insightId: string) => {
-    if (isArchiveMode) return
     await insightRepo.discardInsight(insightId)
     setInsights((prev) =>
       prev.map((ins) => (ins.id === insightId ? { ...ins, status: 'discarded' } : ins))
@@ -495,22 +473,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
         </div>
       )}
 
-      {frozenChapter && (
-        <div className="flex items-center justify-between p-3 rounded-2xl bg-[var(--color-surface)] border-2 border-[var(--color-line)] shadow-xs">
-          <button
-            type="button"
-            onClick={onExitArchive}
-            className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-accent)] hover:underline"
-          >
-            <ArrowLeft size={16} />
-            <span>Exit Archive Mode</span>
-          </button>
-          <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-line)] text-[var(--color-ink)]">
-            <Lock size={10} /> Frozen Insights ({frozenChapter.title || 'Chapter'})
-          </span>
-        </div>
-      )}
-
       {/* Header Card */}
       <div className="sticker-card p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -518,35 +480,31 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             <Sparkles size={20} className="text-[var(--color-accent)] shrink-0" />
             <div className="min-w-0">
               <h2 className="font-bold text-sm text-[var(--color-ink)] truncate">
-                {frozenChapter ? 'Frozen Insights' : 'Insights'}
+                Insights
               </h2>
               <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
-                {frozenChapter
-                  ? 'Preserved patterns from chapter closing'
-                  : 'All history · Numbers, Writing & Targets'}
+                All history · Numbers, Writing &amp; Targets
               </p>
             </div>
           </div>
 
-          {!isArchiveMode && (
-            <button
-              type="button"
-              onClick={() => handleGenerate('manual')}
-              disabled={isGenerating}
-              className="px-3 py-1.5 bg-[var(--color-accent)] text-white rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50 shrink-0"
-            >
-              {isGenerating ? (
-                <RefreshCw size={14} className="animate-spin" />
-              ) : (
-                <Zap size={14} />
-              )}
-              <span>{isGenerating ? 'Analyzing...' : 'Generate'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => handleGenerate('manual')}
+            disabled={isGenerating}
+            className="px-3 py-1.5 bg-[var(--color-accent)] text-white rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50 shrink-0"
+          >
+            {isGenerating ? (
+              <RefreshCw size={14} className="animate-spin" />
+            ) : (
+              <Zap size={14} />
+            )}
+            <span>{isGenerating ? 'Analyzing...' : 'Generate'}</span>
+          </button>
         </div>
 
         {/* Compact Run Picker (short non-overflowing labels) */}
-        {!isArchiveMode && runs.length > 0 && selectedRun && (
+        {runs.length > 0 && selectedRun && (
           <div className="pt-2 border-t border-[var(--color-line)] flex items-center justify-between gap-2 text-xs">
             <select
               aria-label="Insight run selector"
@@ -568,7 +526,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       </div>
 
       {/* Compact Search + Type Chips + Status Filter (no sub-tabs) */}
-      {!isArchiveMode && insights.length > 0 && (
+      {insights.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -633,12 +591,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           <RefreshCw size={18} className="animate-spin mx-auto mb-2 text-[var(--color-accent)]" />
           Loading findings...
         </div>
-      ) : isArchiveMode && insights.length === 0 ? (
-        <div className="sticker-card p-6 text-center space-y-2 text-xs text-[var(--color-ink-soft)]">
-          <Lock size={22} className="mx-auto opacity-60" />
-          <p className="font-bold text-[var(--color-ink)]">No frozen insights stored</p>
-        </div>
-      ) : !isArchiveMode && runs.length === 0 ? (
+      ) : runs.length === 0 ? (
         <div className="sticker-card p-6 text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
             <Sparkles size={24} />
@@ -727,27 +680,26 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                     )}
                   </div>
 
-                  {!isArchiveMode &&
-                    (ins.status === 'active' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleDiscard(ins.id)}
-                        className="p-1 text-[var(--color-ink-soft)] hover:text-red-500 rounded transition-colors shrink-0"
-                        title="Discard insight"
-                        aria-label="Discard insight"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleUndoDiscard(ins.id)}
-                        className="px-2 py-0.5 text-xs text-[var(--color-accent)] font-semibold hover:underline flex items-center gap-1 shrink-0"
-                      >
-                        <RotateCcw size={12} />
-                        <span>Undo</span>
-                      </button>
-                    ))}
+                  {ins.status === 'active' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDiscard(ins.id)}
+                      className="p-1 text-[var(--color-ink-soft)] hover:text-red-500 rounded transition-colors shrink-0"
+                      title="Discard insight"
+                      aria-label="Discard insight"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleUndoDiscard(ins.id)}
+                      className="px-2 py-0.5 text-xs text-[var(--color-accent)] font-semibold hover:underline flex items-center gap-1 shrink-0"
+                    >
+                      <RotateCcw size={12} />
+                      <span>Undo</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Headline & Facts */}
@@ -770,7 +722,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {!isArchiveMode && datasetSnapshot?.openChapter && (() => {
+                    {datasetSnapshot?.openChapter && (() => {
                       const openChId = datasetSnapshot.openChapter.id
                       const inBook = bookPicks.some(
                         (p) => !p.deletedAt && p.type === 'insight' && String(p.ref) === ins.id
@@ -805,7 +757,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                       )
                     })()}
 
-                    {!isArchiveMode && ins.payload.chartSpec && chartDataset && (
+                    {ins.payload.chartSpec && chartDataset && (
                       <button
                         type="button"
                         onClick={() =>
@@ -867,36 +819,34 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                 )}
 
                 {/* Star Rating Bar */}
-                {!isArchiveMode && (
-                  <div className="pt-2 border-t border-[var(--color-line)] flex items-center justify-between text-xs">
-                    <span className="text-[11px] text-[var(--color-ink-soft)]">
-                      {ins.rating ? `Your rating: ${ins.rating}/5` : 'Rate this finding:'}
-                    </span>
-                    <div className="flex items-center space-x-1">
-                      {([1, 2, 3, 4, 5] as const).map((starNum) => {
-                        const isFilled = (ins.rating || 0) >= starNum
-                        return (
-                          <button
-                            key={starNum}
-                            type="button"
-                            onClick={() => handleRate(ins.id, starNum)}
-                            aria-label={`Rate ${starNum} out of 5`}
-                            className="p-1 transition-transform active:scale-125"
-                          >
-                            <Star
-                              size={14}
-                              className={
-                                isFilled
-                                  ? 'fill-amber-400 text-amber-500'
-                                  : 'text-neutral-300 dark:text-neutral-600 hover:text-amber-400'
-                              }
-                            />
-                          </button>
-                        )
-                      })}
-                    </div>
+                <div className="pt-2 border-t border-[var(--color-line)] flex items-center justify-between text-xs">
+                  <span className="text-[11px] text-[var(--color-ink-soft)]">
+                    {ins.rating ? `Your rating: ${ins.rating}/5` : 'Rate this finding:'}
+                  </span>
+                  <div className="flex items-center space-x-1">
+                    {([1, 2, 3, 4, 5] as const).map((starNum) => {
+                      const isFilled = (ins.rating || 0) >= starNum
+                      return (
+                        <button
+                          key={starNum}
+                          type="button"
+                          onClick={() => handleRate(ins.id, starNum)}
+                          aria-label={`Rate ${starNum} out of 5`}
+                          className="p-1 transition-transform active:scale-125"
+                        >
+                          <Star
+                            size={14}
+                            className={
+                              isFilled
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-neutral-300 dark:text-neutral-600 hover:text-amber-400'
+                            }
+                          />
+                        </button>
+                      )
+                    })}
                   </div>
-                )}
+                </div>
               </article>
             )
           })}
@@ -914,7 +864,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       )}
 
       {/* Floating Explore Entry Icon */}
-      {!isArchiveMode && onOpenExplore && (
+      {onOpenExplore && (
         <button
           type="button"
           onClick={() => onOpenExplore()}

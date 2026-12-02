@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react'
-import { LockKeyhole, RotateCcw } from 'lucide-react'
+import { Delete, Eye, EyeOff, LockKeyhole, RotateCcw } from 'lucide-react'
 import type { AppSettings } from '../../core/settings'
 import { updateAppSettings } from '../../core/settings'
-import { createSecretCredential, getThrottleDelayMs, normalizeRecoveryAnswer, verifySecretCredential } from '../../core/pinLock'
+import {
+  createSecretCredential,
+  getThrottleDelayMs,
+  normalizeRecoveryAnswer,
+  verifySecretCredential,
+} from '../../core/pinLock'
 import { deleteAllData } from '../../data/reset'
 import { CharacterStage } from '../components/CharacterStage'
 
@@ -11,15 +16,22 @@ interface PinLockScreenProps {
   onUnlock: () => void
 }
 
+const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Backspace'] as const
+
 export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock }) => {
   const [mode, setMode] = useState<'pin' | 'recovery' | 'reset-pin'>('pin')
   const [pin, setPin] = useState('')
   const [answer, setAnswer] = useState('')
+  const [showAnswer, setShowAnswer] = useState(false)
   const [newPin, setNewPin] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now())
+
   const remainingMs = Math.max(0, (settings.pinLockedUntil ?? 0) - now)
+  const hasRecovery = Boolean(
+    settings.pinRecoveryQuestion && settings.pinRecoveryHash && settings.pinRecoverySalt
+  )
 
   useEffect(() => {
     if (remainingMs <= 0) return
@@ -36,9 +48,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     })
   }
 
-  const handlePinSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy || remainingMs > 0) return
+  const handlePinSubmit = async (event?: React.FormEvent) => {
+    event?.preventDefault()
+    if (busy || remainingMs > 0 || pin.length < 4) return
     setBusy(true)
     setError('')
     try {
@@ -59,10 +71,14 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
   const handleRecoverySubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (busy || remainingMs > 0) return
+    const normalized = normalizeRecoveryAnswer(answer)
+    if (!normalized) {
+      setError('Enter your recovery answer.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      const normalized = normalizeRecoveryAnswer(answer)
       if (
         await verifySecretCredential(
           normalized,
@@ -71,6 +87,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         )
       ) {
         await updateAppSettings({ pinFailCount: 0, pinLockedUntil: null })
+        setAnswer('')
+        setPin('')
+        setNewPin('')
         setMode('reset-pin')
       } else {
         await recordFailure()
@@ -82,8 +101,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     }
   }
 
-  const handleSetNewPin = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const handleSetNewPin = async (event?: React.FormEvent) => {
+    event?.preventDefault()
+    if (busy) return
     if (!/^\d{4,8}$/.test(newPin)) {
       setError('Choose a PIN with 4 to 8 digits.')
       return
@@ -98,6 +118,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         pinFailCount: 0,
         pinLockedUntil: null,
       })
+      setNewPin('')
       onUnlock()
     } finally {
       setBusy(false)
@@ -112,48 +133,148 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     window.location.reload()
   }
 
+  const handleKeypadPress = (
+    key: (typeof KEYPAD_KEYS)[number],
+    activeValue: string,
+    setValue: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    if (busy || (mode === 'pin' && remainingMs > 0)) return
+    setError('')
+    if (key === 'Clear') {
+      setValue('')
+      return
+    }
+    if (key === 'Backspace') {
+      setValue((prev) => prev.slice(0, -1))
+      return
+    }
+    if (activeValue.length < 8) {
+      setValue((prev) => prev + key)
+    }
+  }
+
+  // Hardware keyboard convenience for numeric keypad modes
+  useEffect(() => {
+    if (mode === 'recovery') return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return
+      }
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault()
+        if (mode === 'pin') {
+          setError('')
+          setPin((prev) => (prev.length < 8 ? prev + e.key : prev))
+        } else {
+          setError('')
+          setNewPin((prev) => (prev.length < 8 ? prev + e.key : prev))
+        }
+      } else if (e.key === 'Backspace') {
+        e.preventDefault()
+        if (mode === 'pin') setPin((prev) => prev.slice(0, -1))
+        else setNewPin((prev) => prev.slice(0, -1))
+      } else if (e.key === 'Enter') {
+        if (mode === 'pin' && pin.length >= 4) void handlePinSubmit()
+        if (mode === 'reset-pin' && newPin.length >= 4) void handleSetNewPin()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  const renderKeypad = (
+    activeValue: string,
+    setValue: React.Dispatch<React.SetStateAction<string>>,
+    disabled: boolean
+  ) => (
+    <div className="space-y-3">
+      {/* PIN Dot Indicators + accessible hidden input fallback */}
+      <div
+        className="flex items-center justify-center gap-2 py-2"
+        aria-label={`${activeValue.length} digits entered`}
+      >
+        {Array.from({ length: Math.max(4, activeValue.length) }, (_, idx) => {
+          const filled = idx < activeValue.length
+          return (
+            <span
+              key={idx}
+              className={`w-3.5 h-3.5 rounded-full border-2 transition-all ${
+                filled
+                  ? 'bg-[var(--color-accent)] border-[var(--color-accent)] scale-110'
+                  : 'bg-[var(--color-bg)] border-[var(--color-line)]'
+              }`}
+            />
+          )
+        })}
+      </div>
+
+      {/* Tactile Numeric Lock Keypad */}
+      <div className="grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto" role="group" aria-label="PIN keypad">
+        {KEYPAD_KEYS.map((key) => {
+          const isAction = key === 'Clear' || key === 'Backspace'
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={disabled || (key === 'Backspace' && activeValue.length === 0) || (key === 'Clear' && activeValue.length === 0)}
+              aria-label={key === 'Backspace' ? 'Delete digit' : key === 'Clear' ? 'Clear PIN' : `Digit ${key}`}
+              onClick={() => handleKeypadPress(key, activeValue, setValue)}
+              className={`h-12 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] font-bold transition-transform active:scale-95 disabled:opacity-40 flex items-center justify-center ${
+                isAction
+                  ? 'bg-[var(--color-bg)] text-xs text-[var(--color-ink-soft)]'
+                  : 'bg-[var(--color-surface)] text-lg text-[var(--color-ink)] hover:border-[var(--color-accent)] shadow-xs'
+              }`}
+            >
+              {key === 'Backspace' ? <Delete size={17} /> : key}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   return (
-    <main className="min-h-screen flex items-center justify-center p-5 bg-[var(--color-bg)]">
-      <section className="w-full max-w-sm sticker-card p-6 space-y-4 text-center">
-        <div className="mx-auto w-28">
+    <main className="min-h-screen flex items-center justify-center p-4 bg-[var(--color-bg)]">
+      <section className="w-full max-w-sm sticker-card p-5 space-y-4 text-center">
+        <div className="mx-auto w-24">
           <CharacterStage characterId={settings.characterId} ambientMood="sleepy" />
         </div>
+
         <div className="space-y-1">
-          <LockKeyhole className="mx-auto text-[var(--color-accent)]" size={22} />
-          <h1 className="text-lg font-bold text-[var(--color-ink)]">Trinqle is locked</h1>
-          <p className="text-xs text-[var(--color-ink-soft)]">
+          <LockKeyhole className="mx-auto text-[var(--color-accent)]" size={20} />
+          <h1 className="text-base font-bold text-[var(--color-ink)]">Trinqle is locked</h1>
+          <p className="text-[11px] text-[var(--color-ink-soft)]">
             This PIN is a privacy screen, not encryption.
           </p>
         </div>
 
+        {remainingMs > 0 && (
+          <p role="status" className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+            Too many tries. Try again in {Math.ceil(remainingMs / 1000)} seconds.
+          </p>
+        )}
+
         {mode === 'pin' && (
-          <form onSubmit={handlePinSubmit} className="space-y-3">
-            <input
-              autoFocus
-              type="password"
-              inputMode="numeric"
-              autoComplete="current-password"
-              maxLength={8}
-              pattern="[0-9]*"
-              aria-label="PIN"
-              value={pin}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-              className="w-full rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] p-3 text-center text-2xl tracking-[0.5em]"
-            />
-            {remainingMs > 0 && (
-              <p role="status" className="text-xs text-[var(--color-warn)]">
-                Try again in {Math.ceil(remainingMs / 1000)} seconds.
-              </p>
-            )}
+          <form onSubmit={(e) => void handlePinSubmit(e)} className="space-y-3">
+            {renderKeypad(pin, setPin, busy || remainingMs > 0)}
+
             <button
               type="submit"
               disabled={busy || pin.length < 4 || remainingMs > 0}
-              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45 active:scale-95 transition-transform"
             >
-              Unlock
+              {busy ? 'Checking...' : 'Unlock'}
             </button>
-            {settings.pinRecoveryQuestion && (
-              <button type="button" onClick={() => setMode('recovery')} className="text-xs underline">
+
+            {hasRecovery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError('')
+                  setMode('recovery')
+                }}
+                className="text-xs font-semibold text-[var(--color-accent)] underline"
+              >
                 Forgot PIN?
               </button>
             )}
@@ -161,60 +282,96 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         )}
 
         {mode === 'recovery' && (
-          <form onSubmit={handleRecoverySubmit} className="space-y-3">
-            <p className="text-sm font-semibold text-[var(--color-ink)]">
-              {settings.pinRecoveryQuestion}
-            </p>
-            <input
-              autoFocus
-              type="password"
-              autoComplete="off"
-              aria-label="Recovery answer"
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-              className="w-full rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] p-3"
-            />
-            <button type="submit" disabled={busy || remainingMs > 0} className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
-              Verify answer
+          <form onSubmit={(e) => void handleRecoverySubmit(e)} className="space-y-3">
+            <div className="p-3 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] text-left space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] block">
+                Security question
+              </span>
+              <p className="text-sm font-semibold text-[var(--color-ink)]">
+                {settings.pinRecoveryQuestion}
+              </p>
+            </div>
+
+            <div className="relative">
+              <input
+                autoFocus
+                type={showAnswer ? 'text' : 'password'}
+                autoComplete="off"
+                aria-label="Recovery answer"
+                placeholder="One-word answer..."
+                value={answer}
+                onChange={(event) => {
+                  setAnswer(event.target.value)
+                  setError('')
+                }}
+                className="w-full rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] pl-3 pr-9 py-2.5 text-xs text-[var(--color-ink)]"
+              />
+              <button
+                type="button"
+                aria-label={showAnswer ? 'Hide answer' : 'Show answer'}
+                onClick={() => setShowAnswer((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                {showAnswer ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy || remainingMs > 0 || !answer.trim()}
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45"
+            >
+              {busy ? 'Verifying...' : 'Verify answer'}
             </button>
-            <button type="button" onClick={() => setMode('pin')} className="text-xs underline">
-              Back to PIN
+            <button
+              type="button"
+              onClick={() => {
+                setError('')
+                setAnswer('')
+                setMode('pin')
+              }}
+              className="text-xs font-semibold text-[var(--color-ink-soft)] underline"
+            >
+              Back to keypad
             </button>
           </form>
         )}
 
         {mode === 'reset-pin' && (
-          <form onSubmit={handleSetNewPin} className="space-y-3">
-            <p className="text-xs text-[var(--color-ink-soft)]">Choose a new 4–8 digit PIN.</p>
-            <input
-              autoFocus
-              type="password"
-              inputMode="numeric"
-              maxLength={8}
-              aria-label="New PIN"
-              value={newPin}
-              onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
-              className="w-full rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] p-3 text-center text-xl tracking-[0.5em]"
-            />
-            <button type="submit" disabled={busy || newPin.length < 4} className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
-              Set new PIN and unlock
+          <form onSubmit={(e) => void handleSetNewPin(e)} className="space-y-3">
+            <p className="text-xs font-semibold text-[var(--color-ink)]">
+              Answer verified. Choose a new 4–8 digit PIN.
+            </p>
+            {renderKeypad(newPin, setNewPin, busy)}
+            <button
+              type="submit"
+              disabled={busy || newPin.length < 4}
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45"
+            >
+              {busy ? 'Saving...' : 'Set new PIN and unlock'}
             </button>
           </form>
         )}
 
-        {error && <p role="alert" className="text-xs font-semibold text-rose-700">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+            {error}
+          </p>
+        )}
 
-        <button
-          type="button"
-          onClick={handleResetApp}
-          className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-soft)] underline"
-        >
-          <RotateCcw size={12} />
-          Reset the app (erases local data)
-        </button>
-        <p className="text-[10px] leading-relaxed text-[var(--color-ink-soft)]">
-          If you reset, you can restore a backup afterward. Your writing stays on this device unless you export it.
-        </p>
+        <div className="pt-2 border-t border-[var(--color-line)] space-y-1.5">
+          <button
+            type="button"
+            onClick={() => void handleResetApp()}
+            className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-soft)] underline"
+          >
+            <RotateCcw size={12} />
+            Reset the app (erases local data)
+          </button>
+          <p className="text-[10px] leading-relaxed text-[var(--color-ink-soft)]">
+            If you reset, you can restore a backup afterward. Your writing stays on this device unless you export it.
+          </p>
+        </div>
       </section>
     </main>
   )

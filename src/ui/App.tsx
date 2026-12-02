@@ -8,8 +8,6 @@ import { InsightsScreen } from './screens/InsightsScreen'
 import { ExploreScreen } from './screens/ExploreScreen'
 import { ArchiveScreen } from './screens/ArchiveScreen'
 import { ProfileScreen } from './screens/ProfileScreen'
-import { ArchiveHomeScreen } from './archive/ArchiveHomeScreen'
-import { FrozenDashboardView } from './archive/FrozenDashboardView'
 import { NightlyFormModal } from './form/NightlyFormModal'
 import { ReadingView } from './reading/ReadingView'
 import { SettingsScreen } from './settings/SettingsScreen'
@@ -17,12 +15,8 @@ import { CycleScreen } from './screens/CycleScreen'
 import { CyclePopupModal } from './cycle/CyclePopupModal'
 import { ChapterGate } from './screens/ChapterGate'
 import { PinLockScreen } from './security/PinLockScreen'
-import {
-  applyThemeById,
-  applyArchiveTheme,
-  restoreLiveTheme,
-} from '../themes/registry'
-import type { Chapter, ChapterFrozen, ChapterPhoto, SavedChartSpec } from '../data/types'
+import { applyThemeById } from '../themes/registry'
+import type { Chapter, SavedChartSpec } from '../data/types'
 import { ChapterRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
 import {
@@ -35,7 +29,6 @@ import { requestPersistentStorage } from '../core/export'
 import { logicalDate } from '../core/logicalDay'
 import { getCeremonyMoment } from '../core/chapters'
 import { getDayBoundaryMinutes } from '../core/sessions'
-import { ArrowLeft, Lock } from 'lucide-react'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
 
@@ -131,11 +124,6 @@ export const App: React.FC = () => {
   const [ceremonyLockChapter, setCeremonyLockChapter] = useState<Chapter | null>(null)
   const bootLockResolved = useRef(false)
 
-  // STOPGAP: Archive Mode State removed in Feature 19
-  const [archiveViewingChapter, setArchiveViewingChapter] = useState<Chapter | null>(null)
-  const [archiveFrozen, setArchiveFrozen] = useState<ChapterFrozen | undefined>(undefined)
-  const [archivePhotos, setArchivePhotos] = useState<ChapterPhoto[]>([])
-
   const refreshSettings = useCallback(async () => {
     try {
       const loaded = await loadAppSettings()
@@ -156,10 +144,10 @@ export const App: React.FC = () => {
     if (!settingsLoaded || !pendingPeriodAction) return
     setPendingPeriodAction(false)
     clearActionUrlParam()
-    if (appSettings.modules.cycle && !archiveViewingChapter) {
+    if (appSettings.modules.cycle) {
       setIsCyclePopupOpen(true)
     }
-  }, [settingsLoaded, pendingPeriodAction, appSettings.modules.cycle, archiveViewingChapter])
+  }, [settingsLoaded, pendingPeriodAction, appSettings.modules.cycle])
 
   useEffect(() => {
     applyThemeById(DEFAULT_APP_SETTINGS.themeId)
@@ -196,7 +184,7 @@ export const App: React.FC = () => {
 
   // Monitor exact Closing Ceremony moment (locks app immediately when open or resuming past ceremonyTime)
   useEffect(() => {
-    if (!settingsLoaded || archiveViewingChapter) return
+    if (!settingsLoaded) return
     let cancelled = false
     let timerId: number | undefined
 
@@ -243,52 +231,17 @@ export const App: React.FC = () => {
     }
   }, [
     settingsLoaded,
-    archiveViewingChapter,
     appSettings.ceremonyTime,
     appSettings.formWindowEnd,
     refreshTick,
   ])
-
-  // Manage monochrome archive theme vs full-colour Home in archive mode
-  useEffect(() => {
-    if (archiveViewingChapter) {
-      if (activeTab === 'home') {
-        applyThemeById(archiveViewingChapter.themeId)
-      } else {
-        applyArchiveTheme(archiveViewingChapter.themeId)
-      }
-    } else {
-      restoreLiveTheme(appSettings.themeId)
-    }
-  }, [archiveViewingChapter, activeTab, appSettings.themeId])
-
-  const handleSelectArchiveChapter = async (chapter: Chapter) => {
-    setArchiveViewingChapter(chapter)
-    setActiveTab('home')
-
-    const chapterRepo = new ChapterRepository()
-    const [frozen, photos] = await Promise.all([
-      chapterRepo.getChapterFrozen(chapter.id),
-      chapterRepo.getChapterPhotos(chapter.id),
-    ])
-    setArchiveFrozen(frozen)
-    setArchivePhotos(photos)
-  }
-
-  const handleExitArchiveMode = () => {
-    setArchiveViewingChapter(null)
-    setArchiveFrozen(undefined)
-    setArchivePhotos([])
-    restoreLiveTheme(appSettings.themeId)
-  }
 
   const handleInspectDay = useCallback(
     async (date: string) => {
       const chapterRepo = new ChapterRepository()
       const targetChapter =
         (await chapterRepo.getChapterForDate(date)) || (await chapterRepo.getOpenChapter())
-      const isClosed =
-        Boolean(archiveViewingChapter) || targetChapter?.status === 'closed'
+      const isClosed = targetChapter?.status === 'closed'
 
       syncUrlDateParam(date)
       setReadingTarget({
@@ -296,7 +249,7 @@ export const App: React.FC = () => {
         lockedClosed: isClosed,
       })
     },
-    [archiveViewingChapter]
+    []
   )
 
   const handleCloseReadingView = useCallback(() => {
@@ -369,7 +322,6 @@ export const App: React.FC = () => {
           </>
         ) : isSettingsOpen ? (
           <SettingsScreen
-            archiveReadOnly={Boolean(archiveViewingChapter)}
             onBack={() => setIsSettingsOpen(false)}
             onSettingsChanged={refreshSettings}
           />
@@ -406,86 +358,49 @@ export const App: React.FC = () => {
               </span>
             </header>
 
-            {/* Archive Mode Persistent Header Banner */}
-            {archiveViewingChapter && (
-              <div className="sticky top-[53px] z-20 bg-neutral-900 text-white px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md">
-                <div className="flex items-center gap-1.5 truncate max-w-[270px]">
-                  <Lock size={12} className="text-amber-400 shrink-0" />
-                  <span className="truncate">Archive: {archiveViewingChapter.title}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleExitArchiveMode}
-                  className="text-amber-300 hover:underline flex items-center gap-1 font-bold shrink-0"
-                >
-                  <ArrowLeft size={12} />
-                  <span>Exit</span>
-                </button>
-              </div>
-            )}
-
             {/* Main Content Area */}
             <main className="flex-1 p-4 overflow-y-auto">
-              {activeTab === 'home' &&
-                (archiveViewingChapter ? (
-                  <ArchiveHomeScreen
-                    chapter={archiveViewingChapter}
-                    frozen={archiveFrozen}
-                    photos={archivePhotos}
-                    onExitArchive={handleExitArchiveMode}
-                    onNavigateToDay={handleInspectDay}
-                  />
-                ) : (
-                  <HomeScreen
-                    key={`home-${refreshTick}`}
-                    appSettings={appSettings}
-                    onNavigateToDay={handleInspectDay}
-                    onNavigateToInsights={() => setActiveTab('insights')}
-                    onOpenCyclePopup={() => {
-                      if (appSettings.modules.cycle) {
-                        setIsCyclePopupOpen(true)
-                      }
-                    }}
-                    onOpenCyclePage={() => {
-                      if (appSettings.modules.cycle) {
-                        setIsCyclePageOpen(true)
-                      }
-                    }}
-                  />
-                ))}
+              {activeTab === 'home' && (
+                <HomeScreen
+                  key={`home-${refreshTick}`}
+                  appSettings={appSettings}
+                  onNavigateToDay={handleInspectDay}
+                  onNavigateToInsights={() => setActiveTab('insights')}
+                  onOpenCyclePopup={() => {
+                    if (appSettings.modules.cycle) {
+                      setIsCyclePopupOpen(true)
+                    }
+                  }}
+                  onOpenCyclePage={() => {
+                    if (appSettings.modules.cycle) {
+                      setIsCyclePageOpen(true)
+                    }
+                  }}
+                />
+              )}
 
-              {activeTab === 'dashboard' &&
-                (archiveViewingChapter ? (
-                  <FrozenDashboardView
-                    chapter={archiveViewingChapter}
-                    frozen={archiveFrozen}
-                    onExitArchive={handleExitArchiveMode}
-                  />
-                ) : (
-                  <DashboardScreen
-                    key={`dash-${refreshTick}`}
-                    windowStart={appSettings.formWindowStart}
-                    windowEnd={appSettings.formWindowEnd}
-                    windowEndHour={appSettings.windowEndHour}
-                    timeFormat={appSettings.timeFormat}
-                    trackingExtras={appSettings.modules.trackingExtras}
-                    onNavigateToProfileBrowse={handleInspectDay}
-                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
-                  />
-                ))}
+              {activeTab === 'dashboard' && (
+                <DashboardScreen
+                  key={`dash-${refreshTick}`}
+                  windowStart={appSettings.formWindowStart}
+                  windowEnd={appSettings.formWindowEnd}
+                  windowEndHour={appSettings.windowEndHour}
+                  timeFormat={appSettings.timeFormat}
+                  trackingExtras={appSettings.modules.trackingExtras}
+                  onNavigateToProfileBrowse={handleInspectDay}
+                  onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
+                />
+              )}
 
               {activeTab === 'insights' && (
                 <InsightsScreen
                   key={`ins-${refreshTick}`}
-                  frozenChapter={archiveViewingChapter || undefined}
-                  frozenData={archiveFrozen}
                   dayBoundaryMinutes={getDayBoundaryMinutes(
                     appSettings.formWindowStart,
                     appSettings.formWindowEnd ?? appSettings.windowEndHour
                   )}
                   timeFormat={appSettings.timeFormat}
                   trackingExtras={appSettings.modules.trackingExtras}
-                  onExitArchive={handleExitArchiveMode}
                   onNavigateToProfileBrowse={handleInspectDay}
                   onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
                 />
@@ -494,15 +409,12 @@ export const App: React.FC = () => {
               {activeTab === 'archive' && (
                 <ArchiveScreen
                   key={`arch-${refreshTick}`}
-                  onSelectArchiveChapter={handleSelectArchiveChapter}
                   onNavigateToDay={handleInspectDay}
                 />
               )}
 
               {activeTab === 'profile' && (
                 <ProfileScreen
-                  archiveReadOnly={Boolean(archiveViewingChapter)}
-                  onExitArchive={handleExitArchiveMode}
                   onInspectDate={handleInspectDay}
                   onOpenSettings={() => setIsSettingsOpen(true)}
                   onSettingsChanged={refreshSettings}
@@ -524,7 +436,7 @@ export const App: React.FC = () => {
           onOpenCyclePage={() => setIsCyclePageOpen(true)}
         />
 
-        {ceremonyLockChapter && !archiveViewingChapter && (
+        {ceremonyLockChapter && (
           <ChapterGate
             isOpen={true}
             chapter={ceremonyLockChapter}

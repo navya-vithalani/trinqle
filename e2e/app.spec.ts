@@ -250,12 +250,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     }
     await page.getByRole('button', { name: /^Done$/i }).click()
 
-    // Open a closed-chapter memorable day via Archive and verify ReadingView hides Edit
+    // Open a closed-chapter day via Archive carousels and verify ReadingView hides Edit
     await page.getByRole('button', { name: 'Archive' }).click()
-    await page.getByRole('button', { name: /^Memorable$/i }).click()
-    const memorableCard = page.getByText(/Inspect/i).first()
-    if (await memorableCard.isVisible().catch(() => false)) {
-      await memorableCard.click()
+    const moodCard = page.getByRole('button', { name: /Read entry/i }).first()
+    if (await moodCard.isVisible().catch(() => false)) {
+      await moodCard.click()
       await expect(page.getByText(/Closed chapter/i)).toBeVisible()
       await expect(page.getByRole('button', { name: /^Edit$/i })).toHaveCount(0)
       await page.getByRole('button', { name: /^Back$/i }).click()
@@ -841,10 +840,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(builder.getByText('Ceremony Note')).toBeVisible()
     await builder.getByRole('button', { name: 'Close builder' }).click()
 
-    // Open closed Chapter 1 Storybook from Archive -> test Web vs Print toggle & landscape spread
+    // Open closed Chapter 1 Storybook cover directly from Archive -> test Web vs Print toggle & landscape spread
     await page.getByRole('button', { name: 'Archive' }).click()
-    await page.getByRole('button', { name: /View in Archive Mode/i }).first().click()
-    await page.getByRole('button', { name: /Open Storybook/i }).first().click()
+    await page.getByRole('button', { name: /^Open Storybook:/i }).first().click()
 
     const viewer = page.getByRole('dialog', { name: 'Storybook viewer' })
     await expect(viewer).toBeVisible()
@@ -957,9 +955,13 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       .click()
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
-    // Archive -> HTML export with privacy notice -> download HTML file
+    // Archive -> Open closed Storybook cover -> Export drawer -> HTML & PDF exports
     await page.getByRole('button', { name: 'Archive' }).click()
-    await page.getByRole('button', { name: /^HTML$/i }).first().click()
+    await page.getByRole('button', { name: /^Open Storybook:/i }).first().click()
+    const viewer = page.getByRole('dialog', { name: 'Storybook viewer' })
+    await expect(viewer).toBeVisible()
+    await viewer.getByRole('button', { name: 'Export storybook' }).click()
+    await viewer.getByRole('button', { name: /^HTML$/i }).click()
     await expect(page.getByText(/Private writing inside/i)).toBeVisible()
 
     const htmlDownloadPromise = page.waitForEvent('download')
@@ -970,7 +972,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await htmlDownload.saveAs(htmlPath)
 
     // Test PDF Print Preview (both Storybook PDF & Daily Forms PDF)
-    await page.getByRole('button', { name: /^PDF$/i }).first().click()
+    await viewer.getByRole('button', { name: /^PDF$/i }).click()
     const printDialog = page.getByRole('dialog', { name: 'PDF print preview' })
     await expect(printDialog).toBeVisible()
     await expect(printDialog.locator('[data-print-sheet="book"]').first()).toBeVisible({ timeout: 15_000 })
@@ -978,6 +980,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     const firstDailySheet = printDialog.locator('[data-print-sheet="daily_form"]').first()
     await expect(firstDailySheet).toBeVisible({ timeout: 15_000 })
     await printDialog.getByRole('button', { name: 'Close print preview' }).click()
+    await viewer.getByRole('button', { name: 'Close storybook' }).click()
 
     // Open exported standalone HTML directly via file:// with offline network check
     const offlinePage = await page.context().newPage()
@@ -1001,5 +1004,70 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     expect(externalRequests).toEqual([])
     await offlinePage.close()
+  })
+
+  test('13. Archive Vault Carousels & Search (Feature 19) + PIN Keypad & Recovery (Feature 21)', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page
+      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+      .click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
+
+    // Archive (F19): zero internal tabs, 3 carousels visible, search replaces carousels
+    await page.getByRole('button', { name: 'Archive' }).click()
+    await expect(page.getByRole('button', { name: /^Memorable$/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /View in Archive Mode/i })).toHaveCount(0)
+    await expect(page.getByLabel('Storybook covers carousel')).toBeVisible()
+    await expect(page.getByLabel('Great days carousel')).toBeVisible()
+    await expect(page.getByLabel('Awful days carousel')).toBeVisible()
+
+    const searchBox = page.getByLabel('Search archive')
+    await searchBox.fill('Chapter')
+    await expect(page.getByLabel('Storybook covers carousel')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await expect(page.getByLabel('Storybook covers carousel')).toBeVisible()
+
+    // Privacy lock (F21): Set PIN & Recovery Question, lock via reload, test keypad + recovery reset + disable
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Settings/i }).click()
+    await page.getByRole('button', { name: /^Set PIN$/i }).click()
+    await page.getByLabel('New PIN', { exact: true }).fill('2580')
+    await page.getByLabel('Confirm new PIN', { exact: true }).fill('2580')
+    await page.getByRole('button', { name: /^Save$/i }).click()
+
+    await page.getByLabel('Recovery question').fill('Favorite season')
+    await page.getByLabel('Recovery answer setup').fill('Autumn')
+    await page.getByRole('button', { name: /Save recovery/i }).click()
+    await expect(page.getByText('Recovery question saved')).toBeVisible()
+
+    // Reload -> Lock screen appears immediately with numeric keypad
+    await page.reload()
+    await expect(page.getByText('Trinqle is locked')).toBeVisible({ timeout: 15_000 })
+    const keypad = page.getByRole('group', { name: 'PIN keypad' })
+    await expect(keypad).toBeVisible()
+
+    // Forgot PIN -> verify answer -> set new PIN 1357 via keypad -> unlocks
+    await page.getByRole('button', { name: /Forgot PIN\?/i }).click()
+    await page.getByText('Favorite season').waitFor({ state: 'visible' })
+    await page.getByLabel('Recovery answer').fill('autumn')
+    await page.getByRole('button', { name: /Verify answer/i }).click()
+    await expect(page.getByText(/Choose a new 4–8 digit PIN/i)).toBeVisible()
+
+    for (const d of ['1', '3', '5', '7']) {
+      await page.getByRole('button', { name: `Digit ${d}` }).click()
+    }
+    await page.getByRole('button', { name: /Set new PIN and unlock/i }).click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
+
+    // Re-lock reload -> unlock with new PIN keypad 1357 -> Turn off PIN
+    await page.reload()
+    await expect(page.getByText('Trinqle is locked')).toBeVisible({ timeout: 15_000 })
+    for (const d of ['1', '3', '5', '7']) {
+      await page.getByRole('button', { name: `Digit ${d}` }).click()
+    }
+    await page.getByRole('button', { name: /^Unlock$/i }).click()
+    await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
   })
 })

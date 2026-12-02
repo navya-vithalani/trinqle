@@ -120,6 +120,7 @@ export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
   applyThemeTokens(theme.tokens, theme.isDark)
 
   const root = document.documentElement
+  root.removeAttribute('data-archive')
   root.setAttribute('data-theme', theme.id)
 
   // Theme-specific tab variations
@@ -183,98 +184,4 @@ export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
   }
-}
-
-/**
- * Generates a monochrome Archive token set generically from any theme's tokens.
- * Removed in Feature 19.
- */
-function buildGenericArchiveTokens(theme: Theme): ThemeTokens {
-  const base = theme.tokens
-  if (theme.isDark) {
-    return {
-      ...base,
-      color: {
-        bg: '#0e1014',
-        surface: '#181b22',
-        ink: '#e2e5eb',
-        inkSoft: '#88919e',
-        line: '#282d38',
-        accent: '#8a95a3',
-        accent2: '#68727d',
-        accent3: '#525b65',
-        accent4: '#3f454d',
-        success: '#6c7a72',
-        warn: '#85806d',
-        danger: '#856d6d',
-        star: '#8a95a3',
-        chart1: '#a0a8b3',
-        chart2: '#7a828c',
-        chart3: '#5e656e',
-        chart4: '#8a95a3',
-        chart5: '#68727d',
-        chart6: '#525b65',
-        chart7: '#9098a3',
-        chart8: '#454c54',
-      },
-      depth: {
-        shadowCard: '0 0 0 1px #282d38',
-        shadowButton: '0 2px 0 #282d38',
-        shadowPressed: '0 0 0 #282d38',
-      },
-    }
-  }
-  return {
-    ...base,
-    color: {
-      bg: '#f5f4f2',
-      surface: '#ffffff',
-      ink: '#2d2b30',
-      inkSoft: '#75707a',
-      line: '#e0ddd8',
-      accent: '#595561',
-      accent2: '#757080',
-      accent3: '#918b9e',
-      accent4: '#adabb5',
-      success: '#556159',
-      warn: '#665f52',
-      danger: '#665252',
-      star: '#757080',
-      chart1: '#3a3840',
-      chart2: '#595561',
-      chart3: '#757080',
-      chart4: '#918b9e',
-      chart5: '#4a4752',
-      chart6: '#67626e',
-      chart7: '#837d8c',
-      chart8: '#a19ca8',
-    },
-    depth: {
-      shadowCard: '0 4px 0 #e0ddd8',
-      shadowButton: '0 3px 0 #45403a',
-      shadowPressed: '0 1px 0 #45403a',
-    },
-  }
-}
-
-/**
- * Applies the monochrome archive variant for the chosen chapter theme.
- * Keeps the theme's icons, shapes, depth, and motion, but desaturates colors.
- */
-export function applyArchiveTheme(themeId: string): void {
-  const theme = getTheme(themeId)
-  applyThemeTokens(buildGenericArchiveTokens(theme), theme.isDark)
-
-  const root = document.documentElement
-  root.setAttribute('data-theme', theme.id)
-  root.setAttribute('data-archive', 'true')
-}
-
-/**
- * Restores live mode theme tokens and clears archive attribute.
- */
-export function restoreLiveTheme(themeId: string = DEFAULT_THEME_ID): void {
-  const root = document.documentElement
-  root.removeAttribute('data-archive')
-  applyThemeById(themeId)
 }

@@ -1,49 +1,62 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Calendar,
+  ChevronRight,
+  CloudRain,
+  FolderArchive,
+  RefreshCw,
   Search,
-  Award,
   Star,
   Upload,
-  ChevronRight,
-  RefreshCw,
-  FolderArchive,
-  Eye,
+  X,
 } from 'lucide-react'
-import type { Chapter, Day, Answer, AnswerLink, Section, Question, Part, Library, Item } from '../../data/types'
+import type {
+  Answer,
+  AnswerLink,
+  Chapter,
+  ChapterFrozen,
+  ChapterPhoto,
+  Day,
+  Item,
+  Library,
+  Part,
+  QotdEntry,
+  Question,
+  Section,
+} from '../../data/types'
 import {
   ChapterRepository,
   DayRepository,
   FormRepository,
   LibraryRepository,
+  QotdRepository,
 } from '../../data/repositories'
 import { DAY_RATING_LABELS } from '../../core/colors'
 import { formatDateForUser } from '../../core/settings'
 import {
   searchArchive,
-  type SearchSourceKind,
   type DaySearchResult,
+  type SearchSourceKind,
 } from '../../core/search'
-import { BookExportActions } from '../book/BookExportActions'
+import { getTheme } from '../../themes/registry'
+import { BookViewer } from '../book/BookViewer'
 import { ImportDialog } from '../dialogs/ImportDialog'
 
 interface ArchiveScreenProps {
-  onSelectArchiveChapter?: (chapter: Chapter) => void
   onNavigateToDay?: (date: string) => void
 }
 
-type ArchiveTab = 'chapters' | 'memorable' | 'search'
+const CAROUSEL_DAY_LIMIT = 30
 
-export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
-  onSelectArchiveChapter,
-  onNavigateToDay,
-}) => {
-  const [activeTab, setActiveTab] = useState<ArchiveTab>('chapters')
+export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay }) => {
   const [isLoading, setIsLoading] = useState(true)
 
-  // Data
   const [chapters, setChapters] = useState<Chapter[]>([])
+  const [frozenByChapter, setFrozenByChapter] = useState<Record<string, ChapterFrozen>>({})
+  const [photosByChapter, setPhotosByChapter] = useState<Record<string, ChapterPhoto[]>>({})
+  const [coverUrls, setCoverUrls] = useState<Record<string, string>>({})
+
   const [days, setDays] = useState<Day[]>([])
   const [answers, setAnswers] = useState<Answer[]>([])
   const [answerLinks, setAnswerLinks] = useState<AnswerLink[]>([])
@@ -52,26 +65,25 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   const [parts, setParts] = useState<Part[]>([])
   const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
-  const [photoCountByChapter, setPhotoCountByChapter] = useState<Record<string, number>>({})
+  const [qotdEntries, setQotdEntries] = useState<QotdEntry[]>([])
 
-  // Search state
+  // Search controls
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SearchSourceKind>('all')
   const [exactPhrase, setExactPhrase] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'bestMatch'>('newest')
   const [selectedSectionId, setSelectedSectionId] = useState<string>('ALL')
 
-  // STOPGAP: Day rating filter until Feature 19 good/bad carousels
-  const [ratingFilter, setRatingFilter] = useState<number | 'ALL'>('ALL')
-
-  // Import Dialog
+  // Active modals
+  const [viewerChapterId, setViewerChapterId] = useState<string | null>(null)
+  const [seeAllMode, setSeeAllMode] = useState<'great' | 'awful' | null>(null)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [pendingZipFile, setPendingZipFile] = useState<File | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3000)
+    window.setTimeout(() => setToastMessage((curr) => (curr === msg ? null : curr)), 3000)
   }
 
   const loadData = async () => {
@@ -81,13 +93,16 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       const dayRepo = new DayRepository()
       const formRepo = new FormRepository()
       const libraryRepo = new LibraryRepository()
+      const qotdRepo = new QotdRepository()
 
-      const [allChs, allSecs, allQs, allParts, allLibs] = await Promise.all([
+      const [allChs, allSecs, allQs, allParts, allLibs, allQotd, allDays] = await Promise.all([
         chapterRepo.getAllChapters(),
         formRepo.getSections(),
         formRepo.getQuestions(),
         formRepo.getParts(),
         libraryRepo.getLibraries(),
+        qotdRepo.getAll(),
+        dayRepo.getDaysInDateRange('2000-01-01', '2099-12-31'),
       ])
 
       setChapters(allChs)
@@ -95,28 +110,45 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       setQuestions(allQs)
       setParts(allParts)
       setLibraries(allLibs)
-
-      const itemPromises = allLibs.map((l) => libraryRepo.getItems(l.id))
-      const nestedItems = await Promise.all(itemPromises)
-      setItems(nestedItems.flat())
-
-      const allDays = await dayRepo.getDaysInDateRange('2000-01-01', '2099-12-31')
+      setQotdEntries(allQotd)
       setDays(allDays)
 
-      const ansPromises = allDays.map((d) => dayRepo.getAnswersForDate(d.date))
-      const linkPromises = allDays.map((d) => dayRepo.getAnswerLinksForDate(d.date))
+      const [nestedItems, nestedAns, nestedLinks] = await Promise.all([
+        Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id))),
+        Promise.all(allDays.map((d) => dayRepo.getAnswersForDate(d.date))),
+        Promise.all(allDays.map((d) => dayRepo.getAnswerLinksForDate(d.date))),
+      ])
 
-      const nestedAns = await Promise.all(ansPromises)
-      const nestedLinks = await Promise.all(linkPromises)
-
+      setItems(nestedItems.flat())
       setAnswers(nestedAns.flat())
       setAnswerLinks(nestedLinks.flat())
 
-      // Load photo counts per chapter
-      const photoPairs = await Promise.all(
-        allChs.map(async (c) => [c.id, (await chapterRepo.getChapterPhotos(c.id)).length] as const)
+      const closed = allChs.filter((c) => c.status === 'closed')
+      const frozenMap: Record<string, ChapterFrozen> = {}
+      const photosMap: Record<string, ChapterPhoto[]> = {}
+      const nextCoverUrls: Record<string, string> = {}
+
+      await Promise.all(
+        closed.map(async (c) => {
+          const [frozen, photos] = await Promise.all([
+            chapterRepo.getChapterFrozen(c.id),
+            chapterRepo.getChapterPhotos(c.id),
+          ])
+          if (frozen) frozenMap[c.id] = frozen
+          photosMap[c.id] = photos
+          const coverPhoto = photos.find((p) => !p.deletedAt && p.isCover) || photos.find((p) => !p.deletedAt)
+          if (coverPhoto?.blob && typeof URL.createObjectURL === 'function') {
+            nextCoverUrls[c.id] = URL.createObjectURL(coverPhoto.blob)
+          }
+        })
       )
-      setPhotoCountByChapter(Object.fromEntries(photoPairs))
+
+      setFrozenByChapter(frozenMap)
+      setPhotosByChapter(photosMap)
+      setCoverUrls((prev) => {
+        Object.values(prev).forEach((url) => URL.revokeObjectURL(url))
+        return nextCoverUrls
+      })
     } catch (err) {
       console.error('Failed to load archive data:', err)
     } finally {
@@ -125,28 +157,37 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   }
 
   useEffect(() => {
-    loadData()
+    void loadData()
   }, [])
 
-  // Closed chapters only
+  useEffect(() => {
+    return () => {
+      Object.values(coverUrls).forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [coverUrls])
+
   const closedChapters = useMemo(() => {
     return chapters
       .filter((c) => c.status === 'closed')
-      .sort((a, b) => (b.endDate || b.plannedEndDate || '').localeCompare(a.endDate || a.plannedEndDate || ''))
+      .sort((a, b) =>
+        (b.endDate || b.plannedEndDate || '').localeCompare(a.endDate || a.plannedEndDate || '')
+      )
   }, [chapters])
 
-  // Rated days across all chapters (STOPGAP: replaced by good/bad carousels in Feature 19)
-  const memorableDays = useMemo(() => {
+  const greatDays = useMemo(() => {
     return days
-      .filter((d) => !d.deletedAt && d.dayRating !== undefined)
-      .filter((d) => (ratingFilter === 'ALL' ? (d.dayRating ?? 0) >= 4 : d.dayRating === ratingFilter))
+      .filter((d) => !d.deletedAt && d.dayRating === 5)
       .sort((a, b) => b.date.localeCompare(a.date))
-  }, [days, ratingFilter])
+  }, [days])
 
-  // Search Results
+  const awfulDays = useMemo(() => {
+    return days
+      .filter((d) => !d.deletedAt && d.dayRating === 1)
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }, [days])
+
   const searchResults: DaySearchResult[] = useMemo(() => {
     if (!searchQuery.trim()) return []
-
     return searchArchive(
       {
         days,
@@ -157,6 +198,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
         libraries,
         items,
         chapters,
+        qotdEntries,
       },
       {
         query: searchQuery,
@@ -180,6 +222,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     libraries,
     items,
     chapters,
+    qotdEntries,
   ])
 
   const handleZipFileDrop = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -190,6 +233,64 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     setIsImportOpen(true)
   }
 
+  const renderDayMoodCard = (day: Day, variant: 'great' | 'awful', fullWidth = false) => {
+    const isGreat = variant === 'great'
+    return (
+      <button
+        key={day.date}
+        type="button"
+        onClick={() => {
+          setSeeAllMode(null)
+          onNavigateToDay?.(day.date)
+        }}
+        className={`${
+          fullWidth ? 'w-full' : 'w-[228px] shrink-0 snap-start'
+        } text-left rounded-2xl border-2 p-3.5 space-y-2 transition-transform active:scale-[0.98] ${
+          isGreat
+            ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-400/55 hover:border-amber-500'
+            : 'bg-slate-100/85 dark:bg-slate-900/45 border-slate-400/50 hover:border-slate-500'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${
+              isGreat
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {isGreat ? (
+              <Star size={12} fill="currentColor" aria-hidden="true" />
+            ) : (
+              <CloudRain size={12} aria-hidden="true" />
+            )}
+            <span>{DAY_RATING_LABELS[isGreat ? 5 : 1]}</span>
+          </span>
+          <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+            {formatDateForUser(day.date, { includeYear: false })}
+          </span>
+        </div>
+
+        <h3 className="text-xs font-bold text-[var(--color-ink)] truncate">
+          {day.title || formatDateForUser(day.date)}
+        </h3>
+
+        <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2 min-h-[2rem]">
+          {day.highlights?.trim() || 'Tap to read entry'}
+        </p>
+
+        <div className="flex items-center justify-end text-[10px] font-bold text-[var(--color-accent)]">
+          <span>Read entry</span>
+          <ChevronRight size={12} />
+        </div>
+      </button>
+    )
+  }
+
+  const activeViewerFrozen = viewerChapterId ? frozenByChapter[viewerChapterId] : undefined
+  const activeViewerPhotos = viewerChapterId ? photosByChapter[viewerChapterId] : undefined
+  const isSearching = searchQuery.trim().length > 0
+
   return (
     <div className="space-y-4 pb-20">
       {toastMessage && (
@@ -198,46 +299,45 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
         </div>
       )}
 
-      {/* Top 3-Way Segmented Control */}
-      <div className="flex p-1 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] shadow-xs">
-        <button
-          type="button"
-          onClick={() => setActiveTab('chapters')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-            activeTab === 'chapters'
-              ? 'bg-[var(--color-accent)] text-white shadow-xs'
-              : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-          }`}
-        >
-          <FolderArchive size={14} />
-          <span>Chapters</span>
-        </button>
+      {/* Top Sticky Search Bar + Import Action (No internal tabs) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1.5">
+            <BookOpen size={17} className="text-[var(--color-accent)]" />
+            <h1 className="text-base font-extrabold text-[var(--color-ink)]">Archive</h1>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('memorable')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-            activeTab === 'memorable'
-              ? 'bg-[var(--color-accent)] text-white shadow-xs'
-              : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-          }`}
-        >
-          <Award size={14} />
-          <span>Memorable</span>
-        </button>
+          <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] transition-colors">
+            <Upload size={12} className="text-[var(--color-accent)]" />
+            <span>Import ZIP</span>
+            <input type="file" accept=".zip" onChange={handleZipFileDrop} className="hidden" />
+          </label>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('search')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all ${
-            activeTab === 'search'
-              ? 'bg-[var(--color-accent)] text-white shadow-xs'
-              : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-          }`}
-        >
-          <Search size={14} />
-          <span>Search</span>
-        </button>
+        <div className="relative">
+          <Search
+            size={15}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
+          />
+          <input
+            type="search"
+            aria-label="Search archive"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search writing, QOTD, highlights, tags..."
+            className="w-full pl-9 pr-8 py-2.5 text-xs rounded-2xl bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)]"
+          />
+          {isSearching && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {isLoading ? (
@@ -245,251 +345,34 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
           <RefreshCw size={24} className="mx-auto text-[var(--color-accent)] animate-spin" />
           <p className="text-xs text-[var(--color-ink-soft)]">Loading archive vault...</p>
         </div>
-      ) : activeTab === 'chapters' ? (
-        /* SEGMENT 1: CLOSED CHAPTERS */
+      ) : isSearching ? (
+        /* Search Results View (replaces carousels while typing) */
         <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-[var(--color-ink-soft)]">
-              {closedChapters.length} closed {closedChapters.length === 1 ? 'chapter' : 'chapters'}
-            </span>
-            <label className="flex items-center gap-1 text-xs font-bold text-[var(--color-accent)] hover:underline cursor-pointer">
-              <Upload size={13} />
-              <span>Import Chapter ZIP</span>
-              <input
-                type="file"
-                accept=".zip"
-                onChange={handleZipFileDrop}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          {closedChapters.length === 0 ? (
-            <div className="sticker-card p-8 text-center space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
-                <BookOpen size={24} />
-              </div>
-              <h3 className="text-base font-bold text-[var(--color-ink)]">No Closed Chapters Yet</h3>
-              <p className="text-xs text-[var(--color-ink-soft)] max-w-xs mx-auto">
-                When you complete your first chapter ceremony, the frozen chapter, memories, and
-                photos will be archived here.
-              </p>
-            </div>
-          ) : (
-            closedChapters.map((ch) => (
-              <div
-                key={ch.id}
-                className="sticker-card p-4 space-y-3 hover:border-[var(--color-accent)] transition-all"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]">
-                      Closed Chapter
-                    </span>
-                    <h3 className="text-base font-extrabold text-[var(--color-ink)]">
-                      {ch.title || 'Untitled Chapter'}
-                    </h3>
-                    <span className="text-xs text-[var(--color-ink-soft)] flex items-center gap-1">
-                      <Calendar size={12} />
-                      {formatDateForUser(ch.startDate)} to {formatDateForUser(ch.endDate || ch.plannedEndDate)}
-                    </span>
-                  </div>
-                  {(photoCountByChapter[ch.id] ?? 0) > 0 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]">
-                      {photoCountByChapter[ch.id]} photos
-                    </span>
-                  )}
-                </div>
-
-                {ch.summary && (
-                  <p className="text-xs text-[var(--color-ink)] line-clamp-2 bg-[var(--color-bg)] p-2.5 rounded-xl border border-[var(--color-line)]/50">
-                    {ch.summary}
-                  </p>
-                )}
-
-                <div className="space-y-2 pt-2 border-t border-[var(--color-line)]/50">
-                  <button
-                    type="button"
-                    onClick={() => onSelectArchiveChapter?.(ch)}
-                    className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 active:scale-98 transition-all"
-                  >
-                    <Eye size={14} />
-                    <span>View in Archive Mode</span>
-                  </button>
-
-                  <BookExportActions
-                    chapterId={ch.id}
-                    compact
-                    onStatusMessage={showToast}
-                  />
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      ) : activeTab === 'memorable' ? (
-        /* SEGMENT 2: HIGHLIGHTED DAYS (STOPGAP: replaced in Feature 19) */
-        <div className="space-y-3">
-          {/* Rating Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-            <button
-              type="button"
-              onClick={() => setRatingFilter('ALL')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                ratingFilter === 'ALL'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Good & Great
-            </button>
-            {([1, 2, 3, 4, 5] as const).map((r) => (
+          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            {(
+              [
+                { key: 'all' as const, label: 'All Sources' },
+                { key: 'text' as const, label: 'Writing' },
+                { key: 'library' as const, label: 'Tags' },
+                { key: 'day_header' as const, label: 'Titles & Highlights' },
+                { key: 'reflections' as const, label: 'QOTD & Reflections' },
+              ] as const
+            ).map((chip) => (
               <button
-                key={r}
+                key={chip.key}
                 type="button"
-                onClick={() => setRatingFilter(r)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                  ratingFilter === r
+                onClick={() => setSourceFilter(chip.key)}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 transition-all ${
+                  sourceFilter === chip.key
                     ? 'bg-[var(--color-accent)] text-white'
                     : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
                 }`}
               >
-                {DAY_RATING_LABELS[r]}
+                {chip.label}
               </button>
             ))}
           </div>
 
-          {memorableDays.length === 0 ? (
-            <div className="sticker-card p-8 text-center text-xs text-[var(--color-ink-soft)]">
-              No rated days match this filter.
-            </div>
-          ) : (
-            memorableDays.map((d) => (
-              <div
-                key={d.date}
-                onClick={() => onNavigateToDay?.(d.date)}
-                className="sticker-card p-3.5 space-y-1.5 cursor-pointer hover:border-[var(--color-accent)] transition-all group"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-[var(--color-accent)] flex items-center gap-1">
-                      <Calendar size={12} />
-                      {formatDateForUser(d.date)}
-                    </span>
-                    {d.dayRating === 5 && (
-                      <span className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 text-[10px] font-bold border border-amber-500/30">
-                        <Star size={10} fill="currentColor" /> Great
-                      </span>
-                    )}
-                  </div>
-                  {d.dayRating !== undefined && (
-                    <span className="text-xs font-bold text-[var(--color-ink)]">
-                      {DAY_RATING_LABELS[d.dayRating]}
-                    </span>
-                  )}
-                </div>
-
-                {d.title && (
-                  <h4 className="text-xs font-bold text-[var(--color-ink)] group-hover:text-[var(--color-accent)] transition-colors">
-                    {d.title}
-                  </h4>
-                )}
-
-                {d.highlights && (
-                  <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
-                    {d.highlights}
-                  </p>
-                )}
-
-                <div className="flex items-center justify-between text-[10px] text-[var(--color-ink-soft)] pt-1">
-                  <span>{d.backfilled ? 'Backfilled' : 'Logged'}</span>
-                  <span className="flex items-center gap-0.5 text-[var(--color-accent)] font-semibold">
-                    <span>Inspect</span>
-                    <ChevronRight size={12} />
-                  </span>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      ) : (
-        /* SEGMENT 3: FULL ARCHIVE SEARCH */
-        <div className="space-y-3">
-          {/* Search Box */}
-          <div className="relative">
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Fuzzy search text, dream stories, tags..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)]"
-            />
-          </div>
-
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-            <button
-              type="button"
-              onClick={() => setSourceFilter('all')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
-                sourceFilter === 'all'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              All Sources
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceFilter('text')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
-                sourceFilter === 'text'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Text & Dreams
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceFilter('library')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
-                sourceFilter === 'library'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Tags
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceFilter('day_header')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
-                sourceFilter === 'day_header'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Day Titles
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceFilter('reflections')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
-                sourceFilter === 'reflections'
-                  ? 'bg-[var(--color-accent)] text-white'
-                  : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Reflections
-            </button>
-          </div>
-
-          {/* Options: Section filter, Exact Phrase & Sort */}
           <div className="flex items-center justify-between text-xs px-1 text-[var(--color-ink-soft)] gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1.5 cursor-pointer">
@@ -529,33 +412,39 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
             </div>
           </div>
 
-          {/* Search Hits Stream */}
-          {!searchQuery.trim() ? (
-            <div className="sticker-card p-8 text-center text-xs text-[var(--color-ink-soft)]">
-              Enter a keyword, phrase, or topic to search across all diary entries and tags.
-            </div>
-          ) : searchResults.length === 0 ? (
+          {searchResults.length === 0 ? (
             <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-              No matching records found for "{searchQuery}".
+              No matching records found for &ldquo;{searchQuery}&rdquo;.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="text-[11px] font-bold text-[var(--color-ink-soft)] px-1">
-                Found matches across {searchResults.length} {searchResults.length === 1 ? 'day' : 'days'}
+                Found matches across {searchResults.length}{' '}
+                {searchResults.length === 1 ? 'entry' : 'entries'}
               </div>
 
               {searchResults.map((dayRes) => (
-                <div
-                  key={dayRes.date || dayRes.chapterId}
+                <button
+                  key={dayRes.date || `chapter_${dayRes.chapterId}`}
+                  type="button"
                   onClick={() => {
-                    if (dayRes.date) onNavigateToDay?.(dayRes.date)
+                    if (dayRes.date) {
+                      onNavigateToDay?.(dayRes.date)
+                    } else if (dayRes.chapterId) {
+                      const targetCh = chapters.find((c) => c.id === dayRes.chapterId)
+                      if (targetCh?.status === 'closed') {
+                        setViewerChapterId(targetCh.id)
+                      } else if (targetCh?.startDate) {
+                        onNavigateToDay?.(targetCh.startDate)
+                      }
+                    }
                   }}
-                  className="sticker-card p-4 space-y-2 cursor-pointer hover:border-[var(--color-accent)] transition-all group"
+                  className="w-full text-left sticker-card p-4 space-y-2 hover:border-[var(--color-accent)] transition-all group"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[var(--color-accent)] flex items-center gap-1">
                       <Calendar size={12} />
-                      {dayRes.date ? formatDateForUser(dayRes.date) : 'Chapter Record'}
+                      {dayRes.date ? formatDateForUser(dayRes.date) : 'Chapter Reflection'}
                     </span>
                     {dayRes.dayTitle && (
                       <span className="text-xs font-semibold text-[var(--color-ink)] truncate max-w-[200px]">
@@ -564,7 +453,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                     )}
                   </div>
 
-                  <div className="space-y-2 pt-1">
+                  <div className="space-y-1.5 pt-1">
                     {dayRes.hits.map((hit) => (
                       <div
                         key={hit.id}
@@ -583,14 +472,208 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
 
                   <div className="flex justify-end pt-1">
                     <span className="text-[10px] font-semibold text-[var(--color-accent)] flex items-center gap-0.5 group-hover:underline">
-                      <span>Open day entry</span>
+                      <span>{dayRes.date ? 'Open day entry' : 'Open storybook'}</span>
                       <ChevronRight size={12} />
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
+        </div>
+      ) : (
+        /* Three Horizontal Carousels */
+        <div className="space-y-6">
+          {/* Carousel 1: Storybooks (Book Covers) */}
+          <section className="space-y-2.5" aria-label="Storybook covers carousel">
+            <div className="flex items-center justify-between px-0.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                Storybooks ({closedChapters.length})
+              </h2>
+            </div>
+
+            {closedChapters.length === 0 ? (
+              <div className="sticker-card p-6 text-center space-y-2">
+                <FolderArchive size={28} className="mx-auto text-[var(--color-ink-soft)] opacity-50" />
+                <p className="text-xs font-bold text-[var(--color-ink)]">No closed storybooks yet</p>
+                <p className="text-[11px] text-[var(--color-ink-soft)] max-w-xs mx-auto">
+                  Finished chapters live here as themed books, or import a Chapter ZIP to restore one.
+                </p>
+              </div>
+            ) : (
+              <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+                {closedChapters.map((ch) => {
+                  const theme = getTheme(ch.bookThemeId || ch.themeId)
+                  const skin = theme.book
+                  const coverUrl = coverUrls[ch.id]
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setViewerChapterId(ch.id)}
+                      aria-label={`Open Storybook: ${ch.title || 'Chapter'}`}
+                      className="w-[158px] h-[222px] shrink-0 snap-start rounded-r-2xl rounded-l-md overflow-hidden relative text-left flex flex-col justify-between p-3.5 shadow-lg border border-black/15 motion-safe:hover:-translate-y-1 transition-transform active:scale-[0.98]"
+                      style={{
+                        backgroundColor: skin?.coverGradients?.[0] || theme.tokens.color.accent,
+                        backgroundImage: skin
+                          ? `${skin.coverPatternCss}, linear-gradient(135deg, ${skin.coverGradients[0]}, ${skin.coverGradients[1]})`
+                          : undefined,
+                        backgroundSize: skin?.coverPatternSize
+                          ? `${skin.coverPatternSize}, 100% 100%`
+                          : undefined,
+                        color: skin?.coverInk || '#ffffff',
+                        borderLeft: `6px solid ${skin?.spineColor || theme.tokens.color.ink}`,
+                        fontFamily: skin?.fontTitle || theme.tokens.type.fontDisplay,
+                      }}
+                    >
+                      <div className="space-y-1 relative z-10">
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider opacity-80 block">
+                          {theme.name}
+                        </span>
+                        <h3 className="text-sm font-extrabold leading-snug line-clamp-2">
+                          {ch.title || 'Untitled Chapter'}
+                        </h3>
+                      </div>
+
+                      {coverUrl && (
+                        <div className="w-full h-20 rounded-lg overflow-hidden border border-white/30 my-1 shrink-0">
+                          <img
+                            src={coverUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-0.5 relative z-10">
+                        {ch.openingQuote?.text && (
+                          <p className="text-[10px] italic opacity-85 line-clamp-2">
+                            &ldquo;{ch.openingQuote.text}&rdquo;
+                          </p>
+                        )}
+                        <span className="text-[9px] font-semibold opacity-75 block">
+                          {formatDateForUser(ch.startDate, { includeYear: false })} –{' '}
+                          {formatDateForUser(ch.endDate || ch.plannedEndDate, {
+                            includeYear: false,
+                          })}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Carousel 2: Good Days (Rated Great) */}
+          <section className="space-y-2.5" aria-label="Great days carousel">
+            <div className="flex items-center justify-between px-0.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 inline-flex items-center gap-1.5">
+                <Star size={13} fill="currentColor" aria-hidden="true" />
+                <span>Great Days ({greatDays.length})</span>
+              </h2>
+              {greatDays.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSeeAllMode('great')}
+                  className="text-[11px] font-bold text-[var(--color-accent)] hover:underline"
+                >
+                  See all
+                </button>
+              )}
+            </div>
+
+            {greatDays.length === 0 ? (
+              <div className="sticker-card p-4 text-xs text-[var(--color-ink-soft)]">
+                No days rated Great yet.
+              </div>
+            ) : (
+              <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+                {greatDays.slice(0, CAROUSEL_DAY_LIMIT).map((d) => renderDayMoodCard(d, 'great'))}
+              </div>
+            )}
+          </section>
+
+          {/* Carousel 3: Bad Days (Rated Awful) */}
+          <section className="space-y-2.5" aria-label="Awful days carousel">
+            <div className="flex items-center justify-between px-0.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
+                <CloudRain size={13} aria-hidden="true" />
+                <span>Tough Days ({awfulDays.length})</span>
+              </h2>
+              {awfulDays.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSeeAllMode('awful')}
+                  className="text-[11px] font-bold text-[var(--color-accent)] hover:underline"
+                >
+                  See all
+                </button>
+              )}
+            </div>
+
+            {awfulDays.length === 0 ? (
+              <div className="sticker-card p-4 text-xs text-[var(--color-ink-soft)]">
+                No days rated Awful logged.
+              </div>
+            ) : (
+              <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+                {awfulDays.slice(0, CAROUSEL_DAY_LIMIT).map((d) => renderDayMoodCard(d, 'awful'))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Book Viewer opened directly from Archive book cover */}
+      {viewerChapterId && (
+        <BookViewer
+          chapterId={viewerChapterId}
+          frozen={activeViewerFrozen}
+          frozenPhotos={activeViewerPhotos}
+          onClose={() => setViewerChapterId(null)}
+        />
+      )}
+
+      {/* See All Good / Bad Days List Modal */}
+      {seeAllMode && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-xs p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={seeAllMode === 'great' ? 'All Great days' : 'All Tough days'}
+        >
+          <div className="w-full max-w-md max-h-[85vh] bg-[var(--color-surface)] rounded-t-3xl sm:rounded-3xl border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
+            <header className="px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-extrabold text-sm text-[var(--color-ink)]">
+                {seeAllMode === 'great' ? (
+                  <>
+                    <Star size={15} className="text-amber-500" fill="currentColor" />
+                    <span>All Great Days ({greatDays.length})</span>
+                  </>
+                ) : (
+                  <>
+                    <CloudRain size={15} className="text-slate-500" />
+                    <span>All Tough Days ({awfulDays.length})</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSeeAllMode(null)}
+                aria-label="Close list"
+                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {(seeAllMode === 'great' ? greatDays : awfulDays).map((day) =>
+                renderDayMoodCard(day, seeAllMode, true)
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -606,7 +689,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
             setIsImportOpen(false)
             setPendingZipFile(null)
             showToast('Chapter archive imported!')
-            loadData()
+            void loadData()
           }}
         />
       )}
