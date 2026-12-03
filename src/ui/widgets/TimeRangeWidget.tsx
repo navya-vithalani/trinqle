@@ -2,6 +2,12 @@ import React, { useState, useRef, useEffect } from 'react'
 import { Clock, Check, X } from 'lucide-react'
 import type { TimeRangeValue } from '../../data/types'
 import { formatTimeByPreference } from '../../core/settings'
+import {
+  timeToMinutes,
+  formatTime12h,
+  calculateTimeRangeDuration,
+  formatMinutesToHours,
+} from '../../core/timeRange'
 
 interface TimeRangeWidgetProps {
   label: string
@@ -13,69 +19,6 @@ interface TimeRangeWidgetProps {
   disabled?: boolean
   isCore?: boolean
   isPulsing?: boolean
-}
-
-/**
- * Converts HH:mm to minutes from midnight (0 to 1439).
- */
-export function timeToMinutes(t: string): number {
-  const [h, m] = t.split(':').map(Number)
-  return (h || 0) * 60 + (m || 0)
-}
-
-/**
- * Converts minutes from midnight to HH:mm string.
- */
-export function minutesToTime(totalMin: number): string {
-  const normalized = ((totalMin % 1440) + 1440) % 1440
-  const h = Math.floor(normalized / 60)
-  const m = normalized % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-}
-
-/**
- * Formats 24h HH:mm to friendly 12h display (e.g. "11:00 PM").
- */
-export function formatTime12h(t: string): string {
-  const [hStr, mStr] = t.split(':')
-  let h = parseInt(hStr, 10)
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  h = h % 12 || 12
-  return `${h}:${mStr} ${ampm}`
-}
-
-/**
- * Calculates duration in minutes and whether midnight is crossed.
- */
-export function calculateTimeRangeDuration(
-  start: string,
-  end: string,
-  startDayOffset: number = 0,
-  _endDayOffset: number = 0
-): { durationMinutes: number; crossesMidnight: boolean } {
-  const sMin = timeToMinutes(start)
-  const eMin = timeToMinutes(end)
-  let diff = eMin - sMin
-  let crossesMidnight = false
-
-  if (startDayOffset < 0) {
-    // Start was yesterday evening (e.g., 20:30 Mon to 06:45 Tue)
-    diff = 1440 - sMin + eMin
-    crossesMidnight = true
-  } else if (diff <= 0) {
-    diff += 1440
-    crossesMidnight = true
-  }
-
-  return { durationMinutes: Math.max(0, diff), crossesMidnight }
-}
-
-export function formatMinutesToHours(min: number): string {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  if (h === 0) return `${m}m`
-  if (m === 0) return `${h}h`
-  return `${h}h ${m}m`
 }
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -202,8 +145,8 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
     }
     prevAngleRef.current.start = angle
 
-    let finalH = rawH
-    let offset = 0
+    let finalH: number
+    let offset: number
 
     if (currentPhase === 'prev_pm') {
       finalH = rawH === 0 ? 12 : rawH
@@ -253,12 +196,7 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
     }
     prevAngleRef.current.end = angle
 
-    let finalH = rawH
-    if (currentPhase === 'today_pm') {
-      finalH = rawH === 0 ? 12 : rawH + 12
-    } else {
-      finalH = rawH % 12
-    }
+    const finalH = currentPhase === 'today_pm' ? (rawH === 0 ? 12 : rawH + 12) : rawH % 12
 
     const newEnd = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
     setEnd(newEnd)
@@ -623,7 +561,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
       setEnd(value.end || '18:00')
       setStartDayOffset(value.startDayOffset ?? 0)
     }
-  }, [value?.start, value?.end, value?.startDayOffset])
+  }, [value])
 
   const { durationMinutes } = calculateTimeRangeDuration(
     start,

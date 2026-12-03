@@ -268,16 +268,10 @@ export function searchArchive(
 
       const itemName = item.name
       const lowerName = itemName.toLowerCase()
-      let matched = false
-      let hitScore = 0
-
-      if (isQuoted) {
-        matched = lowerName.includes(cleanQuery)
-        hitScore = 15
-      } else {
-        matched = queryWords.some((qw) => fuzzyMatchWord(lowerName, qw))
-        hitScore = 10
-      }
+      const matched = isQuoted
+        ? lowerName.includes(cleanQuery)
+        : queryWords.some((qw) => fuzzyMatchWord(lowerName, qw))
+      const hitScore = isQuoted ? 15 : 10
 
       if (matched) {
         const safeItemName = escapeHtml(itemName)

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { X, Plus, Edit2, Trash2, GitMerge, BookOpen, Check } from 'lucide-react'
 import type { Library, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
@@ -31,33 +31,34 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
   const [mergingSourceItem, setMergingSourceItem] = useState<Item | null>(null)
   const [mergeTargetItemId, setMergeTargetItemId] = useState<string>('')
 
-  const libRepo = new LibraryRepository()
+  const libRepo = useMemo(() => new LibraryRepository(), [])
 
-  const loadLibraries = async () => {
+  const loadLibraries = useCallback(async () => {
     const libs = await libRepo.getLibraries()
     setLibraries(libs)
-    if (libs.length > 0 && !selectedLibraryId) {
-      setSelectedLibraryId(libs[0].id)
-    }
-  }
+    setSelectedLibraryId((prev) => (prev || (libs.length > 0 ? libs[0].id : '')))
+  }, [libRepo])
 
-  const loadItems = async (libId: string) => {
-    if (!libId) return
-    const itms = await libRepo.getItems(libId)
-    setItems(itms)
-  }
+  const loadItems = useCallback(
+    async (libId: string) => {
+      if (!libId) return
+      const itms = await libRepo.getItems(libId)
+      setItems(itms)
+    },
+    [libRepo]
+  )
 
   useEffect(() => {
     if (isOpen) {
-      loadLibraries()
+      void loadLibraries()
     }
-  }, [isOpen])
+  }, [isOpen, loadLibraries])
 
   useEffect(() => {
     if (selectedLibraryId) {
-      loadItems(selectedLibraryId)
+      void loadItems(selectedLibraryId)
     }
-  }, [selectedLibraryId])
+  }, [selectedLibraryId, loadItems])
 
   if (!isOpen) return null
 

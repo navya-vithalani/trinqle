@@ -1,3 +1,6 @@
+> **Status: Archived / Superseded (v2.0.0 Complete).**  
+> All milestones in this plan (Step 1 + Features F1–F24) have been implemented and superseded by the current canonical v2 documentation: [`docs/PRD.md`](./PRD.md), [`docs/TRD.md`](./TRD.md), [`docs/design.md`](./design.md), [`docs/code-map.md`](./code-map.md), and [`changes.md`](../changes.md). Kept for historical reference.
+
 # Trinqle: v2 Plan
 
 This is the plan for **v2**, starting on top of the completed **v1.0.0** baseline (security, full-database backups, safety snapshots, Data Health Check, form-driven demo generator, ESLint and mobile Playwright E2E are done and verified). Where this file disagrees with the legacy MVP docs (`PRD.md`, `TRD.md`, `design.md`, `plan.md`), this file wins.

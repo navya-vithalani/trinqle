@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Calendar, Droplets, Pencil, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Droplets, Pencil, Sparkles } from 'lucide-react'
 import type { Answer, Cycle, Item, Part, Question } from '../../data/types'
 import {
   CycleRepository,
@@ -11,7 +11,6 @@ import {
   PHASE_BORDER_COLORS,
   PHASE_COLORS,
   buildCycleRows,
-  calculateCompletedCycleDayAverages,
   buildPeriodConditionalTrends,
   calculateCycleDayPatterns,
   evaluateCycleTargetedInsights,
@@ -20,6 +19,8 @@ import {
   isEarlyEnd,
   type CycleRowSummary,
 } from '../../core/cycle'
+import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
+import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
 import { logicalDate } from '../../core/logicalDay'
 import { loadAppSettings } from '../../core/settings'
 import { formatDateForUser } from '../../core/settings'
@@ -505,255 +506,17 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           )}
         </section>
 
-        {/* Past Periods */}
-        <section className="p-4 sm:p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-4 overflow-hidden">
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
-                  <Calendar size={15} className="text-rose-500 shrink-0" />
-                  <span>Past Periods</span>
-                </h2>
-                <p className="text-xs text-[var(--color-muted)]">
-                  Aligned Day 1 to end curves — scroll together or tap any period for details.
-                </p>
-              </div>
-
-              <div
-                className="inline-flex rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 text-[11px] font-semibold shrink-0"
-                role="group"
-                aria-label="Past periods range view"
-              >
-                <button
-                  type="button"
-                  onClick={() => setPeriodViewMode('whole')}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    periodViewMode === 'whole'
-                      ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-xs'
-                      : 'text-[var(--color-muted)]'
-                  }`}
-                >
-                  Whole cycle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodViewMode('period')}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    periodViewMode === 'period'
-                      ? 'bg-rose-500 text-white shadow-xs'
-                      : 'text-[var(--color-muted)]'
-                  }`}
-                >
-                  Period days
-                </button>
-              </div>
-            </div>
-
-            {scaleParts.length > 0 && (
-              <div className="w-full min-w-0">
-                <label className="flex items-center gap-2 text-xs w-full min-w-0">
-                  <span className="text-[var(--color-muted)] shrink-0">Curve:</span>
-                  <select
-                    aria-label="Scale part curve"
-                    value={selectedScalePartId}
-                    onChange={(e) => setSelectedScalePartId(e.target.value)}
-                    className="flex-1 min-w-0 w-full max-w-full truncate px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)]"
-                  >
-                    {scaleParts.map((sp) => (
-                      <option key={sp.id} value={sp.id}>
-                        {partDisplayName(sp)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
-          </div>
-
-          {loading ? (
-            <p className="text-xs text-[var(--color-muted)] py-4">Loading cycles...</p>
-          ) : rows.length === 0 ? (
-            <div className="p-6 text-center rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-dashed border-[var(--color-line)] space-y-2">
-              <Droplets size={22} className="mx-auto text-rose-400" />
-              <p className="text-xs text-[var(--color-muted)]">
-                No periods logged yet. Tap Start period when your next period begins.
-              </p>
-            </div>
-          ) : (() => {
-            const cellW = 28
-            const chartH = 38
-            const displayedByRow = rows.map((row) => ({
-              row,
-              cells:
-                periodViewMode === 'period'
-                  ? row.cells.filter((c) => c.isPeriodDay)
-                  : row.cells,
-            }))
-            const maxDaysVisible = Math.max(
-              1,
-              ...displayedByRow.map((d) => d.cells.length)
-            )
-            const sharedTrackWidth = maxDaysVisible * cellW
-
-            return (
-              <div className="flex items-stretch gap-2 min-w-0">
-                {/* Left fixed summary cards */}
-                <div className="w-[88px] shrink-0 flex flex-col gap-2.5 pt-6">
-                  {displayedByRow.map(({ row }) => (
-                    <button
-                      key={`meta-${row.cycle.id}`}
-                      type="button"
-                      onClick={() => setDetailRow(row)}
-                      className="h-[74px] w-full px-2 py-1.5 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors text-left flex flex-col justify-center gap-0.5"
-                    >
-                      <span className="text-[11px] font-bold text-[var(--color-ink)] truncate">
-                        {formatDateForUser(row.cycle.startDate, { includeYear: false })}
-                      </span>
-                      <span className="text-[10px] text-[var(--color-muted)] leading-tight">
-                        {row.lengthDays}d cycle
-                      </span>
-                      <span className="text-[10px] text-rose-500 font-semibold leading-tight">
-                        {row.bleedDays}d {!row.cycle.endDate ? '· Open' : 'bleed'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Right single synchronized scrollable track */}
-                <div className="flex-1 min-w-0 overflow-x-auto pb-1">
-                  <div
-                    className="flex flex-col gap-2.5"
-                    style={{ width: Math.max(sharedTrackWidth, 180) }}
-                  >
-                    {/* Subtle shared Day 1..N guide */}
-                    <div className="flex h-3.5 items-center text-[9px] font-semibold text-[var(--color-muted)]">
-                      {Array.from({ length: maxDaysVisible }).map((_, idx) => (
-                        <div
-                          key={idx}
-                          style={{ width: cellW }}
-                          className="shrink-0 text-center"
-                        >
-                          D{idx + 1}
-                        </div>
-                      ))}
-                    </div>
-
-                    {displayedByRow.map(({ row, cells }) => {
-                      const rowWidth = cells.length * cellW
-                      const polyPoints = cells
-                        .map((cell, idx) => {
-                          if (cell.selectedNormalizedValue === null) return null
-                          const x = idx * cellW + cellW / 2
-                          const y =
-                            chartH - (cell.selectedNormalizedValue / 10) * (chartH - 6) - 3
-                          return `${x},${y}`
-                        })
-                        .filter(Boolean)
-                        .join(' ')
-                      const averagePoints = !row.cycle.endDate
-                        ? calculateCompletedCycleDayAverages(rows, row.cycle.id)
-                        : []
-                      const averageByDay = new Map(
-                        averagePoints.map((point) => [point.dayInCycle, point.avgNormalized])
-                      )
-                      const avgPolyPoints = cells
-                        .map((cell, idx) => {
-                          const value = averageByDay.get(cell.dayInCycle)
-                          if (value === undefined) return null
-                          const x = idx * cellW + cellW / 2
-                          const y = chartH - (value / 10) * (chartH - 6) - 3
-                          return `${x},${y}`
-                        })
-                        .filter((point): point is string => point !== null)
-                        .join(' ')
-
-                      return (
-                        <div
-                          key={row.cycle.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setDetailRow(row)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault()
-                              setDetailRow(row)
-                            }
-                          }}
-                          style={{ width: rowWidth }}
-                          className="h-[74px] relative rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] transition-colors cursor-pointer overflow-hidden flex shrink-0"
-                        >
-                          {cells.map((cell) => {
-                            const fillPct =
-                              cell.selectedNormalizedValue !== null
-                                ? Math.round((cell.selectedNormalizedValue / 10) * 100)
-                                : 0
-                            const dayNum = cell.date.slice(8, 10)
-                            return (
-                              <div
-                                key={cell.date}
-                                style={{ width: cellW }}
-                                className={`shrink-0 flex flex-col items-center border-r border-dotted border-[var(--color-line)] last:border-r-0 ${
-                                  cell.isPeriodDay ? 'bg-rose-500/8' : ''
-                                }`}
-                              >
-                                <div
-                                  className="w-full relative flex items-end justify-center"
-                                  style={{ height: chartH }}
-                                >
-                                  {cell.selectedNormalizedValue !== null && (
-                                    <div
-                                      className="w-4 rounded-t-xs bg-[var(--color-accent)]/30"
-                                      style={{ height: `${fillPct}%` }}
-                                      title={`Day ${cell.dayInCycle}: ${cell.selectedNormalizedValue.toFixed(1)}/10`}
-                                    />
-                                  )}
-                                </div>
-                                <div
-                                  className={`w-full flex-1 flex flex-col justify-center text-center text-[9px] leading-tight border-t border-[var(--color-line)] ${
-                                    cell.isPeriodDay
-                                      ? 'bg-rose-500/18 text-rose-700 dark:text-rose-300 font-semibold'
-                                      : 'text-[var(--color-muted)]'
-                                  }`}
-                                >
-                                  <div>{dayNum}</div>
-                                  <div className="text-[8px]">{cell.weekdayShort}</div>
-                                </div>
-                              </div>
-                            )
-                          })}
-
-                          {polyPoints && (
-                            <svg
-                              width={rowWidth}
-                              height={chartH}
-                              className="pointer-events-none absolute left-0 top-0"
-                            >
-                              {avgPolyPoints && (
-                                <polyline
-                                  fill="none"
-                                  stroke="var(--color-ink-soft)"
-                                  strokeWidth="1.5"
-                                  strokeDasharray="4 3"
-                                  points={avgPolyPoints}
-                                />
-                              )}
-                              <polyline
-                                fill="none"
-                                stroke="var(--color-accent)"
-                                strokeWidth="1.75"
-                                points={polyPoints}
-                              />
-                            </svg>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            )
-          })()}
-        </section>
+        <CyclePastPeriodsCard
+          loading={loading}
+          rows={rows}
+          periodViewMode={periodViewMode}
+          setPeriodViewMode={setPeriodViewMode}
+          scaleParts={scaleParts}
+          selectedScalePartId={selectedScalePartId}
+          setSelectedScalePartId={setSelectedScalePartId}
+          partDisplayName={partDisplayName}
+          onSelectRow={setDetailRow}
+        />
 
         {/* Dedicated section for period-active conditional questions & parts */}
         <section className="p-4 sm:p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-3 overflow-hidden">
@@ -933,181 +696,23 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
         </section>
       </main>
 
-      {/* Cycle Detail Sheet: parts as rows x cycle days as columns */}
-      {isEditCurrentCycleOpen && summary.activeCycle && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Edit current cycle dates"
-        >
-          <div className="w-full max-w-sm p-5 space-y-4 rounded-[var(--radius-l)] bg-[var(--color-surface)] border border-[var(--color-line)] shadow-xl">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold">Edit current cycle dates</h2>
-                <p className="text-xs text-[var(--color-muted)]">
-                  Adjust the current period only. Past periods remain unchanged.
-                </p>
-              </div>
-              <button
-                type="button"
-                data-icon-id="modal_close"
-                onClick={() => setIsEditCurrentCycleOpen(false)}
-                aria-label="Close date editor"
-                className="p-1.5 rounded-lg hover:bg-[var(--color-bg)]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <label className="block space-y-1 text-xs font-semibold">
-              Start date
-              <input
-                type="date"
-                value={editedStartDate}
-                max={todayLogicalDate}
-                onChange={(event) => setEditedStartDate(event.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)]"
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-semibold">
-              End date (optional)
-              <input
-                type="date"
-                value={editedEndDate}
-                min={editedStartDate}
-                max={todayLogicalDate}
-                onChange={(event) => setEditedEndDate(event.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)]"
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsEditCurrentCycleOpen(false)}
-                className="px-3 py-2 rounded-lg border border-[var(--color-line)] text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSaveCurrentCycleDates()}
-                className="px-3 py-2 rounded-lg bg-[var(--color-accent)] text-white text-xs font-bold"
-              >
-                Save dates
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CycleEditDatesModal
+        isOpen={Boolean(isEditCurrentCycleOpen && summary.activeCycle)}
+        todayLogicalDate={todayLogicalDate}
+        editedStartDate={editedStartDate}
+        editedEndDate={editedEndDate}
+        setEditedStartDate={setEditedStartDate}
+        setEditedEndDate={setEditedEndDate}
+        onClose={() => setIsEditCurrentCycleOpen(false)}
+        onSave={() => void handleSaveCurrentCycleDates()}
+      />
 
-      {detailRow && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Cycle details"
-        >
-          <div className="bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] shadow-xl w-full max-w-[calc(100vw-1.5rem)] sm:max-w-lg p-4 sm:p-5 space-y-4 max-h-[85vh] flex flex-col overflow-hidden min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[var(--color-ink)]">
-                  Cycle starting {formatDateForUser(detailRow.cycle.startDate)}
-                </h3>
-                <p className="text-xs text-[var(--color-muted)]">
-                  {detailRow.lengthDays} days total · {detailRow.bleedDays} period days
-                </p>
-              </div>
-              <button
-                type="button"
-                data-icon-id="modal_close"
-                onClick={() => setDetailRow(null)}
-                aria-label="Close cycle details"
-                className="p-1.5 rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-bg)]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {flaggedParts.length === 0 ? (
-              <p className="text-xs text-[var(--color-muted)] py-4">
-                No &ldquo;Show on cycle&rdquo; parts configured in your form.
-              </p>
-            ) : (
-              <div className="overflow-auto flex-1 min-w-0 w-full border border-[var(--color-line)] rounded-xl">
-                <table className="w-max min-w-full text-[11px] border-collapse">
-                  <thead className="bg-[var(--color-bg)] sticky top-0">
-                    <tr>
-                      <th className="text-left px-3 py-2 font-semibold text-[var(--color-muted)] sticky left-0 bg-[var(--color-bg)] border-b border-r border-[var(--color-line)]">
-                        Part
-                      </th>
-                      {detailRow.cells.map((cell) => (
-                        <th
-                          key={cell.date}
-                          className={`px-2 py-1.5 text-center font-medium border-b border-[var(--color-line)] ${
-                            cell.isPeriodDay
-                              ? 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
-                              : 'text-[var(--color-muted)]'
-                          }`}
-                        >
-                          D{cell.dayInCycle}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flaggedParts.map((fp) => (
-                      <tr key={fp.id} className="border-b border-[var(--color-line)] last:border-b-0">
-                        <td className="px-3 py-2 font-medium text-[var(--color-ink)] whitespace-nowrap sticky left-0 bg-[var(--color-surface)] border-r border-[var(--color-line)]">
-                          {fp.label}
-                        </td>
-                        {detailRow.cells.map((cell) => {
-                          const v = cell.valuesByPartId[fp.id]
-                          const display =
-                            v === null || v === undefined
-                              ? '—'
-                              : typeof v === 'boolean'
-                                ? v
-                                  ? 'Y'
-                                  : 'N'
-                                : v.toFixed(0)
-                          return (
-                            <td
-                              key={cell.date}
-                              className={`px-2 py-2 text-center ${
-                                cell.isPeriodDay ? 'bg-rose-500/5' : ''
-                              }`}
-                            >
-                              {display}
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-2 border-t border-[var(--color-line)]">
-              <button
-                type="button"
-                onClick={() => void handleDeleteCycle(detailRow.cycle.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--color-bad)] hover:bg-rose-500/10 transition-colors"
-              >
-                <Trash2 size={14} />
-                <span>Delete period</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDetailRow(null)}
-                className="px-4 py-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-semibold"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CycleDetailModal
+        detailRow={detailRow}
+        flaggedParts={flaggedParts}
+        onClose={() => setDetailRow(null)}
+        onDeleteCycle={(id) => void handleDeleteCycle(id)}
+      />
     </div>
   )
 }

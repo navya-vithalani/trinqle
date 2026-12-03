@@ -5,7 +5,7 @@ import {
   formatTime12h,
   calculateTimeRangeDuration,
   formatMinutesToHours,
-} from '../ui/widgets/TimeRangeWidget'
+} from '../core/timeRange'
 
 describe('TimeRange Calculations & Widget Helpers', () => {
   it('converts 24h string to minutes from midnight correctly', () => {

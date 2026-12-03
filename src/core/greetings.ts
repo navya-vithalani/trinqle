@@ -159,7 +159,7 @@ export async function buildGreetingContext(
   const weekday = new Date(year, month - 1, day).getDay()
 
   const currentHour = now.getHours()
-  let timeOfDay: 'morning' | 'afternoon' | 'evening' | 'night' = 'morning'
+  let timeOfDay: 'morning' | 'afternoon' | 'evening' | 'night'
   if (currentHour >= 5 && currentHour < 12) timeOfDay = 'morning'
   else if (currentHour >= 12 && currentHour < 17) timeOfDay = 'afternoon'
   else if (currentHour >= 17 && currentHour < 22) timeOfDay = 'evening'

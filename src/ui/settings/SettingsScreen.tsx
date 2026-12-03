@@ -12,6 +12,7 @@ import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
+import { DevSandboxCard } from './DevSandboxCard'
 import { OnboardingModal } from '../onboarding/OnboardingModal'
 import { IconGuideModal } from './IconGuideModal'
 import { TermsPrivacyModal } from './TermsPrivacyModal'
@@ -79,6 +80,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onOpenIconGuide={() => setIsIconGuideOpen(true)}
             onOpenTermsPrivacy={() => setIsTermsOpen(true)}
           />
+          <DevSandboxCard initialSettings={settingsSnapshot} showToast={showToast} />
           {isDevToolsEnabled() && (
             <DevToolsCard
               onDataReloaded={() => onSettingsChanged?.()}

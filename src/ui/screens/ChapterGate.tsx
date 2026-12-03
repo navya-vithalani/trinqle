@@ -9,10 +9,13 @@ import {
   Lock,
   Moon,
   Pencil,
+  Printer,
   ShieldAlert,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react'
+import type { TrinqleDB } from '../../tools/devSandbox'
 import { getAllCharacters } from '../../characters/registry'
 import { getAllThemes } from '../../themes/registry'
 import {
@@ -73,6 +76,9 @@ interface ChapterGateProps {
   isOpen: boolean
   chapter: Chapter
   todayLogicalDate?: string
+  sandboxMode?: boolean
+  sandboxDb?: TrinqleDB
+  onSandboxClose?: () => void
   onChapterClosed: (nextChapter: Chapter) => void
 }
 
@@ -105,6 +111,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   isOpen,
   chapter: initialChapter,
   todayLogicalDate = formatDate(new Date()),
+  sandboxMode = false,
+  sandboxDb,
+  onSandboxClose,
   onChapterClosed,
 }) => {
   const [step, setStep] = useState<CeremonyStep>('intro')
@@ -134,6 +143,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   const [assembledBook, setAssembledBook] = useState<AssembledBook | null>(null)
   const [chartDataset, setChartDataset] = useState<ChartDatasetInput | undefined>(undefined)
   const [spreadIndex, setSpreadIndex] = useState(0)
+  const [readViewMode, setReadViewMode] = useState<'web' | 'print'>('web')
   const [turnTick, setTurnTick] = useState(0)
   const [turnOverlay, setTurnOverlay] = useState<{
     page: BookRenderedPage
@@ -144,7 +154,6 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
   // Closing quote & exports & next chapter state
   const [userName, setUserName] = useState('')
-  const [openingQuoteDraft, setOpeningQuoteDraft] = useState('')
   const [closingQuoteDraft, setClosingQuoteDraft] = useState('')
   const [isFreezing, setIsFreezing] = useState(false)
   const [closedChapter, setClosedChapter] = useState<Chapter | null>(null)
@@ -188,14 +197,14 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
   const loadCeremonyState = useCallback(async () => {
     if (!isOpen) return
-    const chapterRepo = new ChapterRepository()
-    const dayRepo = new DayRepository()
-    const formRepo = new FormRepository()
-    const libRepo = new LibraryRepository()
-    const qotdRepo = new QotdRepository()
-    const insightRepo = new InsightRepository()
-    const pickRepo = new BookPickRepository()
-    const chartRepo = new SavedChartRepository()
+    const chapterRepo = new ChapterRepository(sandboxDb)
+    const dayRepo = new DayRepository(sandboxDb)
+    const formRepo = new FormRepository(sandboxDb)
+    const libRepo = new LibraryRepository(sandboxDb)
+    const qotdRepo = new QotdRepository(sandboxDb)
+    const insightRepo = new InsightRepository(sandboxDb)
+    const pickRepo = new BookPickRepository(sandboxDb)
+    const chartRepo = new SavedChartRepository(sandboxDb)
 
     const [
       freshCh,
@@ -215,7 +224,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       allSavedCharts,
     ] = await Promise.all([
       chapterRepo.getChapterById(initialChapter.id),
-      loadAppSettings(),
+      loadAppSettings(sandboxDb),
       dayRepo.getAllDays(),
       dayRepo.getAllAnswers(),
       formRepo.getAllAnswerLinks(),
@@ -281,7 +290,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       dayIdentifiers: settings.dayIdentifiers,
     })
     setAssembledBook(book)
-  }, [initialChapter, isOpen])
+  }, [initialChapter, isOpen, sandboxDb])
 
   useEffect(() => {
     void loadCeremonyState()
@@ -418,7 +427,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   }
 
   const handleApplyEmptySlotChoices = async () => {
-    const chPhotos = await new ChapterRepository().getChapterPhotos(chapter.id)
+    const chPhotos = await new ChapterRepository(sandboxDb).getChapterPhotos(chapter.id)
     const auto = computeAutofillBookPicks({
       chapterId: chapter.id,
       days,
@@ -442,7 +451,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 ? auto.charts
                 : auto.photoIds
       for (const ref of refs) {
-        await toggleBookPick({ chapterId: chapter.id, type: pickType, ref })
+        await toggleBookPick({ chapterId: chapter.id, type: pickType, ref, db: sandboxDb })
       }
     }
     await loadCeremonyState()
@@ -479,31 +488,18 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       setErrorMsg('Please enter both your name and a one-line closing thought.')
       return
     }
-    if (!chapter.openingQuote && !openingQuoteDraft.trim()) {
-      setErrorMsg('Please write your opening line once for this chapter.')
-      return
-    }
 
     setIsFreezing(true)
     setErrorMsg(null)
     try {
-      const settings = await loadAppSettings()
+      const settings = await loadAppSettings(sandboxDb)
       if (author !== settings.userName.trim()) {
-        await saveAppSetting('userName', author)
+        await saveAppSetting('userName', author, sandboxDb)
       }
 
-      const chapterRepo = new ChapterRepository()
-      let current = await chapterRepo.getChapterById(chapter.id)
+      const chapterRepo = new ChapterRepository(sandboxDb)
+      const current = await chapterRepo.getChapterById(chapter.id)
       if (!current) throw new Error('Chapter not found')
-
-      if (!current.openingQuote && openingQuoteDraft.trim()) {
-        const opQuote: ChapterQuote = {
-          text: openingQuoteDraft.trim().slice(0, 200),
-          name: author,
-          date: current.startDate,
-        }
-        current = await chapterRepo.updateChapter({ ...current, openingQuote: opQuote })
-      }
 
       const closingQuote: ChapterQuote = {
         text: cleanClosing,
@@ -511,10 +507,12 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
         date: todayLogicalDate,
       }
 
-      await createSafetySnapshot(
-        'before_chapter_close',
-        `Before closing ${current.title || 'Chapter'}`
-      ).catch(() => {})
+      if (!sandboxMode) {
+        await createSafetySnapshot(
+          'before_chapter_close',
+          `Before closing ${current.title || 'Chapter'}`
+        ).catch(() => {})
+      }
 
       const { closedChapter: closed } = await chapterRepo.closeChapterWithCeremony({
         chapterId: current.id,
@@ -525,12 +523,14 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
         createNextChapter: false,
       })
 
-      await syncChapterCeremonySchedule({
-        ceremonyTime: settings.ceremonyTime,
-        dayChangeTime: settings.formWindowEnd,
-        ceremonyReminder: settings.ceremonyReminder,
-        isClosed: true,
-      }).catch(() => {})
+      if (!sandboxMode) {
+        await syncChapterCeremonySchedule({
+          ceremonyTime: settings.ceremonyTime,
+          dayChangeTime: settings.formWindowEnd,
+          ceremonyReminder: settings.ceremonyReminder,
+          isClosed: true,
+        }).catch(() => {})
+      }
 
       setClosedChapter(closed)
       const allChapters = await chapterRepo.getAllChapters()
@@ -574,11 +574,11 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
     setIsStartingNext(true)
     setErrorMsg(null)
     try {
-      const settings = await loadAppSettings()
+      const settings = await loadAppSettings(sandboxDb)
       if (author !== settings.userName.trim()) {
-        await saveAppSetting('userName', author)
+        await saveAppSetting('userName', author, sandboxDb)
       }
-      const next = await new ChapterRepository().createNextChapterFrom(closedChapter.id, {
+      const next = await new ChapterRepository(sandboxDb).createNextChapterFrom(closedChapter.id, {
         title: nextTitle.trim() || undefined,
         themeId: nextThemeId,
         characterId: nextCharacterId,
@@ -589,18 +589,35 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
           date: todayLogicalDate,
         },
       })
-      await syncChapterCeremonySchedule({
-        plannedEndDate: next.plannedEndDate,
-        ceremonyTime: settings.ceremonyTime,
-        dayChangeTime: settings.formWindowEnd,
-        ceremonyReminder: settings.ceremonyReminder,
-        isClosed: false,
-      }).catch(() => {})
+      if (!sandboxMode) {
+        await syncChapterCeremonySchedule({
+          plannedEndDate: next.plannedEndDate,
+          ceremonyTime: settings.ceremonyTime,
+          dayChangeTime: settings.formWindowEnd,
+          ceremonyReminder: settings.ceremonyReminder,
+          isClosed: false,
+        }).catch(() => {})
+      }
       onChapterClosed(next)
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to create next chapter')
     } finally {
       setIsStartingNext(false)
+    }
+  }
+
+  const jumpToPageIndex = (pageIndex: number) => {
+    if (!assembledBook) return
+    const targetPage = assembledBook.pages[pageIndex]
+    if (!targetPage) return
+    const slotIdx = spreads.findIndex(
+      (v) =>
+        v.single?.id === targetPage.id ||
+        v.left?.id === targetPage.id ||
+        v.right?.id === targetPage.id
+    )
+    if (slotIdx >= 0) {
+      goSpread(slotIdx)
     }
   }
 
@@ -617,7 +634,22 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       aria-label="Chapter closing ceremony"
       className="fixed inset-0 z-50 flex flex-col bg-[var(--color-bg)] text-[var(--color-ink)] overflow-hidden"
     >
-      {/* Persistent Non-Skippable Ceremony Header */}
+      {/* Persistent Non-Skippable Ceremony Header (or exitable in Dev Sandbox) */}
+      {sandboxMode && (
+        <div className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+          <span>Sandbox Demo Mode · Changes stay inside this temporary preview only</span>
+          {onSandboxClose && (
+            <button
+              type="button"
+              onClick={onSandboxClose}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-extrabold shrink-0"
+            >
+              <X size={11} />
+              <span>Exit Sandbox</span>
+            </button>
+          )}
+        </div>
+      )}
       <header className="px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] bg-[var(--color-surface)] border-b-2 border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Lock size={15} className="text-[var(--color-accent)] shrink-0" />
@@ -667,10 +699,15 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 </div>
                 <button
                   type="button"
+                  disabled={sandboxMode}
                   onClick={() => setIsFinalNightModalOpen(true)}
-                  className="px-3 py-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-accent)] shrink-0"
+                  className="px-3 py-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-accent)] shrink-0 disabled:opacity-45"
                 >
-                  {hasFinalNight ? 'Edit last night' : 'Log final night first'}
+                  {sandboxMode
+                    ? 'Demo final night'
+                    : hasFinalNight
+                      ? 'Edit last night'
+                      : 'Log final night first'}
                 </button>
               </div>
 
@@ -692,7 +729,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                                 key={block.id}
                                 type="button"
                                 onClick={async () => {
-                                  await new ChapterRepository().saveReflections(
+                                  await new ChapterRepository(sandboxDb).saveReflections(
                                     chapter.id,
                                     reflections.filter((r) => r.id !== block.id)
                                   )
@@ -711,7 +748,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                                   key={pick.id}
                                   type="button"
                                   onClick={async () => {
-                                    await new BookPickRepository().removePick(pick.id)
+                                    await new BookPickRepository(sandboxDb).removePick(pick.id)
                                     await loadCeremonyState()
                                   }}
                                   className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-amber-300 text-[10px] font-semibold"
@@ -802,20 +839,63 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
           {step === 'read_through' && assembledBook && activeSpread && (
             <div className="space-y-3 flex flex-col items-center">
-              <div className="w-full flex items-center justify-between gap-2 text-xs font-bold">
+              <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                 <span>
                   Spread {spreadIndex + 1} of {spreads.length}
                 </span>
-                {activeSpread.section !== 'cover' && activeSpread.section !== 'overview' && (
-                  <button
-                    type="button"
-                    onClick={() => setBuilderTargetTab(activeSpread.section)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] text-[var(--color-accent)]"
+                <div className="flex items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Ceremony preview mode"
+                    className="inline-flex items-center rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] p-0.5 text-[11px] font-bold"
                   >
-                    <Pencil size={11} />
-                    <span>Edit this page</span>
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReadViewMode('web')
+                        setTurnOverlay(null)
+                      }}
+                      aria-pressed={readViewMode === 'web'}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-colors ${
+                        readViewMode === 'web'
+                          ? 'bg-[var(--color-accent)] text-white'
+                          : 'text-[var(--color-ink-soft)]'
+                      }`}
+                    >
+                      <Sparkles size={11} />
+                      <span>Web</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReadViewMode('print')
+                        setTurnOverlay(null)
+                      }}
+                      aria-pressed={readViewMode === 'print'}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-colors ${
+                        readViewMode === 'print'
+                          ? 'bg-[var(--color-accent)] text-white'
+                          : 'text-[var(--color-ink-soft)]'
+                      }`}
+                    >
+                      <Printer size={11} />
+                      <span>Print</span>
+                    </button>
+                  </div>
+
+                  {!sandboxMode &&
+                    activeSpread.section !== 'cover' &&
+                    activeSpread.section !== 'overview' && (
+                      <button
+                        type="button"
+                        onClick={() => setBuilderTargetTab(activeSpread.section)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] text-[var(--color-accent)]"
+                      >
+                        <Pencil size={11} />
+                        <span>Edit this page</span>
+                      </button>
+                    )}
+                </div>
               </div>
 
               <div className="book-stage-perspective relative flex items-center justify-center">
@@ -825,7 +905,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                       page={activeSpread.single}
                       theme={assembledBook.theme}
                       chartDataset={chartDataset}
-                      reducedMotion={reducedMotion}
+                      reducedMotion={reducedMotion || readViewMode === 'print'}
+                      interactive={readViewMode === 'web'}
+                      isPrintMode={readViewMode === 'print'}
+                      onNavigateToPageIndex={jumpToPageIndex}
                     />
                   </div>
                 ) : (
@@ -836,7 +919,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                           page={activeSpread.left}
                           theme={assembledBook.theme}
                           chartDataset={chartDataset}
-                          reducedMotion={reducedMotion}
+                          reducedMotion={reducedMotion || readViewMode === 'print'}
+                          interactive={readViewMode === 'web'}
+                          isPrintMode={readViewMode === 'print'}
+                          onNavigateToPageIndex={jumpToPageIndex}
                         />
                       )}
                     </div>
@@ -847,7 +933,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                           page={activeSpread.right}
                           theme={assembledBook.theme}
                           chartDataset={chartDataset}
-                          reducedMotion={reducedMotion}
+                          reducedMotion={reducedMotion || readViewMode === 'print'}
+                          interactive={readViewMode === 'web'}
+                          isPrintMode={readViewMode === 'print'}
+                          onNavigateToPageIndex={jumpToPageIndex}
                         />
                       ) : (
                         <div className="h-full w-full flex items-center justify-center text-xs opacity-40">
@@ -858,7 +947,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   </div>
                 )}
 
-                {turnOverlay && !reducedMotion && (
+                {turnOverlay && !(reducedMotion || readViewMode === 'print') && (
                   <div
                     key={turnOverlay.key}
                     aria-hidden="true"
@@ -874,7 +963,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                       page={turnOverlay.page}
                       theme={assembledBook.theme}
                       chartDataset={chartDataset}
-                      reducedMotion={reducedMotion}
+                      reducedMotion={false}
+                      interactive={false}
+                      isPrintMode={false}
                     />
                   </div>
                 )}
@@ -936,22 +1027,6 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 </div>
               )}
 
-              {!chapter.openingQuote && (
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold">
-                    Opening line (this chapter didn&apos;t have one yet — set once)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={openingQuoteDraft}
-                    onChange={(e) => setOpeningQuoteDraft(e.target.value)}
-                    placeholder="What you expected from this chapter..."
-                    className="w-full px-3 py-2 rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs"
-                  />
-                </div>
-              )}
-
               <div className="space-y-1">
                 <label className="block text-xs font-bold">Closing line (up to 200 chars)</label>
                 <input
@@ -1007,27 +1082,33 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 <p className="text-xs font-semibold text-emerald-700">{exportMessage}</p>
               )}
 
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const { filename, blob } = await exportFullBackupZip()
-                    const outcome = await downloadOrShareFile(filename, blob)
-                    if (outcome !== 'cancelled') {
-                      await new SettingsRepository().setSetting('last_backup_timestamp', Date.now())
-                      setExportMessage('Full backup ZIP saved.')
-                    }
-                  }}
-                  className="w-full py-2.5 px-3 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-xs font-bold text-[var(--color-accent)] flex items-center justify-center gap-1.5"
-                >
-                  <Download size={14} />
-                  <span>Download Full Backup ZIP</span>
-                </button>
-                <BookExportActions
-                  chapterId={closedChapter.id}
-                  onStatusMessage={setExportMessage}
-                />
-              </div>
+              {sandboxMode ? (
+                <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-400/40 text-xs text-[var(--color-ink-soft)]">
+                  Sandbox demo froze cleanly inside the temporary database. Continue below to preview opening the next chapter.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { filename, blob } = await exportFullBackupZip()
+                      const outcome = await downloadOrShareFile(filename, blob)
+                      if (outcome !== 'cancelled') {
+                        await new SettingsRepository().setSetting('last_backup_timestamp', Date.now())
+                        setExportMessage('Full backup ZIP saved.')
+                      }
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-xs font-bold text-[var(--color-accent)] flex items-center justify-center gap-1.5"
+                  >
+                    <Download size={14} />
+                    <span>Download Full Backup ZIP</span>
+                  </button>
+                  <BookExportActions
+                    chapterId={closedChapter.id}
+                    onStatusMessage={setExportMessage}
+                  />
+                </div>
+              )}
 
               <button
                 type="button"

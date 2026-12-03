@@ -852,6 +852,13 @@ export async function generateDemoData(
     parts,
     libraries: allLibraries,
   }
+  const ch2FormSnapshotStart =
+    questions.length > 1
+      ? {
+          ...formSnapshotStart,
+          questions: questions.slice(0, -1),
+        }
+      : formSnapshotStart
 
   const ch1Days = days.filter((d) => d.date >= ch1Start && d.date <= ch1End)
   const ch1Dates = new Set(ch1Days.map((d) => d.date))
@@ -887,7 +894,7 @@ export async function generateDemoData(
       date: ch1End,
     },
     reflections: { version: 1, blocks: makeReflectionBlocks(baseTs + 100) },
-    formSnapshotStart,
+    formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
     closedAt: new Date(ch1End).getTime() + 3600000,
     createdAt: baseTs,
     updatedAt: baseTs,
@@ -927,7 +934,7 @@ export async function generateDemoData(
       date: ch2End,
     },
     reflections: { version: 1, blocks: makeReflectionBlocks(baseTs + 28 * 86400000 + 100) },
-    formSnapshotStart,
+    formSnapshotStart: ch2FormSnapshotStart,
     closedAt: new Date(ch2End).getTime() + 3600000,
     createdAt: baseTs + 28 * 86400000,
     updatedAt: baseTs + 28 * 86400000,
@@ -963,6 +970,69 @@ export async function generateDemoData(
     createdAt: baseTs + 56 * 86400000,
     updatedAt: baseTs + 56 * 86400000,
   }
+
+  const chapterPhotos: ChapterPhoto[] = [
+    {
+      id: generateUUIDv7(baseTs + 7001),
+      chapterId: chapter1Id,
+      blob: makeDemoPhotoBlob(),
+      order: 0,
+      caption: 'Chapter 1 cover memory',
+      isCover: true,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7002),
+      chapterId: chapter1Id,
+      blob: makeDemoPhotoBlob(),
+      order: 1,
+      caption: 'Morning tea & journal desk',
+      isCover: false,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7003),
+      chapterId: chapter1Id,
+      blob: makeDemoPhotoBlob(),
+      order: 2,
+      caption: 'Evening park walk',
+      isCover: false,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7004),
+      chapterId: chapter2Id,
+      blob: makeDemoPhotoBlob(),
+      order: 0,
+      caption: 'Chapter 2 cover memory',
+      isCover: true,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7005),
+      chapterId: chapter2Id,
+      blob: makeDemoPhotoBlob(),
+      order: 1,
+      caption: 'Quiet library corner',
+      isCover: false,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+    {
+      id: generateUUIDv7(baseTs + 7006),
+      chapterId: chapter3Id,
+      blob: makeDemoPhotoBlob(),
+      order: 0,
+      caption: 'Late afternoon light',
+      isCover: false,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    },
+  ]
 
   // Book picks for chapters 1, 2, 3
   const bookPicks: BookPick[] = []
@@ -1016,6 +1086,35 @@ export async function generateDemoData(
         updatedAt: nowTs,
       })
     }
+    const secondChartPart =
+      dailyParts.find((p) => p.id !== chartPart?.id && (p.kind === 'yesno' || p.kind === 'scale')) ||
+      null
+    if (secondChartPart) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'chart',
+        ref: {
+          chartType: secondChartPart.kind === 'yesno' ? 'yesno' : 'scale_number',
+          partId: secondChartPart.id,
+        },
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
+    const chNonCoverPhotos = chapterPhotos.filter((p) => p.chapterId === chId && !p.isCover)
+    for (const p of chNonCoverPhotos.slice(0, 2)) {
+      bookPicks.push({
+        id: generateUUIDv7(baseTs + bookPicks.length + 5000),
+        chapterId: chId,
+        type: 'photo',
+        ref: p.id,
+        order: order++,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      })
+    }
   }
 
   const ch3Days = days.filter((d) => d.chapterId === chapter3Id)
@@ -1053,29 +1152,6 @@ export async function generateDemoData(
     qotdEntries: ch2Qotd,
     bookPicks: bookPicks.filter((p) => p.chapterId === chapter2Id),
   })
-
-  const chapterPhotos: ChapterPhoto[] = [
-    {
-      id: generateUUIDv7(baseTs + 7001),
-      chapterId: chapter1Id,
-      blob: makeDemoPhotoBlob(),
-      order: 0,
-      caption: 'Chapter 1 cover memory',
-      isCover: true,
-      createdAt: nowTs,
-      updatedAt: nowTs,
-    },
-    {
-      id: generateUUIDv7(baseTs + 7002),
-      chapterId: chapter2Id,
-      blob: makeDemoPhotoBlob(),
-      order: 0,
-      caption: 'Chapter 2 cover memory',
-      isCover: true,
-      createdAt: nowTs,
-      updatedAt: nowTs,
-    },
-  ]
 
   await db.runBypassingClosedGuard(() =>
     db.transaction(

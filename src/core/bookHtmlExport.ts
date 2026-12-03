@@ -505,12 +505,16 @@ function renderBookPageInner(
     bodyHtml = `<div class="bw-list">${list
       .map((it) => {
         const isBest = bestSet.has(it.date)
-        return `<div class="bw-card ${isBest ? 'best' : 'worst'}">
-        <span class="bw-tag">${isBest ? 'BEST' : 'TOUGH'} · ${escapeHtml(
-          formatDateForUser(it.date, { includeYear: false })
-        )}</span>
-        <p class="entry-text">${escapeHtml(it.title || it.wordText || 'Logged day')}</p>
-      </div>`
+        const hl = (it.highlights || '').trim()
+        const dateLabel = formatDateForUser(it.date)
+        const tag = `<div class="bw-head"><span class="bw-tag">${isBest ? 'BEST' : 'TOUGH'} · ${escapeHtml(
+          dateLabel
+        )}</span>${hl ? '<span class="bw-hint">Tap for highlight</span>' : ''}</div>`
+        const title = `<p class="entry-text">${escapeHtml(it.title || it.wordText || 'Logged day')}</p>`
+        if (hl) {
+          return `<button type="button" class="bw-card ${isBest ? 'best' : 'worst'} bw-clickable" data-bw-card aria-expanded="false">${tag}${title}<div class="bw-hl" hidden>${escapeHtml(hl)}</div></button>`
+        }
+        return `<div class="bw-card ${isBest ? 'best' : 'worst'}">${tag}${title}</div>`
       })
       .join('')}</div>`
   } else if (page.section === 'form_diff') {
@@ -751,8 +755,13 @@ body {
 .dayline-bar { flex: 1; height: 12px; border-radius: 999px; background: rgba(0,0,0,0.08); position: relative; overflow: hidden; }
 .dayline-seg { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; }
 .bw-list { display: grid; gap: 6px; }
-.bw-card { border-radius: 10px; padding: 7px 9px; border: 1.5px solid var(--line); background: var(--bg); }
+.bw-card { border-radius: 10px; padding: 7px 9px; border: 1.5px solid var(--line); background: var(--bg); text-align: left; width: 100%; font-family: inherit; color: var(--ink); }
+.bw-clickable { cursor: pointer; transition: border-color .15s ease, transform .12s ease; }
+.bw-clickable:hover { border-color: var(--accent); transform: translateY(-1px); }
+.bw-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
 .bw-tag { font-size: 9px; font-weight: 800; color: var(--accent); }
+.bw-hint { font-size: 8px; opacity: 0.72; font-weight: 700; }
+.bw-hl { margin-top: 6px; padding-top: 5px; border-top: 1px dashed var(--line); font-size: 10px; line-height: 1.45; color: var(--ink-soft); }
 .diff-row { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); }
 .diff-kind { font-size: 9px; font-weight: 800; color: var(--accent); }
 .quote-box { margin: 0 0 10px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,0.16); border: 1px solid rgba(255,255,255,0.28); text-align: left; }
@@ -980,6 +989,23 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
         el.addEventListener('mouseenter', show);
         el.addEventListener('click', show);
         el.addEventListener('focus', show);
+      });
+    });
+    root.querySelectorAll('[data-bw-card]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var hl = btn.querySelector('.bw-hl');
+        var hint = btn.querySelector('.bw-hint');
+        if (!hl) return;
+        var nextOpen = hl.hasAttribute('hidden');
+        if (nextOpen) {
+          hl.removeAttribute('hidden');
+          btn.setAttribute('aria-expanded', 'true');
+          if (hint) hint.textContent = 'Hide highlight';
+        } else {
+          hl.setAttribute('hidden', '');
+          btn.setAttribute('aria-expanded', 'false');
+          if (hint) hint.textContent = 'Tap for highlight';
+        }
       });
     });
   }

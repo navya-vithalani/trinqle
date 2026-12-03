@@ -282,6 +282,7 @@ export interface FrozenFormDiffItem {
 export interface FrozenDayIdentifierStrip {
   date: string
   title?: string
+  highlights?: string
   dayRating?: DayRating
   stickerId?: string
   wordText?: string

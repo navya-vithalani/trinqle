@@ -153,6 +153,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                     chartDataset={payload.chartDataset}
                     reducedMotion={true}
                     interactive={false}
+                    isPrintMode={true}
                   />
                 </div>
               ))

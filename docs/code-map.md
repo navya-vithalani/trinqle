@@ -1,53 +1,36 @@
-# Trinqle Code Map
+# Trinqle Code Map (v2.0.0)
 
-Folder-level overview of the project structure and layering rules.
+Folder-level overview of the project structure and enforced layering rules.
 
 ## Layering Rule
-- UI modules (`src/ui/**`) never import `dexie` or `src/data/db` directly (enforced by ESLint `no-restricted-imports`). All persistence goes through `src/data/repositories/**` or typed settings/export helpers in `src/core/**`.
+- UI modules (`src/ui/**`) never import `dexie` or `src/data/db` directly (enforced by ESLint `no-restricted-imports` in `eslint.config.js`). All persistence goes through `src/data/repositories/**`, `src/core/settings.ts`, or sandbox/tool helpers in `src/tools/**`.
 
 ## Source Folders (`src/`)
 
 - **`src/data/`** — IndexedDB (Dexie v2), schema types, upgrades, and repositories:
   - `types.ts`: Canonical v2 entity interfaces (`Section`, `Question`, `Part`, `Day`, `Chapter`, `QotdEntry`, `SavedChart`, `BookPick`, `ChapterPhoto`, `ChapterFrozen`, `FormPack`, etc.) and constants (`WORDS_LIBRARY_ID`, `CURRENT_SCHEMA_VERSION`).
-  - `db.ts`: `TrinqleDB` Dexie v2 schema, closed-chapter write-protection hooks, and pre-upgrade snapshot hook.
-  - `migrations.ts`: Full v1 -> v2 schema upgrade (`runV1ToV2Upgrade`) and legacy answer-link helpers.
-  - `reset.ts`: Wipes user data cleanly after saving a safety snapshot and re-seeding default settings + reserved `Words` library.
-  - `repositories/`: Data access layer (`ChapterRepository`, `DayRepository`, `FormRepository`, `LibraryRepository`, `CycleRepository`, `SettingsRepository`, `QotdRepository`, `SavedChartRepository`, `BookPickRepository`).
+  - `db.ts`: `TrinqleDB` Dexie v2 schema (20 tables), closed-chapter write-protection hooks, and pre-upgrade snapshot hook.
+  - `migrations.ts`: Full v1 -> v2 schema upgrade (`runV1ToV2Upgrade`) migrating embedded photos/frozen/reflections/scales cleanly.
+  - `reset.ts`: Wipes user data cleanly after saving a safety snapshot, preserving clean onboarding reset state and re-seeding default `Words` library.
+  - `repositories/`: Data access layer (`ChapterRepository`, `DayRepository`, `FormRepository`, `LibraryRepository`, `CycleRepository`, `SettingsRepository`, `InsightRepository`, and `V2Repositories` for QOTD/SavedCharts/BookPicks), each injectable with a custom `TrinqleDB` instance for tests and dev sandboxes.
   - `formPack/`: Bundled/portable form-pack validation (`validator.ts`), import (`importer.ts`), and export (`exporter.ts`).
 
 - **`src/core/`** — Pure domain logic, workers, exports, settings, and checks:
-  - `settings.ts`: Single typed `AppSettings` schema, defaults, legacy `localStorage` migration, device-local key filtering (`isDeviceLocalSettingKey`), and listeners.
-  - `formEngine.ts`: Question/part visibility (`showWhen`, gates, sub-questions, `cycleActive`, date rules), completeness checking, and time-range overlap detection.
-  - `freeze.ts`: Builds immutable `ChapterFrozen` payloads (`schemaVersion: 2`) on chapter close plus `readChapterFrozen()` for version-aware v1 -> v2 in-memory reading.
-  - `colors.ts`: 12 named `COLOR_SWATCHES`, 1–5 `DAY_RATING_LABELS`, and rating conversion helpers.
-  - `logicalDay.ts`: Local calendar date calculation respecting form-window end boundary (`3:00 AM` default).
-  - `limits.ts`: Character length caps and max collection bounds across entities.
-  - `chapters.ts`: Chapter duration/progress bounds and end-date rules.
-  - `metrics/`: Daily metric table builder, streaks, time-range stats, library frequencies, and 1–5 day rating stats.
-  - `engine/`: Deterministic insights generator (`generator.ts`, `stats.ts`, `phrasing.ts`, Web Worker wrapper).
-  - `fullBackup.ts` & `export.ts`: Verified Full Backup ZIP (`formatVersion: 3`), Chapter Archive/Backup ZIP (`formatVersion: 2`), CSV export, and browser persistence checks.
-  - `snapshots.ts` & `healthCheck.ts`: Separate `SnapshotsDB` rolling 5-slot safety snapshots + pre-upgrade snapshots, and read-only DB integrity scanner.
-  - `search.ts`, `greetings.ts`, `stickers.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Search index with fuzzy matching, contextual greetings, SVG/image stickers, pure-TS PKZIP, UUIDv7, and dev tools toggle.
-  - `notifications/`: Web Push client helpers, validation, and schedule calculators (zero journal content leaves device).
+  - `settings.ts` & `iconRegistry.ts` & `pin.ts`: Single typed `AppSettings` schema, legacy migration, `isDeviceLocalSettingKey` filtering, live logical-date header formatting, PBKDF2 PIN & recovery helpers, and central `ICON_REGISTRY`.
+  - `formEngine.ts`, `logicalDay.ts`, `timeRange.ts`, `limits.ts`, `chapters.ts`, `colors.ts`, `stickers.ts`: Visibility/gate rules, midnight-crossing logical day & timer utilities, clamped bounds, 12 swatches, 1–5 day ratings, and stickers.
+  - `book.ts`, `bookPicks.ts`, `bookPagination.ts`, `bookStats.ts`, `bookChapterData.ts`, `bookHtmlExport.ts`, `freeze.ts`: Storybook picks/autofill, non-truncating multi-page pagination, TOC generation, Best/Worst/Target stats, versioned chapter freeze (`buildFrozenChapter` / `readChapterFrozen`), and standalone interactive HTML + Daily Forms carousel exporter.
+  - `metrics/`, `tracking.ts`, `cycle.ts`, `calendar.ts`, `sessions.ts`: Metric calculator, target hit-rate & streak stats, irregular-safe cycle analytics, monthly calendar builder, and shared Day Line session derivation.
+  - `engine/`: Deterministic Web Worker statistical insights engine (`generator.ts`, `stats.ts`, `phrasing.ts`, `sessionTests.ts`, `textAnalysis.ts`, `targetTests.ts`, `baseline.ts`).
+  - `fullBackup.ts`, `export.ts`, `markdownExport.ts`, `snapshots.ts`, `healthCheck.ts`, `search.ts`, `greetings.ts`, `qotd.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Backup ZIP (`formatVersion: 4`), chapter ZIP (`formatVersion: 2`), per-chapter Markdown writing export ZIP, rolling weekly (max 3) & safety (max 5) snapshots in `SnapshotsDB`, data health diagnostics, fuzzy search, 424-prompt QOTD rotation, and PKZIP helpers.
+  - `notifications/`: Web Push client helpers and timed closing ceremony scheduler (`syncChapterCeremonySchedule`).
 
-- **`src/themes/`** — Single-look theme tokens and CSS variable registry (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`, plus `THEME_ALIASES` and `BookSkin` type).
-
-- **`src/characters/`** — Built-in SVG characters (`registry.ts`), strict SVG sanitizer (`sanitizer.ts`), and animation controller (`animator.ts`).
-
-- **`src/content/`** — Bundled v2 form packs (`starter-form-pack.json`, `analytic-form-pack.json`).
-
-- **`src/tools/`** — Seeded demo data generator (`demoData.ts`) and synthetic insight-harness generators (`plantedEffects.ts`).
-
-- **`src/ui/`** — React components and screens:
-  - `App.tsx`, `types.ts`: Root tab router, theme application, and global Day Inspector modal.
-  - `screens/`: Main tabs (`HomeScreen`, `DashboardScreen`, `InsightsScreen`, `ArchiveScreen`, `ProfileScreen`) and chapter closing (`ChapterGate`, `ReflectionsSheet`).
-  - `form/` & `widgets/`: `NightlyFormModal` and part input widgets (`YesNoWidget`, `ScaleWidget`, `NumberWidget`, `TextWidget`, `TimeRangeWidget`, `LibraryWidget`).
-  - `editor/`: Form Editor (`FormEditorScreen`, `PartEditorModal`, `LibraryManagerModal`, `ScopePromptModal`).
-  - `archive/`: Chapter archive home and frozen dashboard viewer.
-  - `dashboard/`: Dashboard charts and cards (`MetricChartCard`, `SleepClockCard`, `MemorabilityCard`, etc.).
-  - `components/` & `dialogs/`: Shared UI (`Navbar`, `CharacterStage`, `UnifiedCalendarCard`, `HeatmapCalendar`, `DataHealthModal`, `RecoveryModal`, `ImportDialog`, `StickerPickerModal`, etc.).
-  - `hooks/`: React hooks including `useSetting`.
-
-- **`src/sw/`** — Service worker entry for Workbox PWA caching and push handlers.
-- **`src/test/`** & **`e2e/`** — Vitest unit/integration tests (`src/test/*.test.ts(x)`) and Playwright mobile E2E tests (`e2e/app.spec.ts`).
-- **`docs/`** — Project architecture, changelog (`changes.md`), v2 roadmap (`v2-plan.md`), and this map (`code-map.md`).
+- **`src/themes/`** — Eight single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with `BookSkin` specs (`registry.ts`).
+- **`src/characters/`** — Built-in SVG characters (`registry.ts`, per-character pattern wallpapers), strict SVG sanitizer (`sanitizer.ts`), and shared animation controller (`animator.ts`).
+- **`src/content/`** — Bundled v2 starter/analytic form packs, 424-prompt QOTD bank (`qotd_prompts.json`), and greeting rules (`greetings.json`).
+- **`src/tools/`** — Seeded demo generator (`demoData.ts`), synthetic planted-effect benchmarks (`plantedEffects.ts`), and isolated Dev Sandbox helper (`devSandbox.ts`).
+- **`src/ui/`** — React screens and modular components:
+  - `App.tsx`: Root shell, live logical-date header, PIN lock gate, Onboarding gate, Closing Ceremony gate, tab navigation (`Archive`, `Dashboard`, `Home`, `Insights`, `Profile`).
+  - `screens/` & `cycle/` & `archive/` (removed) & `book/`: `HomeScreen`, `DashboardScreen`, `InsightsScreen`, `ExploreScreen`, `ArchiveScreen`, `CycleScreen` (+ `CyclePastPeriodsCard`, `CycleModals`), `ProfileScreen`, `ChapterGate`, `BookViewer`, `BookPageContent`, `BookVisualSections`, `StorybookBuilderModal`, `StorybookPickModal`, `BookPrintModal`, `BookExportActions`, `DailyFormsReader`.
+  - `form/` & `widgets/` & `editor/` & `onboarding/` & `security/` & `settings/` & `profile/` & `home/` & `charts/` & `components/` & `dialogs/`: Full Nightly Form bento flow, Form Editor, 6-card + 5-step Onboarding, 3x4 numeric PIN keypad, Settings cards + Dev Sandbox (`DevSandboxCard`), Recovery, Data Health, and Import dialogs.
+- **`src/sw/`** — Workbox PWA precache & push notification worker.
+- **`src/test/`** & **`e2e/`** — Vitest unit/integration tests and Playwright mobile (`390x844`) E2E specs.

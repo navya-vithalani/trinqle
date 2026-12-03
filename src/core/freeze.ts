@@ -254,6 +254,7 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
       ? sortedDays.map((d) => ({
           date: d.date,
           title: d.title,
+          highlights: d.highlights?.trim() || undefined,
           dayRating: d.dayRating,
           stickerId: d.stickerId,
           wordText: d.wordItemId ? itemNameMap.get(d.wordItemId) : undefined,

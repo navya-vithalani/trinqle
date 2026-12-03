@@ -49,16 +49,16 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [isImporting, setIsImporting] = useState(false)
 
-  const resetSelection = () => {
+  const resetSelection = React.useCallback(() => {
     setErrors([])
     setPack(null)
     setZipPreview(null)
     setFullBackupPreview(null)
     setZipBytes(null)
     setZipConflictExists(false)
-  }
+  }, [])
 
-  const handleFile = async (file: File) => {
+  const handleFile = React.useCallback(async (file: File) => {
     resetSelection()
 
     if (file.name.toLowerCase().endsWith('.zip')) {
@@ -108,15 +108,15 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
       }
     }
     reader.readAsText(file)
-  }
+  }, [resetSelection])
 
   React.useEffect(() => {
     if (isOpen && initialFile) {
-      handleFile(initialFile)
+      void handleFile(initialFile)
     } else if (!isOpen) {
       resetSelection()
     }
-  }, [isOpen, initialFile])
+  }, [isOpen, initialFile, handleFile, resetSelection])
 
   if (!isOpen) return null
 

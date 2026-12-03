@@ -83,7 +83,7 @@ function betacf(a: number, b: number, x: number): number {
 
 function logGamma(x: number): number {
   const coef = [
-    76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155,
+    76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155,
     0.001208650973866179, -0.000005395239384953,
   ]
   let y = x
@@ -93,7 +93,7 @@ function logGamma(x: number): number {
   for (let j = 0; j < 6; j++) {
     ser += coef[j] / ++y
   }
-  return -tmp + Math.log((2.5066282746310005 * ser) / x)
+  return -tmp + Math.log((Math.sqrt(2 * Math.PI) * ser) / x)
 }
 
 function regularizedIncompleteBeta(a: number, b: number, x: number): number {

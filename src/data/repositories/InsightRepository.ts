@@ -1,8 +1,11 @@
-import { db } from '../db'
+import type { TrinqleDB } from '../db'
+import { db as defaultDb } from '../db'
 import type { Run, Insight } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 
 export class InsightRepository {
+  constructor(private db: TrinqleDB = defaultDb) {}
+
   /**
    * Saves a full insight generation run and all its scored insights.
    */
@@ -28,10 +31,10 @@ export class InsightRepository {
       updatedAt: now,
     }))
 
-    await db.transaction('rw', [db.runs, db.insights], async () => {
-      await db.runs.add(newRun)
+    await this.db.transaction('rw', [this.db.runs, this.db.insights], async () => {
+      await this.db.runs.add(newRun)
       if (newInsights.length > 0) {
-        await db.insights.bulkAdd(newInsights)
+        await this.db.insights.bulkAdd(newInsights)
       }
     })
 
@@ -42,7 +45,7 @@ export class InsightRepository {
    * Gets the most recent run and its insights.
    */
   async getLatestRun(): Promise<{ run: Run | null; insights: Insight[] }> {
-    const allRuns = await db.runs.toArray()
+    const allRuns = await this.db.runs.toArray()
     const validRuns = allRuns.filter((r) => !r.deletedAt)
     if (validRuns.length === 0) {
       return { run: null, insights: [] }
@@ -60,7 +63,7 @@ export class InsightRepository {
    * Gets all historical runs.
    */
   async getAllRuns(): Promise<Run[]> {
-    const runs = await db.runs.toArray()
+    const runs = await this.db.runs.toArray()
     return runs.filter((r) => !r.deletedAt).sort((a, b) => b.at - a.at)
   }
 
@@ -68,7 +71,7 @@ export class InsightRepository {
    * Gets all insights for a specific run.
    */
   async getInsightsForRun(runId: string): Promise<Insight[]> {
-    const allInsights = await db.insights.where('runId').equals(runId).toArray()
+    const allInsights = await this.db.insights.where('runId').equals(runId).toArray()
     return allInsights
       .filter((i) => !i.deletedAt)
       .sort((a, b) => b.score - a.score)
@@ -79,10 +82,10 @@ export class InsightRepository {
    * Ratings are persisted but do not alter objective statistical scores.
    */
   async rateInsight(insightId: string, rating: 1 | 2 | 3 | 4 | 5): Promise<void> {
-    const ins = await db.insights.get(insightId)
+    const ins = await this.db.insights.get(insightId)
     if (!ins || ins.deletedAt) return
 
-    await db.insights.update(insightId, {
+    await this.db.insights.update(insightId, {
       rating,
       updatedAt: Date.now(),
     })
@@ -92,10 +95,10 @@ export class InsightRepository {
    * Discards an insight. Discarded signatures are suppressed in future runs.
    */
   async discardInsight(insightId: string): Promise<void> {
-    const ins = await db.insights.get(insightId)
+    const ins = await this.db.insights.get(insightId)
     if (!ins || ins.deletedAt) return
 
-    await db.insights.update(insightId, {
+    await this.db.insights.update(insightId, {
       status: 'discarded',
       updatedAt: Date.now(),
     })
@@ -105,10 +108,10 @@ export class InsightRepository {
    * Restores a previously discarded insight back to active.
    */
   async undoDiscardInsight(insightId: string): Promise<void> {
-    const ins = await db.insights.get(insightId)
+    const ins = await this.db.insights.get(insightId)
     if (!ins || ins.deletedAt) return
 
-    await db.insights.update(insightId, {
+    await this.db.insights.update(insightId, {
       status: 'active',
       updatedAt: Date.now(),
     })
@@ -118,7 +121,7 @@ export class InsightRepository {
    * Gets all signatures of discarded insights.
    */
   async getDiscardedSignatures(): Promise<string[]> {
-    const all = await db.insights.toArray()
+    const all = await this.db.insights.toArray()
     const signatures = new Set<string>()
 
     for (const ins of all) {
@@ -134,7 +137,7 @@ export class InsightRepository {
    * Gets all signatures that have ever been surfaced.
    */
   async getKnownSignatures(): Promise<string[]> {
-    const all = await db.insights.toArray()
+    const all = await this.db.insights.toArray()
     const signatures = new Set<string>()
 
     for (const ins of all) {

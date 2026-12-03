@@ -1,56 +1,47 @@
-# Trinqle (v1.0.0)
+# Trinqle (v2.0.0)
 
-**Trinqle** is a local-first, offline-capable PWA personal journal built for mobile life tracking. Nothing about your habits or routines is hardcoded: you design modular forms with reusable parts and creatable tag libraries, reflect each night alongside your companion persona **Piqsie**, and let a customisable, deterministic statistical engine uncover honest patterns on your device without AI or cloud storage.
-
----
-
-## Key Features
-
-- **Modular, Zero-Hardcode Life Tracking:** Define your own tracking system via importable JSON **Form Packs** (`sections`, `questions`, nested `sub-questions`, repeating sessions, `showWhen` conditional rules, weekday schedules) or live in-app **Form Editor** with effective-dated edits (`validFrom`/`validTo`). Six composable part kinds (`yesno` gates/toggles, `scale`, `number` with custom units & sum/mean aggregation, `text`, 24h midnight-crossing `timerange`, and shared `library` tags) adapt dashboards and analyses automatically.
-- **Customisable & Deterministic Statistical Insights:** Runs 100% locally in a Web Worker using a seeded, repeatable statistics pipeline (`sureness`, `surprise`, combined score `>= bar`, FDR/Benjamini-Hochberg control, minimum sample gates) instead of black-box LLMs. Discovers lag `0..3` driver-outcome links (Spearman rank correlation, Mann-Whitney U, Cliff's delta), weekday-detrended shifts, cycle-phase effects, anomalies, changepoints, streaks, library item lags, and compound rules, plus an interactive **Explore** tab with custom factor/outcome/lag controls.
-- **100% Local-First & Offline PWA:** Data lives on your phone in IndexedDB (`trinqle_db`), installable with manual-prompt service worker updates (`registerType: 'prompt'`) and locally bundled `@fontsource/*` fonts across 7 distinct visual themes (`Cutesy`, `Baked Clay`, `Cyberpunk`, `Retro`, `Royal`, `Newspaper`, `Sports`).
-- **20–45 Day Chapters & Frozen Storybooks:** Organise life into chapters with autosaved reflections and up to 10 compressed photos. At close, a hard-lock ceremony (`ChapterGate`) snapshots the form, Dashboard chart models (`rendererVersion: 1`), and insights into read-only monochrome Archive Mode protected at the database hook level.
-- **Backup, Safety Snapshots & Data Health Check:**
-  - Verified **Full Backup ZIP** (`formatVersion: 2`) exporting all 16 stores (excluding push secrets) with dry-run validation before share/download and atomic Replace/Merge restore.
-  - Automatic `navigator.storage.persist()` check + Profile protection warning, honest `last_backup_timestamp` tracking, and Home backup nudge banner.
-  - Separate `trinqle_snapshots_db` automatically keeping the last **5** safety snapshots before Delete All, Import Replace, Chapter Close, and Data Health fixes.
-  - Read-only **Data Health Check** reporting orphaned answers, empty/broken photo blobs, out-of-range values, duplicates, DB size, and clickable missing nights.
-- **Hardened Optional Web Push Reminders:** Stateless Vercel Functions (`api/`) + Upstash Redis (`KV_REST_API_*` / `UPSTASH_REDIS_REST_*`), per-device 32-byte `manageToken` (`SHA-256` + `timingSafeEqual`), endpoint host allowlist, strict CSP in `vercel.json`, and `DOMPurify` SVG sanitization.
+**Trinqle** is a local-first, offline-capable mobile PWA personal journal built for structured self-reflection and chapter storybooks. Nothing about your habits or routines is hardcoded: you design modular forms with reusable parts and tag libraries, capture each night with your companion **Piqsie**, run deterministic on-device statistical insights without AI or cloud accounts, and seal each 20–45 day chapter into a lasting Storybook.
 
 ---
 
-## Database Schema (IndexedDB via Dexie)
+## What's Included in v2.0.0
 
-Every mutable entity extends `BaseRecord` (`{ id: UUIDv7, createdAt, updatedAt, deletedAt? }`) so records remain soft-deletable and sync-ready.
+- **Single-Look Themes & Companion Stage:** Eight distinct themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with matching Storybook cover/page skins and SVG companion sprites (`Piqsie`) rendered with themed stage patterns.
+- **Calm Bento Nightly Form:** Segmented form sections (`0..10` scales with `stars`, `slider`, `blocks`, or `faces`; yes/no gates & toggles; numbers with units/targets; midnight-crossing circular dial time ranges; shared libraries + reserved `Words` library), optional **Day Identifiers** (`Sticker`, `Word`, `Colour`), and **1–5 Day Rating faces** (`Awful`–`Great`). No Quick/Full split; drafts autosave seamlessly and `Day.highlights` spans up to 5,000 characters.
+- **20–45 Day Chapters, Builder & Timed Closing Ceremony:**
+  - Every chapter opens with a one-line immutable **Opening Quote** (`openingQuote`) and ends at a configurable daily **Closing ceremony time** (`ceremonyTime`, default `09:00`).
+  - Tap the Home chapter banner anytime for Chapter Overview + **Storybook Builder** (drag-and-drop **Table of Contents** reorder/delete/restore, section pickers with live previews, Web/Print live previews up to 3 in the final 2 days, **Targets** page, single-line question-colored **Day Lines**, **Best & Worst days** curved timeline with click-to-expand highlights in Web view and top/bottom highlight blocks in Print PDF, **Form Then vs Now**, and dated **Reflections**).
+  - Hard-lock **Closing Ceremony** (`ChapterGate`) guides you through empty-slot choices, Web/Print Storybook read-through with per-page jumps, **Closing Quote**, exports (standalone offline HTML Storybook with ambient drifting orbs + endless Daily Forms carousel, PDF print booklets, Chapter Archive ZIP), and starting the next chapter.
+- **Archive & Instant Cross-Field Search:** Tabless Archive displaying instant cross-field fuzzy/exact search plus three horizontal carousels (**Storybooks**, **Great Days**, and **Tough Days**) with "See all" sheets and click-to-open readers.
+- **Question of the Day (QOTD) & Narrative Cycle Tracking:** Optional **424-prompt / 12-theme** QOTD bank (rotating with the logical day boundary) and optional irregular-safe Cycle screen (`15–90` day outlier tolerance, continuous `Day 1..N` curves, `Period days` vs `Whole cycle` filter, period-only trends, and `k-of-n` cycle observations).
+- **Dashboard, Tracking Extras, Insights & Explore:** Current-chapter Dashboard with Chart & Library tabs and interactive hover tooltips; optional **Tracking Extras** (`Streaks and counts`, `Targets`, `Added-later split`); all-data deterministic Web Worker **Insights Engine** (`Numbers`, `Writing` n-grams, `Targets`); and standalone **Explore** builder (`Line` / `Scatter`, factor/outcome lag `0..3`, home pin up to 5).
+- **Onboarding, Live Header Date & Privacy Keypad:** 6-card intro walkthrough + 5-step setup (with Backup Restore shortcut at every step), automatic logical day rollover in the top header (`formatHeaderLogicalDate`), numeric 3x4 keypad PIN Lock screen with working security recovery question, Interactive Icon Guide, Terms & Privacy sheet, and non-destructive **Dev Sandbox Previews** in Settings.
+- **Backups, Rolling Weekly Snapshots & Markdown Export:** Full Backup ZIP (`formatVersion: 4`, restoring v3 backups cleanly too) across all 20 IndexedDB stores + non-device-local settings, configurable `backupSchedule` (`daily` | `weekly` | `monthly` | `off`), rolling weekly + pre-destructive snapshots in `trinqle_snapshots_db`, Data Health Check, and one-tap **Export my writing (Markdown ZIP)**.
 
-### Main Database: `trinqle_db` (v1)
+---
 
-| Store | Primary Key & Indexes | Purpose |
-|---|---|---|
-| `sections` | `id`, `order`, `scope`, `validFrom`, `validTo`, `deletedAt` | Form sections (`daily`, `weekly`, `chapterEnd`) |
-| `questions` | `id`, `sectionId`, `parentId`, `order`, `validFrom`, `validTo`, `deletedAt` | Top-level & sub-questions, repeating sessions, `showWhen` rules, `cycle` flag |
-| `parts` | `id`, `questionId`, `order`, `kind`, `level`, `validFrom`, `validTo`, `deletedAt` | Input atoms (`yesno`, `scale`, `number`, `text`, `timerange`, `library`), `core`/`extra`, `gate` |
-| `libraries` | `id`, `name`, `retired`, `deletedAt` | Shared reusable tag/item lists (Activities, People, Places, Foods, etc.) |
-| `items` | `id`, `libraryId`, `name`, `retired`, `mergedInto`, `deletedAt` | Entries belonging to a `Library` |
-| `days` | `date` (PK `YYYY-MM-DD`), `chapterId`, `memorability`, `mode`, `backfilled`, `filledAt`, `deletedAt` | Daily headers (title, one-liner, sticker, rating, memorability, mode, timezone) |
-| `answers` | `id`, `[date+partId+instance]`, `date`, `questionId`, `partId`, `deletedAt` | Normalized part answers per logical date & repeating session `instance` |
-| `answerLinks` | `id`, `answerId`, `date`, `libraryId`, `itemId`, `deletedAt` | Denormalized index linking library answers to tags/items for fast queries |
-| `cycles` | `id`, `startDate`, `endDate`, `deletedAt` | Menstrual cycle spans across chapters |
-| `chapterAnswers` | `id`, `[chapterId+promptId]`, `chapterId`, `promptId`, `deletedAt` | Chapter-level reflection answers & custom prompt responses |
-| `chapters` | `id`, `status`, `startDate`, `plannedEndDate`, `endDate`, `deletedAt` | Open/closed chapters (20–45 days), photos (`Blob[]`), and frozen chart/insight snapshots |
-| `baselines` | `id`, `metricKey`, `asOfChapterId`, `deletedAt` | Per-weekday rolling mean/SD baselines updated on chapter close |
-| `runs` | `id`, `at`, `trigger`, `deletedAt` | Insights Engine execution runs (window bounds, bar threshold, counts) |
-| `insights` | `id`, `runId`, `signature`, `score`, `status`, `deletedAt` | Discovered insights, evidence days, sureness/surprise scores, and user ratings |
-| `stickers` | `id`, `name`, `builtin`, `deletedAt` | Built-in and imported custom stickers (`DOMPurify`-sanitized SVGs or 256px rasters) |
-| `settings` | `key` (PK) | User settings (`user_name`, form window hours, `timeFormat`, `weekStart`, backup timestamps) |
+## Database Schema (IndexedDB via Dexie v2)
 
-> **Write-Lock Guarantee:** Dexie hooks on `chapters`, `days`, `answers`, `answerLinks`, and `chapterAnswers` block mutations touching closed chapters unless explicitly executed via `runBypassingClosedGuard()` during verified imports, reset, or demo seeding.
+All mutable entities carry UUIDv7 IDs, timestamps (`createdAt`, `updatedAt`), and soft-delete flags (`deletedAt?`).
 
-### Safety Snapshot Database: `trinqle_snapshots_db` (v1)
+### Main Database: `trinqle_db` (v2)
 
-| Store | Primary Key & Indexes | Purpose |
-|---|---|---|
-| `snapshots` | `id`, `createdAt`, `reason` | Isolated store retaining the 5 most recent verified full-backup ZIP payloads (`before_delete_all`, `before_import_replace`, `before_chapter_close`, `before_health_fix`, `manual`) |
+| Store | Purpose |
+|---|---|
+| `sections`, `questions`, `parts` | Effective-dated (`validFrom`/`validTo`) form structure, conditional `showWhen` rules, `tracking` targets, `showOnCycle`, and `showInCalendar` |
+| `libraries`, `items` | Shared reusable tag lists plus reserved `Words` library (`lib_words`) |
+| `days`, `answers`, `answerLinks` | Nightly entries (1–5 `dayRating`, `highlights`, sticker/word/colour identifiers) and per-instance normalized answers (`&[date+partId+instance]`) |
+| `cycles` | Optional menstrual period spans (`startDate`, `endDate?`) across chapters |
+| `chapters` | 20–45 day chapter spans, `openingQuote`/`closingQuote`, `reflections`, `bookPageList`, `bookThemeId`, `bestWorstPicks`, `formSnapshotStart` |
+| `chapterPhotos`, `chapterFrozen` | Compressed cover/inner chapter photos with captions and versioned frozen Storybook snapshots (`schemaVersion: 2`) |
+| `bookPicks` | Per-chapter selected highlights, QOTDs, insights, charts, and photos |
+| `qotdEntries`, `savedCharts` | Daily QOTD prompts/answers (`&date`) and saved/pinned Dashboard or Explore chart specs |
+| `baselines`, `runs`, `insights` | Rolling per-weekday baselines, deterministic engine runs, and user-rated/discarded insights |
+| `stickers`, `settings` | Built-in/imported stickers and typed `AppSettings` (device-local PIN/push keys excluded from backups) |
+
+### Safety Snapshot Database: `trinqle_snapshots_db`
+
+Isolated Dexie database storing rolling weekly automatic snapshots (`MAX_WEEKLY_SNAPSHOTS = 3`) alongside pre-destructive snapshots (`before_delete_all`, `before_import_replace`, `before_chapter_close`, `before_health_fix`, `before_schema_upgrade`, `manual`, up to `MAX_SAFETY_SNAPSHOTS = 5`).
 
 ---
 
@@ -61,7 +52,7 @@ npm install
 npm run dev
 ```
 
-On an empty installation, tap **"See the scope of the app using fresh demo data"** on Home to import the starter form pack and generate 3 chapters (2 frozen closed chapters, 1 open chapter), menstrual cycles, dashboard charts, and insights in one click. Developer demo tools in Profile are gated behind `import.meta.env.DEV` or `localStorage.setItem('trinqle_dev_mode', '1')`.
+Use **Start using fresh demo data** in Onboarding (or **Dev Sandbox Previews** in Profile → Settings) to explore multiple closed chapters, open chapter tracking, charts, targets, QOTDs, cycle tracking, and Closing Ceremony safely without affecting real entries.
 
 ---
 
@@ -70,17 +61,17 @@ On an empty installation, tap **"See the scope of the app using fresh demo data"
 | Command | Description |
 |---|---|
 | `npm run dev` | Start Vite dev server (regenerates PWA icons first) |
-| `npm run build` | Run TypeScript typecheck (`tsc`) + production PWA build |
-| `npm run lint` | Run ESLint across all `.ts` / `.tsx` files |
-| `npm test` | Run Vitest unit & integration test suite (zero-emoji check included) |
-| `npm run test:e2e` | Run Playwright mobile viewport (`390x844`) end-to-end tests |
+| `npm run build` | Run TypeScript check (`tsc`) + production PWA build |
+| `npm run lint` | Run ESLint across all `.ts` / `.tsx` files (enforces zero UI->DB leaks, 0 errors & 0 warnings) |
+| `npm test` | Run Vitest unit & integration suite (`vitest run`) |
+| `npm run test:e2e` | Run Playwright mobile viewport (`390x844`) end-to-end suite |
 | `npm run preview` | Preview production `dist/` bundle |
 
 ---
 
 ## Environment Variables (Optional Web Push Only)
 
-Core journaling, dashboards, insights, backups, and offline mode require **zero environment variables**. To enable background Web Push reminders on Vercel:
+Core journaling, dashboards, insights, backups, and offline mode require **zero environment variables**. To enable optional Web Push reminders on Vercel:
 
 ```env
 VAPID_PUBLIC_KEY=          # P-256 public key (base64url)

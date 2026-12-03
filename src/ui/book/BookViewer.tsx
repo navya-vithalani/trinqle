@@ -518,6 +518,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                   chartDataset={chartDataset}
                   reducedMotion={reducedMotion}
                   interactive={mode === 'web'}
+                  isPrintMode={mode === 'print'}
                   onNavigateToPageIndex={jumpToPageIndex}
                 />
               </div>
@@ -538,6 +539,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
+                      isPrintMode={mode === 'print'}
                       onNavigateToPageIndex={jumpToPageIndex}
                     />
                   )}
@@ -560,6 +562,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
+                      isPrintMode={mode === 'print'}
                       onNavigateToPageIndex={jumpToPageIndex}
                     />
                   ) : (

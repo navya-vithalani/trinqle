@@ -141,7 +141,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     return () => {
       cancelled = true
     }
-  }, [chartRepo])
+  }, [chartRepo, bookPickRepo])
 
   const qMap = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions])
 

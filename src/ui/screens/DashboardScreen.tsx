@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { LayoutDashboard, Search, Star, RefreshCw, Bookmark, Compass, Plus } from 'lucide-react'
 import {
   BookPickRepository,
@@ -133,7 +133,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const chartRepo = useMemo(() => new SavedChartRepository(), [])
   const bookPickRepo = useMemo(() => new BookPickRepository(), [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true)
     try {
       const chapterRepo = new ChapterRepository()
@@ -180,11 +180,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [bookPickRepo, chartRepo])
 
   useEffect(() => {
     void loadData()
-  }, [])
+  }, [loadData])
 
   const boundaryMinutes = useMemo(
     () => getDayBoundaryMinutes(windowStart, windowEnd ?? windowEndHour),

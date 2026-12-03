@@ -231,7 +231,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
         setIsLoading(false)
       }
     },
-    [insightRepo, chapterRepo, dayRepo, formRepo, libRepo, loadRunSignatures]
+    [insightRepo, chapterRepo, dayRepo, formRepo, libRepo, bookPickRepo, loadRunSignatures]
   )
 
   useEffect(() => {

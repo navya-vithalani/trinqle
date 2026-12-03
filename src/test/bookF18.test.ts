@@ -19,6 +19,8 @@ import {
 import { createZipArchive, readZipArchiveAsync } from '../core/zip'
 import { getTheme } from '../themes/registry'
 import { BookPageContent } from '../ui/book/BookPageContent'
+import { createCeremonySandboxSession } from '../tools/devSandbox'
+import { db as defaultDb } from '../data/db'
 import type { Chapter, Day } from '../data/types'
 
 async function makeTempDb(name: string): Promise<TrinqleDB> {
@@ -674,4 +676,112 @@ describe('Feature 18: Storybook Exports (HTML, PDF/Print, Chapter ZIP v3)', () =
     expect(html).toContain('Morning Walk')
     expect(html).toContain('Reading Habit')
   })
+
+  it('renders Best & Worst dates, Print top/bottom highlight blocks, Web highlight cards, and HTML click markup', async () => {
+    const bwPage = {
+      id: 'best-worst-left',
+      section: 'best_worst' as const,
+      title: 'Best & worst days',
+      pageNumber: 3,
+      data: {
+        side: 'left' as const,
+        bestWorstPicks: { best: ['2026-10-02'], worst: ['2026-10-04'] },
+        days: [
+          {
+            date: '2026-10-02',
+            title: 'Golden Run',
+            highlights: 'Strong focus and sunshine.',
+            dayRating: 5 as const,
+          },
+          {
+            date: '2026-10-04',
+            title: 'Heavy Fog',
+            highlights: 'Exhausted all afternoon.',
+            dayRating: 1 as const,
+          },
+        ],
+      },
+    }
+
+    const theme = getTheme('cutesy-light')
+    const printMarkup = renderToStaticMarkup(
+      createElement(BookPageContent, {
+        page: bwPage,
+        theme,
+        interactive: false,
+        isPrintMode: true,
+      })
+    )
+    expect(printMarkup).toContain('data-print-bw="good"')
+    expect(printMarkup).toContain('data-print-bw="bad"')
+    expect(printMarkup).toContain('Strong focus and sunshine.')
+    expect(printMarkup).toContain('Exhausted all afternoon.')
+    expect(printMarkup.indexOf('data-print-bw="good"')).toBeLessThan(
+      printMarkup.indexOf('Golden Run')
+    )
+    expect(printMarkup.indexOf('Heavy Fog')).toBeLessThan(
+      printMarkup.indexOf('data-print-bw="bad"')
+    )
+
+    const webMarkup = renderToStaticMarkup(
+      createElement(BookPageContent, {
+        page: bwPage,
+        theme,
+        interactive: true,
+        isPrintMode: false,
+      })
+    )
+    expect(webMarkup).toContain('Golden Run')
+    expect(webMarkup).toContain('Tap highlight')
+    expect(webMarkup).not.toContain('data-print-bw="good"')
+
+    const html = await generateStorybookHtml({
+      chapter: {
+        id: 'ch-bw',
+        startDate: '2026-10-01',
+        plannedEndDate: '2026-10-25',
+        status: 'open',
+        themeId: 'cutesy-light',
+        characterId: 'white-cat',
+        title: 'Curve Test',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      photos: [],
+      assembled: {
+        chapterId: 'ch-bw',
+        title: 'Curve Test',
+        startDate: '2026-10-01',
+        endDate: '2026-10-25',
+        theme,
+        characterId: 'white-cat',
+        innerPageCount: 1,
+        pages: [bwPage],
+      },
+      photoDataUrls: {},
+      dailyEntries: [],
+    })
+    expect(html).toContain('data-bw-card')
+    expect(html).toContain('Strong focus and sunshine.')
+    expect(html).toContain('Exhausted all afternoon.')
+    expect(html).toContain('Tap for highlight')
+  })
+
+  it(
+    'creates and destroys isolated closing-ceremony sandbox sessions without writing defaultDb',
+    async () => {
+      const beforeCount = await defaultDb.chapters.count()
+      const session = await createCeremonySandboxSession()
+      try {
+        expect(session.chapter.status).toBe('open')
+        expect(session.todayLogicalDate > session.chapter.plannedEndDate).toBe(true)
+        expect(await session.db.chapters.count()).toBeGreaterThanOrEqual(3)
+        expect(await defaultDb.chapters.count()).toBe(beforeCount)
+      } finally {
+        await session.destroy()
+      }
+      expect(await defaultDb.chapters.count()).toBe(beforeCount)
+    },
+    20_000
+  )
 })

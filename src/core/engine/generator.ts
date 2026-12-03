@@ -1223,7 +1223,6 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       maxTests: maxTests - testsEvaluated,
     })
     rawCandidates.push(...textOut.candidates)
-    testsEvaluated += textOut.testsCount
   }
 
   // 7.8 Target Meet-Rate Insights (3rd category: Targets vs day of week, outcomes, and habits)
@@ -1239,7 +1238,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
       binaryDrivers,
       dayBoundaryMinutes: options.dayBoundaryMinutes ?? 180,
       discardedSet,
-      maxTests: Math.min(1200, maxTests),
+      maxTests: Math.min(1200, Math.max(200, maxTests - testsEvaluated)),
     })
     rawCandidates.push(...targetOut.candidates)
   }

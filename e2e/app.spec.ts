@@ -910,8 +910,12 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     }
     await expect(ceremony.getByText(/Spread 1 of /i).first()).toBeVisible()
 
-    // Advance one spread -> test "Edit this page" opens Builder & returns
+    // Advance one spread -> toggle Print/Web preview -> test "Edit this page" opens Builder & returns
     await ceremony.getByRole('button', { name: /^Next$/i }).click()
+    await ceremony.getByRole('button', { name: /^Print$/i }).click()
+    await expect(ceremony.getByRole('button', { name: /^Print$/i })).toHaveAttribute('aria-pressed', 'true')
+    await ceremony.getByRole('button', { name: /^Web$/i }).click()
+    await expect(ceremony.getByRole('button', { name: /^Web$/i })).toHaveAttribute('aria-pressed', 'true')
     const editLink = ceremony.getByRole('button', { name: /Edit this page/i })
     if ((await editLink.count()) > 0) {
       await editLink.click()
@@ -929,14 +933,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       await ceremony.getByRole('button', { name: /^Next$/i }).click()
     }
 
-    // Enter Name + Opening Line (if legacy) + Closing Line -> Freeze
+    // Enter Name + Closing Line (opening line input must NOT appear on closing ceremony seal step) -> Freeze
+    await expect(ceremony.getByPlaceholder('What you expected from this chapter...')).toHaveCount(0)
     const nameInput = ceremony.getByPlaceholder('Your name...')
     if ((await nameInput.count()) > 0) {
       await nameInput.fill('Navya')
-    }
-    const opInput = ceremony.getByPlaceholder('What you expected from this chapter...')
-    if ((await opInput.count()) > 0) {
-      await opInput.fill('Start steady habits.')
     }
     await ceremony.getByPlaceholder('How it felt looking back...').fill('Felt grounded every week.')
     await ceremony.getByRole('button', { name: /Freeze Chapter/i }).click()
@@ -1143,8 +1144,24 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(terms.getByText(/not medical advice/i)).toBeVisible()
     await terms.getByRole('button', { name: /^Done$/i }).click()
 
+    // Settings -> Temp Dev Sandbox Previews (Onboarding & Closing Ceremony leave live data untouched)
+    await page.getByRole('button', { name: /Preview Onboarding/i }).click()
+    const obSandbox = page.getByRole('dialog', { name: 'Trinqle onboarding' })
+    await expect(obSandbox.getByText(/Sandbox Onboarding Preview/i)).toBeVisible()
+    await obSandbox.getByRole('button', { name: /Exit Sandbox/i }).click()
+    await expect(obSandbox).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Preview Closing Ceremony/i }).click()
+    const ccSandbox = page.getByRole('dialog', { name: 'Chapter closing ceremony' })
+    await expect(ccSandbox.getByText(/Sandbox Demo Mode/i)).toBeVisible({ timeout: 20_000 })
+    await ccSandbox.getByRole('button', { name: /Exit Sandbox/i }).click()
+    await expect(ccSandbox).toHaveCount(0)
+
     // Profile -> Backup & Data Export: Schedule selector, Auto-snapshots status, and Export my writing ZIP
     await page.getByRole('button', { name: /^Back$/i }).click()
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await expect(page.getByText('Fresh Horizon')).toBeVisible()
+    await page.getByRole('button', { name: 'Profile' }).click()
     await expect(page.getByText(/Auto snapshots:/i)).toBeVisible()
     await page.getByLabel('Backup schedule').selectOption('monthly')
     await expect(page.getByText(/Backup reminder set to monthly/i)).toBeVisible()

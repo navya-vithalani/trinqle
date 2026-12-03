@@ -48,3 +48,19 @@ Recent work completed across Trinqle v2:
   - Added `maybeCreateWeeklySnapshot` rotating up to `MAX_WEEKLY_SNAPSHOTS` (3) automatic weekly snapshots cleanly alongside pre-destructive safety snapshots, triggered on boot and surfaced in `BackupDataCard`.
 - **Markdown Export ("Export my writing")** (`src/core/markdownExport.ts`, `src/ui/profile/BackupDataCard.tsx`):
   - Generates a `.zip` archive containing one `.md` file per chapter (title, summary, opening/closing lines, reflections, chronological entries, ratings, highlights, readable form answers, and QOTDs).
+
+## 6. Feature 24 & Final Polish (v2.0.0)
+- **Closing Ceremony Refinements (`src/ui/screens/ChapterGate.tsx`):**
+  - Removed the legacy missing opening-line input from the Closing Ceremony final seal step (`closing_quote`) while retaining the new chapter's opening-line setup in the final step.
+  - Added an interactive **Web vs Print** layout toggle directly inside the Closing Ceremony Storybook read-through spread bar.
+- **Best & Worst Days Date + Highlight Reveal (`src/data/types.ts`, `src/core/freeze.ts`, `src/core/book.ts`, `src/ui/book/BookVisualSections.tsx`, `src/core/bookHtmlExport.ts`):**
+  - Included formatted dates on all Best/Worst timeline cards across React viewer, Print/PDF sheets, and standalone HTML export.
+  - Enabled clicking Best/Worst cards in **Web mode** and offline HTML export to expand their full highlight inline.
+  - Configured **Print / PDF mode** to display selected Best days' highlights grouped at the top of the page and Tough days' highlights grouped at the bottom.
+- **Temporary Dev Sandbox Previews (`src/tools/devSandbox.ts`, `src/ui/settings/DevSandboxCard.tsx`, `src/ui/onboarding/OnboardingModal.tsx`, `src/ui/screens/SettingsScreen.tsx`):**
+  - Added a temporary **Dev Sandbox Previews** section at the bottom of Settings to launch dry-run **Preview Onboarding** and demo-backed **Preview Closing Ceremony** inside an isolated temporary IndexedDB (`destroy`ed on exit) without modifying live user data.
+- **Code Cleanup, Lint Zero-Warning Pass, File Splits & Demo Enrichment:**
+  - Deleted unused `STOPGAP` archive views (`ArchiveHomeScreen.tsx`, `FrozenDashboardView.tsx`), split pure `TimeRange` helpers (`src/core/timeRange.ts`), and resolved all 22 ESLint warnings (0 errors, 0 warnings).
+  - Split oversized modules (`src/core/book.ts` -> `bookPicks.ts` + `bookPagination.ts`; `src/ui/book/BookPageContent.tsx` -> `BookVisualSections.tsx`; `src/ui/screens/CycleScreen.tsx` -> `CyclePastPeriodsCard.tsx` + `CycleModals.tsx`).
+  - Enriched `src/tools/demoData.ts` with non-cover labeled chapter photos, multiple charts per chapter, and distinct `chapter2` vs `chapter1` form snapshots so every Storybook page renders rich real content.
+  - Rewrote `README.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/design.md`, and `docs/code-map.md` for `2.0.0` (`package.json` bumped to `2.0.0`), and marked `docs/v2-plan.md` archived/superseded.

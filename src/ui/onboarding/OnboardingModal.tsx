@@ -37,9 +37,11 @@ import { CharacterStage } from '../components/CharacterStage'
 interface OnboardingModalProps {
   isOpen: boolean
   guideOnly?: boolean
+  sandboxMode?: boolean
   initialSettings: AppSettings
   onCompleted: () => void
   onCloseGuide?: () => void
+  onSandboxClose?: () => void
   onOpenIconGuide?: () => void
   onOpenTermsPrivacy?: () => void
 }
@@ -134,9 +136,11 @@ function detectInstallHint(): { show: boolean; isIos: boolean; message: string }
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   guideOnly = false,
+  sandboxMode = false,
   initialSettings,
   onCompleted,
   onCloseGuide,
+  onSandboxClose,
   onOpenIconGuide,
   onOpenTermsPrivacy,
 }) => {
@@ -222,6 +226,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   const handleSeedDemoFromOnboarding = async () => {
+    if (sandboxMode) {
+      onSandboxClose?.()
+      onCompleted()
+      return
+    }
     setBusy(true)
     setErrorMsg(null)
     try {
@@ -236,6 +245,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   const handleFinishSetup = async () => {
+    if (sandboxMode) {
+      onSandboxClose?.()
+      onCompleted()
+      return
+    }
     if (busy) return
     setBusy(true)
     setErrorMsg(null)
@@ -310,6 +324,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       aria-label={guideOnly ? 'Welcome guide' : 'Trinqle onboarding'}
     >
       <div className="w-full max-w-[440px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        {sandboxMode && (
+          <div className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+            <span>Sandbox Onboarding Preview · Nothing saved</span>
+            <button
+              type="button"
+              onClick={() => onSandboxClose?.()}
+              className="px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-extrabold shrink-0"
+            >
+              Exit Sandbox
+            </button>
+          </div>
+        )}
         {/* Top bar */}
         <header className="px-4 py-3 border-b border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -821,7 +847,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Footer controls */}
         <footer className="px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2 shrink-0">
-          {!guideOnly ? (
+          {!guideOnly && !sandboxMode ? (
             <>
               <input
                 ref={fileInputRef}
