@@ -112,6 +112,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
             {modules.cycle && !form.isReadOnly && !lockedClosed && (
               <button
                 type="button"
+                data-icon-id="cycle_quick_log"
                 aria-label="Log cycle or period"
                 title="Log cycle or period"
                 onClick={() => {
@@ -130,6 +131,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
 
             <button
               type="button"
+              data-icon-id="modal_close"
               onClick={onClose}
               aria-label="Close form"
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] active:scale-95"

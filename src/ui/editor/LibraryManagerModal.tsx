@@ -114,6 +114,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
+            aria-label="Close library manager"
             onClick={onClose}
             className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/50 active:scale-95"
           >
@@ -281,6 +283,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                         />
                         <button
                           type="button"
+                          data-icon-id="form_add_section"
+                          aria-label="Save item name"
                           onClick={() => handleRenameItem(item.id)}
                           className="p-1 rounded bg-[var(--color-accent)] text-white"
                         >
@@ -288,6 +292,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-icon-id="form_cancel_action"
+                          aria-label="Cancel rename"
                           onClick={() => setEditingItemId(null)}
                           className="p-1 text-[var(--color-ink-soft)]"
                         >
@@ -305,6 +311,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                         {/* Merge */}
                         <button
                           type="button"
+                          data-icon-id="library_merge_item"
+                          aria-label={`Merge ${item.name}`}
                           onClick={() => {
                             setMergingSourceItem(item)
                             setMergeTargetItemId('')
@@ -317,6 +325,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                         {/* Edit Rename */}
                         <button
                           type="button"
+                          data-icon-id="qotd_edit"
+                          aria-label={`Rename ${item.name}`}
                           onClick={() => {
                             setEditingItemId(item.id)
                             setEditingItemName(item.name)
@@ -329,6 +339,8 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                         {/* Retire */}
                         <button
                           type="button"
+                          data-icon-id="form_delete_item"
+                          aria-label={`Retire ${item.name}`}
                           onClick={() => handleRetireItem(item.id)}
                           className="p-1 text-[var(--color-ink-soft)] hover:text-rose-600 active:scale-90"
                           title="Retire item"

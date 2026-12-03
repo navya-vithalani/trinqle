@@ -147,6 +147,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
             aria-label="Close period popup"
             className="p-1.5 rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-bg)] transition-colors"

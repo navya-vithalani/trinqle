@@ -66,6 +66,8 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
             </label>
             <button
               type="button"
+              data-icon-id="modal_close"
+              aria-label="Close sticker picker"
               onClick={onClose}
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)]"
             >

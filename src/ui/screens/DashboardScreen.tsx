@@ -760,6 +760,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {onOpenExplore && (
         <button
           type="button"
+          data-icon-id="home_explore_open"
           onClick={() => onOpenExplore()}
           aria-label="Open Explore"
           title="Open Explore"

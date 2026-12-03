@@ -66,6 +66,8 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
               </div>
               <button
                 type="button"
+                data-icon-id="modal_close"
+                aria-label="Close browse modal"
                 onClick={() => setIsBrowseModalOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/50 active:scale-90"
               >

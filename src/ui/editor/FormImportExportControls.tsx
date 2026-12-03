@@ -110,6 +110,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
         />
         <button
           type="button"
+          data-icon-id="form_import_pack"
           onClick={() => fileInputRef.current?.click()}
           aria-label="Import form pack"
           title="Import form pack"
@@ -119,6 +120,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
         </button>
         <button
           type="button"
+          data-icon-id="form_export_pack"
           onClick={handleExport}
           aria-label="Export form pack"
           title="Export form pack"
@@ -137,6 +139,8 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
               </h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
+                aria-label="Close import modal"
                 onClick={() => {
                   setLoadedPack(null)
                   setPreview(null)

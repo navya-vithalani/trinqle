@@ -19,6 +19,7 @@ import {
   QotdRepository,
 } from '../../data/repositories'
 import type { ChapterFrozen, ChapterPhoto } from '../../data/types'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   assembleBookFromFrozen,
   assembleBookFromLive,
@@ -308,6 +309,24 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     [turnTick, viewIndex, views]
   )
 
+  const jumpToPageIndex = useCallback(
+    (pageIndex: number) => {
+      if (!assembled) return
+      const targetPage = assembled.pages[pageIndex]
+      if (!targetPage) return
+      const slotIdx = views.findIndex(
+        (v) =>
+          v.single?.id === targetPage.id ||
+          v.left?.id === targetPage.id ||
+          v.right?.id === targetPage.id
+      )
+      if (slotIdx >= 0) {
+        goToView(slotIdx)
+      }
+    },
+    [assembled, goToView, views]
+  )
+
   // Keyboard navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -412,8 +431,9 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           {frozen && (
             <button
               type="button"
+              data-icon-id="book_export"
               onClick={() => setExportOpen((prev) => !prev)}
-              aria-label="Export storybook"
+              aria-label={getIconAriaLabel('book_export')}
               aria-expanded={exportOpen}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
             >
@@ -423,6 +443,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 
           <button
             type="button"
+            data-icon-id="book_fullscreen"
             onClick={() => void handleToggleFullscreenLandscape()}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
@@ -462,9 +483,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
         {/* Left & Right edge flip buttons */}
         <button
           type="button"
+          data-icon-id="book_prev_page"
           disabled={viewIndex <= 0}
           onClick={() => goToView(viewIndex - 1)}
-          aria-label="Previous page"
+          aria-label={getIconAriaLabel('book_prev_page')}
           className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 mr-2 shrink-0 transition-colors"
         >
           <ChevronLeft size={18} />
@@ -496,6 +518,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                   chartDataset={chartDataset}
                   reducedMotion={reducedMotion}
                   interactive={mode === 'web'}
+                  onNavigateToPageIndex={jumpToPageIndex}
                 />
               </div>
             ) : (
@@ -515,6 +538,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
+                      onNavigateToPageIndex={jumpToPageIndex}
                     />
                   )}
                   <div
@@ -536,6 +560,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                       chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
+                      onNavigateToPageIndex={jumpToPageIndex}
                     />
                   ) : (
                     <div
@@ -603,9 +628,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 
         <button
           type="button"
+          data-icon-id="book_next_page"
           disabled={viewIndex >= views.length - 1}
           onClick={() => goToView(viewIndex + 1)}
-          aria-label="Next page"
+          aria-label={getIconAriaLabel('book_next_page')}
           className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 ml-2 shrink-0 transition-colors"
         >
           <ChevronRight size={18} />
@@ -616,9 +642,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       <footer className="px-4 py-3 bg-black/55 backdrop-blur-md border-t border-white/10 flex items-center gap-3 shrink-0">
         <button
           type="button"
+          data-icon-id="book_prev_spread"
           disabled={viewIndex <= 0}
           onClick={() => goToView(viewIndex - 1)}
-          aria-label="Prev spread"
+          aria-label={getIconAriaLabel('book_prev_spread')}
           className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-25"
         >
           <ChevronLeft size={16} />
@@ -640,9 +667,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 
         <button
           type="button"
+          data-icon-id="book_next_spread"
           disabled={viewIndex >= views.length - 1}
           onClick={() => goToView(viewIndex + 1)}
-          aria-label="Next spread"
+          aria-label={getIconAriaLabel('book_next_spread')}
           className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-25"
         >
           <ChevronRight size={16} />

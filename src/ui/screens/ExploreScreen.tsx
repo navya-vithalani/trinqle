@@ -568,6 +568,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 return (
                   <button
                     type="button"
+                    data-icon-id="chart_add_to_book"
                     disabled={!compiledModel || !openChapter}
                     aria-label={isOnBook ? 'Added to book' : 'Add chart to book'}
                     title={isOnBook ? 'Added to book' : 'Add to book'}

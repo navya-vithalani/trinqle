@@ -137,6 +137,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Visual Theme</h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 aria-label="Close theme picker"
                 onClick={() => setThemeModalOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
@@ -223,6 +224,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Companion</h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 aria-label="Close companion picker"
                 onClick={() => setCharModalOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"

@@ -1,10 +1,9 @@
-import type { BookRenderedPage, BookTextChunk } from './book'
+import type { BookRenderedPage, BookTextChunk, BookTocEntry } from './book'
 import { compileChartSpec, type ChartDatasetInput, type CompiledChartModel } from './charts/compiler'
 import { loadChapterExportPayload, type ChapterExportPayload } from './bookChapterData'
 import { buildEmbeddedThemeFontCss } from './exportFonts'
 import { formatDateForUser } from './settings'
 import type {
-  BookOverviewStatKey,
   ChapterFrozen,
   ChapterPhoto,
   DayRating,
@@ -12,6 +11,7 @@ import type {
   FrozenDayIdentifierStrip,
   FrozenDayLine,
   FrozenFormDiffItem,
+  FrozenTargetStat,
   Insight,
 } from '../data/types'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
@@ -20,7 +20,7 @@ interface OverviewPageData {
   summary?: string
   daysPerRating: Record<DayRating, number>
   overviewStats: ChapterFrozen['overviewStats']
-  selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
+  tocEntries?: BookTocEntry[]
 }
 
 function renderChunksHtml(chunks: BookTextChunk[]): string {
@@ -224,8 +224,19 @@ function renderBookPageInner(
 ): string {
   const { theme } = payload.assembled
   const skin = theme.book
-  const accent = theme.tokens.color.accent
-  const accent2 = theme.tokens.color.accent2
+  const c = theme.tokens.color
+  const accent = c.accent
+  const accent2 = c.accent2
+  const palette = [
+    c.chart1 || accent,
+    c.chart2 || accent2,
+    c.chart3 || accent,
+    c.chart4 || accent2,
+    c.chart5 || accent,
+    c.chart6 || accent2,
+    c.chart7 || accent,
+    c.chart8 || accent2,
+  ]
   const coverGrad = skin?.coverGradients
     ? `linear-gradient(135deg, ${skin.coverGradients[0]}, ${skin.coverGradients[1]})`
     : accent
@@ -304,6 +315,7 @@ function renderBookPageInner(
   }
 
   let bodyHtml = ''
+  const statNote = (page.data as { statNote?: string } | undefined)?.statNote
 
   if (page.section === 'overview') {
     const d = page.data as OverviewPageData
@@ -319,17 +331,19 @@ function renderBookPageInner(
         )}"></span></span><span>${count}d</span></div>`
       })
       .join('')
-    const statsHtml = (d.selectedOverviewStats || [])
-      .map(
-        (st) =>
-          `<div class="stat-card"><span class="stat-val">${escapeHtml(st.value)}</span><span class="stat-lbl">${escapeHtml(
-            st.label
-          )}</span></div>`
-      )
-      .join('')
+    const tocHtml = (d.tocEntries || []).length
+      ? `<div class="toc-box"><p class="panel-title">Contents</p>${(d.tocEntries || [])
+          .map(
+            (t) => `<button type="button" class="toc-link" data-toc-page="${t.pageIndex}">
+              <span>${escapeHtml(t.label)}</span>
+              <span class="toc-page-num">p. ${t.pageNumber}</span>
+            </button>`
+          )
+          .join('')}</div>`
+      : ''
     bodyHtml = `${d.summary ? `<p class="muted small">${escapeHtml(d.summary)}</p>` : ''}
-      <div class="stat-grid">${statsHtml}</div>
-      <div class="panel-box"><p class="panel-title">Mood &amp; Day Ratings</p>${ratingsHtml}</div>`
+      <div class="panel-box"><p class="panel-title">Mood &amp; Day Ratings</p>${ratingsHtml}</div>
+      ${tocHtml}`
   } else if (page.section === 'day_strip') {
     const { dayStrip = [] } = page.data as { dayStrip?: FrozenDayIdentifierStrip[] }
     bodyHtml = `<div class="strip-grid">${dayStrip
@@ -403,24 +417,66 @@ function renderBookPageInner(
       .join('')
   } else if (page.section === 'day_lines') {
     const { dayLines = [] } = page.data as { dayLines?: FrozenDayLine[] }
-    bodyHtml = `<div class="daylines-list">${dayLines
+    const legendItems: Array<{ label: string; color: string }> = []
+    const seenLegend = new Set<string>()
+    dayLines.forEach((row) => {
+      row.sessions.forEach((s, idx) => {
+        const qLabel = s.questionLabel || s.label
+        if (!seenLegend.has(qLabel)) {
+          seenLegend.add(qLabel)
+          legendItems.push({
+            label: qLabel,
+            color: palette[(s.colorIndex ?? idx) % palette.length],
+          })
+        }
+      })
+    })
+    const legendHtml = legendItems.length
+      ? `<div class="dayline-legend">${legendItems
+          .map(
+            (it) =>
+              `<span class="legend-chip"><span class="swatch-dot" style="background:${escapeHtml(
+                it.color
+              )}"></span>${escapeHtml(it.label)}</span>`
+          )
+          .join('')}</div>`
+      : ''
+    bodyHtml = `${legendHtml}<div class="daylines-list">${dayLines
       .map(
         (row) => `<div class="dayline-row">
         <span class="dayline-date">${escapeHtml(
           formatDateForUser(row.date, { includeYear: false })
         )}</span>
         <span class="dayline-bar">${row.sessions
-          .map((s) => {
+          .map((s, idx) => {
             const left = Math.max(0, Math.min(97, (s.startMinutes / 1440) * 100))
             const width = Math.max(
               4,
               Math.min(100 - left, ((s.endMinutes - s.startMinutes) / 1440) * 100)
             )
+            const fill = palette[(s.colorIndex ?? idx) % palette.length]
+            const qLabel = s.questionLabel || s.label
             return `<span class="dayline-seg" title="${escapeHtml(
-              s.label
-            )}" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;background:${escapeHtml(accent)}"></span>`
+              qLabel
+            )}" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;background:${escapeHtml(fill)}"></span>`
           })
           .join('')}</span>
+      </div>`
+      )
+      .join('')}</div>`
+  } else if (page.section === 'targets') {
+    const { targets = [] } = page.data as { targets?: FrozenTargetStat[] }
+    bodyHtml = `<div class="targets-list">${targets
+      .map(
+        (tg) => `<div class="target-card">
+        <div class="target-head">
+          <span class="target-title">${escapeHtml(tg.questionLabel || tg.label)}</span>
+          <span class="target-pct">${tg.hitRatePct}%</span>
+        </div>
+        <div class="bar-track"><span class="bar-fill" style="width:${tg.hitRatePct}%;background:${escapeHtml(
+          accent
+        )}"></span></div>
+        <div class="target-meta">${escapeHtml(tg.targetLabel || tg.label)} &middot; ${tg.hits} / ${tg.totalDays} days</div>
       </div>`
       )
       .join('')}</div>`
@@ -474,7 +530,9 @@ function renderBookPageInner(
       <h2>${escapeHtml(page.title)}</h2>
       ${page.pageNumber !== null ? `<span class="page-num">${page.pageNumber}</span>` : ''}
     </header>
-    <div class="sheet-body">${bodyHtml}</div>
+    <div class="sheet-body">${
+      statNote ? `<p class="stat-note">${escapeHtml(statNote)}</p>` : ''
+    }${bodyHtml}</div>
   </article>`
 }
 
@@ -503,8 +561,48 @@ body {
   font-family: var(--font-body);
   display: flex;
   flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
 }
+.bg-fx {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  --mx: 0px;
+  --my: 0px;
+}
+.bg-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(52px);
+  opacity: 0.24;
+  transition: transform 0.25s ease-out;
+}
+.bg-orb-1 {
+  width: 380px;
+  height: 380px;
+  top: -90px;
+  left: -60px;
+  background: radial-gradient(circle, var(--accent), transparent 72%);
+  transform: translate3d(var(--mx), var(--my), 0);
+  animation: orbFloatA 16s ease-in-out infinite alternate;
+}
+.bg-orb-2 {
+  width: 420px;
+  height: 420px;
+  bottom: -110px;
+  right: -70px;
+  background: radial-gradient(circle, var(--accent2), transparent 72%);
+  transform: translate3d(calc(var(--mx) * -1), calc(var(--my) * -1), 0);
+  animation: orbFloatB 19s ease-in-out infinite alternate;
+}
+@keyframes orbFloatA { 0% { margin-top: 0; margin-left: 0; } 100% { margin-top: 34px; margin-left: 44px; } }
+@keyframes orbFloatB { 0% { margin-bottom: 0; margin-right: 0; } 100% { margin-bottom: 36px; margin-right: 40px; } }
 .topbar {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -522,7 +620,7 @@ body {
   background: transparent; color: var(--ink-soft); cursor: pointer; font-family: inherit;
 }
 .view-btn.active { background: var(--accent); color: #fff; }
-.stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 12px 26px; gap: 14px; }
+.stage { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 12px 26px; gap: 14px; }
 .hidden { display: none !important; }
 .spread-wrap { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 820px; perspective: 1800px; }
 .nav-arrow {
@@ -531,13 +629,52 @@ body {
 }
 .nav-arrow:disabled { opacity: 0.3; cursor: default; }
 .book-frame {
+  position: relative;
   display: flex; border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.28);
   border: 2px solid var(--line); background: var(--surface); transform-style: preserve-3d;
 }
-.book-frame.flip-next { animation: leafNext 0.36s ease; }
-.book-frame.flip-prev { animation: leafPrev 0.36s ease; }
-@keyframes leafNext { 0% { transform: rotateY(10deg) scale(0.985); } 100% { transform: rotateY(0); } }
-@keyframes leafPrev { 0% { transform: rotateY(-10deg) scale(0.985); } 100% { transform: rotateY(0); } }
+.turn-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  left: 50%;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 6;
+  background: linear-gradient(90deg, rgba(0,0,0,0.16), var(--surface) 18%, var(--bg) 92%, rgba(0,0,0,0.08));
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  backface-visibility: hidden;
+  transform-origin: left center;
+}
+.turn-leaf.turn-next {
+  left: 50%;
+  width: 50%;
+  transform-origin: left center;
+  animation: pageTurnNext 0.38s cubic-bezier(0.22, 0.8, 0.32, 1);
+}
+.turn-leaf.turn-prev {
+  left: 0;
+  width: 50%;
+  transform-origin: right center;
+  background: linear-gradient(-90deg, rgba(0,0,0,0.16), var(--surface) 18%, var(--bg) 92%, rgba(0,0,0,0.08));
+  animation: pageTurnPrev 0.38s cubic-bezier(0.22, 0.8, 0.32, 1);
+}
+.turn-leaf.single-slot { left: 0; width: 100%; transform-origin: left center; }
+@keyframes pageTurnNext {
+  0% { opacity: 0.92; transform: rotateY(0deg); }
+  50% { opacity: 0.95; transform: rotateY(-90deg); }
+  100% { opacity: 0; transform: rotateY(-180deg); }
+}
+@keyframes pageTurnPrev {
+  0% { opacity: 0.92; transform: rotateY(0deg); }
+  50% { opacity: 0.95; transform: rotateY(90deg); }
+  100% { opacity: 0; transform: rotateY(180deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg-orb { animation: none; transform: none !important; }
+  .turn-leaf { animation: none !important; display: none; }
+}
 .book-slot { width: 320px; height: 455px; overflow: hidden; position: relative; }
 .book-slot + .book-slot { border-left: 2px solid rgba(0,0,0,0.16); }
 .book-sheet { width: 100%; height: 100%; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
@@ -560,7 +697,23 @@ body {
 .stat-card { border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 9px; background: var(--bg); }
 .stat-val { display: block; font-size: 15px; font-weight: 800; color: var(--accent); }
 .stat-lbl { display: block; font-size: 10px; color: var(--ink-soft); }
-.panel-box, .entry-card, .chart-card { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; background: rgba(255,255,255,0.45); }
+.panel-box, .entry-card, .chart-card, .target-card, .toc-box { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; background: rgba(255,255,255,0.45); }
+.stat-note { margin: 0; padding: 5px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; color: var(--accent); border: 1px solid var(--line); background: var(--bg); align-self: flex-start; }
+.toc-box { display: flex; flex-direction: column; gap: 3px; }
+.toc-link {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0;
+  border-radius: 8px; padding: 5px 7px; font-size: 11px; font-weight: 700; text-align: left;
+  background: transparent; color: var(--ink); cursor: pointer; font-family: inherit;
+}
+.toc-link:hover { background: var(--bg); color: var(--accent); }
+.toc-page-num { font-size: 10px; color: var(--ink-soft); font-weight: 700; }
+.targets-list { display: flex; flex-direction: column; gap: 7px; }
+.target-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.target-title { font-size: 11px; font-weight: 800; }
+.target-pct { font-size: 11px; font-weight: 800; color: var(--accent); }
+.target-meta { font-size: 10px; color: var(--ink-soft); margin-top: 4px; }
+.dayline-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.legend-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
 .panel-title { margin: 0 0 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
 .rating-row { display: grid; grid-template-columns: 48px 1fr 28px; align-items: center; gap: 6px; font-size: 10px; margin: 4px 0; }
 .rating-track { height: 7px; border-radius: 999px; background: rgba(0,0,0,0.1); overflow: hidden; }
@@ -645,9 +798,22 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 
   const pageHtmlList = assembled.pages.map((p) => renderBookPageInner(p, payload, chartDataset))
 
+  const c = assembled.theme.tokens.color
+  const palette = [
+    c.chart1 || c.accent,
+    c.chart2 || c.accent2,
+    c.chart3 || c.accent,
+    c.chart4 || c.accent2,
+    c.chart5 || c.accent,
+    c.chart6 || c.accent2,
+    c.chart7 || c.accent,
+    c.chart8 || c.accent2,
+  ]
+
   const bootstrapData = serializeForInlineScript({
     pages: pageHtmlList,
     dailyEntries,
+    palette,
   })
 
   return `<!doctype html>
@@ -659,6 +825,10 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 <style>${css}</style>
 </head>
 <body>
+  <div id="bgFX" class="bg-fx" aria-hidden="true">
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+  </div>
   <header class="topbar">
     <div>
       <h1 class="brand-title">${escapeHtml(assembled.title)}</h1>
@@ -679,6 +849,7 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
         <div id="bookFrame" class="book-frame">
           <div id="slotLeft" class="book-slot"></div>
           <div id="slotRight" class="book-slot hide-mobile"></div>
+          <div id="turnLeaf" class="turn-leaf" aria-hidden="true"></div>
         </div>
         <button type="button" id="nextBookBtn" class="nav-arrow" aria-label="Next page">&rsaquo;</button>
       </div>
@@ -707,16 +878,19 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
   var DATA = ${bootstrapData};
   var pages = DATA.pages || [];
   var entries = DATA.dailyEntries || [];
+  var palette = DATA.palette && DATA.palette.length ? DATA.palette : ['var(--accent)'];
   var mode = 'book';
   var bookIdx = 0;
   var dayIdx = 0;
 
+  var bgFx = document.getElementById('bgFX');
   var bookView = document.getElementById('bookView');
   var dailyView = document.getElementById('dailyView');
   var modeBtns = document.querySelectorAll('[data-mode-btn]');
   var bookFrame = document.getElementById('bookFrame');
   var slotLeft = document.getElementById('slotLeft');
   var slotRight = document.getElementById('slotRight');
+  var turnLeaf = document.getElementById('turnLeaf');
   var prevBookBtn = document.getElementById('prevBookBtn');
   var nextBookBtn = document.getElementById('nextBookBtn');
   var bookSlider = document.getElementById('bookSlider');
@@ -742,19 +916,50 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 
   function getSlots() {
     if (!isDesktopSpread()) {
-      return pages.map(function(p, idx) { return { left: p, right: null, label: (idx + 1) + ' / ' + pages.length }; });
+      return pages.map(function(p, idx) {
+        return { left: p, right: null, startIdx: idx, endIdx: idx, label: (idx + 1) + ' / ' + pages.length };
+      });
     }
     var slots = [];
-    if (pages.length > 0) slots.push({ left: pages[0], right: null, label: 'Cover' });
+    if (pages.length > 0) slots.push({ left: pages[0], right: null, startIdx: 0, endIdx: 0, label: 'Cover' });
     for (var i = 1; i < pages.length - 1; i += 2) {
       var rightPage = i + 1 < pages.length - 1 ? pages[i + 1] : null;
-      slots.push({ left: pages[i], right: rightPage, label: 'Pages ' + i + (rightPage ? '-' + (i + 1) : '') });
+      slots.push({
+        left: pages[i],
+        right: rightPage,
+        startIdx: i,
+        endIdx: rightPage ? i + 1 : i,
+        label: 'Pages ' + i + (rightPage ? '-' + (i + 1) : '')
+      });
     }
-    if (pages.length > 1) slots.push({ left: pages[pages.length - 1], right: null, label: 'Back cover' });
+    if (pages.length > 1) {
+      var last = pages.length - 1;
+      slots.push({ left: pages[last], right: null, startIdx: last, endIdx: last, label: 'Back cover' });
+    }
     return slots;
   }
 
+  function jumpToPageIndex(pageIdx) {
+    var slots = getSlots();
+    for (var s = 0; s < slots.length; s++) {
+      if (pageIdx >= slots[s].startIdx && pageIdx <= slots[s].endIdx) {
+        if (s !== bookIdx) {
+          var dir = s > bookIdx ? 'next' : 'prev';
+          bookIdx = s;
+          renderBook(dir);
+        }
+        return;
+      }
+    }
+  }
+
   function wirePageInteractions(root) {
+    root.querySelectorAll('[data-toc-page]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var targetIdx = Number(btn.getAttribute('data-toc-page') || '0');
+        jumpToPageIndex(targetIdx);
+      });
+    });
     root.querySelectorAll('.mascot-stage').forEach(function(m) {
       m.addEventListener('click', function() {
         m.classList.add('pop');
@@ -794,9 +999,12 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
       slotRight.innerHTML = '';
     }
     wirePageInteractions(bookFrame);
-    bookFrame.classList.remove('flip-next', 'flip-prev');
-    if (dir === 'next') { void bookFrame.offsetWidth; bookFrame.classList.add('flip-next'); }
-    if (dir === 'prev') { void bookFrame.offsetWidth; bookFrame.classList.add('flip-prev'); }
+    if (turnLeaf) {
+      turnLeaf.classList.remove('turn-next', 'turn-prev', 'single-slot');
+      if (!slot.right || !isDesktopSpread()) turnLeaf.classList.add('single-slot');
+      if (dir === 'next') { void turnLeaf.offsetWidth; turnLeaf.classList.add('turn-next'); }
+      if (dir === 'prev') { void turnLeaf.offsetWidth; turnLeaf.classList.add('turn-prev'); }
+    }
     bookSlider.max = String(Math.max(0, slots.length - 1));
     bookSlider.value = String(bookIdx);
     bookCounter.textContent = (bookIdx + 1) + ' / ' + slots.length;
@@ -852,13 +1060,21 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 
     if (entry.dayLines && entry.dayLines.length > 0) {
       html += '<div class="rv-block"><p class="rv-block-title">Day Line</p>';
-      html += entry.dayLines.map(function(dl) {
+      html += '<div class="dayline-bar" style="height:14px;margin-bottom:6px;">';
+      html += entry.dayLines.map(function(dl, idx) {
         var left = Math.max(0, Math.min(97, (dl.startMinutes / 1440) * 100));
         var width = Math.max(4, Math.min(100 - left, ((dl.endMinutes - dl.startMinutes) / 1440) * 100));
-        return '<div style="margin:6px 0;"><div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:3px;"><span>' + esc(dl.label) + '</span><span class="muted">' + esc(dl.rangeLabel) + '</span></div>' +
-          '<div class="dayline-bar"><span class="dayline-seg" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%;background:var(--accent)"></span></div></div>';
+        var fill = palette[(dl.colorIndex != null ? dl.colorIndex : idx) % palette.length];
+        var qLabel = dl.questionLabel || dl.label;
+        return '<span class="dayline-seg" title="' + esc(qLabel + ' · ' + dl.rangeLabel) + '" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%;background:' + esc(fill) + '"></span>';
       }).join('');
-      html += '</div>';
+      html += '</div><div class="dayline-legend">';
+      html += entry.dayLines.map(function(dl, idx) {
+        var fill = palette[(dl.colorIndex != null ? dl.colorIndex : idx) % palette.length];
+        var qLabel = dl.questionLabel || dl.label;
+        return '<span class="legend-chip"><span class="swatch-dot" style="background:' + esc(fill) + '"></span>' + esc(qLabel) + ' <span class="muted">(' + esc(dl.rangeLabel) + ')</span></span>';
+      }).join('');
+      html += '</div></div>';
     }
 
     (entry.sections || []).forEach(function(sec) {
@@ -946,6 +1162,14 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
       else if (mode === 'daily') { dayIdx--; renderDailyCarousel(); }
     }
   });
+
+  window.addEventListener('pointermove', function(e) {
+    if (!bgFx) return;
+    var xRatio = (e.clientX / (window.innerWidth || 1)) - 0.5;
+    var yRatio = (e.clientY / (window.innerHeight || 1)) - 0.5;
+    bgFx.style.setProperty('--mx', (xRatio * 38).toFixed(1) + 'px');
+    bgFx.style.setProperty('--my', (yRatio * 34).toFixed(1) + 'px');
+  }, { passive: true });
 
   window.addEventListener('resize', function() { if (mode === 'book') renderBook(); });
   renderBook();

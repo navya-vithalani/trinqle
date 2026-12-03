@@ -1,6 +1,7 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { isDevToolsEnabled } from '../../core/devFlag'
+import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
 import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
@@ -11,6 +12,9 @@ import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
+import { OnboardingModal } from '../onboarding/OnboardingModal'
+import { IconGuideModal } from './IconGuideModal'
+import { TermsPrivacyModal } from './TermsPrivacyModal'
 
 interface SettingsScreenProps {
   onBack: () => void
@@ -22,6 +26,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onSettingsChanged,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [settingsSnapshot, setSettingsSnapshot] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
+  const [isGuideOpen, setIsGuideOpen] = useState(false)
+  const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
+  const [isTermsOpen, setIsTermsOpen] = useState(false)
+
+  useEffect(() => {
+    void loadAppSettings().then(setSettingsSnapshot).catch(() => {})
+  }, [])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -62,7 +74,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
           <PrivacySettingsCard showToast={showToast} />
-          <AboutPrivacyCard />
+          <AboutPrivacyCard
+            onOpenGuide={() => setIsGuideOpen(true)}
+            onOpenIconGuide={() => setIsIconGuideOpen(true)}
+            onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+          />
           {isDevToolsEnabled() && (
             <DevToolsCard
               onDataReloaded={() => onSettingsChanged?.()}
@@ -71,6 +87,36 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           )}
         </div>
       </main>
+
+      {isGuideOpen && (
+        <OnboardingModal
+          isOpen={isGuideOpen}
+          guideOnly={true}
+          initialSettings={settingsSnapshot}
+          onCloseGuide={() => setIsGuideOpen(false)}
+          onCompleted={() => setIsGuideOpen(false)}
+          onOpenIconGuide={() => setIsIconGuideOpen(true)}
+          onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+        />
+      )}
+
+      <IconGuideModal
+        isOpen={isIconGuideOpen}
+        onClose={() => setIsIconGuideOpen(false)}
+        onOpenTermsPrivacy={() => {
+          setIsIconGuideOpen(false)
+          setIsTermsOpen(true)
+        }}
+      />
+
+      <TermsPrivacyModal
+        isOpen={isTermsOpen}
+        onClose={() => setIsTermsOpen(false)}
+        onOpenIconGuide={() => {
+          setIsTermsOpen(false)
+          setIsIconGuideOpen(true)
+        }}
+      />
     </div>
   )
 }

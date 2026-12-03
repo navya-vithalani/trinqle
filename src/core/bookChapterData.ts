@@ -71,6 +71,8 @@ export interface DailyEntrySection {
 export interface DailyEntryDayLineItem {
   partId: string
   label: string
+  questionLabel: string
+  colorIndex: number
   startMinutes: number
   endMinutes: number
   rangeLabel: string
@@ -263,11 +265,21 @@ export function buildChapterDailyEntries(params: {
     dayBoundaryMinutes,
   })
   const sessionsByDate = new Map<string, DailyEntryDayLineItem[]>()
+  const questionColorMap = new Map<string, number>()
+  let nextQuestionColor = 0
   for (const s of allSessions) {
+    const qKey = s.questionId || s.partId
+    let colorIndex = questionColorMap.get(qKey)
+    if (colorIndex === undefined) {
+      colorIndex = nextQuestionColor++
+      questionColorMap.set(qKey, colorIndex)
+    }
     const list = sessionsByDate.get(s.date) || []
     list.push({
       partId: s.partId,
       label: s.partLabel || s.questionLabel || 'Session',
+      questionLabel: s.questionLabel || s.partLabel || 'Activity',
+      colorIndex,
       startMinutes: s.startMinutes,
       endMinutes: s.endMinutes,
       rangeLabel: `${formatMinuteOfDay(s.startMinutes, timeFormat)} - ${formatMinuteOfDay(

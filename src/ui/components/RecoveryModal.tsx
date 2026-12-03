@@ -21,6 +21,7 @@ const REASON_LABELS: Record<SnapshotReason, string> = {
   before_chapter_close: 'Before Chapter Close',
   before_health_fix: 'Before Health Check Fix',
   before_schema_upgrade: 'Before Schema Upgrade',
+  weekly_auto: 'Weekly Auto-Snapshot',
   manual: 'Manual Snapshot',
 }
 
@@ -90,6 +91,8 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
+            aria-label="Close recovery snapshots"
             onClick={onClose}
             className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)]"
           >

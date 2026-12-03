@@ -291,6 +291,8 @@ export interface FrozenDayIdentifierStrip {
 export interface FrozenDayLineSession {
   partId: string
   label: string
+  questionLabel?: string
+  colorIndex?: number
   startMinutes: number
   endMinutes: number
 }
@@ -298,6 +300,17 @@ export interface FrozenDayLineSession {
 export interface FrozenDayLine {
   date: string
   sessions: FrozenDayLineSession[]
+}
+
+export interface FrozenTargetStat {
+  partId: string
+  label: string
+  questionLabel: string
+  targetLabel: string
+  hits: number
+  totalDays: number
+  hitRatePct: number
+  currentStreak: number
 }
 
 export interface ChapterFrozen {
@@ -353,6 +366,8 @@ export interface ChapterFrozen {
   charts: FrozenChartModel[]
   dayStrip: FrozenDayIdentifierStrip[]
   dayLines: FrozenDayLine[]
+  targetStats?: FrozenTargetStat[]
+  qotdSummary?: { totalAnswered: number; distinctThemes: number }
   formSnapshotStart: FormSnapshotData
   formSnapshotEnd: FormSnapshotData
   formDiff: FrozenFormDiffItem[]
@@ -369,6 +384,7 @@ export type BookSectionKind =
   | 'photos'
   | 'charts'
   | 'day_lines'
+  | 'targets'
   | 'insights'
   | 'best_worst'
   | 'form_diff'
@@ -394,6 +410,7 @@ export const DEFAULT_CHAPTER_BOOK_PAGE_LIST: readonly BookSectionKind[] = [
   'photos',
   'charts',
   'day_lines',
+  'targets',
   'insights',
   'best_worst',
   'form_diff',

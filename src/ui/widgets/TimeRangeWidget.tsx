@@ -291,6 +291,8 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
+            aria-label="Close time picker"
             onClick={onClose}
             className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/50 active:scale-90"
           >

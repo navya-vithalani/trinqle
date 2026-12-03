@@ -5,6 +5,7 @@ import {
   getChartSpecDisplayTitle,
 } from '../../core/book'
 import { formatDateForUser } from '../../core/settings'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -220,8 +221,9 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
-            aria-label="Close page limit popup"
+            aria-label={getIconAriaLabel('modal_close', { subject: 'page limit popup' })}
             className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
           >
             <X size={18} />

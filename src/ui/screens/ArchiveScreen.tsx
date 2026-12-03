@@ -330,6 +330,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           {isSearching && (
             <button
               type="button"
+              data-icon-id="archive_clear_search"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
@@ -660,6 +661,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
               </div>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setSeeAllMode(null)}
                 aria-label="Close list"
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"

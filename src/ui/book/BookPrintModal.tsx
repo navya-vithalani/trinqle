@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, FileText, Printer, X } from 'lucide-react'
 import { loadChapterExportPayload, type ChapterExportPayload } from '../../core/bookChapterData'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
 import { BookPageContent } from './BookPageContent'
 
@@ -119,8 +120,9 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
 
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
-            aria-label="Close print preview"
+            aria-label={getIconAriaLabel('modal_close', { subject: 'print preview' })}
             className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
           >
             <X size={16} />
@@ -256,48 +258,72 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                     </section>
                   )}
 
-                  {/* 2. Day Line directly below Highlights */}
-                  {entry.dayLines.length > 0 && (
-                    <section
-                      data-print-section="day_line"
-                      className="rounded-xl border p-3.5 space-y-2"
-                      style={{ backgroundColor: colors.bg, borderColor: colors.line }}
-                    >
-                      <h4
-                        className="text-[10px] font-extrabold uppercase tracking-wider"
-                        style={{ color: colors.accent }}
+                  {/* 2. Day Line directly below Highlights — single 24h line labeled by Question Name */}
+                  {entry.dayLines.length > 0 && (() => {
+                    const palette = colors
+                      ? [
+                          colors.chart1 || colors.accent,
+                          colors.chart2 || colors.accent2,
+                          colors.chart3 || colors.accent,
+                          colors.chart4 || colors.accent2,
+                          colors.chart5 || colors.accent,
+                          colors.chart6 || colors.accent2,
+                          colors.chart7 || colors.accent,
+                          colors.chart8 || colors.accent2,
+                        ]
+                      : ['#3b82f6']
+                    return (
+                      <section
+                        data-print-section="day_line"
+                        className="rounded-xl border p-3.5 space-y-2"
+                        style={{ backgroundColor: colors.bg, borderColor: colors.line }}
                       >
-                        Day Line
-                      </h4>
-                      <div className="space-y-1.5">
-                        {entry.dayLines.map((dl, dlIdx) => {
-                          const leftPct = Math.max(0, Math.min(97, (dl.startMinutes / 1440) * 100))
-                          const widthPct = Math.max(
-                            4,
-                            Math.min(100 - leftPct, ((dl.endMinutes - dl.startMinutes) / 1440) * 100)
-                          )
-                          return (
-                            <div key={`${dl.partId}-${dlIdx}`} className="space-y-0.5">
-                              <div className="flex justify-between text-[11px] font-semibold">
-                                <span>{dl.label}</span>
-                                <span style={{ color: colors.inkSoft }}>{dl.rangeLabel}</span>
-                              </div>
-                              <div className="h-2.5 rounded-full bg-black/10 relative overflow-hidden">
-                                <div
-                                  className="absolute top-0.5 bottom-0.5 rounded-full"
-                                  style={{
-                                    left: `${leftPct}%`,
-                                    width: `${widthPct}%`,
-                                    backgroundColor: colors.accent,
-                                  }}
+                        <h4
+                          className="text-[10px] font-extrabold uppercase tracking-wider"
+                          style={{ color: colors.accent }}
+                        >
+                          Day Line
+                        </h4>
+                        <div className="h-3.5 rounded-full bg-black/10 relative overflow-hidden">
+                          {entry.dayLines.map((dl, dlIdx) => {
+                            const leftPct = Math.max(0, Math.min(97, (dl.startMinutes / 1440) * 100))
+                            const widthPct = Math.max(
+                              4,
+                              Math.min(100 - leftPct, ((dl.endMinutes - dl.startMinutes) / 1440) * 100)
+                            )
+                            const fill = palette[(dl.colorIndex ?? dlIdx) % palette.length]
+                            return (
+                              <div
+                                key={`${dl.partId}-${dlIdx}`}
+                                title={`${dl.questionLabel} · ${dl.rangeLabel}`}
+                                className="absolute top-0.5 bottom-0.5 rounded-full"
+                                style={{
+                                  left: `${leftPct}%`,
+                                  width: `${widthPct}%`,
+                                  backgroundColor: fill,
+                                }}
+                              />
+                            )
+                          })}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-semibold">
+                          {entry.dayLines.map((dl, dlIdx) => {
+                            const fill = palette[(dl.colorIndex ?? dlIdx) % palette.length]
+                            return (
+                              <span key={`${dl.partId}-legend-${dlIdx}`} className="inline-flex items-center gap-1">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: fill }}
                                 />
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </section>
-                  )}
+                                <span>{dl.questionLabel}</span>
+                                <span style={{ color: colors.inkSoft }}>({dl.rangeLabel})</span>
+                              </span>
+                            )
+                          })}
+                        </div>
+                      </section>
+                    )
+                  })()}
 
                   {/* 3. Reading View Form Sections */}
                   {entry.sections.map((sec) => (

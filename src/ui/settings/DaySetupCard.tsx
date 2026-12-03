@@ -161,6 +161,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
               </h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 aria-label="Close preview"
                 onClick={() => setPreviewKind(null)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"

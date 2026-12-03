@@ -13,6 +13,7 @@ import {
   BookMarked,
 } from 'lucide-react'
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
 import { ChartRenderer } from './ChartRenderer'
 
@@ -91,6 +92,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
           {onToggleBook && (
             <button
               type="button"
+              data-icon-id="chart_add_to_book"
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleBook()
@@ -110,6 +112,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
 
           <button
             type="button"
+            data-icon-id="chart_star"
             onClick={(e) => {
               e.stopPropagation()
               onToggleStar()
@@ -127,6 +130,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
 
           <button
             type="button"
+            data-icon-id="chart_pin_home"
             onClick={(e) => {
               e.stopPropagation()
               onToggleHome()
@@ -237,6 +241,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             >
               <button
                 type="button"
+                data-icon-id="chart_line_mode"
                 onClick={() => setDisplayMode('line')}
                 aria-label={`Line view for ${model.title}`}
                 aria-pressed={displayMode === 'line'}
@@ -251,6 +256,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
               </button>
               <button
                 type="button"
+                data-icon-id="chart_bar_mode"
                 onClick={() => setDisplayMode('bar')}
                 aria-label={`Bar view for ${model.title}`}
                 aria-pressed={displayMode === 'bar'}
@@ -269,6 +275,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
           {onToggleBook && (
             <button
               type="button"
+              data-icon-id="chart_add_to_book"
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleBook()
@@ -288,6 +295,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
 
           <button
             type="button"
+            data-icon-id="chart_star"
             onClick={(e) => {
               e.stopPropagation()
               onToggleStar()
@@ -306,6 +314,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
 
           <button
             type="button"
+            data-icon-id="chart_pin_home"
             onClick={(e) => {
               e.stopPropagation()
               onToggleHome()
@@ -360,8 +369,9 @@ export const ChartCard: React.FC<ChartCardProps> = ({
               )}
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setSelectedTextCell(null)}
-                aria-label="Close entry preview"
+                aria-label={getIconAriaLabel('modal_close', { subject: 'entry preview' })}
                 className="p-0.5 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
               >
                 <X size={13} />

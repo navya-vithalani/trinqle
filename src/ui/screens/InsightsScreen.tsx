@@ -683,6 +683,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                   {ins.status === 'active' ? (
                     <button
                       type="button"
+                      data-icon-id="insight_discard"
                       onClick={() => handleDiscard(ins.id)}
                       className="p-1 text-[var(--color-ink-soft)] hover:text-red-500 rounded transition-colors shrink-0"
                       title="Discard insight"
@@ -730,6 +731,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                       return (
                         <button
                           type="button"
+                          data-icon-id="chart_add_to_book"
                           aria-label={inBook ? 'Added to book' : 'Add insight to book'}
                           title={inBook ? 'Added to book' : 'Add to book'}
                           aria-pressed={inBook}
@@ -830,6 +832,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                         <button
                           key={starNum}
                           type="button"
+                          data-icon-id="chart_star"
                           onClick={() => handleRate(ins.id, starNum)}
                           aria-label={`Rate ${starNum} out of 5`}
                           className="p-1 transition-transform active:scale-125"
@@ -867,6 +870,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       {onOpenExplore && (
         <button
           type="button"
+          data-icon-id="home_explore_open"
           onClick={() => onOpenExplore()}
           aria-label="Open Explore"
           title="Open Explore"
@@ -896,6 +900,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
               </div>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setChartSheetState(null)}
                 aria-label="Close chart preview"
                 className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"

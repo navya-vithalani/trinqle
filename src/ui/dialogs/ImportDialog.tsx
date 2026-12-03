@@ -2,13 +2,20 @@ import React, { useState } from 'react'
 import { X, UploadCloud, CheckCircle, AlertCircle, FolderArchive, Database } from 'lucide-react'
 import type { FormPack } from '../../data/types'
 import { validateFormPack } from '../../data/formPack/validator'
-import { formatDateForUser, formatDateTimeForUser } from '../../core/settings'
+import {
+  formatDateForUser,
+  formatDateTimeForUser,
+  loadAppSettings,
+  notifySettingsChanged,
+} from '../../core/settings'
 import { importFormPack } from '../../data/formPack/importer'
 import {
   inspectChapterZip,
   importChapterZip,
   type ChapterZipPreview,
 } from '../../core/export'
+import { syncChapterCeremonySchedule } from '../../core/notifications/client'
+import { applyThemeById } from '../../themes/registry'
 import {
   inspectFullBackupZip,
   importFullBackupZip,
@@ -135,6 +142,20 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
           }
         }
         await importFullBackupZip(zipBytes, undefined, { mode: fullBackupMode })
+        // Re-apply theme, notify listeners, and re-schedule device-local ceremony reminders
+        const restoredSettings = await loadAppSettings()
+        applyThemeById(restoredSettings.themeId)
+        notifySettingsChanged()
+        const openCh = await new ChapterRepository().getOpenChapter()
+        if (openCh) {
+          void syncChapterCeremonySchedule({
+            plannedEndDate: openCh.plannedEndDate,
+            ceremonyTime: restoredSettings.ceremonyTime,
+            dayChangeTime: restoredSettings.formWindowEnd,
+            ceremonyReminder: restoredSettings.ceremonyReminder,
+            isClosed: false,
+          }).catch(() => {})
+        }
       } else if (zipBytes) {
         if (zipConflictExists && zipConflictMode === 'replace') {
           await createSafetySnapshot('before_import_replace', 'Before Chapter Overwrite Import')
@@ -164,6 +185,8 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
           </h3>
           <button
             type="button"
+            data-icon-id="modal_close"
+            aria-label="Close import dialog"
             onClick={onClose}
             className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)]"
           >

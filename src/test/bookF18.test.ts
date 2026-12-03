@@ -417,4 +417,261 @@ describe('Feature 18: Storybook Exports (HTML, PDF/Print, Chapter ZIP v3)', () =
     const storedQotd = await new QotdRepository(targetDb).getAll()
     expect(storedQotd[0].answer).toBe('Rain on metal.')
   })
+
+  it('builds TOC links on overview, section statNote badges, Target completion page, single-line question-labeled Day Lines, and centered leaf-flip + parallax HTML', async () => {
+    const chapter: Chapter = {
+      id: 'ch-toc',
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-10',
+      status: 'open',
+      themeId: 'cutesy-light',
+      bookThemeId: 'royal',
+      characterId: 'white-cat',
+      title: 'TOC & Targets',
+      bookPageList: ['cover', 'overview', 'qotd', 'targets', 'day_lines', 'back_cover'],
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const days: Day[] = [
+      {
+        date: '2026-10-01',
+        chapterId: 'ch-toc',
+        dayRating: 5,
+        title: 'Day One',
+        backfilled: false,
+        filledAt: 1,
+        updatedAt: 1,
+        tz: 'UTC',
+      },
+      {
+        date: '2026-10-02',
+        chapterId: 'ch-toc',
+        dayRating: 4,
+        title: 'Day Two',
+        backfilled: false,
+        filledAt: 1,
+        updatedAt: 1,
+        tz: 'UTC',
+      },
+    ]
+    const assembled = assembleBookFromLive({
+      chapter,
+      days,
+      answers: [
+        {
+          id: 'ans-yn-1',
+          date: '2026-10-01',
+          questionId: 'q-habit',
+          partId: 'p-habit',
+          instance: 1,
+          value: true,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'ans-tr-1',
+          date: '2026-10-01',
+          questionId: 'q-walk',
+          partId: 'p-tr',
+          instance: 1,
+          value: { start: '07:00', end: '08:00', crossesMidnight: false },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      sections: [
+        {
+          id: 's1',
+          name: 'Daily',
+          icon: 'sun',
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      questions: [
+        {
+          id: 'q-habit',
+          sectionId: 's1',
+          label: 'Reading Habit',
+          repeats: false,
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'q-walk',
+          sectionId: 's1',
+          label: 'Morning Walk',
+          repeats: false,
+          order: 1,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      parts: [
+        {
+          id: 'p-habit',
+          questionId: 'q-habit',
+          label: 'Done',
+          kind: 'yesno',
+          level: 'core',
+          config: { tracking: { direction: 'at_least', targetValue: 1, period: 'daily' } },
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'p-tr',
+          questionId: 'q-walk',
+          label: 'Time slot',
+          kind: 'timerange',
+          level: 'core',
+          config: {},
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      libraries: [],
+      items: [],
+      qotdEntries: [
+        {
+          id: 'q1',
+          date: '2026-10-01',
+          promptText: 'What brought peace?',
+          theme: 'gratitude',
+          answer: 'Tea on the porch.',
+          rerollCount: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'q2',
+          date: '2026-10-02',
+          promptText: 'What did you notice?',
+          theme: 'curiosity',
+          answer: 'Gold autumn leaves.',
+          rerollCount: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      insights: [],
+      picks: [
+        {
+          id: 'pk1',
+          chapterId: 'ch-toc',
+          type: 'qotd',
+          ref: 'q1',
+          order: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      photos: [],
+      dayIdentifiers: { sticker: true, word: true, colour: true },
+    })
+
+    const overview = assembled.pages.find((p) => p.section === 'overview')
+    expect(overview).toBeDefined()
+    const overviewData = overview?.data as { tocEntries?: Array<{ section: string; label: string; pageIndex: number }> }
+    expect(overviewData.tocEntries?.map((t) => t.section)).toEqual(['qotd', 'targets', 'day_lines'])
+
+    const qotdPage = assembled.pages.find((p) => p.section === 'qotd')
+    expect((qotdPage?.data as { statNote?: string }).statNote).toContain('2 QOTDs answered across 2 themes')
+
+    const targetsPage = assembled.pages.find((p) => p.section === 'targets')
+    expect(targetsPage).toBeDefined()
+    expect((targetsPage?.data as { statNote?: string }).statNote).toContain('1 tracked target')
+
+    const dayLinesPage = assembled.pages.find((p) => p.section === 'day_lines')
+    const sessions = (dayLinesPage?.data as { dayLines: Array<{ sessions: Array<{ questionLabel?: string }> }> }).dayLines[0].sessions
+    expect(sessions[0].questionLabel).toBe('Morning Walk')
+
+    const overviewMarkup = renderToStaticMarkup(
+      createElement(BookPageContent, { page: overview!, theme: getTheme('royal') })
+    )
+    expect(overviewMarkup).toContain('Contents')
+    expect(overviewMarkup).toContain('Target Completion')
+
+    const dailyEntries = buildChapterDailyEntries({
+      chapter,
+      days,
+      answers: [
+        {
+          id: 'ans-tr-1',
+          date: '2026-10-01',
+          questionId: 'q-walk',
+          partId: 'p-tr',
+          instance: 1,
+          value: { start: '07:00', end: '08:00', crossesMidnight: false },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      sections: [
+        {
+          id: 's1',
+          name: 'Daily',
+          icon: 'sun',
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      questions: [
+        {
+          id: 'q-walk',
+          sectionId: 's1',
+          label: 'Morning Walk',
+          repeats: false,
+          order: 1,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      parts: [
+        {
+          id: 'p-tr',
+          questionId: 'q-walk',
+          label: 'Time slot',
+          kind: 'timerange',
+          level: 'core',
+          config: {},
+          order: 0,
+          validFrom: '2026-10-01',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      items: [],
+      qotdEntries: [],
+      timeFormat: '24h',
+      dateFormat: 'dmy',
+    })
+    expect(dailyEntries[0].dayLines[0].questionLabel).toBe('Morning Walk')
+
+    const html = await generateStorybookHtml({
+      chapter,
+      photos: [],
+      assembled,
+      photoDataUrls: {},
+      dailyEntries,
+    })
+    expect(html).toContain('data-toc-page=')
+    expect(html).toContain('id="turnLeaf"')
+    expect(html).toContain('id="bgFX"')
+    expect(html).toContain('pointermove')
+    expect(html).not.toContain('.book-frame.flip-next')
+    expect(html).toContain('Morning Walk')
+    expect(html).toContain('Reading Habit')
+  })
 })

@@ -5,6 +5,7 @@ import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
 import { DEFAULT_WINDOW } from './logicalDay'
 
+export type { BackupSchedulePreset as BackupSchedule }
 export type DateFormatPreset = 'dmy' | 'mdy' | 'ymd'
 export type HeatmapMarkerMode = 'face' | 'sticker' | 'swatch'
 export type CalendarLayerMode = 'completion' | 'rating' | 'cycle' | 'custom'
@@ -281,6 +282,18 @@ export function formatDateForUser(
   options: UserDateFormatOptions = {}
 ): string {
   return formatDateByPreset(dateStr, options.preset || activeDateFormat, options)
+}
+
+export function formatHeaderLogicalDate(
+  logicalDateStr: string,
+  preset: DateFormatPreset = activeDateFormat
+): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(logicalDateStr)) return logicalDateStr
+  const [y, mStr, dStr] = logicalDateStr.split('-').map(Number)
+  const shortDate = formatDateByPreset(logicalDateStr, preset, { includeYear: false })
+  const weekday = new Date(Date.UTC(y, mStr - 1, dStr)).getUTCDay()
+  const weekdayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday]
+  return `${shortDate} · ${weekdayName}`
 }
 
 export function formatDateTimeForUser(value: number | string | Date): string {

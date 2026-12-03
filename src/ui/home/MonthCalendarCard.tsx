@@ -336,6 +336,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
+              data-icon-id="home_prev_month"
               onClick={() => {
                 setVisibleMonth((m) => shiftMonth(m, -1))
                 setSelectedDate(null)
@@ -347,6 +348,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             </button>
             <button
               type="button"
+              data-icon-id="home_next_month"
               onClick={() => {
                 setVisibleMonth((m) => shiftMonth(m, 1))
                 setSelectedDate(null)

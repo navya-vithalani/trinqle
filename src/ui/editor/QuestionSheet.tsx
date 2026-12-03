@@ -59,6 +59,7 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
 
       <button
         type="button"
+        data-icon-id="form_delete_item"
         onClick={() => onDelete(question.id)}
         aria-label="Delete question"
         title="Delete question"

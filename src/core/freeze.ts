@@ -33,6 +33,9 @@ import { compileChartSpec } from './charts/compiler'
 import type { CompiledChartModel } from './charts/compiler'
 import { computeBestWorstPicks, computeSelectedOverviewStats } from './bookStats'
 
+import { computePartTrackingStats, formatTrackingTargetLabel } from './tracking'
+import { deriveSessions } from './sessions'
+
 export const CURRENT_FROZEN_SCHEMA_VERSION = 3
 export const CURRENT_FROZEN_RENDERER_VERSION = 1
 
@@ -265,6 +268,15 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     answersByDate.set(ans.date, list)
   }
 
+  const questionColorMap = new Map<string, number>()
+  let nextQuestionColor = 0
+  for (const p of parts) {
+    if (!questionColorMap.has(p.questionId)) {
+      questionColorMap.set(p.questionId, nextQuestionColor++)
+    }
+  }
+  const qMap = new Map(questions.map((q) => [q.id, q]))
+
   const dayLines: FrozenDayLine[] = pageSet.has('day_lines')
     ? sortedDays.map((d) => {
         const dayAnswers = answersByDate.get(d.date) || []
@@ -280,6 +292,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
           })
           .map((a) => {
             const part = partMap.get(a.partId)
+            const qLabel = (part ? qMap.get(part.questionId)?.label : undefined) || part?.label || 'Activity'
+            const colorIndex = part ? (questionColorMap.get(part.questionId) ?? 0) : 0
             const tr = a.value as TimeRangeValue
             const startMinutes = hhmmToMinutes(tr.start)
             let endMinutes = hhmmToMinutes(tr.end)
@@ -289,6 +303,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
             return {
               partId: a.partId,
               label: part?.label || 'Session',
+              questionLabel: qLabel,
+              colorIndex,
               startMinutes,
               endMinutes,
             }
@@ -331,6 +347,54 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
   const resolvedThemeTokens =
     themeTokens || (theme.tokens as unknown as Record<string, unknown>)
 
+  const targetStats = pageSet.has('targets')
+    ? (() => {
+        const sessionsForTargets = deriveSessions({
+          answers,
+          answerLinks: [],
+          questions,
+          parts,
+          dayBoundaryMinutes: 180,
+        })
+        const out: NonNullable<ChapterFrozen['targetStats']> = []
+        for (const part of parts) {
+          if (part.deletedAt) continue
+          const tracking = (part.config as { tracking?: import('../data/types').PartTracking } | undefined)?.tracking
+          if (!tracking) continue
+          const st = computePartTrackingStats({
+            part,
+            allDays: sortedDays,
+            allAnswers: answers,
+            allSessions: sessionsForTargets,
+            chapterStartDate: chapter.startDate,
+            todayLogicalDate: resolvedEndDate,
+            dayBoundaryMinutes: 180,
+          })
+          if (!st) continue
+          const questionLabel = qMap.get(part.questionId)?.label || part.label
+          out.push({
+            partId: part.id,
+            label: part.label,
+            questionLabel,
+            targetLabel: formatTrackingTargetLabel(part, tracking),
+            hits: st.chapterHits,
+            totalDays: st.chapterTotalDays,
+            hitRatePct:
+              st.chapterTotalDays > 0
+                ? Math.round((st.chapterHits / st.chapterTotalDays) * 100)
+                : 0,
+            currentStreak: st.currentStreak,
+          })
+        }
+        return out
+      })()
+    : []
+  const answeredChapterQotd = qotdEntries.filter((q) => !q.deletedAt && Boolean(q.answer?.trim()))
+  const qotdSummary = {
+    totalAnswered: answeredChapterQotd.length,
+    distinctThemes: new Set(answeredChapterQotd.map((q) => q.theme).filter(Boolean)).size,
+  }
+
   return {
     chapterId: chapter.id,
     schemaVersion: CURRENT_FROZEN_SCHEMA_VERSION,
@@ -364,6 +428,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     charts: chartModels,
     dayStrip,
     dayLines,
+    targetStats,
+    qotdSummary,
     formSnapshotStart,
     formSnapshotEnd,
     formDiff,

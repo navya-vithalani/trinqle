@@ -323,6 +323,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
                 </div>
                 <button
                   type="button"
+                  data-icon-id="modal_close"
                   onClick={() => setShowAllDayLinesModal(false)}
                   aria-label="Close all day lines"
                   className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"

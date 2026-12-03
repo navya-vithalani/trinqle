@@ -134,6 +134,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
             />
             <button
               type="button"
+              data-icon-id="form_add_section"
               onClick={submitAddSection}
               aria-label="Create section"
               className="p-1.5 rounded-full bg-[var(--color-accent)] text-white"
@@ -142,6 +143,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
             </button>
             <button
               type="button"
+              data-icon-id="form_cancel_action"
               onClick={() => setIsAdding(false)}
               aria-label="Cancel add section"
               className="p-1.5 rounded-full text-[var(--color-ink-soft)]"
@@ -152,6 +154,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
         ) : (
           <button
             type="button"
+            data-icon-id="form_add_section"
             onClick={() => setIsAdding(true)}
             aria-label="Add section"
             className="p-1.5 rounded-full border border-dashed border-[var(--color-line)] text-[var(--color-accent)] hover:border-[var(--color-accent)] shrink-0 active:scale-95"
@@ -171,6 +174,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
               </span>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setSectionSheetOpen(false)}
                 aria-label="Close section options"
                 className="p-1 text-[var(--color-ink-soft)]"

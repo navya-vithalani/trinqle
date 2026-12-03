@@ -14,10 +14,12 @@ import type {
   FrozenDayIdentifierStrip,
   FrozenDayLine,
   FrozenFormDiffItem,
+  FrozenTargetStat,
   Insight,
   Item,
   Library,
   Part,
+  PartTracking,
   QotdEntry,
   Question,
   ReflectionBlock,
@@ -35,6 +37,7 @@ import { computeFormDiff } from './freeze'
 import { calculateDayRatingStats } from './metrics/calculator'
 import { calculateChapterDuration } from './chapters'
 import { deriveSessions } from './sessions'
+import { computePartTrackingStats, formatTrackingTargetLabel } from './tracking'
 import {
   DEFAULT_OVERVIEW_STAT_KEYS,
   computeBestWorstPicks,
@@ -89,9 +92,79 @@ export const CSS_MULTICOLUMN_PAGE_BOX = {
 
 const DAY_STRIP_ITEMS_PER_PAGE = 16
 const CHARTS_PER_PAGE = 2
-const DAY_LINE_ITEMS_PER_PAGE = 15
+const DAY_LINE_ITEMS_PER_PAGE = 10
+const TARGETS_PER_PAGE = 6
 const FORM_DIFF_ITEMS_PER_PAGE = 8
 const COVER_SUMMARY_MAX_CHARS = 100
+
+export interface BookTocEntry {
+  section: BookSectionKind
+  label: string
+  pageNumber: number
+  pageIndex: number
+}
+
+export function computeQotdSummary(qotdEntries: QotdEntry[]): {
+  totalAnswered: number
+  distinctThemes: number
+} {
+  const answered = qotdEntries.filter((q) => !q.deletedAt && Boolean(q.answer?.trim()))
+  const themes = new Set(answered.map((q) => q.theme).filter(Boolean))
+  return { totalAnswered: answered.length, distinctThemes: themes.size }
+}
+
+export function computeChapterTargetStats(params: {
+  parts: Part[]
+  questions: Question[]
+  days: Day[]
+  answers: Answer[]
+  chapterStartDate: string
+  chapterEndDate: string
+}): FrozenTargetStat[] {
+  const { parts, questions, days, answers, chapterStartDate, chapterEndDate } = params
+  const questionMap = new Map(questions.map((q) => [q.id, q]))
+  const sessions = deriveSessions({
+    answers: answers.filter(
+      (a) => !a.deletedAt && a.date >= chapterStartDate && a.date <= chapterEndDate
+    ),
+    answerLinks: [],
+    questions,
+    parts,
+    dayBoundaryMinutes: 180,
+  })
+  const results: FrozenTargetStat[] = []
+  for (const part of parts) {
+    if (part.deletedAt) continue
+    const tracking = (part.config as { tracking?: PartTracking } | undefined)?.tracking
+    if (!tracking) continue
+    const stats = computePartTrackingStats({
+      part,
+      allDays: days,
+      allAnswers: answers,
+      allSessions: sessions,
+      chapterStartDate,
+      todayLogicalDate: chapterEndDate,
+      dayBoundaryMinutes: 180,
+    })
+    if (!stats) continue
+    const questionLabel = questionMap.get(part.questionId)?.label || part.label
+    const hitRatePct =
+      stats.chapterTotalDays > 0
+        ? Math.round((stats.chapterHits / stats.chapterTotalDays) * 100)
+        : 0
+    results.push({
+      partId: part.id,
+      label: part.label,
+      questionLabel,
+      targetLabel: formatTrackingTargetLabel(part, tracking),
+      hits: stats.chapterHits,
+      totalDays: stats.chapterTotalDays,
+      hitRatePct,
+      currentStreak: stats.currentStreak,
+    })
+  }
+  return results
+}
 
 export function canonicalChartSpecKey(spec: SavedChartSpec): string {
   const ordered: Record<string, unknown> = {
@@ -443,11 +516,13 @@ function buildNumberedBookPages(params: {
   reflections: ReflectionBlock[]
   charts: Array<{ id: string; title: string; data: unknown }>
   dayLines: FrozenDayLine[]
+  targetStats?: FrozenTargetStat[]
   insights: Insight[]
   formDiff: FrozenFormDiffItem[]
   pageList?: BookSectionKind[]
   overviewStatKeys?: BookOverviewStatKey[]
   selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
+  qotdSummary?: { totalAnswered: number; distinctThemes: number }
   openingQuote?: Chapter['openingQuote']
   closingQuote?: Chapter['closingQuote']
   bestWorstPicks?: { best: string[]; worst: string[] } | null
@@ -469,11 +544,13 @@ function buildNumberedBookPages(params: {
     reflections,
     charts,
     dayLines,
+    targetStats = [],
     insights,
     formDiff,
     pageList,
     overviewStatKeys,
     selectedOverviewStats,
+    qotdSummary,
     openingQuote,
     closingQuote,
     bestWorstPicks,
@@ -552,17 +629,24 @@ function buildNumberedBookPages(params: {
       }
     } else if (section === 'day_strip') {
       if (paginatedDayStrip.length > 0) {
+        const stripNote = `${overviewStats.daysFilled} of ${overviewStats.totalDays} days logged · ${Math.round(
+          overviewStats.completionRate || 0
+        )}%`
         for (let i = 0; i < paginatedDayStrip.length; i += DAY_STRIP_ITEMS_PER_PAGE) {
           unnumbered.push({
             id: `day-strip-${i}`,
             section: 'day_strip',
             title: i === 0 ? 'Days at a glance' : 'Days at a glance (continued)',
-            data: { dayStrip: paginatedDayStrip.slice(i, i + DAY_STRIP_ITEMS_PER_PAGE) },
+            data: {
+              dayStrip: paginatedDayStrip.slice(i, i + DAY_STRIP_ITEMS_PER_PAGE),
+              statNote: i === 0 ? stripNote : undefined,
+            },
           })
         }
       }
     } else if (section === 'highlights') {
       if (highlights.length > 0) {
+        const hlNote = `${highlights.length} highlight${highlights.length === 1 ? '' : 's'} selected`
         const hlPages = paginateLongTextBlocks({
           items: highlights.map((h) => {
             const showTitle = h.showTitle !== false
@@ -592,13 +676,19 @@ function buildNumberedBookPages(params: {
             id: `highlights-${idx}`,
             section: 'highlights',
             title: 'Highlights',
-            data: { chunks },
+            data: { chunks, statNote: idx === 0 ? hlNote : undefined },
           })
         })
       }
     } else if (section === 'qotd') {
       const answered = qotdEntries.filter((q) => Boolean(q.answer?.trim()))
       if (answered.length > 0) {
+        const qotdStats = qotdSummary || computeQotdSummary(answered)
+        const qotdNote = `${qotdStats.totalAnswered} QOTD${
+          qotdStats.totalAnswered === 1 ? '' : 's'
+        } answered across ${qotdStats.distinctThemes} theme${
+          qotdStats.distinctThemes === 1 ? '' : 's'
+        }`
         const qotdPages = paginateLongTextBlocks({
           items: answered.map((q) => ({
             id: `qotd-${q.id}`,
@@ -611,12 +701,13 @@ function buildNumberedBookPages(params: {
             id: `qotd-${idx}`,
             section: 'qotd',
             title: 'Questions of the Day',
-            data: { chunks },
+            data: { chunks, statNote: idx === 0 ? qotdNote : undefined },
           })
         })
       }
     } else if (section === 'reflections') {
       if (reflections.length > 0) {
+        const reflNote = `${reflections.length} reflection${reflections.length === 1 ? '' : 's'}`
         const reflPages = paginateLongTextBlocks({
           items: reflections.map((r) => {
             const created = new Date(r.createdAt)
@@ -638,12 +729,13 @@ function buildNumberedBookPages(params: {
             id: `reflections-${idx}`,
             section: 'reflections',
             title: 'Chapter Reflections',
-            data: { chunks },
+            data: { chunks, statNote: idx === 0 ? reflNote : undefined },
           })
         })
       }
     } else if (section === 'photos') {
       if (photos.length > 0) {
+        const photoNote = `${photos.length} chapter photo${photos.length === 1 ? '' : 's'}`
         for (let i = 0; i < photos.length; i += 1) {
           const photo = photos[i]
           const captionPages = photo.caption
@@ -657,6 +749,7 @@ function buildNumberedBookPages(params: {
             section: 'photos',
             title: 'Photos',
             data: {
+              statNote: i === 0 ? photoNote : undefined,
               photos: [{
                 ...photo,
                 caption: captionPages[0]?.[0]?.text ?? photo.caption,
@@ -674,27 +767,55 @@ function buildNumberedBookPages(params: {
         }
       }
     } else if (section === 'charts') {
+      const chartsNote = `${charts.length} chart${charts.length === 1 ? '' : 's'} featured`
       for (let i = 0; i < charts.length; i += CHARTS_PER_PAGE) {
         unnumbered.push({
           id: `charts-${i}`,
           section: 'charts',
           title: i === 0 ? 'Charts' : 'Charts (continued)',
-          data: { charts: charts.slice(i, i + CHARTS_PER_PAGE) },
+          data: {
+            charts: charts.slice(i, i + CHARTS_PER_PAGE),
+            statNote: i === 0 ? chartsNote : undefined,
+          },
         })
       }
     } else if (section === 'day_lines') {
       if (dayLines.length > 0) {
+        const totalSessions = dayLines.reduce((acc, d) => acc + d.sessions.length, 0)
+        const dlNote = `${totalSessions} sessions across ${dayLines.filter((d) => d.sessions.length > 0).length} days`
         for (let i = 0; i < dayLines.length; i += DAY_LINE_ITEMS_PER_PAGE) {
           unnumbered.push({
             id: `day-lines-${i}`,
             section: 'day_lines',
             title: i === 0 ? 'Day Lines' : 'Day Lines (continued)',
-            data: { dayLines: dayLines.slice(i, i + DAY_LINE_ITEMS_PER_PAGE) },
+            data: {
+              dayLines: dayLines.slice(i, i + DAY_LINE_ITEMS_PER_PAGE),
+              statNote: i === 0 ? dlNote : undefined,
+            },
+          })
+        }
+      }
+    } else if (section === 'targets') {
+      if (targetStats.length > 0) {
+        const avgPct = Math.round(
+          targetStats.reduce((acc, t) => acc + t.hitRatePct, 0) / targetStats.length
+        )
+        const targetNote = `${targetStats.length} tracked target${targetStats.length === 1 ? '' : 's'} · ${avgPct}% avg hit rate`
+        for (let i = 0; i < targetStats.length; i += TARGETS_PER_PAGE) {
+          unnumbered.push({
+            id: `targets-${i}`,
+            section: 'targets',
+            title: i === 0 ? 'Target Completion' : 'Target Completion (continued)',
+            data: {
+              targets: targetStats.slice(i, i + TARGETS_PER_PAGE),
+              statNote: i === 0 ? targetNote : undefined,
+            },
           })
         }
       }
     } else if (section === 'insights') {
       if (insights.length > 0) {
+        const insNote = `${insights.length} insight${insights.length === 1 ? '' : 's'} saved`
         const insightPages = paginateLongTextBlocks({
           items: insights.map((insight) => ({
             id: `insight-${insight.id}`,
@@ -713,7 +834,7 @@ function buildNumberedBookPages(params: {
             id: `insights-${i}`,
             section: 'insights',
             title: i === 0 ? 'Noticed Patterns' : 'Noticed Patterns (continued)',
-            data: { chunks: insightPages[i] },
+            data: { chunks: insightPages[i], statNote: i === 0 ? insNote : undefined },
           })
         }
       }
@@ -788,6 +909,25 @@ function buildNumberedBookPages(params: {
     pageCounter += 1
     return { ...p, pageNumber: pageCounter }
   })
+
+  // Inject clickable Table of Contents (TOC) entries onto the first overview page
+  const tocEntries: BookTocEntry[] = []
+  const seenTocSections = new Set<BookSectionKind>()
+  pages.forEach((p, idx) => {
+    if (p.section === 'cover' || p.section === 'overview' || p.section === 'back_cover') return
+    if (seenTocSections.has(p.section) || p.pageNumber === null) return
+    seenTocSections.add(p.section)
+    tocEntries.push({
+      section: p.section,
+      label: p.title.replace(/\s*\(continued\)$/i, ''),
+      pageNumber: p.pageNumber,
+      pageIndex: idx,
+    })
+  })
+  const overviewPage = pages.find((p) => p.id === 'overview-spread')
+  if (overviewPage && typeof overviewPage.data === 'object' && overviewPage.data !== null) {
+    overviewPage.data = { ...(overviewPage.data as Record<string, unknown>), tocEntries }
+  }
 
   return { innerPageCount: pageCounter, pages }
 }
@@ -917,11 +1057,21 @@ export function assembleBookFromLive(params: {
     dayBoundaryMinutes: 180,
   })
   const dayLineMap = new Map<string, FrozenDayLine['sessions']>()
+  const questionColorMap = new Map<string, number>()
+  let nextQuestionColor = 0
   for (const s of sessions) {
+    const qKey = s.questionId || s.partId
+    let colorIndex = questionColorMap.get(qKey)
+    if (colorIndex === undefined) {
+      colorIndex = nextQuestionColor++
+      questionColorMap.set(qKey, colorIndex)
+    }
     const arr = dayLineMap.get(s.date) || []
     arr.push({
       partId: s.partId,
       label: s.partLabel || s.questionLabel || 'Session',
+      questionLabel: s.questionLabel || s.partLabel || 'Activity',
+      colorIndex,
       startMinutes: s.startMinutes,
       endMinutes: s.endMinutes,
     })
@@ -930,6 +1080,18 @@ export function assembleBookFromLive(params: {
   const dayLines: FrozenDayLine[] = Array.from(dayLineMap.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([date, sess]) => ({ date, sessions: sess }))
+
+  const targetStats = computeChapterTargetStats({
+    parts,
+    questions,
+    days,
+    answers,
+    chapterStartDate: chapter.startDate,
+    chapterEndDate: endDate,
+  })
+  const qotdSummary = computeQotdSummary(
+    qotdEntries.filter((q) => q.date >= chapter.startDate && q.date <= endDate)
+  )
 
   const currentSnapshot: FormSnapshotData = {
     sections,
@@ -974,11 +1136,13 @@ export function assembleBookFromLive(params: {
     reflections: chapter.reflections?.blocks || [],
     charts,
     dayLines,
+    targetStats,
     insights: pickedInsights,
     formDiff,
     pageList: chapter.bookPageList,
     overviewStatKeys,
     selectedOverviewStats,
+    qotdSummary,
     openingQuote: chapter.openingQuote,
     closingQuote: chapter.closingQuote,
     bestWorstPicks: computeBestWorstPicks(
@@ -1040,11 +1204,13 @@ export function assembleBookFromFrozen(
       data: c,
     })),
     dayLines: frozen.dayLines,
+    targetStats: frozen.targetStats || [],
     insights: frozen.insights,
     formDiff: frozen.formDiff,
     pageList: frozen.pageList,
     overviewStatKeys: frozen.overviewStatKeys,
     selectedOverviewStats: frozen.selectedOverviewStats,
+    qotdSummary: frozen.qotdSummary || computeQotdSummary(frozen.qotdEntries),
     openingQuote: frozen.openingQuote,
     closingQuote: frozen.closingQuote,
     bestWorstPicks:

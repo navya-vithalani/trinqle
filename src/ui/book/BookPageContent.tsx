@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Calendar, Sparkles, GitCompare, MessageCircleHeart, Maximize2, Minimize2 } from 'lucide-react'
-import type { BookRenderedPage, BookTextChunk } from '../../core/book'
+import { Calendar, Sparkles, GitCompare, MessageCircleHeart, Maximize2, Minimize2, Target } from 'lucide-react'
+import type { BookRenderedPage, BookTextChunk, BookTocEntry } from '../../core/book'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import type { Theme } from '../../themes/types'
 import { getCharacter } from '../../characters/registry'
 import { formatDateForUser } from '../../core/settings'
@@ -22,6 +23,7 @@ import type {
   FrozenDayIdentifierStrip,
   FrozenDayLine,
   FrozenFormDiffItem,
+  FrozenTargetStat,
   Insight,
   SavedChartSpec,
 } from '../../data/types'
@@ -118,6 +120,7 @@ interface BookPageContentProps {
   chartDataset?: ChartDatasetInput
   reducedMotion?: boolean
   interactive?: boolean
+  onNavigateToPageIndex?: (pageIndex: number) => void
 }
 
 export const BookPageContent: React.FC<BookPageContentProps> = ({
@@ -126,6 +129,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
   chartDataset,
   reducedMotion = false,
   interactive = false,
+  onNavigateToPageIndex,
 }) => {
   const skin = theme.book!
   const ink = theme.tokens.color.ink
@@ -370,8 +374,24 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         </span>
       </header>
 
-      <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-3">
-        {page.section === 'overview' && <OverviewBody page={page} theme={theme} reducedMotion={reducedMotion} />}
+      <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-2.5 overflow-hidden">
+        {Boolean((page.data as { statNote?: string } | undefined)?.statNote) && (
+          <div
+            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/[0.05] inline-block max-w-full truncate"
+            style={{ color: accent }}
+          >
+            {(page.data as { statNote?: string }).statNote}
+          </div>
+        )}
+        {page.section === 'overview' && (
+          <OverviewBody
+            page={page}
+            theme={theme}
+            reducedMotion={reducedMotion}
+            interactive={interactive}
+            onNavigateToPageIndex={onNavigateToPageIndex}
+          />
+        )}
         {page.section === 'day_strip' && (
           <DayStripBody page={page} inkSoft={inkSoft} accent={accent} interactive={interactive} />
         )}
@@ -390,7 +410,12 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
             interactive={interactive}
           />
         )}
-        {page.section === 'day_lines' && <DayLinesBody page={page} accent={accent} inkSoft={inkSoft} />}
+        {page.section === 'day_lines' && (
+          <DayLinesBody page={page} theme={theme} inkSoft={inkSoft} />
+        )}
+        {page.section === 'targets' && (
+          <TargetsBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
         {page.section === 'insights' && <InsightsBody page={page} accent={accent} inkSoft={inkSoft} />}
         {page.section === 'best_worst' && <BestWorstBody page={page} accent={accent} inkSoft={inkSoft} />}
         {page.section === 'form_diff' && <FormDiffBody page={page} inkSoft={inkSoft} />}
@@ -415,7 +440,9 @@ const OverviewBody: React.FC<{
   page: BookRenderedPage
   theme: Theme
   reducedMotion: boolean
-}> = ({ page, theme, reducedMotion }) => {
+  interactive?: boolean
+  onNavigateToPageIndex?: (pageIndex: number) => void
+}> = ({ page, theme, reducedMotion, interactive = false, onNavigateToPageIndex }) => {
   const d = page.data as {
     chunks?: BookTextChunk[]
     title: string
@@ -425,7 +452,7 @@ const OverviewBody: React.FC<{
     characterId: string
     daysPerRating: Record<DayRating, number>
     overviewStats: ChapterFrozen['overviewStats']
-    selectedOverviewStats?: Array<{ key: string; label: string; value: string }>
+    tocEntries?: BookTocEntry[]
   }
   if (d.chunks) {
     return (
@@ -437,22 +464,7 @@ const OverviewBody: React.FC<{
     )
   }
   const ratingMax = Math.max(1, ...([1, 2, 3, 4, 5] as DayRating[]).map((r) => d.daysPerRating[r] || 0))
-  const statTiles =
-    d.selectedOverviewStats && d.selectedOverviewStats.length > 0
-      ? d.selectedOverviewStats.slice(0, 6)
-      : [
-          { key: 'days_filled', label: 'Days filled', value: String(d.overviewStats.daysFilled) },
-          {
-            key: 'completion',
-            label: 'Completion',
-            value: `${Math.round(d.overviewStats.completionRate || 0)}%`,
-          },
-          {
-            key: 'average_rating',
-            label: 'Avg rating',
-            value: d.overviewStats.avgDayRating ? d.overviewStats.avgDayRating.toFixed(1) : '—',
-          },
-        ]
+  const tocEntries = d.tocEntries || []
 
   return (
     <div className="space-y-3 text-xs">
@@ -460,45 +472,26 @@ const OverviewBody: React.FC<{
         <BookMascot
           characterId={d.characterId}
           reducedMotion={reducedMotion}
-          sizeClass="w-16 h-16 shrink-0"
+          sizeClass="w-14 h-14 shrink-0"
         />
         <div className="min-w-0">
           <h2
-            className="text-base font-extrabold leading-snug break-words"
+            className="text-sm font-extrabold leading-snug break-words"
             style={{ fontFamily: theme.book?.fontTitle }}
           >
             {d.title}
           </h2>
-          <p className="text-[11px] flex items-center gap-1 opacity-75">
-            <Calendar size={11} />
+          <p className="text-[10px] flex items-center gap-1 opacity-75">
+            <Calendar size={10} />
             <span>
               {formatDateForUser(d.startDate)} to {formatDateForUser(d.endDate)}
             </span>
           </p>
-          {d.summary && <p className="text-[11px] mt-1 opacity-85 break-words">{d.summary}</p>}
+          {d.summary && <p className="text-[10px] mt-1 opacity-85 line-clamp-2 break-words">{d.summary}</p>}
         </div>
       </div>
 
-      <div
-        className={`grid gap-2 text-center ${
-          statTiles.length === 1
-            ? 'grid-cols-1'
-            : statTiles.length === 2 || statTiles.length === 4
-              ? 'grid-cols-2'
-              : 'grid-cols-3'
-        }`}
-      >
-        {statTiles.map((stat) => (
-          <div key={stat.key} className="p-2 rounded-lg bg-black/[0.04] min-w-0">
-            <div className="text-xs sm:text-sm font-extrabold break-words leading-snug">
-              {stat.value}
-            </div>
-            <div className="text-[10px] opacity-70 truncate">{stat.label}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">
           Days per rating
         </p>
@@ -508,10 +501,10 @@ const OverviewBody: React.FC<{
             const pct = Math.round((count / ratingMax) * 100)
             const face = RATING_FACE_STICKERS[r - 1]
             return (
-              <div key={r} className="flex items-center gap-2 text-[11px]">
-                {face && <img src={face.url} alt={DAY_RATING_LABELS[r]} className="w-4 h-4 shrink-0" />}
-                <span className="w-10 text-[10px] opacity-80">{DAY_RATING_LABELS[r]}</span>
-                <div className="flex-1 h-2 rounded-full bg-black/10 overflow-hidden">
+              <div key={r} className="flex items-center gap-2 text-[10px]">
+                {face && <img src={face.url} alt={DAY_RATING_LABELS[r]} className="w-3.5 h-3.5 shrink-0" />}
+                <span className="w-9 opacity-80">{DAY_RATING_LABELS[r]}</span>
+                <div className="flex-1 h-1.5 rounded-full bg-black/10 overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{
@@ -527,6 +520,40 @@ const OverviewBody: React.FC<{
         </div>
       </div>
 
+      {tocEntries.length > 0 && (
+        <div className="pt-2 border-t border-black/10 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">
+            Contents
+          </p>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {tocEntries.map((entry) => {
+              const canClick = interactive && Boolean(onNavigateToPageIndex)
+              return canClick ? (
+                <button
+                  key={entry.section}
+                  type="button"
+                  onClick={() => onNavigateToPageIndex?.(entry.pageIndex)}
+                  className="flex items-baseline justify-between gap-1.5 text-left text-[10px] py-0.5 rounded hover:bg-black/5 transition-colors"
+                  style={{ color: theme.tokens.color.accent }}
+                >
+                  <span className="truncate font-semibold underline decoration-dotted underline-offset-2">
+                    {entry.label}
+                  </span>
+                  <span className="font-bold opacity-80 shrink-0">p.{entry.pageNumber}</span>
+                </button>
+              ) : (
+                <div
+                  key={entry.section}
+                  className="flex items-baseline justify-between gap-1.5 text-[10px] py-0.5"
+                >
+                  <span className="truncate font-medium opacity-85">{entry.label}</span>
+                  <span className="font-bold opacity-65 shrink-0">p.{entry.pageNumber}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -692,7 +719,8 @@ const ChartsBody: React.FC<{
               {interactive && entry.model && (
                 <button
                   type="button"
-                  aria-label={isExpanded ? 'Collapse chart' : 'Expand chart'}
+                  data-icon-id="chart_expand"
+                  aria-label={getIconAriaLabel('chart_expand', { active: isExpanded })}
                   onClick={() => setExpandedId((prev) => (prev === entry.id ? null : entry.id))}
                   className="p-1 rounded hover:bg-black/10 opacity-75 hover:opacity-100 shrink-0"
                 >
@@ -804,38 +832,121 @@ const LegacyFrozenChart: React.FC<{ model: FrozenChartModel; inkSoft: string }> 
 
 const DayLinesBody: React.FC<{
   page: BookRenderedPage
+  theme: Theme
+  inkSoft: string
+}> = ({ page, theme, inkSoft }) => {
+  const { dayLines } = page.data as { dayLines: FrozenDayLine[] }
+  const palette = [
+    theme.tokens.color.chart1,
+    theme.tokens.color.chart2,
+    theme.tokens.color.chart3,
+    theme.tokens.color.chart4,
+    theme.tokens.color.chart5,
+    theme.tokens.color.chart6,
+    theme.tokens.color.chart7,
+    theme.tokens.color.chart8,
+  ]
+
+  // Build concise chapter-level activity color legend by question label
+  const legendEntries: Array<{ label: string; color: string }> = []
+  const seenLabels = new Set<string>()
+  for (const row of dayLines) {
+    for (const s of row.sessions) {
+      const qLabel = s.questionLabel || s.label
+      if (seenLabels.has(qLabel)) continue
+      seenLabels.add(qLabel)
+      const color = palette[(s.colorIndex ?? legendEntries.length) % palette.length]
+      legendEntries.push({ label: qLabel, color })
+    }
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {legendEntries.length > 0 && (
+        <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[9px] font-semibold">
+          {legendEntries.map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-1">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className="truncate max-w-[110px]">{item.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        {dayLines.map((row) => (
+          <div key={row.date} className="flex items-center gap-2 text-[10px]">
+            <span className="w-12 shrink-0 font-semibold" style={{ color: inkSoft }}>
+              {formatDateForUser(row.date, { includeYear: false })}
+            </span>
+            <div className="relative flex-1 h-3 rounded-full bg-black/10 overflow-hidden">
+              {row.sessions.map((s, idx) => {
+                const leftPct = Math.max(0, Math.min(98, (s.startMinutes / 1440) * 100))
+                const widthPct = Math.max(
+                  4,
+                  Math.min(100 - leftPct, ((s.endMinutes - s.startMinutes) / 1440) * 100)
+                )
+                const segColor = palette[(s.colorIndex ?? idx) % palette.length]
+                return (
+                  <div
+                    key={`${s.partId}-${idx}`}
+                    title={s.questionLabel || s.label}
+                    className="absolute top-0.5 bottom-0.5 rounded-full"
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${widthPct}%`,
+                      backgroundColor: segColor,
+                      opacity: 0.9,
+                    }}
+                  />
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const TargetsBody: React.FC<{
+  page: BookRenderedPage
   accent: string
   inkSoft: string
 }> = ({ page, accent, inkSoft }) => {
-  const { dayLines } = page.data as { dayLines: FrozenDayLine[] }
+  const { targets = [] } = page.data as { targets?: FrozenTargetStat[] }
   return (
-    <div className="space-y-1.5">
-      {dayLines.map((row) => (
-        <div key={row.date} className="flex items-center gap-2 text-[10px]">
-          <span className="w-12 shrink-0 font-semibold" style={{ color: inkSoft }}>
-            {formatDateForUser(row.date, { includeYear: false })}
-          </span>
-          <div className="relative flex-1 h-3 rounded-full bg-black/10 overflow-hidden">
-            {row.sessions.map((s, idx) => {
-              const leftPct = Math.max(0, Math.min(98, (s.startMinutes / 1440) * 100))
-              const widthPct = Math.max(
-                4,
-                Math.min(100 - leftPct, ((s.endMinutes - s.startMinutes) / 1440) * 100)
-              )
-              return (
-                <div
-                  key={`${s.partId}-${idx}`}
-                  title={s.label}
-                  className="absolute top-0.5 bottom-0.5 rounded-full"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${widthPct}%`,
-                    backgroundColor: accent,
-                    opacity: 0.8,
-                  }}
-                />
-              )
-            })}
+    <div className="space-y-2">
+      {targets.map((t) => (
+        <div key={t.partId} className="p-2.5 rounded-xl bg-black/[0.04] space-y-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[11px] font-bold truncate">
+              {t.questionLabel} · {t.label}
+            </span>
+            <span className="text-[11px] font-extrabold shrink-0" style={{ color: accent }}>
+              {t.hitRatePct}%
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-black/10 overflow-hidden">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${Math.min(100, Math.max(0, t.hitRatePct))}%`,
+                backgroundColor: accent,
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[9px]" style={{ color: inkSoft }}>
+            <span className="inline-flex items-center gap-1">
+              <Target size={9} />
+              {t.targetLabel}
+            </span>
+            <span>
+              Hit on {t.hits} of {t.totalDays} days
+            </span>
           </div>
         </div>
       ))}

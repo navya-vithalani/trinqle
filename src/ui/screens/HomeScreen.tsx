@@ -186,13 +186,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const fetchedChapters = await chapterRepo.getAllChapters()
     let chapter = await chapterRepo.getOpenChapter()
 
-    if (!chapter) {
+    if (!chapter && (settings.onboardingDone || fetchedChapters.length > 0)) {
       const nextNum = fetchedChapters.length + 1
       chapter = await chapterRepo.createChapter({
         startDate: todayStr,
         title: `Chapter ${nextNum}`,
       })
       fetchedChapters.push(chapter)
+    }
+
+    if (!chapter) {
+      setAllChapters(fetchedChapters)
+      setAllChaptersCount(0)
+      setActiveChapter(null)
+      return
     }
 
     const currentChapterIdx =
@@ -524,6 +531,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
             <button
               type="button"
+              data-icon-id="dismiss_banner"
+              aria-label="Dismiss prompt"
               onClick={() => setIsSundayPromptDismissed(true)}
               className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
               title="Dismiss prompt"

@@ -148,6 +148,8 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                 <span>{resolvedName}</span>
                 <button
                   type="button"
+                  data-icon-id="tag_remove"
+                  aria-label={`Remove ${resolvedName}`}
                   disabled={disabled}
                   onClick={(e) => {
                     e.stopPropagation()

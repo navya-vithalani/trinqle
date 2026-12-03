@@ -206,6 +206,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
               />
               <button
                 type="button"
+                data-icon-id="pin_toggle_visibility"
                 aria-label={showAnswer ? 'Hide answer' : 'Show answer'}
                 onClick={() => setShowAnswer((prev) => !prev)}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"

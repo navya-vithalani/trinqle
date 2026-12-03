@@ -306,6 +306,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
         <div className="flex items-center gap-2">
           <button
             type="button"
+            data-icon-id="back_arrow"
             onClick={onBack}
             aria-label="Back"
             className="p-2 rounded-lg hover:bg-[var(--color-bg)] text-[var(--color-ink)] transition-colors"
@@ -950,6 +951,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               </div>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setIsEditCurrentCycleOpen(false)}
                 aria-label="Close date editor"
                 className="p-1.5 rounded-lg hover:bg-[var(--color-bg)]"
@@ -1017,6 +1019,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               </div>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 onClick={() => setDetailRow(null)}
                 aria-label="Close cycle details"
                 className="p-1.5 rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-bg)]"

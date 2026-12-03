@@ -212,6 +212,8 @@ export const ArchiveHomeScreen: React.FC<ArchiveHomeScreenProps> = ({
           <div className="relative max-w-lg w-full max-h-[85vh] flex flex-col items-center">
             <button
               type="button"
+              data-icon-id="modal_close"
+              aria-label="Close photo lightbox"
               onClick={() => setSelectedPhotoIndex(null)}
               className="absolute -top-10 right-0 p-1.5 rounded-full bg-white/20 text-white hover:bg-white/40 transition-colors"
             >

@@ -126,6 +126,7 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
               <div className="flex justify-end">
                 <button
                   type="button"
+                  data-icon-id="form_add_to_reflections"
                   aria-label={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
                   title={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
                   aria-pressed={addedToRefl}

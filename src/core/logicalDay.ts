@@ -165,3 +165,23 @@ export function calculateMinutes(start: string, end: string, crossesMidnight: bo
 
   return Math.max(0, endMinutes - startMinutes)
 }
+
+/**
+ * Returns milliseconds from `now` until the next local day-change boundary (`windowEnd`),
+ * safely bounded for browser `setTimeout` scheduling.
+ */
+export function msUntilNextLogicalDayBoundary(
+  now: Date,
+  windowEnd: number | string = DEFAULT_WINDOW.endHour
+): number {
+  const endMins = timeToMinutes(windowEnd)
+  const targetH = Math.floor(endMins / 60) % 24
+  const targetM = endMins % 60
+  const next = new Date(now.getTime())
+  next.setHours(targetH, targetM, 0, 250)
+  if (next.getTime() <= now.getTime()) {
+    next.setDate(next.getDate() + 1)
+  }
+  const diff = next.getTime() - now.getTime()
+  return Math.max(250, Math.min(diff, 2_147_483_647))
+}

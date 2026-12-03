@@ -112,6 +112,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
             aria-label="Close chart detail"
             className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)] transition-colors"

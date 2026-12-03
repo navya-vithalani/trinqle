@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   HardDrive,
   Clock,
@@ -11,10 +11,18 @@ import {
   ShieldCheck,
   AlertTriangle,
   Trash2,
+  BookText,
 } from 'lucide-react'
 import { exportCSVData, downloadOrShareFile, requestPersistentStorage } from '../../core/export'
-import { formatDateForUser } from '../../core/settings'
+import {
+  formatDateForUser,
+  formatDateTimeForUser,
+  saveAppSetting,
+  type BackupSchedule,
+} from '../../core/settings'
 import { exportFullBackupZip, getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
+import { exportWritingMarkdownZip } from '../../core/markdownExport'
+import { listSafetySnapshots, type SafetySnapshotSummary } from '../../core/snapshots'
 import { deleteAllData } from '../../data/reset'
 import { SettingsRepository } from '../../data/repositories'
 import { ImportDialog } from '../dialogs/ImportDialog'
@@ -41,11 +49,42 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   showToast,
 }) => {
   const [isBackingUp, setIsBackingUp] = useState(false)
+  const [isExportingMd, setIsExportingMd] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false)
   const [isHealthCheckOpen, setIsHealthCheckOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  const [weeklySnaps, setWeeklySnaps] = useState<SafetySnapshotSummary[]>([])
+
+  useEffect(() => {
+    listSafetySnapshots()
+      .then((all) => setWeeklySnaps(all.filter((s) => s.reason === 'weekly_auto')))
+      .catch(() => setWeeklySnaps([]))
+  }, [backupStatus])
+
+  const handleScheduleChange = async (next: BackupSchedule) => {
+    await saveAppSetting('backupSchedule', next)
+    setBackupStatus(await getBackupStatus())
+    showToast(next === 'off' ? 'Backup reminders turned off' : `Backup reminder set to ${next}`)
+  }
+
+  const handleExportMarkdown = async () => {
+    setIsExportingMd(true)
+    try {
+      const { filename, blob, filesCount } = await exportWritingMarkdownZip()
+      const outcome = await downloadOrShareFile(filename, blob)
+      if (outcome === 'cancelled') {
+        showToast('Markdown export cancelled')
+        return
+      }
+      showToast(`Exported ${filesCount} Markdown chapter file${filesCount === 1 ? '' : 's'}`)
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : 'Failed to export Markdown')
+    } finally {
+      setIsExportingMd(false)
+    }
+  }
 
   const handleBackupNow = async () => {
     setIsBackingUp(true)
@@ -143,15 +182,46 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 pt-1">
+        {/* Primary Back up now CTA & Schedule */}
+        <div className="space-y-2.5 pt-0.5">
           <button
             type="button"
             disabled={isBackingUp}
             onClick={handleBackupNow}
-            className="flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-accent)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)] active:scale-95 transition-all disabled:opacity-50"
+            className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-extrabold shadow-sm active:scale-95 transition-all disabled:opacity-50"
           >
-            <Download size={14} />
-            <span>{isBackingUp ? 'Verifying...' : 'Full backup'}</span>
+            <Download size={15} />
+            <span>{isBackingUp ? 'Creating verified backup...' : 'Back up now'}</span>
+          </button>
+
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs">
+            <label htmlFor="backup-schedule-select" className="font-bold text-[var(--color-ink)]">
+              Backup reminder
+            </label>
+            <select
+              id="backup-schedule-select"
+              aria-label="Backup schedule"
+              value={backupStatus?.schedule || 'weekly'}
+              onChange={(e) => void handleScheduleChange(e.target.value as BackupSchedule)}
+              className="px-2.5 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+            >
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <button
+            type="button"
+            disabled={isExportingMd}
+            onClick={() => void handleExportMarkdown()}
+            className="flex items-center justify-center space-x-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] active:scale-95 transition-all disabled:opacity-50"
+          >
+            <BookText size={14} className="text-[var(--color-accent)]" />
+            <span>{isExportingMd ? 'Exporting...' : 'Export my writing'}</span>
           </button>
 
           <button
@@ -188,6 +258,27 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
           >
             <Activity size={14} className="text-[var(--color-accent2)]" />
             <span>Health check</span>
+          </button>
+        </div>
+
+        {/* Rolling Weekly Snapshot Status */}
+        <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs">
+          <div className="min-w-0">
+            <span className="font-bold text-[var(--color-ink)] block">
+              Auto snapshots: {weeklySnaps.length} / 3 weekly kept
+            </span>
+            <span className="text-[10px] text-[var(--color-ink-soft)] block truncate">
+              {weeklySnaps[0]
+                ? `Latest auto-snapshot: ${formatDateTimeForUser(weeklySnaps[0].createdAt)}`
+                : 'Saves automatically every 7 days once entries exist.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsRecoveryOpen(true)}
+            className="px-2.5 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] shrink-0"
+          >
+            Inspect
           </button>
         </div>
 

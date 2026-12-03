@@ -12,8 +12,6 @@ interface HomeBackupBarProps {
   onDismissNudge: () => void
 }
 
-const TWO_WEEKS_DAYS = 14
-
 export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
   backupStatus,
   historySpanDays = 0,
@@ -22,13 +20,17 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
   onBackupNow,
   onDismissNudge,
 }) => {
-  if (!backupStatus || isNudgeDismissed) return null
+  if (!backupStatus || isNudgeDismissed || backupStatus.schedule === 'off') return null
+
+  const threshold = Number.isFinite(backupStatus.thresholdDays) ? backupStatus.thresholdDays : 7
 
   const overdueWithPriorBackup =
-    backupStatus.daysSinceBackup !== null && backupStatus.daysSinceBackup > TWO_WEEKS_DAYS
+    backupStatus.lastBackupAt !== null &&
+    ((backupStatus.daysSinceBackup !== null && backupStatus.daysSinceBackup >= threshold) ||
+      backupStatus.nightsSinceBackup >= threshold)
   const overdueWithoutPriorBackup =
     backupStatus.lastBackupAt === null &&
-    (historySpanDays > TWO_WEEKS_DAYS || backupStatus.totalActiveDays > TWO_WEEKS_DAYS)
+    (historySpanDays >= Math.max(threshold, 2) || backupStatus.totalActiveDays >= Math.max(threshold, 2))
 
   if (!overdueWithPriorBackup && !overdueWithoutPriorBackup) {
     return null
@@ -58,6 +60,7 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
         </div>
         <button
           type="button"
+          data-icon-id="dismiss_banner"
           onClick={onDismissNudge}
           className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
           title="Dismiss reminder"

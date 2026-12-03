@@ -100,6 +100,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
+            data-icon-id="form_drag_reorder"
             aria-label={`Drag question ${question.label}`}
             {...attributes}
             {...listeners}
@@ -142,6 +143,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
           {canAcceptSubQuestion ? (
             <button
               type="button"
+              data-icon-id="form_add_section"
               onClick={() => {
                 setMoreMenuOpen(false)
                 setAddMenuOpen((v) => !v)
@@ -154,6 +156,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
           ) : (
             <button
               type="button"
+              data-icon-id="form_add_section"
               onClick={() => onAddPart(question.id)}
               aria-label={`Add part to ${question.label}`}
               className="p-1 rounded-full text-[var(--color-accent)] hover:bg-[var(--color-bg)] active:scale-95"
@@ -164,6 +167,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
 
           <button
             type="button"
+            data-icon-id="form_question_options"
             onClick={() => {
               setAddMenuOpen(false)
               setMoreMenuOpen((v) => !v)

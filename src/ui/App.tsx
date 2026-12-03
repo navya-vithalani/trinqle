@@ -15,18 +15,24 @@ import { CycleScreen } from './screens/CycleScreen'
 import { CyclePopupModal } from './cycle/CyclePopupModal'
 import { ChapterGate } from './screens/ChapterGate'
 import { PinLockScreen } from './security/PinLockScreen'
+import { OnboardingModal } from './onboarding/OnboardingModal'
+import { IconGuideModal } from './settings/IconGuideModal'
+import { TermsPrivacyModal } from './settings/TermsPrivacyModal'
 import { applyThemeById } from '../themes/registry'
 import type { Chapter, SavedChartSpec } from '../data/types'
-import { ChapterRepository } from '../data/repositories'
+import { ChapterRepository, DayRepository } from '../data/repositories'
 import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
 import {
   DEFAULT_APP_SETTINGS,
+  formatHeaderLogicalDate,
   loadAppSettings,
+  saveAppSetting,
   subscribeSettings,
   type AppSettings,
 } from '../core/settings'
 import { requestPersistentStorage } from '../core/export'
-import { logicalDate } from '../core/logicalDay'
+import { maybeCreateWeeklySnapshot } from '../core/snapshots'
+import { logicalDate, msUntilNextLogicalDayBoundary } from '../core/logicalDay'
 import { getCeremonyMoment } from '../core/chapters'
 import { getDayBoundaryMinutes } from '../core/sessions'
 
@@ -120,8 +126,19 @@ export const App: React.FC = () => {
     getInitialPeriodActionFromUrl
   )
   const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [needsOnboarding, setNeedsOnboarding] = useState(false)
+  const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
+  const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
   const [ceremonyLockChapter, setCeremonyLockChapter] = useState<Chapter | null>(null)
+  const [todayLogicalStr, setTodayLogicalStr] = useState(() =>
+    logicalDate(
+      new Date(),
+      undefined,
+      DEFAULT_APP_SETTINGS.formWindowEnd,
+      DEFAULT_APP_SETTINGS.formWindowStart
+    )
+  )
   const bootLockResolved = useRef(false)
 
   const refreshSettings = useCallback(async () => {
@@ -133,6 +150,21 @@ export const App: React.FC = () => {
         bootLockResolved.current = true
       }
       applyThemeById(loaded.themeId)
+
+      if (!loaded.onboardingDone) {
+        const [daysCount, chaptersCount] = await Promise.all([
+          new DayRepository().getTotalDaysCount(),
+          new ChapterRepository().getChaptersCount(),
+        ])
+        if (daysCount > 0 || chaptersCount > 0) {
+          await saveAppSetting('onboardingDone', true)
+          setNeedsOnboarding(false)
+        } else {
+          setNeedsOnboarding(true)
+        }
+      } else {
+        setNeedsOnboarding(false)
+      }
     } catch {
       // Ignore DB read errors during early boot/SSR
     } finally {
@@ -153,6 +185,7 @@ export const App: React.FC = () => {
     applyThemeById(DEFAULT_APP_SETTINGS.themeId)
     migrateLegacyLibraryAnswersIfNeeded().catch(() => {})
     requestPersistentStorage().catch(() => {})
+    maybeCreateWeeklySnapshot().catch(() => {})
     refreshSettings()
     return subscribeSettings(() => {
       void refreshSettings()
@@ -258,12 +291,37 @@ export const App: React.FC = () => {
     setEditTarget(null)
   }, [])
 
-  const todayLogicalStr = logicalDate(
-    new Date(),
-    undefined,
-    appSettings.formWindowEnd,
-    appSettings.formWindowStart
-  )
+  // Live logical date synchronized with day-change boundary and foreground visibility
+  useEffect(() => {
+    let timerId: number | undefined
+    const syncLogicalDay = () => {
+      const next = logicalDate(
+        new Date(),
+        undefined,
+        appSettings.formWindowEnd,
+        appSettings.formWindowStart
+      )
+      setTodayLogicalStr((prev) => (prev === next ? prev : next))
+      if (timerId !== undefined) window.clearTimeout(timerId)
+      const waitMs = msUntilNextLogicalDayBoundary(new Date(), appSettings.formWindowEnd)
+      timerId = window.setTimeout(syncLogicalDay, waitMs)
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncLogicalDay()
+      }
+    }
+
+    syncLogicalDay()
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', syncLogicalDay)
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', syncLogicalDay)
+    }
+  }, [appSettings.formWindowEnd, appSettings.formWindowStart])
 
   if (!settingsLoaded) {
     return (
@@ -353,8 +411,11 @@ export const App: React.FC = () => {
                   </span>
                 )}
               </div>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--color-line)] text-[var(--color-ink)] font-medium">
-                v1.0.0
+              <span
+                data-testid="header-logical-date"
+                className="text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] font-bold shrink-0"
+              >
+                {formatHeaderLogicalDate(todayLogicalStr, appSettings.dateFormat)}
               </span>
             </header>
 
@@ -448,6 +509,39 @@ export const App: React.FC = () => {
             }}
           />
         )}
+
+        {needsOnboarding && !isLocked && (
+          <OnboardingModal
+            isOpen={true}
+            initialSettings={appSettings}
+            onCompleted={() => {
+              setNeedsOnboarding(false)
+              setActiveTab('home')
+              setRefreshTick((t) => t + 1)
+              void refreshSettings()
+            }}
+            onOpenIconGuide={() => setIsIconGuideOpen(true)}
+            onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+          />
+        )}
+
+        <IconGuideModal
+          isOpen={isIconGuideOpen}
+          onClose={() => setIsIconGuideOpen(false)}
+          onOpenTermsPrivacy={() => {
+            setIsIconGuideOpen(false)
+            setIsTermsOpen(true)
+          }}
+        />
+
+        <TermsPrivacyModal
+          isOpen={isTermsOpen}
+          onClose={() => setIsTermsOpen(false)}
+          onOpenIconGuide={() => {
+            setIsTermsOpen(false)
+            setIsIconGuideOpen(true)
+          }}
+        />
       </div>
     </div>
   )

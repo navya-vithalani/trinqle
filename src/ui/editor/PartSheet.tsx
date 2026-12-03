@@ -136,6 +136,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
       </button>
       <button
         type="button"
+        data-icon-id="form_delete_item"
         onClick={() => onDelete(part.id)}
         aria-label="Delete part"
         title="Delete part"
@@ -318,6 +319,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
             </button>
             <button
               type="button"
+              data-icon-id="form_manage_libraries"
               onClick={onOpenLibraryManager}
               aria-label="Manage libraries"
               className="p-1.5 rounded-[var(--radius-s)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0"

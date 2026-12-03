@@ -128,6 +128,7 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
                 {!isClosedChapter && day.chapterId && (
                   <button
                     type="button"
+                    data-icon-id="day_highlight_to_book"
                     aria-label={hlInBook ? 'Added to book' : 'Add highlight to book'}
                     title={hlInBook ? 'Added to book' : 'Add to book'}
                     aria-pressed={hlInBook}

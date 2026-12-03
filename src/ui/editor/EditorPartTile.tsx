@@ -71,6 +71,7 @@ export const EditorPartTile: React.FC<EditorPartTileProps> = ({
       {/* 6-dot drag handle */}
       <button
         type="button"
+        data-icon-id="form_drag_reorder"
         aria-label={`Drag ${part.label}`}
         {...attributes}
         {...listeners}

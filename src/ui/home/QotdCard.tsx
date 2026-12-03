@@ -208,6 +208,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
 
         <button
           type="button"
+          data-icon-id="qotd_reroll"
           onClick={handleReroll}
           aria-label="Re-roll question"
           title="Re-roll question"
@@ -278,6 +279,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
             </p>
             <button
               type="button"
+              data-icon-id="qotd_edit"
               onClick={() => {
                 setDraftAnswer(entry?.answer || '')
                 setIsComposing(true)
@@ -293,6 +295,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
             <div className="flex justify-end">
               <button
                 type="button"
+                data-icon-id="qotd_add_to_book"
                 onClick={handleToggleBookPick}
                 aria-label={bookPick ? 'Added to book' : 'Add to book'}
                 title={bookPick ? 'Added to book' : 'Add to book'}

@@ -14,10 +14,36 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
   ).toBeLessThanOrEqual(clientWidth + 1)
 }
 
+async function onboardStarter(page: Page) {
+  const onboarding = page.getByRole('dialog', { name: 'Trinqle onboarding' })
+  await expect(onboarding).toBeVisible({ timeout: 15_000 })
+  await onboarding.getByRole('button', { name: /^Skip$/i }).click()
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 1: Name
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 2: Logical day
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 3: Modules
+  await onboarding.getByRole('button', { name: /Sample starter pack/i }).click()
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 4: Starter
+  await onboarding.getByRole('button', { name: /Start first chapter/i }).click()
+  await expect(onboarding).toHaveCount(0)
+}
+
+async function onboardDemo(page: Page) {
+  const onboarding = page.getByRole('dialog', { name: 'Trinqle onboarding' })
+  await expect(onboarding).toBeVisible({ timeout: 15_000 })
+  await onboarding.getByRole('button', { name: /^Skip$/i }).click()
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 1: Name
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 2: Logical day
+  await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 3: Modules
+  await onboarding
+    .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
+    .click()
+  await expect(onboarding).toHaveCount(0)
+}
+
 test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
   test('remembers the selected companion and matching stage background after reload', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await onboardStarter(page)
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
 
     await page.getByRole('button', { name: 'Profile' }).click()
@@ -37,20 +63,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(reloadedStage).toHaveCSS('background-color', rabbitStageBackground)
   })
 
-  test('1. Empty Home single-click demo seeds full scope & zero overflow across all 5 tabs', async ({
+  test('1. Onboarding demo seed populates full scope & zero overflow across all 5 tabs', async ({
     page,
   }) => {
     await page.goto('/')
-    await expect(page.getByText('Set up your form')).toBeVisible()
-    const demoBtn = page.getByRole('button', {
-      name: /See the scope of the app using fresh demo data/i,
-    })
-    await expect(demoBtn).toBeVisible()
-    await demoBtn.click()
+    await onboardDemo(page)
 
     // Wait for chapters + dashboard + insights to populate Home
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
-    await expect(demoBtn).toHaveCount(0)
     await assertNoHorizontalOverflow(page, 'Home (after demo seed)')
 
     // Check Archive tab shows closed chapters
@@ -79,7 +99,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await onboardStarter(page)
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
 
     // Ensure form is fillable regardless of wall-clock hour & exercise Settings controls (Features 5 & 6)
@@ -231,9 +251,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     browserName: _browserName,
   }, testInfo) => {
     await page.goto('/')
-    await page.getByRole('button', {
-      name: /See the scope of the app using fresh demo data/i,
-    }).click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Open Chapter Details & test invalid / valid chapter end dates (F3)
@@ -263,7 +281,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     // Full Backup export in Profile
     await page.getByRole('button', { name: 'Profile' }).click()
     const downloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: /Full backup/i }).click()
+    await page.getByRole('button', { name: /Back up now/i }).first().click()
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/^trinqle_full_backup_\d{4}-\d{2}-\d{2}\.zip$/)
 
@@ -271,18 +289,18 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     fs.mkdirSync(testInfo.outputDir, { recursive: true })
     await download.saveAs(backupPath)
 
-    // Delete all data
+    // Delete all data -> fresh launch shows Onboarding with Restore backup available
     await page.getByRole('button', { name: /Delete all data/i }).click()
     await page.getByPlaceholder('Type DELETE').fill('DELETE')
     await page.getByRole('button', { name: /Erase forever/i }).click()
-    await expect(page.getByText('Set up your form')).toBeVisible({ timeout: 15_000 })
+    const onboardingAfterDelete = page.getByRole('dialog', { name: 'Trinqle onboarding' })
+    await expect(onboardingAfterDelete).toBeVisible({ timeout: 15_000 })
 
-    // Restore via Import dialog
-    await page.getByRole('button', { name: /Import a form/i }).click()
-    const fileInput = page.locator('input[type="file"][accept=".json,.zip"]')
+    // Restore directly from Onboarding Restore backup button
+    const fileInput = onboardingAfterDelete.locator('input[type="file"]')
     await fileInput.setInputFiles(backupPath)
     await expect(page.getByText(/Full Trinqle Backup/i)).toBeVisible()
-    await page.getByRole('button', { name: /Restore backup/i }).click()
+    await page.getByRole('button', { name: /^Restore backup$/i }).last().click()
 
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
   })
@@ -291,7 +309,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }, testInfo) => {
     await page.goto('/')
-    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await onboardStarter(page)
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
 
     // Also verify collapsible ReadingView TOC check via Form Editor workflow
@@ -377,9 +395,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     await page.getByRole('button', { name: 'Dashboard' }).click()
@@ -484,9 +500,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Home clean-up: stale reflections block removed; prominent backup warning shown on >2 weeks unbacked-up history
@@ -586,9 +600,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Open Insights tab (zero sub-tabs, zero window selector)
@@ -669,9 +681,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // QOTD card renders above Carousel on Home
@@ -723,8 +733,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    // Start via empty form + starter pack so Cycle starts OFF and disclaimer has not been seen
-    await page.getByRole('button', { name: /Use sample starter pack/i }).click()
+    await onboardStarter(page)
     await expect(page.getByText(/Chapter 1/i).first()).toBeVisible({ timeout: 20_000 })
 
     // Settings -> Modules -> Cycle Tracking shows one-time observational disclaimer
@@ -798,9 +807,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Pick an insight via icon-only Add to book button
@@ -816,13 +823,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     const builder = page.getByRole('dialog', { name: 'Storybook builder' })
     await expect(builder).toBeVisible()
-    // Setup step: choose Royal theme via picker modal, verify Back cover is not a tab, & toggle 4th overview stat
+    // Setup step: choose Royal theme via picker modal, delete & restore a TOC section inside TOC editor, verify Back cover is not a tab
     await builder.getByRole('button', { name: /Change book theme/i }).click()
     const themeDialog = page.getByRole('dialog', { name: 'Choose Book Theme' })
     await themeDialog.getByRole('button', { name: /Royal/i }).click()
     await themeDialog.getByRole('button', { name: /^Save$/i }).click()
-    await builder.getByRole('button', { name: /Longest streak/i }).click()
-    await expect(builder.getByText(/4 \/ 6 chosen/i)).toBeVisible()
+    await expect(builder.getByText('Table of Contents')).toBeVisible()
+    await builder.getByRole('button', { name: 'Remove Target completion from TOC' }).click()
+    await builder.getByRole('button', { name: /\+ Target completion/i }).click()
     await builder.getByRole('button', { name: /Continue to book/i }).click()
     await expect(builder.getByRole('tab', { name: 'Back cover' })).toHaveCount(0)
 
@@ -854,9 +862,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(viewer.getByText(/Fixed print sheet/i)).toBeVisible()
     await viewer.getByRole('button', { name: 'Web', exact: true }).click()
 
-    // Flip forward to Overview & switch to landscape viewport -> verifies 2-page spread layout
+    // Flip forward to Overview & switch to landscape viewport -> verifies Contents TOC & 2-page spread layout
     await viewer.getByRole('button', { name: 'Next spread' }).click()
     await expect(viewer.getByText(/Chapter Overview/i)).toBeVisible()
+    await expect(viewer.getByText('Contents')).toBeVisible()
     await page.setViewportSize({ width: 844, height: 390 })
     await expect(viewer.getByText(/2-page spread/i)).toBeVisible()
     await viewer.getByRole('button', { name: 'Prev spread' }).click()
@@ -870,9 +879,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Verify Storybook Settings card & enable Dev Tools for Dev Ceremony test
@@ -950,9 +957,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }, testInfo) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Archive -> Open closed Storybook cover -> Export drawer -> HTML & PDF exports
@@ -1010,9 +1015,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await page
-      .getByRole('button', { name: /See the scope of the app using fresh demo data/i })
-      .click()
+    await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
     // Archive (F19): zero internal tabs, 3 carousels visible, search replaces carousels
@@ -1069,5 +1072,86 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     }
     await page.getByRole('button', { name: /^Unlock$/i }).click()
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('14. Onboarding Carousel & Empty Setup (F22), Live Header Date, Icon Guide, Terms & Privacy, Backup Schedule & Markdown Export (F23)', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    const onboarding = page.getByRole('dialog', { name: 'Trinqle onboarding' })
+    await expect(onboarding).toBeVisible({ timeout: 15_000 })
+
+    // Carousel navigation: Next / Previous + persistent Restore backup visible on every card
+    await expect(onboarding.getByRole('button', { name: /Restore backup/i })).toBeVisible()
+    await onboarding.getByRole('button', { name: /^Next$/i }).click()
+    await expect(onboarding.getByText(/Nightly Ritual/i)).toBeVisible()
+    await onboarding.getByRole('button', { name: /^Previous$/i }).click()
+    await expect(onboarding.getByText(/A quiet room for your real days/i)).toBeVisible()
+
+    // Jump to last carousel card (Slide 6) -> verify Icon guide & Terms and Privacy links
+    await onboarding.getByRole('button', { name: /^Slide 6:/i }).click()
+    await expect(onboarding.getByRole('button', { name: /Icon guide/i })).toBeVisible()
+    await expect(onboarding.getByRole('button', { name: /Terms and Privacy/i })).toBeVisible()
+
+    // Enter setup steps 1..5 with Empty form + Chapter 1 opening line warning
+    await onboarding.getByRole('button', { name: /Begin setup/i }).click()
+    await onboarding.getByLabel('Your name').fill('Naves')
+    await onboarding.getByRole('button', { name: /^Continue$/i }).click()
+    await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 2: day boundary
+    await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 3: modules
+    await onboarding.getByRole('button', { name: /Empty form/i }).click()
+    await onboarding.getByRole('button', { name: /^Continue$/i }).click() // Step 4 -> Step 5
+
+    await onboarding.getByLabel('Chapter working title').fill('Fresh Horizon')
+    await onboarding.getByLabel('Opening line').fill('Step into each night gently.')
+    await expect(onboarding.getByText(/cannot be changed once your chapter begins/i)).toBeVisible()
+    await onboarding.getByRole('button', { name: /Start first chapter/i }).click()
+    await expect(onboarding).toHaveCount(0)
+
+    // Lands on Home with created Chapter 1, empty form setup prompt, and live header logical date
+    await expect(page.getByText('Fresh Horizon')).toBeVisible()
+    await expect(page.getByText('Set up your form')).toBeVisible()
+    const headerDate = page.getByTestId('header-logical-date')
+    await expect(headerDate).toBeVisible()
+    await expect(headerDate).toHaveText(/\d+\s+[A-Z][a-z]{2}\s+·\s+[A-Z][a-z]{2}/)
+
+    // Reload never re-opens onboarding on an existing install
+    await page.reload()
+    await expect(page.getByText('Fresh Horizon')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('dialog', { name: 'Trinqle onboarding' })).toHaveCount(0)
+
+    // Settings -> About & Privacy -> Guide (replays carousel only), Icon guide, Terms and Privacy
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+
+    await page.getByRole('button', { name: /^Guide$/i }).click()
+    const guideModal = page.getByRole('dialog', { name: 'Welcome guide' })
+    await expect(guideModal).toBeVisible()
+    await guideModal.getByRole('button', { name: /^Slide 6:/i }).click()
+    await guideModal.getByRole('button', { name: /^Done$/i }).click()
+    await expect(guideModal).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Icon guide/i }).click()
+    const iconGuide = page.getByRole('dialog', { name: 'Icon guide' })
+    await expect(iconGuide).toBeVisible()
+    await iconGuide.getByRole('button', { name: /Add to book/i }).first().click()
+    await iconGuide.getByRole('button', { name: /^Done$/i }).click()
+
+    await page.getByRole('button', { name: /Terms and Privacy/i }).click()
+    const terms = page.getByRole('dialog', { name: 'Terms and Privacy' })
+    await expect(terms).toBeVisible()
+    await expect(terms.getByText(/not medical advice/i)).toBeVisible()
+    await terms.getByRole('button', { name: /^Done$/i }).click()
+
+    // Profile -> Backup & Data Export: Schedule selector, Auto-snapshots status, and Export my writing ZIP
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await expect(page.getByText(/Auto snapshots:/i)).toBeVisible()
+    await page.getByLabel('Backup schedule').selectOption('monthly')
+    await expect(page.getByText(/Backup reminder set to monthly/i)).toBeVisible()
+
+    const mdDownloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: /Export my writing/i }).click()
+    const mdDownload = await mdDownloadPromise
+    expect(mdDownload.suggestedFilename()).toBe('trinqle_writing_markdown.zip')
   })
 })

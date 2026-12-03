@@ -161,6 +161,8 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
                       {!isReadOnly && (
                         <button
                           type="button"
+                          data-icon-id="form_delete_item"
+                          aria-label="Remove session"
                           onClick={() => onRemoveSession(question.id, instance)}
                           className="text-red-400 hover:text-red-600 p-0.5 active:scale-90"
                           title="Remove session"

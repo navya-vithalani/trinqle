@@ -103,6 +103,8 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             </div>
             <button
               type="button"
+              data-icon-id="dismiss_banner"
+              aria-label="Dismiss countdown card"
               onClick={(e) => {
                 e.stopPropagation()
                 onDismissPreClose()

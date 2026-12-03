@@ -298,6 +298,7 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Word of the day</h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 aria-label="Close word picker"
                 onClick={() => setWordModalOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
@@ -396,6 +397,7 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Day colour</h3>
               <button
                 type="button"
+                data-icon-id="modal_close"
                 aria-label="Close colour picker"
                 onClick={() => setColourModalOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"

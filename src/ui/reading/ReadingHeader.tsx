@@ -135,6 +135,7 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
             <div className="flex justify-end pt-1">
               <button
                 type="button"
+                data-icon-id="day_highlight_to_book"
                 aria-label={hlInBook ? 'Added to book' : 'Add highlight to book'}
                 title={hlInBook ? 'Added to book' : 'Add to book'}
                 aria-pressed={hlInBook}

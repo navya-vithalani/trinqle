@@ -9,6 +9,8 @@ import {
 } from './fullBackup'
 
 export const MAX_SAFETY_SNAPSHOTS = 5
+export const MAX_WEEKLY_SNAPSHOTS = 3
+export const WEEKLY_SNAPSHOT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
 
 export type SnapshotReason =
   | 'before_delete_all'
@@ -16,6 +18,7 @@ export type SnapshotReason =
   | 'before_chapter_close'
   | 'before_health_fix'
   | 'before_schema_upgrade'
+  | 'weekly_auto'
   | 'manual'
 
 export interface SafetySnapshotRecord {
@@ -47,24 +50,73 @@ export const defaultSnapshotsDb = new SnapshotsDB()
 
 async function pruneSnapshots(snapshotDb: SnapshotsDB): Promise<void> {
   const ordered = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
-  if (ordered.length > MAX_SAFETY_SNAPSHOTS) {
-    const staleIds = ordered.slice(MAX_SAFETY_SNAPSHOTS).map((s) => s.id)
+  const weekly = ordered.filter((s) => s.reason === 'weekly_auto')
+  const safety = ordered.filter((s) => s.reason !== 'weekly_auto')
+
+  const staleIds: string[] = []
+  if (weekly.length > MAX_WEEKLY_SNAPSHOTS) {
+    staleIds.push(...weekly.slice(MAX_WEEKLY_SNAPSHOTS).map((s) => s.id))
+  }
+  if (safety.length > MAX_SAFETY_SNAPSHOTS) {
+    staleIds.push(...safety.slice(MAX_SAFETY_SNAPSHOTS).map((s) => s.id))
+  }
+  if (staleIds.length > 0) {
     await snapshotDb.snapshots.bulkDelete(staleIds)
   }
 }
 
 /**
+ * Automatically rotates internal weekly snapshots (keeps up to MAX_WEEKLY_SNAPSHOTS = 3)
+ * whenever data exists and at least 7 days have passed since the latest weekly snapshot.
+ */
+export async function maybeCreateWeeklySnapshot(
+  sourceDb: TrinqleDB = defaultDb,
+  nowMs: number = Date.now(),
+  snapshotDb: SnapshotsDB = defaultSnapshotsDb
+): Promise<SafetySnapshotSummary | null> {
+  const [daysCount, chaptersCount, existingWeekly] = await Promise.all([
+    sourceDb.days.filter((d) => !d.deletedAt).count(),
+    sourceDb.chapters.filter((c) => !c.deletedAt).count(),
+    snapshotDb.snapshots.where('reason').equals('weekly_auto').toArray(),
+  ])
+  if (daysCount === 0 && chaptersCount === 0) return null
+
+  const latestWeeklyAt = existingWeekly.reduce((max, s) => Math.max(max, s.createdAt), 0)
+  if (latestWeeklyAt > 0 && nowMs - latestWeeklyAt < WEEKLY_SNAPSHOT_INTERVAL_MS) {
+    return null
+  }
+
+  const { zipBytes, preview } = await buildFullBackupZipBytes(sourceDb)
+  const record: SafetySnapshotRecord = {
+    id: generateUUIDv7(nowMs),
+    reason: 'weekly_auto',
+    label: 'Weekly automatic rolling snapshot',
+    createdAt: nowMs,
+    chaptersCount: preview.manifest.counts.chapters,
+    daysCount: preview.manifest.counts.days,
+    answersCount: preview.manifest.counts.answers,
+    sizeBytes: zipBytes.byteLength,
+    payload: zipBytes,
+  }
+  await snapshotDb.snapshots.put(record)
+  await pruneSnapshots(snapshotDb)
+  const { payload: _omit, ...summary } = record
+  return summary
+}
+
+/**
  * Saves an automatic verified full-database safety snapshot in a separate IndexedDB,
- * keeping at most MAX_SAFETY_SNAPSHOTS (5) most recent snapshots.
+ * keeping at most MAX_SAFETY_SNAPSHOTS (5) safety snapshots and 3 weekly snapshots.
  */
 export async function createSafetySnapshot(
   reason: SnapshotReason,
   label: string,
   sourceDb: TrinqleDB = defaultDb,
-  snapshotDb: SnapshotsDB = defaultSnapshotsDb
+  snapshotDb: SnapshotsDB = defaultSnapshotsDb,
+  nowMs: number = Date.now()
 ): Promise<SafetySnapshotSummary> {
   const { zipBytes, preview } = await buildFullBackupZipBytes(sourceDb)
-  const createdAt = Date.now()
+  const createdAt = nowMs
   const record: SafetySnapshotRecord = {
     id: generateUUIDv7(createdAt),
     reason,

@@ -9,6 +9,7 @@ import {
 import { compressPhoto } from '../../core/photoCompression'
 import { DAY_RATING_LABELS } from '../../core/colors'
 import { formatDateForUser } from '../../core/settings'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import { LIMITS } from '../../core/limits'
 import { BookPickRepository, ChapterRepository } from '../../data/repositories'
 import type {
@@ -312,8 +313,9 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
-            aria-label="Close picker"
+            aria-label={getIconAriaLabel('modal_close', { subject: 'picker' })}
             className="p-1.5 rounded-full hover:bg-[var(--color-line)]/40 text-[var(--color-ink-soft)]"
           >
             <X size={18} />
@@ -595,8 +597,9 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                         </div>
                         <button
                           type="button"
+                          data-icon-id="pick_toggle_include"
                           onClick={() => void runTogglePick('photo', photo.id)}
-                          aria-label={selected ? 'Remove from book' : 'Include in book'}
+                          aria-label={getIconAriaLabel('pick_toggle_include', { active: selected })}
                           className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
                             selected
                               ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
@@ -607,6 +610,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-icon-id="builder_remove_page"
                           onClick={() => void removePhoto(photo)}
                           aria-label="Delete photo"
                           className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 shrink-0"

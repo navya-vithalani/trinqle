@@ -92,6 +92,8 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
+              data-icon-id="data_health_rescan"
+              aria-label="Re-scan database"
               onClick={scan}
               disabled={loading}
               className="p-1.5 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)]"
@@ -101,6 +103,8 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
             </button>
             <button
               type="button"
+              data-icon-id="modal_close"
+              aria-label="Close data health check"
               onClick={onClose}
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)]"
             >

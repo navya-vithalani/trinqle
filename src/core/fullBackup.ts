@@ -1,26 +1,27 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
-import type {
-  Section,
-  Question,
-  Part,
-  Library,
-  Item,
-  Day,
-  Answer,
-  AnswerLink,
-  Cycle,
-  Chapter,
-  Baseline,
-  Run,
-  Insight,
-  Sticker,
-  Setting,
-  QotdEntry,
-  SavedChart,
-  BookPick,
-  ChapterPhoto,
-  ChapterFrozen,
+import {
+  DEFAULT_CHAPTER_BOOK_PAGE_LIST,
+  type Answer,
+  type AnswerLink,
+  type Baseline,
+  type BookPick,
+  type Chapter,
+  type ChapterFrozen,
+  type ChapterPhoto,
+  type Cycle,
+  type Day,
+  type Insight,
+  type Item,
+  type Library,
+  type Part,
+  type QotdEntry,
+  type Question,
+  type Run,
+  type SavedChart,
+  type Section,
+  type Setting,
+  type Sticker,
 } from '../data/types'
 import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
 import { formatDate } from './logicalDay'
@@ -32,9 +33,10 @@ import {
   mimeForFilename,
   validateImportedImageBinary,
 } from './export'
-import { isDeviceLocalSettingKey } from './settings'
+import { isDeviceLocalSettingKey, type BackupSchedule } from './settings'
 
-export const FULL_BACKUP_FORMAT_VERSION = 3
+export const FULL_BACKUP_FORMAT_VERSION = 4
+export const MIN_SUPPORTED_FULL_BACKUP_VERSION = 3
 const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_IMPORT_STICKER_BYTES = 2 * 1024 * 1024
 
@@ -322,7 +324,7 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
   }
   if (
     typeof manifestRaw.formatVersion !== 'number' ||
-    manifestRaw.formatVersion < FULL_BACKUP_FORMAT_VERSION
+    manifestRaw.formatVersion < MIN_SUPPORTED_FULL_BACKUP_VERSION
   ) {
     throw new Error(
       `This full backup (formatVersion ${String(manifestRaw.formatVersion)}) was created by an older version and cannot be restored in Trinqle v2.`
@@ -422,8 +424,21 @@ async function parseAndValidateFullBackup(zipData: Uint8Array): Promise<ParsedFu
     if (typeof rc.id !== 'string' || typeof rc.startDate !== 'string') {
       throw new Error('Invalid chapter record in full backup')
     }
-    return rc as unknown as Chapter
+    const ch = rc as unknown as Chapter
+    return {
+      ...ch,
+      bookPageList:
+        Array.isArray(ch.bookPageList) && ch.bookPageList.length > 0
+          ? ch.bookPageList
+          : [...DEFAULT_CHAPTER_BOOK_PAGE_LIST],
+    }
   })
+
+  // Ensure restored v3/v4 backups with existing user data do not re-trigger first-install onboarding
+  const hasOnboardingSetting = settings.some((s) => s.key === 'onboardingDone')
+  if (!hasOnboardingSetting && (chapters.length > 0 || days.length > 0)) {
+    settings.push({ key: 'onboardingDone', value: true })
+  }
 
   // Validate & re-sanitize stickers strictly before writing
   const stickers: Sticker[] = []
@@ -626,20 +641,40 @@ export interface BackupStatusInfo {
   daysSinceBackup: number | null
   nightsSinceBackup: number
   totalActiveDays: number
+  schedule: BackupSchedule
+  thresholdDays: number
   shouldNudge: boolean
 }
 
+export function getBackupScheduleThresholdDays(schedule: BackupSchedule): number {
+  if (schedule === 'daily') return 1
+  if (schedule === 'monthly') return 30
+  if (schedule === 'off') return Number.POSITIVE_INFINITY
+  return 7
+}
+
 /**
- * Computes honest backup status and weekly/nights-since nudge state.
+ * Computes honest backup status and scheduled nudge state.
  */
 export async function getBackupStatus(
   db: TrinqleDB = defaultDb,
   nowMs: number = Date.now()
 ): Promise<BackupStatusInfo> {
-  const [lastBackupSetting, activeDays] = await Promise.all([
+  const [lastBackupSetting, scheduleSetting, activeDays] = await Promise.all([
     db.settings.get('last_backup_timestamp'),
+    db.settings.get('backupSchedule'),
     db.days.filter((d) => !d.deletedAt).toArray(),
   ])
+
+  const rawSchedule = scheduleSetting?.value
+  const schedule: BackupSchedule =
+    rawSchedule === 'daily' ||
+    rawSchedule === 'weekly' ||
+    rawSchedule === 'monthly' ||
+    rawSchedule === 'off'
+      ? rawSchedule
+      : 'weekly'
+  const thresholdDays = getBackupScheduleThresholdDays(schedule)
 
   const lastBackupAt =
     typeof lastBackupSetting?.value === 'number' && lastBackupSetting.value > 0
@@ -657,9 +692,10 @@ export async function getBackupStatus(
     : totalActiveDays
 
   const shouldNudge =
-    (lastBackupAt === null && totalActiveDays >= 1) ||
-    (daysSinceBackup !== null && daysSinceBackup >= 7) ||
-    nightsSinceBackup >= 7
+    schedule !== 'off' &&
+    ((lastBackupAt === null && totalActiveDays >= 1) ||
+      (daysSinceBackup !== null && daysSinceBackup >= thresholdDays) ||
+      nightsSinceBackup >= thresholdDays)
 
   return {
     lastBackupAt,
@@ -667,6 +703,8 @@ export async function getBackupStatus(
     daysSinceBackup,
     nightsSinceBackup,
     totalActiveDays,
+    schedule,
+    thresholdDays,
     shouldNudge,
   }
 }

@@ -27,6 +27,7 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
           <h3 className="text-sm font-bold text-[var(--color-ink)]">Save form changes</h3>
           <button
             type="button"
+            data-icon-id="form_cancel_action"
             onClick={onCancel}
             className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
             aria-label="Cancel"

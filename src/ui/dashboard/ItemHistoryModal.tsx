@@ -1,6 +1,7 @@
 import React from 'react'
 import { X, Calendar, Tag, ExternalLink } from 'lucide-react'
 import type { ItemDayAppearance } from '../../core/metrics/types'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
 
 interface ItemHistoryModalProps {
@@ -44,7 +45,9 @@ export const ItemHistoryModal: React.FC<ItemHistoryModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
+            aria-label={getIconAriaLabel('modal_close', { subject: 'tag history' })}
             className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)] transition-colors"
           >
             <X size={18} />

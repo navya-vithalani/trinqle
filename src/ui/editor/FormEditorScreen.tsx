@@ -198,6 +198,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
             <span>{editor.notice}</span>
             <button
               type="button"
+              data-icon-id="dismiss_banner"
               onClick={() => editor.setNotice(null)}
               className="p-0.5 shrink-0"
               aria-label="Dismiss notice"

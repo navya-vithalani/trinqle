@@ -54,6 +54,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
           </div>
           <button
             type="button"
+            data-icon-id="modal_close"
             onClick={onClose}
             aria-label="Close day sessions"
             className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"

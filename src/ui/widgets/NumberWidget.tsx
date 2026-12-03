@@ -48,6 +48,8 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
       <div className="flex items-center justify-between gap-1">
         <button
           type="button"
+          data-icon-id="number_decrement"
+          aria-label={`Decrease ${label}`}
           disabled={disabled || currentVal <= min}
           onClick={() => handleStep(-step)}
           className="w-6 h-6 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-center text-[var(--color-ink)] active:scale-95 disabled:opacity-40 shrink-0"
@@ -70,6 +72,8 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
         />
         <button
           type="button"
+          data-icon-id="number_increment"
+          aria-label={`Increase ${label}`}
           disabled={disabled || currentVal >= max}
           onClick={() => handleStep(step)}
           className="w-6 h-6 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-center text-[var(--color-ink)] active:scale-95 disabled:opacity-40 shrink-0"

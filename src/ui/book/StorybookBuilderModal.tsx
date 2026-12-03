@@ -12,9 +12,11 @@ import {
   SortableContext,
   arrayMove,
   horizontalListSortingStrategy,
+  verticalListSortingStrategy,
   useSortable,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +24,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
   ImagePlus,
   Palette,
   Plus,
@@ -37,9 +40,7 @@ import {
 import { getAllThemes, getTheme } from '../../themes/registry'
 import { compressPhoto } from '../../core/photoCompression'
 import {
-  BOOK_OVERVIEW_STAT_OPTIONS,
   BOOK_PICK_MAX,
-  DEFAULT_OVERVIEW_STAT_KEYS,
   computeAutofillBookPicks,
   getChartSpecDisplayTitle,
   matchesBookPickRef,
@@ -59,7 +60,6 @@ import {
 } from '../../data/repositories'
 import {
   DEFAULT_CHAPTER_BOOK_PAGE_LIST,
-  type BookOverviewStatKey,
   type BookPick,
   type BookSectionKind,
   type Chapter,
@@ -95,6 +95,7 @@ const SECTION_LABELS: Record<BookSectionKind, string> = {
   photos: 'Photos',
   charts: 'Charts',
   day_lines: 'Day lines',
+  targets: 'Target completion',
   insights: 'Insights',
   best_worst: 'Best vs worst',
   form_diff: 'Form then vs now',
@@ -150,6 +151,71 @@ const SortablePageTab: React.FC<SortablePageTabProps> = ({
     >
       {label}
     </button>
+  )
+}
+
+interface SortableTocRowProps {
+  section: BookSectionKind
+  label: string
+  orderNumber: number
+  onRemove: () => void
+  onOpenSection: () => void
+}
+
+const SortableTocRow: React.FC<SortableTocRowProps> = ({
+  section,
+  label,
+  orderNumber,
+  onRemove,
+  onOpenSection,
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: `toc:${section}`,
+  })
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : 1,
+    zIndex: isDragging ? 10 : undefined,
+  }
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] ${
+        isDragging ? 'shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
+      }`}
+    >
+      <button
+        type="button"
+        data-icon-id="builder_reorder"
+        aria-label={getIconAriaLabel('builder_reorder', { subject: label })}
+        {...attributes}
+        {...listeners}
+        className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] touch-manipulation cursor-grab active:cursor-grabbing shrink-0"
+      >
+        <GripVertical size={14} />
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpenSection}
+        className="flex-1 min-w-0 text-left flex items-center gap-2 text-xs font-semibold text-[var(--color-ink)] hover:text-[var(--color-accent)]"
+      >
+        <span className="text-[10px] font-bold text-[var(--color-ink-soft)] w-4">{orderNumber}.</span>
+        <span className="truncate">{label}</span>
+      </button>
+
+      <button
+        type="button"
+        data-icon-id="builder_remove_page"
+        onClick={onRemove}
+        aria-label={`Remove ${label} from TOC`}
+        className="p-1 rounded text-rose-600 hover:bg-rose-500/10 shrink-0"
+      >
+        <Trash2 size={13} />
+      </button>
+    </div>
   )
 }
 
@@ -250,8 +316,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const handlePageDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    const oldIndex = activeBodyPages.indexOf(active.id as BookSectionKind)
-    const newIndex = activeBodyPages.indexOf(over.id as BookSectionKind)
+    const stripPrefix = (raw: unknown) => String(raw).replace(/^toc:/, '') as BookSectionKind
+    const oldIndex = activeBodyPages.indexOf(stripPrefix(active.id))
+    const newIndex = activeBodyPages.indexOf(stripPrefix(over.id))
     if (oldIndex < 0 || newIndex < 0) return
     const reordered = arrayMove(activeBodyPages, oldIndex, newIndex)
     await persistChapter({
@@ -260,22 +327,8 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
     })
   }
 
-  const overviewStatKeys: BookOverviewStatKey[] =
-    chapter.overviewStatKeys || [...DEFAULT_OVERVIEW_STAT_KEYS]
   const coverPhoto = photos.find((p) => !p.deletedAt && p.isCover)
   const canChooseBestWorst = daysRemaining <= 2 || inCeremony
-
-  const toggleOverviewStat = async (key: BookOverviewStatKey) => {
-    const exists = overviewStatKeys.includes(key)
-    let next: BookOverviewStatKey[]
-    if (exists) {
-      next = overviewStatKeys.filter((k) => k !== key)
-    } else {
-      if (overviewStatKeys.length >= 6) return
-      next = [...overviewStatKeys, key]
-    }
-    await persistChapter({ ...chapter, overviewStatKeys: next })
-  }
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -527,13 +580,14 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-icon-id="builder_remove_page"
                     onClick={async () => {
                       const pickRepo = new BookPickRepository()
                       await pickRepo.removePick(pick.id)
                       setPicks(await pickRepo.getByChapter(chapter.id))
                       onSaved?.()
                     }}
-                    aria-label="Remove item"
+                    aria-label={getIconAriaLabel('builder_remove_page', { subject: label })}
                     className="p-1 text-rose-600 hover:bg-rose-500/10 rounded shrink-0"
                   >
                     <Trash2 size={13} />
@@ -592,8 +646,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
             </div>
             <button
               type="button"
+              data-icon-id="modal_close"
               onClick={onClose}
-              aria-label="Close builder"
+              aria-label={getIconAriaLabel('modal_close', { subject: 'builder' })}
               className="p-1 rounded-full hover:bg-[var(--color-line)]/50 text-[var(--color-ink-soft)]"
             >
               <X size={18} />
@@ -744,35 +799,62 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2" aria-label="Table of Contents editor">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[var(--color-ink)]">Overview Stats</span>
-                  <span className="text-[11px] font-bold text-[var(--color-accent)]">
-                    {overviewStatKeys.length} / 6 chosen
+                  <span className="text-xs font-bold text-[var(--color-ink)]">
+                    Table of Contents
+                  </span>
+                  <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                    Hold &amp; drag to reorder ({activeBodyPages.length} sections)
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {BOOK_OVERVIEW_STAT_OPTIONS.map((opt) => {
-                    const checked = overviewStatKeys.includes(opt.key)
-                    const disabled = !checked && overviewStatKeys.length >= 6
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => void toggleOverviewStat(opt.key)}
-                        className={`p-2 rounded-xl border-2 text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 disabled:opacity-40 ${
-                          checked
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-[var(--color-ink)]'
-                            : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                        }`}
-                      >
-                        <span className="truncate">{opt.label}</span>
-                        {checked && <Check size={12} className="text-[var(--color-accent)] shrink-0" />}
-                      </button>
-                    )
-                  })}
-                </div>
+
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={(event) => void handlePageDragEnd(event)}
+                >
+                  <SortableContext
+                    items={activeBodyPages.map((s) => `toc:${s}`)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div className="space-y-1.5">
+                      {activeBodyPages.map((section, idx) => (
+                        <SortableTocRow
+                          key={section}
+                          section={section}
+                          label={SECTION_LABELS[section]}
+                          orderNumber={idx + 1}
+                          onRemove={() => void deleteTab(section)}
+                          onOpenSection={() => {
+                            setActiveTab(section)
+                            setStep(2)
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+
+                {deletedBodyPages.length > 0 && (
+                  <div className="pt-1 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] block">
+                      Add removed sections
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {deletedBodyPages.map((section) => (
+                        <button
+                          key={section}
+                          type="button"
+                          onClick={() => void addBackTab(section)}
+                          className="px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-dashed border-[var(--color-accent)] text-[11px] font-semibold text-[var(--color-accent)]"
+                        >
+                          + {SECTION_LABELS[section]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -834,6 +916,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        data-icon-id="builder_move_step"
                         disabled={activeBodyPages.indexOf(currentTab) <= 0}
                         onClick={() => void moveTab(currentTab, -1)}
                         aria-label="Move page left"
@@ -843,6 +926,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-icon-id="builder_move_step"
                         disabled={activeBodyPages.indexOf(currentTab) >= activeBodyPages.length - 1}
                         onClick={() => void moveTab(currentTab, 1)}
                         aria-label="Move page right"
@@ -956,6 +1040,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                             </div>
                             <button
                               type="button"
+                              data-icon-id="builder_remove_page"
                               onClick={() => void removeReflectionBlock(block.id)}
                               className="p-1 text-rose-600 shrink-0"
                               aria-label="Delete reflection"
@@ -975,6 +1060,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
 
               {(currentTab === 'day_strip' ||
                 currentTab === 'day_lines' ||
+                currentTab === 'targets' ||
                 currentTab === 'form_diff') && (
                 <div className="p-4 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] space-y-1.5">
                   <h4 className="text-xs font-extrabold text-[var(--color-ink)]">
@@ -984,8 +1070,10 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     {currentTab === 'day_strip'
                       ? 'Automatically displays your enabled day identifiers (word, colour swatch, or sticker) for every logged day in the chapter.'
                       : currentTab === 'day_lines'
-                        ? 'Automatically plots your daily time-range sessions across each day of the chapter.'
-                        : 'Automatically compares your nightly form at the start of this chapter with its end—or summarizes your whole form on your first chapter.'}
+                        ? 'Automatically plots each day as one unified colour-coded 24h timeline labelled by question.'
+                        : currentTab === 'targets'
+                          ? 'Automatically summarizes hit rates across every form part configured with a calm target.'
+                          : 'Automatically compares your nightly form at the start of this chapter with its end—or summarizes your whole form on your first chapter.'}
                   </p>
                 </div>
               )}
@@ -1095,7 +1183,8 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Book Theme</h3>
               <button
                 type="button"
-                aria-label="Close book theme picker"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close', { subject: 'book theme picker' })}
                 onClick={() => setThemePickerOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
               >
@@ -1184,7 +1273,8 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Companion</h3>
               <button
                 type="button"
-                aria-label="Close companion picker"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close', { subject: 'companion picker' })}
                 onClick={() => setCharPickerOpen(false)}
                 className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
               >

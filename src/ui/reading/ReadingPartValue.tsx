@@ -291,6 +291,7 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
         {canAddToReflections && chapterId && date && textVal.trim().length > 0 && (
           <button
             type="button"
+            data-icon-id="form_add_to_reflections"
             aria-label={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
             title={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
             aria-pressed={addedToRefl}
