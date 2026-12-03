@@ -20,7 +20,8 @@ src/
   tools/       Demo data generator (demoData.ts), planted effect benchmarks (plantedEffects.ts), temp Dev Sandbox isolation (devSandbox.ts)
   sw/          Service worker precache & push notification handlers
 api/           Vercel Web Push endpoints (subscribe, unsubscribe, prefs, send, kv)
-docs/          PRD.md, TRD.md, design.md, code-map.md, changes.md, v2-plan.md (archived)
+docs/          PRD.md, TRD.md, design.md, code-map.md, v2-plan.md (archived)
+CHANGES.md     Consolidated changelog at repository root
 e2e/           Playwright mobile E2E suite (390x844)
 ```
 

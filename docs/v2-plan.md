@@ -1,5 +1,5 @@
 > **Status: Archived / Superseded (v2.0.0 Complete).**  
-> All milestones in this plan (Step 1 + Features F1–F24) have been implemented and superseded by the current canonical v2 documentation: [`docs/PRD.md`](./PRD.md), [`docs/TRD.md`](./TRD.md), [`docs/design.md`](./design.md), [`docs/code-map.md`](./code-map.md), and [`changes.md`](../changes.md). Kept for historical reference.
+> All milestones in this plan (Step 1 + Features F1–F24) have been implemented and superseded by the current canonical v2 documentation: [`docs/PRD.md`](./PRD.md), [`docs/TRD.md`](./TRD.md), [`docs/design.md`](./design.md), [`docs/code-map.md`](./code-map.md), and [`CHANGES.md`](../CHANGES.md). Kept for historical reference.
 
 # Trinqle: v2 Plan
 
