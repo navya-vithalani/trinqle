@@ -415,6 +415,15 @@ export async function fixOrphanedAnswers(
   if (report.orphanedAnswers.length === 0) return 0
 
   const ids = report.orphanedAnswers.map((o) => o.answerId)
-  await db.runBypassingClosedGuard(() => db.answers.bulkDelete(ids))
+  const idSet = new Set(ids)
+  await db.runBypassingClosedGuard(() =>
+    db.transaction('rw', [db.answers, db.answerLinks], async () => {
+      await db.answers.bulkDelete(ids)
+      const orphanLinks = await db.answerLinks.filter((l) => idSet.has(l.answerId)).toArray()
+      if (orphanLinks.length > 0) {
+        await db.answerLinks.bulkDelete(orphanLinks.map((l) => l.id))
+      }
+    })
+  )
   return ids.length
 }

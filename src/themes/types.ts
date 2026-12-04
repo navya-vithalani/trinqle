@@ -9,6 +9,9 @@ export interface ThemeTokens {
     accent2: string
     accent3: string
     accent4: string
+    onAccent: string
+    onInk: string
+    muted: string
     success: string
     warn: string
     danger: string

@@ -3,6 +3,7 @@ import { Trash2, X } from 'lucide-react'
 import type { Part } from '../../data/types'
 import type { CycleRowSummary } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface CycleEditDatesModalProps {
   isOpen: boolean
@@ -25,6 +26,7 @@ export const CycleEditDatesModal: React.FC<CycleEditDatesModalProps> = ({
   onClose,
   onSave,
 }) => {
+  useScrollLock(isOpen)
   if (!isOpen) return null
   return (
     <div
@@ -83,7 +85,7 @@ export const CycleEditDatesModal: React.FC<CycleEditDatesModalProps> = ({
           <button
             type="button"
             onClick={onSave}
-            className="px-3 py-2 rounded-lg bg-[var(--color-accent)] text-white text-xs font-bold"
+            className="px-3 py-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
           >
             Save dates
           </button>
@@ -106,6 +108,7 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
   onClose,
   onDeleteCycle,
 }) => {
+  useScrollLock(Boolean(detailRow))
   if (!detailRow) return null
   return (
     <div
@@ -152,7 +155,7 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
                       key={cell.date}
                       className={`px-2 py-1.5 text-center font-medium border-b border-[var(--color-line)] ${
                         cell.isPeriodDay
-                          ? 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
+                          ? 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
                           : 'text-[var(--color-muted)]'
                       }`}
                     >
@@ -181,7 +184,7 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
                         <td
                           key={cell.date}
                           className={`px-2 py-2 text-center ${
-                            cell.isPeriodDay ? 'bg-rose-500/5' : ''
+                            cell.isPeriodDay ? 'bg-[var(--color-danger)]/8' : ''
                           }`}
                         >
                           {display}
@@ -199,7 +202,7 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
           <button
             type="button"
             onClick={() => onDeleteCycle(detailRow.cycle.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--color-bad)] hover:bg-rose-500/10 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 transition-colors"
           >
             <Trash2 size={14} />
             <span>Delete period</span>

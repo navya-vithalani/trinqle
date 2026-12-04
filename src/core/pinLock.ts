@@ -15,6 +15,9 @@ function hexToBytes(value: string): Uint8Array | null {
 }
 
 async function deriveSecretHash(secret: string, salt: Uint8Array): Promise<Uint8Array> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('PIN security requires a secure context (HTTPS or localhost).')
+  }
   const saltCopy = new Uint8Array(new ArrayBuffer(salt.byteLength))
   saltCopy.set(salt)
   const material = await crypto.subtle.importKey(

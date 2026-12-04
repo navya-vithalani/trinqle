@@ -85,14 +85,14 @@ function isPlannedEndSoon(localDateStr: string, plannedEndDate?: string): boolea
 }
 
 /**
- * Pure, deterministic scheduler evaluating whether a subscription is due
- * for an automated notification. Zero journal data is included in any payload.
+ * Evaluates all due notification alerts for a single subscription at `nowUtc`.
+ * Keeps `evaluateNotificationDue` returning the first matching alert for single-item callers.
  */
-export function evaluateNotificationDue(
+export function evaluateAllNotificationsDue(
   sub: StoredSubscription,
   nowUtc: Date = new Date(),
   chapterEndingSoon?: boolean
-): DueNotificationResult {
+): DueNotificationResult[] {
   const tz = sub.tz || 'UTC'
   let localTime: { dateStr: string; weekday: number; hour: number; minute: number }
 
@@ -106,6 +106,7 @@ export function evaluateNotificationDue(
   const { dateStr, weekday, hour, minute } = localTime
   const currentMinutes = hour * 60 + minute
   const cronWindowMinutes = 20 // Accommodates 15-minute cron with minor execution jitter
+  const results: DueNotificationResult[] = []
 
   // 1. Monday Insights Reminder
   if (sub.prefs.mondayInsights && weekday === 1) {
@@ -115,7 +116,7 @@ export function evaluateNotificationDue(
       currentMinutes < targetMinutes + cronWindowMinutes &&
       sub.lastSent?.mondayInsights !== dateStr
     ) {
-      return {
+      results.push({
         due: true,
         type: 'monday_insights',
         payload: {
@@ -125,7 +126,7 @@ export function evaluateNotificationDue(
           tag: 'monday-insights',
         },
         dateStr,
-      }
+      })
     }
   }
 
@@ -142,7 +143,7 @@ export function evaluateNotificationDue(
       currentMinutes < targetMinutes + cronWindowMinutes &&
       sub.lastSent?.chapterEnding !== dateStr
     ) {
-      return {
+      results.push({
         due: true,
         type: 'chapter_ending',
         payload: {
@@ -152,7 +153,7 @@ export function evaluateNotificationDue(
           tag: 'chapter-ending',
         },
         dateStr,
-      }
+      })
     }
   }
 
@@ -169,7 +170,7 @@ export function evaluateNotificationDue(
       currentMinutes < targetMinutes + cronWindowMinutes &&
       sub.lastSent?.ceremonyReminder !== dateStr
     ) {
-      return {
+      results.push({
         due: true,
         type: 'ceremony_reminder',
         payload: {
@@ -179,7 +180,7 @@ export function evaluateNotificationDue(
           tag: `ceremony-${dateStr}`,
         },
         dateStr,
-      }
+      })
     }
   }
 
@@ -191,7 +192,7 @@ export function evaluateNotificationDue(
       currentMinutes < targetMinutes + cronWindowMinutes &&
       sub.lastSent?.qotdReminder !== dateStr
     ) {
-      return {
+      results.push({
         due: true,
         type: 'qotd_reminder',
         payload: {
@@ -201,7 +202,7 @@ export function evaluateNotificationDue(
           tag: 'qotd-reminder',
         },
         dateStr,
-      }
+      })
     }
   }
 
@@ -213,7 +214,7 @@ export function evaluateNotificationDue(
       currentMinutes < targetMinutes + cronWindowMinutes &&
       sub.lastSent?.dailyReminder !== dateStr
     ) {
-      return {
+      results.push({
         due: true,
         type: 'daily',
         payload: {
@@ -223,9 +224,22 @@ export function evaluateNotificationDue(
           tag: 'daily-reminder',
         },
         dateStr,
-      }
+      })
     }
   }
 
-  return { due: false }
+  return results
+}
+
+/**
+ * Pure, deterministic scheduler evaluating whether a subscription is due
+ * for an automated notification. Zero journal data is included in any payload.
+ */
+export function evaluateNotificationDue(
+  sub: StoredSubscription,
+  nowUtc: Date = new Date(),
+  chapterEndingSoon?: boolean
+): DueNotificationResult {
+  const all = evaluateAllNotificationsDue(sub, nowUtc, chapterEndingSoon)
+  return all[0] ?? { due: false }
 }

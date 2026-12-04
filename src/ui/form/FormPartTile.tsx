@@ -1,5 +1,4 @@
-import React, { useState } from 'react'
-import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
+import React from 'react'
 import type {
   Part,
   AnswerValue,
@@ -11,7 +10,6 @@ import type {
   TimeRangeValue,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
-import { addAnswerToReflections } from '../../core/book'
 import { YesNoWidget } from '../widgets/YesNoWidget'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { NumberWidget } from '../widgets/NumberWidget'
@@ -59,14 +57,11 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
   part,
   value,
   date,
-  chapterId,
-  questionLabel,
   timeFormat,
   isReadOnly,
   isPulsing,
   onChange,
 }) => {
-  const [addedToRefl, setAddedToRefl] = useState(false)
   const isCore = part.level === 'core'
   const spanClass = getBentoSpanClass(part.kind)
 
@@ -108,49 +103,16 @@ export const FormPartTile: React.FC<FormPartTileProps> = ({
         const isLong = Boolean((part.config as Partial<TextConfig> | undefined)?.multiline)
         const textStr = typeof value === 'string' ? value : ''
         return (
-          <div className="space-y-1">
-            <TextWidget
-              label={part.label}
-              value={textStr}
-              isCore={isCore}
-              isPulsing={isPulsing}
-              multiline={isLong}
-              maxLength={isLong ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT}
-              disabled={isReadOnly}
-              onChange={(nextVal) => {
-                setAddedToRefl(false)
-                onChange(nextVal)
-              }}
-            />
-            {!isReadOnly && chapterId && textStr.trim().length > 0 && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  data-icon-id="form_add_to_reflections"
-                  aria-label={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
-                  title={addedToRefl ? 'Added to reflections' : 'Add to reflections'}
-                  aria-pressed={addedToRefl}
-                  onClick={async () => {
-                    await addAnswerToReflections({
-                      chapterId,
-                      date,
-                      partId: part.id,
-                      questionLabel: questionLabel || part.label,
-                      answerText: textStr,
-                    })
-                    setAddedToRefl(true)
-                  }}
-                  className={`p-1.5 rounded-xl border transition-colors ${
-                    addedToRefl
-                      ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
-                      : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                  }`}
-                >
-                  {addedToRefl ? <BookmarkCheck size={12} /> : <BookmarkPlus size={12} />}
-                </button>
-              </div>
-            )}
-          </div>
+          <TextWidget
+            label={part.label}
+            value={textStr}
+            isCore={isCore}
+            isPulsing={isPulsing}
+            multiline={isLong}
+            maxLength={isLong ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT}
+            disabled={isReadOnly}
+            onChange={onChange}
+          />
         )
       })()}
       {part.kind === 'timerange' && (

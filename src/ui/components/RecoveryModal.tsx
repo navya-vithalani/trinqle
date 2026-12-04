@@ -8,6 +8,7 @@ import {
   type SafetySnapshotSummary,
   type SnapshotReason,
 } from '../../core/snapshots'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface RecoveryModalProps {
   isOpen: boolean
@@ -35,6 +36,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useScrollLock(isOpen)
 
   const refresh = async () => {
     setLoading(true)
@@ -105,7 +107,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
         </p>
 
         {error && (
-          <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+          <div className="p-2.5 rounded-xl bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/35 text-xs text-[var(--color-danger)] flex items-center gap-2">
             <AlertCircle size={14} className="shrink-0" />
             <span>{error}</span>
           </div>
@@ -145,8 +147,8 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                 </div>
 
                 {confirmId === snap.id ? (
-                  <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-2">
-                    <p className="text-[11px] font-semibold text-amber-800">
+                  <div className="p-2 rounded-lg bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/35 space-y-2">
+                    <p className="text-[11px] font-semibold text-[var(--color-warn)]">
                       Replace current database with this snapshot?
                     </p>
                     <div className="flex gap-2">
@@ -161,7 +163,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                         type="button"
                         disabled={restoringId === snap.id}
                         onClick={() => handleRestore(snap)}
-                        className="flex-1 py-1.5 rounded-full bg-[var(--color-accent)] text-white text-[11px] font-bold disabled:opacity-50"
+                        className="flex-1 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold disabled:opacity-50"
                       >
                         {restoringId === snap.id ? 'Restoring...' : 'Confirm Restore'}
                       </button>
@@ -172,7 +174,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDelete(snap.id)}
-                      className="text-[11px] text-[var(--color-ink-soft)] hover:text-red-600 flex items-center gap-1"
+                      className="text-[11px] text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] flex items-center gap-1"
                     >
                       <Trash2 size={12} />
                       <span>Remove</span>
@@ -180,7 +182,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmId(snap.id)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-white text-[11px] font-bold flex items-center gap-1 active:scale-95"
+                      className="px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center gap-1 active:scale-95"
                     >
                       <RotateCcw size={12} />
                       <span>Restore</span>

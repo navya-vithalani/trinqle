@@ -66,11 +66,27 @@ export function passesShowWhenRule(
     const val = ans ? ans.value : null
 
     if (rule.op === 'truthy') {
-      if (!val) return false
+      if (val === null || val === undefined) return false
+      if (typeof val === 'boolean') {
+        if (!val) return false
+      } else if (typeof val === 'number') {
+        if (Number.isNaN(val)) return false
+      } else if (typeof val === 'string') {
+        if (val.trim().length === 0) return false
+      } else if (Array.isArray(val)) {
+        if (val.length === 0) return false
+      } else if (typeof val === 'object' && 'start' in val && 'end' in val) {
+        const tr = val as { start?: unknown; end?: unknown }
+        if (!tr.start || !tr.end) return false
+      }
     } else if (rule.op === 'eq') {
       if (val !== rule.value) return false
     } else if (rule.op === 'in' && Array.isArray(rule.value)) {
-      if (!rule.value.includes(val)) return false
+      if (Array.isArray(val)) {
+        if (!val.some((entry) => (rule.value as unknown[]).includes(entry))) return false
+      } else if (!rule.value.includes(val)) {
+        return false
+      }
     }
   }
 
@@ -413,29 +429,35 @@ function collectSubtreeQuestionIds(rootId: string, allQuestions: Question[]): Se
 }
 
 /**
- * Checks for overlapping sessions among time range answers within the same question.
+ * Checks for overlapping sessions among time range answers within the same question,
+ * anchored to the logical day boundary so midnight-crossing sessions compare accurately.
  */
 export function checkOverlappingTimeRanges(
-  timeAnswers: { start: string; end: string; crossesMidnight: boolean }[]
+  timeAnswers: { start: string; end: string; crossesMidnight: boolean }[],
+  dayBoundaryMinutes = 180
 ): boolean {
   if (timeAnswers.length <= 1) return false
 
+  const b = ((Math.round(dayBoundaryMinutes) % 1440) + 1440) % 1440
   const intervals = timeAnswers.map((t) => {
     const [sh, sm] = t.start.split(':').map(Number)
     const [eh, em] = t.end.split(':').map(Number)
-    const startMin = sh * 60 + sm
-    let endMin = eh * 60 + em
-    if (t.crossesMidnight || endMin < startMin) {
-      endMin += 24 * 60
+    const rawStart = sh * 60 + sm
+    const rawEnd = eh * 60 + em
+    let duration = rawEnd - rawStart
+    if (t.crossesMidnight || duration < 0) {
+      duration += 24 * 60
     }
+    const startMin = rawStart >= b ? rawStart - b : rawStart + (1440 - b)
+    const endMin = startMin + duration
     return { startMin, endMin }
   })
 
   for (let i = 0; i < intervals.length; i++) {
     for (let j = i + 1; j < intervals.length; j++) {
       const a = intervals[i]
-      const b = intervals[j]
-      if (Math.max(a.startMin, b.startMin) < Math.min(a.endMin, b.endMin)) {
+      const bInt = intervals[j]
+      if (Math.max(a.startMin, bInt.startMin) < Math.min(a.endMin, bInt.endMin)) {
         return true
       }
     }

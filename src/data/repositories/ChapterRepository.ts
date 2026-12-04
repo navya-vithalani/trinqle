@@ -27,15 +27,18 @@ export class ChapterRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
 
   async getOpenChapter(): Promise<Chapter | undefined> {
-    return this.db.chapters.where('status').equals('open').first()
+    const allOpen = await this.db.chapters.where('status').equals('open').toArray()
+    return allOpen.find((ch) => !ch.deletedAt)
   }
 
   async getChapterById(id: string): Promise<Chapter | undefined> {
-    return this.db.chapters.get(id)
+    const ch = await this.db.chapters.get(id)
+    return ch && !ch.deletedAt ? ch : undefined
   }
 
   async getAllChapters(): Promise<Chapter[]> {
-    return this.db.chapters.orderBy('startDate').toArray()
+    const all = await this.db.chapters.orderBy('startDate').toArray()
+    return all.filter((ch) => !ch.deletedAt)
   }
 
   async getChapterForDate(date: string): Promise<Chapter | undefined> {
@@ -401,17 +404,36 @@ export class ChapterRepository {
       .filter((d) => !d.deletedAt)
       .toArray()
 
-    const sections = await this.db.sections.filter((s) => !s.deletedAt).toArray()
-    const questions = await this.db.questions.filter((q) => !q.deletedAt).toArray()
-    const parts = await this.db.parts.filter((p) => !p.deletedAt).toArray()
+    const sectionsAll = await this.db.sections.filter((s) => !s.deletedAt).toArray()
+    const questionsAll = await this.db.questions.filter((q) => !q.deletedAt).toArray()
+    const partsAll = await this.db.parts.filter((p) => !p.deletedAt).toArray()
+    const sections = filterActiveItems(sectionsAll, params.endDate)
+    const questions = filterActiveItems(questionsAll, params.endDate)
+    const parts = filterActiveItems(partsAll, params.endDate)
     const libraries = await this.db.libraries.filter((l) => !l.deletedAt).toArray()
     const items = await this.db.items.filter((i) => !i.deletedAt).toArray()
 
-    const dayDates = new Set(days.map((d) => d.date))
+    const [winStartSetting, winEndSetting, timeFmtSetting] = await Promise.all([
+      this.db.settings.get('form_window_start'),
+      this.db.settings.get('form_window_end'),
+      this.db.settings.get('time_format'),
+    ])
+    const startClock =
+      typeof winStartSetting?.value === 'string' ? winStartSetting.value : '21:00'
+    const endClock = typeof winEndSetting?.value === 'string' ? winEndSetting.value : '03:00'
+    const [wsH = 21, wsM = 0] = startClock.split(':').map(Number)
+    const [weH = 3, weM = 0] = endClock.split(':').map(Number)
+    const dayBoundaryMinutes = wsH * 60 + wsM > weH * 60 + weM ? weH * 60 + weM : 0
+    const timeFormat: '12h' | '24h' = timeFmtSetting?.value === '24h' ? '24h' : '12h'
+
     const allAnswers = await this.db.answers.filter((a) => !a.deletedAt).toArray()
-    const chapterAnswers = allAnswers.filter((a) => dayDates.has(a.date))
+    const chapterAnswers = allAnswers.filter(
+      (a) => a.date >= chapter.startDate && a.date <= params.endDate
+    )
     const allLinks = await this.db.answerLinks.filter((l) => !l.deletedAt).toArray()
-    const chapterLinks = allLinks.filter((l) => dayDates.has(l.date))
+    const chapterLinks = allLinks.filter(
+      (l) => l.date >= chapter.startDate && l.date <= params.endDate
+    )
 
     const allQotd = await this.db.qotdEntries.filter((q) => !q.deletedAt).toArray()
     const qotdEntries = allQotd.filter((q) => q.date >= chapter.startDate && q.date <= params.endDate)
@@ -448,6 +470,8 @@ export class ChapterRepository {
       title: params.title,
       summary: params.summary,
       endDate: params.endDate,
+      dayBoundaryMinutes,
+      timeFormat,
     })
 
     const closedChapter = await this.closeChapter(
@@ -469,7 +493,7 @@ export class ChapterRepository {
       for (const d of days) {
         const score = dayRatingToEngineScore(d.dayRating)
         if (score !== null) {
-          const wd = new Date(d.date + 'T00:00:00').getDay()
+          const wd = new Date(d.date + 'T12:00:00Z').getUTCDay()
           ratingBuckets[wd].push(score)
         }
       }
@@ -483,7 +507,7 @@ export class ChapterRepository {
         for (const row of table.rows) {
           const val = row.values[m.key]
           if (typeof val === 'number' && !Number.isNaN(val)) {
-            const wd = new Date(row.date + 'T00:00:00').getDay()
+            const wd = new Date(row.date + 'T12:00:00Z').getUTCDay()
             buckets[wd].push(val)
           }
         }

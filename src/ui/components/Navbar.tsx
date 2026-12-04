@@ -145,7 +145,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
                 }`}
                 style={{
                   borderRadius: isHome ? 'var(--tab-home-radius, 9999px)' : '9999px',
-                  backgroundColor: isHome
+                  background: isHome
                     ? isActive
                       ? 'var(--tab-home-active-bg, var(--color-bg))'
                       : 'var(--tab-home-bg, transparent)'

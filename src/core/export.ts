@@ -14,7 +14,7 @@ import type {
   BookPick,
 } from '../data/types'
 import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
-import { buildDailyMetricsTable } from './metrics'
+import { buildDailyMetricsTable, calculateTimeRangeMinutes } from './metrics'
 import { sanitizeSvg } from '../characters/sanitizer'
 import { formatDateForUser } from './settings'
 
@@ -591,13 +591,7 @@ export async function importChapterZip(
       async () => {
         await db.chapters.put(restoredChapter)
 
-        if (days.length > 0) {
-          await db.days.bulkPut(days)
-        }
-        if (answers.length > 0) {
-          await db.answers.bulkPut(answers)
-        }
-
+        const itemIdRemap = new Map<string, string>()
         if (parsedLibraries) {
           const libData = parsedLibraries as {
             libraries?: Array<{ id: string; name: string; createdAt: number; updatedAt: number }>
@@ -610,7 +604,6 @@ export async function importChapterZip(
               if (!existing) await db.libraries.put(l)
             }
           }
-          const itemIdRemap = new Map<string, string>()
           if (libData.items) {
             const currentItems = await db.items.toArray()
             for (const it of libData.items) {
@@ -635,6 +628,41 @@ export async function importChapterZip(
             }))
             await db.answerLinks.bulkPut(links)
           }
+        }
+
+        if (days.length > 0) {
+          const remappedDays =
+            itemIdRemap.size > 0
+              ? days.map((d) =>
+                  d.wordItemId && itemIdRemap.has(d.wordItemId)
+                    ? { ...d, wordItemId: itemIdRemap.get(d.wordItemId) }
+                    : d
+                )
+              : days
+          await db.days.bulkPut(remappedDays)
+        }
+        if (answers.length > 0) {
+          const remappedAnswers =
+            itemIdRemap.size > 0
+              ? answers.map((ans) => {
+                  if (typeof ans.value === 'string' && itemIdRemap.has(ans.value)) {
+                    return { ...ans, value: itemIdRemap.get(ans.value)! }
+                  }
+                  if (
+                    Array.isArray(ans.value) &&
+                    ans.value.some((v) => typeof v === 'string' && itemIdRemap.has(v))
+                  ) {
+                    return {
+                      ...ans,
+                      value: ans.value.map((v) =>
+                        typeof v === 'string' ? itemIdRemap.get(v) || v : v
+                      ),
+                    }
+                  }
+                  return ans
+                })
+              : answers
+          await db.answers.bulkPut(remappedAnswers)
         }
 
         if (parsedCycles && parsedCycles.length > 0) {
@@ -739,6 +767,14 @@ export async function exportCSVData(
   for (const ans of answers) {
     if (ans.value && typeof ans.value === 'object' && 'start' in ans.value) {
       const tr = ans.value as { start?: string; end?: string; crossesMidnight?: boolean }
+      const durationMin =
+        tr.start && tr.end
+          ? calculateTimeRangeMinutes({
+              start: tr.start,
+              end: tr.end,
+              crossesMidnight: Boolean(tr.crossesMidnight),
+            })
+          : ''
       sessionsRows.push(
         [
           csvDate(ans.date),
@@ -748,7 +784,7 @@ export async function exportCSVData(
           tr.start || '',
           tr.end || '',
           tr.crossesMidnight ? 'true' : 'false',
-          '',
+          String(durationMin),
           '',
         ].join(',')
       )

@@ -6,6 +6,7 @@ import {
   saveCustomStickerFromFile,
   type StickerItem,
 } from '../../core/stickers'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface StickerPickerModalProps {
   isOpen: boolean
@@ -29,6 +30,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
     }
   }, [isOpen])
 
+  useScrollLock(isOpen)
   if (!isOpen) return null
 
   const allStickers = [...BUILTIN_STICKERS, ...customStickers]
@@ -77,7 +79,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
         </div>
 
         {errorMsg && (
-          <p className="text-[11px] text-rose-600 bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5">
+          <p className="text-[11px] text-[var(--color-danger)] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/30 rounded-lg px-2.5 py-1.5">
             {errorMsg}
           </p>
         )}
@@ -103,7 +105,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
               >
                 <img src={s.url} alt={s.name} className="w-11 h-11 object-contain" />
                 {isSelected && (
-                  <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--color-accent)] text-white flex items-center justify-center text-[10px]">
+                  <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] flex items-center justify-center text-[10px]">
                     <Check size={10} />
                   </div>
                 )}

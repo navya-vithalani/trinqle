@@ -69,6 +69,20 @@ const FONT_CATALOG: Record<string, FontSpec[]> = {
         import('@fontsource/playfair-display/files/playfair-display-latin-700-normal.woff2?url'),
     },
   ],
+  'Space Grotesk': [
+    {
+      family: 'Space Grotesk',
+      weight: 400,
+      loadUrl: () =>
+        import('@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Space Grotesk',
+      weight: 700,
+      loadUrl: () =>
+        import('@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff2?url'),
+    },
+  ],
 }
 
 const fontDataUrlCache = new Map<string, string>()

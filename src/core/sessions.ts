@@ -27,10 +27,31 @@ export interface SessionRecord {
   itemIds: string[]
 }
 
+export interface PartTimeDaySessionEntry {
+  slotIndex: number
+  startClock: string
+  endClock: string
+  durationMinutes: number
+  startMinutes: number
+  endMinutes: number
+  midpointMinutes: number
+}
+
+export interface PartTimeSlotSummary {
+  slotIndex: number
+  sessionCount: number
+  meanStartMinutes: number | null
+  meanEndMinutes: number | null
+  meanMidpointMinutes: number | null
+  startSpreadMinutes: number | null
+  regularityLabel: string
+}
+
 export interface PartTimeDayPoint {
   date: string
   sessionCount: number
   totalMinutes: number
+  sessions: PartTimeDaySessionEntry[]
   startMinutes: number | null
   endMinutes: number | null
   midpointMinutes: number | null
@@ -48,10 +69,11 @@ export interface PartTimeUseSummary {
   avgSessionMinutes: number
   avgMinutesPerActiveDay: number
   longestSessionMinutes: number
+  slotSummaries: PartTimeSlotSummary[]
   meanStartMinutes: number | null
   meanEndMinutes: number | null
   meanMidpointMinutes: number | null
-  /** Population std dev of startMinutes (spread of start times). */
+  /** Population std dev of Session 1 startMinutes (spread of start times). */
   startSpreadMinutes: number | null
   regularityLabel: string
   points: PartTimeDayPoint[]
@@ -62,6 +84,7 @@ export interface TypicalPartClockBlock {
   questionId: string
   questionLabel: string
   partLabel: string
+  slotIndex?: number
   colorIndex: number
   sessionCount: number
   totalMinutes: number
@@ -70,6 +93,21 @@ export interface TypicalPartClockBlock {
   startSpreadMinutes: number | null
   /** Representative intervals in minutes after boundary (wrapped within 0..1440 for clock arc rendering). */
   typicalArcs: Array<{ startMin: number; endMin: number }>
+}
+
+/**
+ * Assigns a stable, deterministic colorIndex to every time-range part across all views.
+ */
+export function buildTimeRangeColorMap(parts: Part[]): Map<string, number> {
+  const timeParts = parts
+    .filter((p) => !p.deletedAt && p.kind === 'timerange')
+    .slice()
+    .sort((a, b) => a.order - b.order || a.questionId.localeCompare(b.questionId) || a.id.localeCompare(b.id))
+  const map = new Map<string, number>()
+  timeParts.forEach((p, idx) => {
+    map.set(p.id, idx)
+  })
+  return map
 }
 
 function toClockMinutes(value: number | string | undefined, fallbackMin: number): number {
@@ -139,21 +177,22 @@ export function minutesSinceBoundaryToClock(
 }
 
 /**
- * Formats minutes-after-boundary as concise 24h HH:mm axis tick labels.
+ * Formats minutes-after-boundary as concise axis tick labels respecting 12h/24h preference.
  */
 export function formatBoundaryAxisTick(
   minutesAfterBoundary: number,
   boundaryMinutes: number,
-  timeFormat: '12h' | '24h' = '24h'
+  timeFormat: '12h' | '24h' = '12h'
 ): string {
   const clock = ((Math.round(minutesAfterBoundary) + Math.round(boundaryMinutes)) % 1440 + 1440) % 1440
   const h = Math.floor(clock / 60)
+  const m = clock % 60
   if (timeFormat === '12h') {
     const ampm = h >= 12 ? 'p' : 'a'
     const h12 = h % 12 || 12
-    return `${h12}${ampm}`
+    return m === 0 ? `${h12}${ampm}` : `${h12}:${String(m).padStart(2, '0')}${ampm}`
   }
-  return String(h).padStart(2, '0')
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
 export function formatDurationMinutes(minutes: number): string {
@@ -315,6 +354,7 @@ export function calculateStartRegularity(startMinutesList: number[]): {
 
 /**
  * Summarizes time-use trends, regularity, and day-by-day series for one time-range part.
+ * Preserves every session in time order (Session 1, Session 2, ...) without averaging across sessions.
  */
 export function summarizePartTimeUse(params: {
   sessions: SessionRecord[]
@@ -333,10 +373,16 @@ export function summarizePartTimeUse(params: {
     byDate.set(s.date, arr)
   }
 
+  for (const arr of byDate.values()) {
+    arr.sort((a, b) => a.startMinutes - b.startMinutes || a.instance - b.instance)
+  }
+
   const allDates =
     chapterDates.length > 0
       ? chapterDates
       : Array.from(new Set(matching.map((s) => s.date))).sort()
+
+  const bySlot = new Map<number, SessionRecord[]>()
 
   const points: PartTimeDayPoint[] = allDates.map((date) => {
     const daySessions = byDate.get(date) || []
@@ -345,6 +391,7 @@ export function summarizePartTimeUse(params: {
         date,
         sessionCount: 0,
         totalMinutes: 0,
+        sessions: [],
         startMinutes: null,
         endMinutes: null,
         midpointMinutes: null,
@@ -352,19 +399,30 @@ export function summarizePartTimeUse(params: {
     }
 
     const totalMinutes = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0)
-    const meanStart =
-      daySessions.reduce((acc, s) => acc + s.startMinutes, 0) / daySessions.length
-    const meanEnd = daySessions.reduce((acc, s) => acc + s.endMinutes, 0) / daySessions.length
-    const meanMid =
-      daySessions.reduce((acc, s) => acc + s.midpointMinutes, 0) / daySessions.length
+    const entries: PartTimeDaySessionEntry[] = daySessions.map((s, slotIndex) => {
+      const slotList = bySlot.get(slotIndex) || []
+      slotList.push(s)
+      bySlot.set(slotIndex, slotList)
+      return {
+        slotIndex,
+        startClock: s.startClock,
+        endClock: s.endClock,
+        durationMinutes: s.durationMinutes,
+        startMinutes: s.startMinutes,
+        endMinutes: s.endMinutes,
+        midpointMinutes: s.midpointMinutes,
+      }
+    })
 
+    const primary = entries[0]
     return {
       date,
-      sessionCount: daySessions.length,
+      sessionCount: entries.length,
       totalMinutes,
-      startMinutes: Math.round(meanStart),
-      endMinutes: Math.round(meanEnd),
-      midpointMinutes: Math.round(meanMid),
+      sessions: entries,
+      startMinutes: primary.startMinutes,
+      endMinutes: primary.endMinutes,
+      midpointMinutes: primary.midpointMinutes,
     }
   })
 
@@ -376,21 +434,25 @@ export function summarizePartTimeUse(params: {
   const longestSessionMinutes =
     matching.length > 0 ? Math.max(...matching.map((s) => s.durationMinutes)) : 0
 
-  const startList = matching.map((s) => s.startMinutes)
-  const endList = matching.map((s) => s.endMinutes)
-  const midList = matching.map((s) => s.midpointMinutes)
+  const slotSummaries: PartTimeSlotSummary[] = Array.from(bySlot.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([slotIndex, slotSessions]) => {
+      const starts = slotSessions.map((s) => s.startMinutes)
+      const ends = slotSessions.map((s) => s.endMinutes)
+      const mids = slotSessions.map((s) => s.midpointMinutes)
+      const reg = calculateStartRegularity(starts)
+      return {
+        slotIndex,
+        sessionCount: slotSessions.length,
+        meanStartMinutes: Math.round(starts.reduce((a, b) => a + b, 0) / starts.length),
+        meanEndMinutes: Math.round(ends.reduce((a, b) => a + b, 0) / ends.length),
+        meanMidpointMinutes: Math.round(mids.reduce((a, b) => a + b, 0) / mids.length),
+        startSpreadMinutes: reg.stdDevMinutes,
+        regularityLabel: reg.label,
+      }
+    })
 
-  const meanStartMinutes =
-    startList.length > 0
-      ? Math.round(startList.reduce((a, b) => a + b, 0) / startList.length)
-      : null
-  const meanEndMinutes =
-    endList.length > 0 ? Math.round(endList.reduce((a, b) => a + b, 0) / endList.length) : null
-  const meanMidpointMinutes =
-    midList.length > 0 ? Math.round(midList.reduce((a, b) => a + b, 0) / midList.length) : null
-
-  const { stdDevMinutes, label } = calculateStartRegularity(startList)
-
+  const primarySlot = slotSummaries[0]
   return {
     partId: part.id,
     questionId: part.questionId,
@@ -403,11 +465,12 @@ export function summarizePartTimeUse(params: {
     avgSessionMinutes,
     avgMinutesPerActiveDay,
     longestSessionMinutes,
-    meanStartMinutes,
-    meanEndMinutes,
-    meanMidpointMinutes,
-    startSpreadMinutes: stdDevMinutes,
-    regularityLabel: label,
+    slotSummaries,
+    meanStartMinutes: primarySlot?.meanStartMinutes ?? null,
+    meanEndMinutes: primarySlot?.meanEndMinutes ?? null,
+    meanMidpointMinutes: primarySlot?.meanMidpointMinutes ?? null,
+    startSpreadMinutes: primarySlot?.startSpreadMinutes ?? null,
+    regularityLabel: primarySlot?.regularityLabel ?? 'Too few sessions',
     points,
   }
 }
@@ -436,7 +499,8 @@ export function clipIntervalToBoundaryDay(
 }
 
 /**
- * Builds typical-day polar clock arcs per time-range part, plus per-day mini clock & day-line data.
+ * Builds typical-day polar clock arcs per (time-range part, within-day session slot).
+ * Never averages disjoint slots (e.g. night sleep + morning nap stay separate blocks).
  */
 export function buildTypicalClockBlocks(params: {
   sessions: SessionRecord[]
@@ -444,33 +508,57 @@ export function buildTypicalClockBlocks(params: {
 }): TypicalPartClockBlock[] {
   const { sessions, timeRangeParts } = params
   const blocks: TypicalPartClockBlock[] = []
+  const colorMap = buildTimeRangeColorMap(timeRangeParts.map((t) => t.part))
 
   timeRangeParts.forEach(({ part, questionLabel }, idx) => {
     const partSessions = sessions.filter((s) => s.partId === part.id)
     if (partSessions.length === 0) return
 
-    const totalMinutes = partSessions.reduce((acc, s) => acc + s.durationMinutes, 0)
-    const meanStart = Math.round(
-      partSessions.reduce((acc, s) => acc + s.startMinutes, 0) / partSessions.length
-    )
-    const meanEnd = Math.round(
-      partSessions.reduce((acc, s) => acc + s.endMinutes, 0) / partSessions.length
-    )
-    const { stdDevMinutes } = calculateStartRegularity(partSessions.map((s) => s.startMinutes))
+    const byDate = new Map<string, SessionRecord[]>()
+    for (const s of partSessions) {
+      const arr = byDate.get(s.date) || []
+      arr.push(s)
+      byDate.set(s.date, arr)
+    }
 
-    blocks.push({
-      partId: part.id,
-      questionId: part.questionId,
-      questionLabel,
-      partLabel: part.label,
-      colorIndex: idx,
-      sessionCount: partSessions.length,
-      totalMinutes,
-      meanStartMinutes: meanStart,
-      meanEndMinutes: meanEnd,
-      startSpreadMinutes: stdDevMinutes,
-      typicalArcs: clipIntervalToBoundaryDay(meanStart, meanEnd),
-    })
+    const bySlot = new Map<number, SessionRecord[]>()
+    for (const dayArr of byDate.values()) {
+      dayArr.sort((a, b) => a.startMinutes - b.startMinutes || a.instance - b.instance)
+      dayArr.forEach((s, slotIndex) => {
+        const slotList = bySlot.get(slotIndex) || []
+        slotList.push(s)
+        bySlot.set(slotIndex, slotList)
+      })
+    }
+
+    const colorIndex = colorMap.get(part.id) ?? idx
+    const multiSlot = bySlot.size > 1
+
+    for (const [slotIndex, slotSessions] of Array.from(bySlot.entries()).sort((a, b) => a[0] - b[0])) {
+      const totalMinutes = slotSessions.reduce((acc, s) => acc + s.durationMinutes, 0)
+      const meanStart = Math.round(
+        slotSessions.reduce((acc, s) => acc + s.startMinutes, 0) / slotSessions.length
+      )
+      const meanEnd = Math.round(
+        slotSessions.reduce((acc, s) => acc + s.endMinutes, 0) / slotSessions.length
+      )
+      const { stdDevMinutes } = calculateStartRegularity(slotSessions.map((s) => s.startMinutes))
+
+      blocks.push({
+        partId: part.id,
+        questionId: part.questionId,
+        questionLabel,
+        partLabel: multiSlot ? `${part.label} (${slotIndex + 1})` : part.label,
+        slotIndex,
+        colorIndex,
+        sessionCount: slotSessions.length,
+        totalMinutes,
+        meanStartMinutes: meanStart,
+        meanEndMinutes: meanEnd,
+        startSpreadMinutes: stdDevMinutes,
+        typicalArcs: clipIntervalToBoundaryDay(meanStart, meanEnd),
+      })
+    }
   })
 
   return blocks

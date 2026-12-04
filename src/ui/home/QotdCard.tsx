@@ -1,16 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HelpCircle, RefreshCw, Check, Pencil, X, BookMarked } from 'lucide-react'
-import type { BookPick, QotdEntry } from '../../data/types'
+import React, { useCallback, useEffect, useState } from 'react'
+import { MessageCircleQuestion, RefreshCw, Bookmark, Check, Sparkles, X } from 'lucide-react'
+import type { QotdEntry } from '../../data/types'
 import { BookPickRepository, QotdRepository } from '../../data/repositories'
+import { formatQotdThemeLabel, pickPromptForDate } from '../../core/qotd'
 import { generateUUIDv7 } from '../../core/ids'
-import { LIMITS } from '../../core/limits'
-import { toggleBookPick } from '../../core/book'
-import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
-import {
-  formatQotdThemeLabel,
-  getDefaultQotdBank,
-  pickPromptForDate,
-} from '../../core/qotd'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface QotdCardProps {
   enabled: boolean
@@ -32,317 +26,342 @@ export const QotdCard: React.FC<QotdCardProps> = ({
   onSavedEntry,
 }) => {
   const [entry, setEntry] = useState<QotdEntry | null>(null)
+  const [promptText, setPromptText] = useState<string>('')
+  const [promptTheme, setPromptTheme] = useState<string>('reflection')
+  const [rerollCount, setRerollCount] = useState<number>(0)
+  const [draftAnswer, setDraftAnswer] = useState<string>('')
   const [chapterUsedTexts, setChapterUsedTexts] = useState<string[]>([])
-  const [bookPick, setBookPick] = useState<BookPick | null>(null)
-  const [limitPromptOpen, setLimitPromptOpen] = useState(false)
-  const [isLoaded, setIsLoaded] = useState(false)
-  const [isComposing, setIsComposing] = useState(false)
-  const [draftAnswer, setDraftAnswer] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
-  const [isPostSavePrompt, setIsPostSavePrompt] = useState(false)
+  const [isLoaded, setIsLoaded] = useState<boolean>(false)
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false)
+  const [isSaving, setIsSaving] = useState<boolean>(false)
+  const [feedback, setFeedback] = useState<string | null>(null)
+  const [isInBook, setIsInBook] = useState<boolean>(false)
+  const [bookPickId, setBookPickId] = useState<string | null>(null)
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const cardRef = useRef<HTMLDivElement>(null)
-  const qotdRepo = useMemo(() => new QotdRepository(), [])
-  const bookPickRepo = useMemo(() => new BookPickRepository(), [])
-  const bank = useMemo(() => getDefaultQotdBank(), [])
+  useScrollLock(enabled && isModalOpen)
 
-  const loadTodayQotd = useCallback(async () => {
-    const all = await qotdRepo.getAll()
-    const todayRec = all.find((q) => q.date === todayLogicalDate) || null
-    const usedInChapter = all
-      .filter(
-        (q) =>
-          q.date !== todayLogicalDate &&
-          (!chapterStartDate || q.date >= chapterStartDate)
-      )
-      .map((q) => q.promptText)
+  const themesKey = selectedThemes.join('|')
 
-    let matchedPick: BookPick | null = null
-    if (chapterId && todayRec?.id) {
-      const picks = await bookPickRepo.getByChapter(chapterId)
-      matchedPick = picks.find((p) => p.type === 'qotd' && p.ref === todayRec.id) || null
-    }
-
-    setEntry(todayRec)
-    setBookPick(matchedPick)
-    setChapterUsedTexts(usedInChapter)
-    setDraftAnswer(todayRec?.answer || '')
-    setIsLoaded(true)
-  }, [qotdRepo, bookPickRepo, todayLogicalDate, chapterId, chapterStartDate])
-
-  useEffect(() => {
+  const loadForDate = useCallback(async () => {
     if (!enabled) return
-    void loadTodayQotd()
-  }, [enabled, loadTodayQotd])
+    const qotdRepo = new QotdRepository()
+    const pickRepo = new BookPickRepository()
 
-  // Expand & focus cleanly after nightly form save when today's QOTD is still unanswered
-  useEffect(() => {
-    if (!enabled || autoExpandTick === 0 || !isLoaded) return
-    if (entry?.answer?.trim()) return
-    setIsComposing(true)
-    setIsPostSavePrompt(true)
-    setDraftAnswer(entry?.answer || '')
-    window.setTimeout(() => {
-      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      textareaRef.current?.focus()
-    }, 80)
-  }, [enabled, autoExpandTick, isLoaded, entry])
+    const [existing, allEntries] = await Promise.all([
+      qotdRepo.getByDate(todayLogicalDate),
+      qotdRepo.getAll(),
+    ])
 
-  const validSelectedSet = useMemo(() => {
-    const bankThemes = new Set(bank.prompts.map((p) => p.theme))
-    const valid = selectedThemes.filter((t) => bankThemes.has(t))
-    return valid.length > 0 ? new Set(valid) : null
-  }, [bank, selectedThemes])
+    const usedInChapter = allEntries
+      .filter(
+        (e) =>
+          e.date !== todayLogicalDate &&
+          (!chapterStartDate || e.date >= chapterStartDate)
+      )
+      .map((e) => e.promptText)
+    setChapterUsedTexts(usedInChapter)
 
-  const hasSavedAnswer = Boolean(entry?.answer?.trim())
+    if (existing) {
+      setEntry(existing)
+      setPromptText(existing.promptText)
+      setPromptTheme(existing.theme)
+      setRerollCount(existing.rerollCount ?? 0)
+      setDraftAnswer(existing.answer ?? '')
 
-  // Changing selected themes may update today's question ONLY while unanswered
-  const activePrompt = useMemo(() => {
-    const rerollCount = entry?.rerollCount ?? 0
-    if (entry) {
-      const entryThemeStillAllowed = !validSelectedSet || validSelectedSet.has(entry.theme)
-      if (hasSavedAnswer || entryThemeStillAllowed) {
-        return { text: entry.promptText, theme: entry.theme }
+      if (chapterId) {
+        const picks = await pickRepo.getByChapter(chapterId)
+        const match = picks.find((p) => p.type === 'qotd' && p.ref === existing.id)
+        setIsInBook(Boolean(match))
+        setBookPickId(match?.id ?? null)
+      } else {
+        setIsInBook(false)
+        setBookPickId(null)
       }
+    } else {
+      const picked = pickPromptForDate({
+        date: todayLogicalDate,
+        rerollCount: 0,
+        selectedThemes,
+        chapterUsedTexts: usedInChapter,
+      })
+      setEntry(null)
+      setPromptText(picked.text)
+      setPromptTheme(picked.theme)
+      setRerollCount(0)
+      setDraftAnswer('')
+      setIsInBook(false)
+      setBookPickId(null)
     }
-    return pickPromptForDate({
-      date: todayLogicalDate,
-      rerollCount,
-      selectedThemes,
-      chapterUsedTexts,
-      bank,
-    })
-  }, [entry, hasSavedAnswer, validSelectedSet, todayLogicalDate, selectedThemes, chapterUsedTexts, bank])
 
-  if (!enabled) return null
+    setIsLoaded(true)
+  }, [enabled, todayLogicalDate, chapterId, chapterStartDate, themesKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleReroll = async () => {
-    const nextReroll = (entry?.rerollCount ?? 0) + 1
-    const nextPrompt = pickPromptForDate({
-      date: todayLogicalDate,
-      rerollCount: nextReroll,
-      selectedThemes,
-      chapterUsedTexts: [...chapterUsedTexts, activePrompt.text],
-      bank,
-    })
+  useEffect(() => {
+    setIsLoaded(false)
+    setIsModalOpen(false)
+    if (enabled) {
+      void loadForDate()
+    }
+  }, [enabled, loadForDate])
+
+  useEffect(() => {
+    if (!enabled || autoExpandTick <= 0) return
+    const alreadyDone = Boolean(entry?.doneAt && entry.answer && entry.answer.trim().length > 0)
+    if (!alreadyDone) {
+      setIsModalOpen(true)
+    }
+  }, [autoExpandTick, enabled, entry])
+
+  useEffect(() => {
+    if (!isModalOpen) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false)
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [isModalOpen])
+
+  if (!enabled || !isLoaded) return null
+
+  const isDoneToday = Boolean(entry?.doneAt && entry.answer && entry.answer.trim().length > 0)
+  if (isDoneToday) return null
+
+  const themeLabel = formatQotdThemeLabel(promptTheme) || 'Reflection'
+  const hasSavedDraft = Boolean(entry?.answer && entry.answer.trim().length > 0)
+  const canMarkDone = draftAnswer.trim().length > 0
+
+  const persistEntry = async (overrides?: {
+    promptText?: string
+    theme?: string
+    rerollCount?: number
+    answer?: string | null
+    doneAt?: number
+  }): Promise<QotdEntry> => {
+    const qotdRepo = new QotdRepository()
     const now = Date.now()
     const nextEntry: QotdEntry = {
-      id: entry?.id || generateUUIDv7(now),
+      id: entry?.id ?? generateUUIDv7(now),
       date: todayLogicalDate,
-      promptText: nextPrompt.text,
-      theme: nextPrompt.theme,
-      answer: hasSavedAnswer ? entry?.answer : null,
-      rerollCount: nextReroll,
+      promptText: overrides?.promptText ?? promptText,
+      theme: overrides?.theme ?? promptTheme,
+      rerollCount: overrides?.rerollCount ?? rerollCount,
+      answer: overrides && 'answer' in overrides ? overrides.answer : draftAnswer.trim() || null,
+      doneAt: overrides?.doneAt ?? entry?.doneAt,
       createdAt: entry?.createdAt ?? now,
       updatedAt: now,
     }
     await qotdRepo.saveEntry(nextEntry)
     setEntry(nextEntry)
-    if (!hasSavedAnswer) {
-      setDraftAnswer('')
-    }
+    return nextEntry
   }
 
   const handleSave = async () => {
-    const clean = draftAnswer.trim()
     setIsSaving(true)
     try {
-      const now = Date.now()
-      const nextEntry: QotdEntry = {
-        id: entry?.id || generateUUIDv7(now),
-        date: todayLogicalDate,
-        promptText: activePrompt.text,
-        theme: activePrompt.theme,
-        answer: clean.length > 0 ? clean : null,
-        rerollCount: entry?.rerollCount ?? 0,
-        createdAt: entry?.createdAt ?? now,
-        updatedAt: now,
-      }
-      await qotdRepo.saveEntry(nextEntry)
-      setEntry(nextEntry)
-      setDraftAnswer(nextEntry.answer || '')
-      setIsComposing(false)
-      setIsPostSavePrompt(false)
+      await persistEntry({ answer: draftAnswer.trim() || null })
+      setFeedback('Saved')
+      window.setTimeout(() => setFeedback(null), 1800)
       onSavedEntry?.()
     } finally {
       setIsSaving(false)
     }
   }
 
-  const handleToggleBookPick = async () => {
-    if (!chapterId || !entry?.id) return
-    const res = await toggleBookPick({
-      chapterId,
-      type: 'qotd',
-      ref: entry.id,
-    })
-    if (res.limitReached) {
-      setLimitPromptOpen(true)
-      return
+  const handleDone = async () => {
+    if (!canMarkDone) return
+    setIsSaving(true)
+    try {
+      await persistEntry({
+        answer: draftAnswer.trim(),
+        doneAt: Date.now(),
+      })
+      setIsModalOpen(false)
+      onSavedEntry?.()
+    } finally {
+      setIsSaving(false)
     }
-    setBookPick(res.added ? res.pick ?? null : null)
   }
 
-  const showCounter = draftAnswer.length >= Math.floor(LIMITS.LONG_TEXT * 0.85)
+  const handleReroll = async () => {
+    const nextCount = rerollCount + 1
+    const picked = pickPromptForDate({
+      date: todayLogicalDate,
+      rerollCount: nextCount,
+      selectedThemes,
+      chapterUsedTexts,
+    })
+    setPromptText(picked.text)
+    setPromptTheme(picked.theme)
+    setRerollCount(nextCount)
+
+    await persistEntry({
+      promptText: picked.text,
+      theme: picked.theme,
+      rerollCount: nextCount,
+      answer: draftAnswer.trim() || null,
+    })
+    onSavedEntry?.()
+  }
+
+  const handleToggleBook = async () => {
+    if (!chapterId) return
+    const pickRepo = new BookPickRepository()
+    const saved = entry ?? (await persistEntry({ answer: draftAnswer.trim() || null }))
+
+    if (isInBook && bookPickId) {
+      await pickRepo.removePick(bookPickId)
+      setIsInBook(false)
+      setBookPickId(null)
+    } else {
+      const created = await pickRepo.addPick({
+        chapterId,
+        type: 'qotd',
+        ref: saved.id,
+      })
+      setIsInBook(true)
+      setBookPickId(created.id)
+    }
+    onSavedEntry?.()
+  }
 
   return (
-    <section
-      ref={cardRef}
-      aria-label="Question of the Day"
-      className="sticker-card p-3.5 space-y-2.5"
-    >
-      {/* Header Row */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <HelpCircle size={15} className="text-[var(--color-accent)] shrink-0" />
-          <span className="text-xs font-extrabold text-[var(--color-ink)] truncate">
-            Question of the Day
-          </span>
-          {activePrompt.theme && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
-              {formatQotdThemeLabel(activePrompt.theme)}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          data-icon-id="qotd_reroll"
-          onClick={handleReroll}
-          aria-label="Re-roll question"
-          title="Re-roll question"
-          className="p-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 transition-all shrink-0"
-        >
-          <RefreshCw size={13} />
-        </button>
-      </div>
-
-      {isPostSavePrompt && isComposing && (
-        <p className="text-[11px] font-semibold text-[var(--color-accent)]">
-          Night saved — want to answer today&apos;s question? (optional)
-        </p>
-      )}
-
-      {/* Prompt Text */}
-      <p className="text-sm font-bold text-[var(--color-ink)] leading-snug">
-        {activePrompt.text}
-      </p>
-
-      {/* Body: Composing / Answered / Collapsed Unanswered */}
-      {isComposing ? (
-        <div className="space-y-2 pt-0.5">
-          <textarea
-            ref={textareaRef}
-            rows={3}
-            maxLength={LIMITS.LONG_TEXT}
-            value={draftAnswer}
-            onChange={(e) => setDraftAnswer(e.target.value)}
-            placeholder="Write a quick thought..."
-            aria-label="Question of the day answer"
-            className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] focus:border-[var(--color-accent)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)] outline-none resize-none leading-relaxed"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              {showCounter ? `${draftAnswer.length}/${LIMITS.LONG_TEXT}` : 'Optional · stays private'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsComposing(false)
-                  setIsPostSavePrompt(false)
-                  setDraftAnswer(entry?.answer || '')
-                }}
-                className="px-3 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] flex items-center gap-1"
-              >
-                <X size={12} />
-                <span>Skip</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={handleSave}
-                className="px-3.5 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-[11px] font-bold flex items-center gap-1 shadow-xs disabled:opacity-50"
-              >
-                <Check size={12} />
-                <span>Save</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : hasSavedAnswer ? (
-        <div className="space-y-2">
-          <div className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2">
-            <p className="text-xs text-[var(--color-ink)] leading-relaxed whitespace-pre-wrap">
-              {entry?.answer}
-            </p>
-            <button
-              type="button"
-              data-icon-id="qotd_edit"
-              onClick={() => {
-                setDraftAnswer(entry?.answer || '')
-                setIsComposing(true)
-                window.setTimeout(() => textareaRef.current?.focus(), 40)
-              }}
-              aria-label="Edit QOTD answer"
-              className="p-1 rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] shrink-0"
-            >
-              <Pencil size={13} />
-            </button>
-          </div>
-          {chapterId && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                data-icon-id="qotd_add_to_book"
-                onClick={handleToggleBookPick}
-                aria-label={bookPick ? 'Added to book' : 'Add to book'}
-                title={bookPick ? 'Added to book' : 'Add to book'}
-                aria-pressed={Boolean(bookPick)}
-                className={`p-1.5 rounded-xl border transition-colors ${
-                  bookPick
-                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]'
-                }`}
-              >
-                <BookMarked size={13} />
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex justify-end">
+    <>
+      <section aria-label="Question of the Day" className="sticker-card p-3.5">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => {
-              setIsComposing(true)
-              window.setTimeout(() => textareaRef.current?.focus(), 40)
-            }}
-            className="px-3.5 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] text-xs font-bold text-[var(--color-accent)] transition-colors"
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center space-x-2.5 min-w-0 flex-1 text-left"
           >
-            Answer
+            <div className="w-8 h-8 rounded-full bg-[var(--color-accent)]/15 text-[var(--color-accent)] flex items-center justify-center shrink-0">
+              <MessageCircleQuestion size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+                Question of the day is ready.
+              </p>
+              <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+                Theme: {themeLabel}.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="px-3.5 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shrink-0 active:scale-95 shadow-xs"
+          >
+            {hasSavedDraft ? 'Continue' : 'Answer'}
           </button>
         </div>
-      )}
+      </section>
 
-      {chapterId && entry?.id && (
-        <ReplaceBookPickModal
-          isOpen={limitPromptOpen}
-          chapterId={chapterId}
-          pickType="qotd"
-          incomingLabel={entry.promptText}
-          onAddIncoming={async () => {
-            const res = await toggleBookPick({
-              chapterId,
-              type: 'qotd',
-              ref: entry.id,
-            })
-            setBookPick(res.added ? res.pick ?? null : null)
+      {isModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Question of the Day dialog"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsModalOpen(false)
           }}
-          onClose={() => setLimitPromptOpen(false)}
-        />
+        >
+          <div className="w-full max-w-md bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] p-4 shadow-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <MessageCircleQuestion size={17} className="text-[var(--color-accent)] shrink-0" />
+                <h3 className="text-xs font-bold text-[var(--color-ink)] truncate">
+                  Question of the Day
+                </h3>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
+                  {themeLabel}
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-1 shrink-0">
+                <button
+                  type="button"
+                  data-icon-id="qotd_reroll"
+                  aria-label="Re-roll question"
+                  onClick={() => void handleReroll()}
+                  title="Pick a different question"
+                  className="p-1.5 rounded-[var(--radius-s)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg)] active:scale-95"
+                >
+                  <RefreshCw size={14} />
+                </button>
+                <button
+                  type="button"
+                  data-icon-id="modal_close"
+                  aria-label="Close Question of the Day"
+                  onClick={() => setIsModalOpen(false)}
+                  className="p-1.5 rounded-[var(--radius-s)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg)]"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <p className="text-sm font-semibold text-[var(--color-ink)] leading-snug">
+              {promptText}
+            </p>
+
+            <textarea
+              aria-label="Question of the day answer"
+              rows={4}
+              value={draftAnswer}
+              onChange={(e) => setDraftAnswer(e.target.value)}
+              placeholder="Write a quick thought or reflection..."
+              className="w-full px-3 py-2 text-xs rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-none"
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+              <div className="flex items-center space-x-2">
+                {chapterId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleBook()}
+                    aria-label={isInBook ? 'Added to book' : 'Add to book'}
+                    className={`flex items-center space-x-1 px-2.5 py-1.5 rounded-[var(--radius-pill)] border text-[11px] font-semibold active:scale-95 ${
+                      isInBook
+                        ? 'bg-[var(--color-accent)]/15 border-[var(--color-accent)] text-[var(--color-accent)]'
+                        : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                    }`}
+                  >
+                    <Bookmark size={12} />
+                    <span>{isInBook ? 'Added to book' : 'Add to book'}</span>
+                  </button>
+                )}
+                {feedback && (
+                  <span className="inline-flex items-center space-x-1 text-[11px] font-semibold text-[var(--color-success)]">
+                    <Check size={12} />
+                    <span>{feedback}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center space-x-2 ml-auto">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => void handleSave()}
+                  className="px-3.5 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] text-xs font-semibold hover:border-[var(--color-accent)] active:scale-95 disabled:opacity-50"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving || !canMarkDone}
+                  onClick={() => void handleDone()}
+                  className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center space-x-1 shadow-xs active:scale-95 disabled:opacity-45"
+                >
+                  <Sparkles size={12} />
+                  <span>Done</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
-    </section>
+    </>
   )
 }

@@ -139,6 +139,8 @@ export function extractBearerToken(
   return null
 }
 
+import { checkRateLimit } from './kv.js'
+
 export function sendEndpointError(res: ServerResponse, err: unknown): void {
   const status =
     err &&
@@ -147,6 +149,34 @@ export function sendEndpointError(res: ServerResponse, err: unknown): void {
     typeof (err as { status?: unknown }).status === 'number'
       ? (err as { status: number }).status
       : 500
-  const message = err instanceof Error ? err.message : 'Internal server error'
+  if (status >= 500) {
+    console.error('[api-error]', err)
+  }
+  const message =
+    status < 500 || status === 503
+      ? err instanceof Error
+        ? err.message
+        : 'Request failed'
+      : 'Internal server error'
   sendJson(res, status, { error: message })
+}
+
+export async function enforceRateLimit(
+  req: IncomingMessage,
+  res: ServerResponse,
+  scope: string,
+  maxRequests = 30,
+  windowSeconds = 60
+): Promise<boolean> {
+  const forwarded = req.headers['x-forwarded-for']
+  const ip =
+    (Array.isArray(forwarded) ? forwarded[0] : typeof forwarded === 'string' ? forwarded.split(',')[0] : '')?.trim() ||
+    req.socket?.remoteAddress ||
+    'unknown'
+  const allowed = await checkRateLimit(`${scope}:${ip}`, maxRequests, windowSeconds)
+  if (!allowed) {
+    sendJson(res, 429, { error: 'Too many requests. Please wait a moment and try again.' })
+    return false
+  }
+  return true
 }

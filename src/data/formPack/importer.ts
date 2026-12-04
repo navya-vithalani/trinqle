@@ -3,6 +3,7 @@ import { db as defaultDb } from '../db'
 import {
   WORDS_LIBRARY_ID,
   WORDS_LIBRARY_NAME,
+  getFixedScaleDivisions,
   type FormPack,
   type Section,
   type Question,
@@ -141,6 +142,12 @@ export async function importFormPack(
       for (const pDef of qDef.parts) {
         const existingP = await db.parts.get(pDef.id)
         if (!existingP || mode === 'replace') {
+          const rawCfg = { ...(pDef.config ?? {}) } as Record<string, unknown>
+          if (pDef.kind === 'scale') {
+            rawCfg.divisions = getFixedScaleDivisions(
+              typeof rawCfg.display === 'string' ? rawCfg.display : undefined
+            )
+          }
           const p: Part = {
             id: pDef.id,
             questionId: qDef.id,
@@ -152,7 +159,7 @@ export async function importFormPack(
             showWhen: pDef.showWhen,
             showOnCycle: pDef.showOnCycle,
             showInCalendar: pDef.showInCalendar,
-            config: pDef.config ?? {},
+            config: rawCfg as unknown as Part['config'],
             createdAt: now,
             updatedAt: now,
           }
@@ -511,6 +518,10 @@ export async function importFormPackInEditor(
             const cfg = { ...(pDef.config || {}) } as Record<string, unknown>
             if (pDef.kind === 'library' && typeof cfg.libraryId === 'string') {
               cfg.libraryId = libIdMap.get(cfg.libraryId) || cfg.libraryId
+            } else if (pDef.kind === 'scale') {
+              cfg.divisions = getFixedScaleDivisions(
+                typeof cfg.display === 'string' ? cfg.display : undefined
+              )
             }
 
             await db.parts.put({
@@ -645,6 +656,10 @@ export async function importFormPackInEditor(
               const cfg = { ...(pDef.config || {}) } as Record<string, unknown>
               if (pDef.kind === 'library' && typeof cfg.libraryId === 'string') {
                 cfg.libraryId = libIdMap.get(cfg.libraryId) || cfg.libraryId
+              } else if (pDef.kind === 'scale') {
+                cfg.divisions = getFixedScaleDivisions(
+                  typeof cfg.display === 'string' ? cfg.display : undefined
+                )
               }
               const createdP: Part = {
                 id: partIdMap.get(pDef.id) || generateUUIDv7(now),

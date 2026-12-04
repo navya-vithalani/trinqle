@@ -5,6 +5,7 @@ import { SavedChartRepository } from '../data/repositories'
 import {
   buildChapterDashboardModels,
   compileChartSpec,
+  isChartModelEmpty,
   type ChartDatasetInput,
 } from '../core/charts/compiler'
 import {
@@ -230,5 +231,20 @@ describe('Feature 9: Unified Chart Compiler & SavedCharts Rules', () => {
     expect(pinnedAfter).toHaveLength(5)
     expect(pinnedAfter.some((c) => c.id === targetToReplace.id)).toBe(false)
     expect(pinnedAfter.some((c) => c.title === 'Notes > Reflection')).toBe(true)
+  })
+
+  it('flags empty chart models so Dashboard hides cards without data (C1)', () => {
+    const populated = buildChapterDashboardModels(buildFixtureDataset(true))
+    expect(populated.some((m) => !isChartModelEmpty(m))).toBe(true)
+
+    const base = buildFixtureDataset(true)
+    const emptyModels = buildChapterDashboardModels({
+      ...base,
+      days: [],
+      answers: [],
+      answerLinks: [],
+    })
+    expect(emptyModels.length).toBeGreaterThan(0)
+    expect(emptyModels.every((m) => isChartModelEmpty(m))).toBe(true)
   })
 })

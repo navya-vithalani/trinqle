@@ -1,5 +1,10 @@
 /// <reference lib="webworker" />
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching'
+import {
+  precacheAndRoute,
+  cleanupOutdatedCaches,
+  createHandlerBoundToURL,
+} from 'workbox-precaching'
+import { NavigationRoute, registerRoute } from 'workbox-routing'
 
 declare let self: ServiceWorkerGlobalScope
 
@@ -8,6 +13,28 @@ cleanupOutdatedCaches()
 
 // Precache static assets injected by VitePWA / Workbox
 precacheAndRoute(self.__WB_MANIFEST || [])
+
+// Serve app shell for offline navigation with query params (/?action=period, /?tab=..., /?date=...)
+try {
+  registerRoute(
+    new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+      denylist: [/^\/api\//],
+    })
+  )
+} catch {
+  // Ignored during unit/SSR imports without precache manifest
+}
+
+function sanitizeNotificationUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '/'
+  try {
+    const parsed = new URL(rawUrl, self.location.origin)
+    if (parsed.origin !== self.location.origin) return '/'
+    return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/'
+  } catch {
+    return '/'
+  }
+}
 
 // Push event handler (TRD Section 10 & PRD 5.9)
 self.addEventListener('push', (event: PushEvent) => {
@@ -21,7 +48,7 @@ self.addEventListener('push', (event: PushEvent) => {
       const data = event.data.json()
       if (data.title) title = data.title
       if (data.body) body = data.body
-      if (data.url) url = data.url
+      if (data.url) url = sanitizeNotificationUrl(data.url)
       if (data.tag) tag = data.tag
     } catch {
       const text = event.data.text()
@@ -51,7 +78,7 @@ self.addEventListener('push', (event: PushEvent) => {
 self.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close()
 
-  const targetUrl = event.notification.data?.url || '/'
+  const targetUrl = sanitizeNotificationUrl(event.notification.data?.url)
 
   event.waitUntil(
     (async () => {
@@ -111,6 +138,7 @@ self.addEventListener('pushsubscriptionchange', (event: Event) => {
         for (const client of windowClients) {
           client.postMessage({
             type: 'PUSH_SUBSCRIPTION_CHANGED',
+            subscription: nextSub ? nextSub.toJSON() : null,
             endpoint: nextSub?.endpoint || null,
           })
         }

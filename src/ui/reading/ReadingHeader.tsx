@@ -112,7 +112,7 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
             )}
 
             {day.backfilled && (
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 font-semibold border border-amber-400/50">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 text-[var(--color-warn)] font-semibold border border-[var(--color-warn)]/40">
                 Backfilled
               </span>
             )}

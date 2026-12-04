@@ -421,6 +421,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
             page={page}
             accent={accent}
             inkSoft={inkSoft}
+            surface={theme.tokens.color.surface}
             interactive={interactive}
             isPrintMode={isPrintMode}
           />

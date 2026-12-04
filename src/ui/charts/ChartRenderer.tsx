@@ -113,7 +113,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   }}
                   className={`h-6 rounded-md flex items-center justify-center text-[10px] font-bold transition-colors ${
                     cell.status === 'yes'
-                      ? 'bg-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                       : cell.status === 'no'
                         ? 'bg-[var(--color-surface)] border border-[var(--color-ink-soft)]/50 text-[var(--color-ink)]'
                         : cell.status === 'unreachable'
@@ -137,7 +137,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
         <div className="flex items-center justify-between text-[10px] text-[var(--color-ink-soft)] px-0.5">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <span className="inline-flex w-3.5 h-3.5 rounded-xs bg-[var(--color-accent)] text-white items-center justify-center text-[8px] font-bold">
+              <span className="inline-flex w-3.5 h-3.5 rounded-xs bg-[var(--color-accent)] text-[var(--color-on-accent,white)] items-center justify-center text-[8px] font-bold">
                 ✓
               </span>
               Yes ({model.yesCount})
@@ -320,7 +320,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                     y1={getY(targetVal)}
                     x2={width - padR}
                     y2={getY(targetVal)}
-                    stroke="#0D9488"
+                    stroke="var(--color-accent2)"
                     strokeWidth="1.5"
                     strokeDasharray="4 3"
                   />
@@ -330,7 +330,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                     textAnchor="end"
                     fontSize="7.5"
                     fontWeight="700"
-                    fill="#0D9488"
+                    fill="var(--color-accent2)"
                   >
                     Target ({targetVal})
                   </text>
@@ -505,11 +505,44 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
       return { path, coords }
     }
 
-    const startSeries = buildSeries((p) => p.startMinutes)
-    const midSeries = buildSeries((p) => p.midpointMinutes)
-    const endSeries = buildSeries((p) => p.endMinutes)
+    const maxSlots = Math.max(
+      1,
+      model.slotSummaries?.length ?? 0,
+      ...model.points.map((p) => p.sessions?.length ?? 0)
+    )
+    const getPointSessions = (pt: PartTimeDayPoint) => {
+      if (pt.sessions && pt.sessions.length > 0) return pt.sessions
+      if (pt.startMinutes !== null && pt.endMinutes !== null && pt.midpointMinutes !== null) {
+        return [
+          {
+            slotIndex: 0,
+            startMinutes: pt.startMinutes,
+            endMinutes: pt.endMinutes,
+            midpointMinutes: pt.midpointMinutes,
+            durationMinutes: pt.totalMinutes,
+            startClock: '',
+            endClock: '',
+          },
+        ]
+      }
+      return []
+    }
 
-    const sStyle = getSeriesStyle(0)
+    const slotSeries = Array.from({ length: maxSlots }, (_, slotIdx) => {
+      const pickSlot = (p: PartTimeDayPoint) => getPointSessions(p)[slotIdx] ?? null
+      return {
+        slotIndex: slotIdx,
+        label: `Session ${slotIdx + 1}`,
+        midStyle: slotIdx === 0 ? { color: 'var(--color-accent)', dash: undefined } : getSeriesStyle(slotIdx * 2),
+        startStyle: getSeriesStyle(slotIdx * 2 + 1),
+        endStyle: getSeriesStyle(slotIdx * 2 + 2),
+        startSeries: buildSeries((p) => pickSlot(p)?.startMinutes ?? null),
+        midSeries: buildSeries((p) => pickSlot(p)?.midpointMinutes ?? null),
+        endSeries: buildSeries((p) => pickSlot(p)?.endMinutes ?? null),
+      }
+    })
+
+    const sStyle = getSeriesStyle(1)
     const eStyle = getSeriesStyle(2)
 
     const firstDate = model.points[0]?.date ? shortDate(model.points[0].date) : ''
@@ -520,6 +553,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
       activeHoverIdx !== null && activeHoverIdx >= 0 && activeHoverIdx < model.points.length
         ? model.points[activeHoverIdx]
         : null
+    const inspectedSessions = inspectedTimePt ? getPointSessions(inspectedTimePt) : []
 
     const pickNearestTimeIdx = (e: React.PointerEvent<SVGSVGElement>) => {
       const coords = getSvgPoint(e, width, height)
@@ -541,10 +575,17 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
         <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)]/70 text-[10px] min-h-[24px]">
           {inspectedTimePt ? (
             <>
-              <span className="font-bold text-[var(--color-ink)] shrink-0">{formatDateForUser(inspectedTimePt.date)}</span>
+              <span className="font-bold text-[var(--color-ink)] shrink-0">
+                {formatDateForUser(inspectedTimePt.date)}
+              </span>
               <span className="font-bold text-[var(--color-accent)] truncate">
-                {inspectedTimePt.startMinutes !== null && inspectedTimePt.endMinutes !== null
-                  ? `${minutesSinceBoundaryToClock(inspectedTimePt.startMinutes, model.boundaryMinutes, model.timeFormat)} – ${minutesSinceBoundaryToClock(inspectedTimePt.endMinutes, model.boundaryMinutes, model.timeFormat)} (${formatDurationMinutes(inspectedTimePt.totalMinutes)})`
+                {inspectedSessions.length > 0
+                  ? `${inspectedSessions
+                      .map(
+                        (s, idx) =>
+                          `${inspectedSessions.length > 1 ? `S${idx + 1}: ` : ''}${minutesSinceBoundaryToClock(s.startMinutes, model.boundaryMinutes, model.timeFormat)} – ${minutesSinceBoundaryToClock(s.endMinutes, model.boundaryMinutes, model.timeFormat)}`
+                      )
+                      .join(' • ')} (${formatDurationMinutes(inspectedTimePt.totalMinutes)})`
                   : 'No session'}
               </span>
             </>
@@ -621,7 +662,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                       4,
                       Math.abs(getY(targetWindowBand.startMin) - getY(targetWindowBand.endMin))
                     )}
-                    fill="#0D9488"
+                    fill="var(--color-accent2)"
                     fillOpacity="0.12"
                   />
                   <line
@@ -629,7 +670,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                     y1={getY(targetWindowBand.startMin)}
                     x2={width - padR}
                     y2={getY(targetWindowBand.startMin)}
-                    stroke="#0D9488"
+                    stroke="var(--color-accent2)"
                     strokeWidth="1"
                     strokeDasharray="3 3"
                   />
@@ -638,7 +679,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                     y1={getY(targetWindowBand.endMin)}
                     x2={width - padR}
                     y2={getY(targetWindowBand.endMin)}
-                    stroke="#0D9488"
+                    stroke="var(--color-accent2)"
                     strokeWidth="1"
                     strokeDasharray="3 3"
                   />
@@ -647,96 +688,113 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
 
               {displayModeOverride === 'bar' ? (
                 model.points.map((pt, idx) => {
-                  if (pt.startMinutes === null || pt.endMinutes === null || pt.midpointMinutes === null) {
-                    return null
-                  }
-                  const barW = Math.max(4, Math.min(16, (plotW / total) * 0.6))
-                  const x = getX(idx)
-                  const yTop = getY(pt.endMinutes)
-                  const yBot = getY(pt.startMinutes)
-                  const barH = Math.max(4, Math.abs(yBot - yTop))
-                  const yMinRect = Math.min(yTop, yBot)
-                  const yMid = getY(pt.midpointMinutes)
+                  const sessions = getPointSessions(pt)
+                  if (sessions.length === 0) return null
+                  const groupW = Math.max(4, Math.min(18, (plotW / total) * 0.68))
+                  const barW = Math.max(3, groupW / sessions.length)
+                  const baseX = getX(idx) - groupW / 2
                   return (
                     <g key={`bar-${pt.date}`}>
-                      <rect
-                        x={x - barW / 2}
-                        y={yMinRect}
-                        width={barW}
-                        height={barH}
-                        rx="2"
-                        fill={sStyle.color}
-                        fillOpacity="0.32"
-                        stroke={sStyle.color}
-                        strokeWidth="1"
-                      />
-                      <rect
-                        x={x - 2.4}
-                        y={yMid - 2.4}
-                        width="4.8"
-                        height="4.8"
-                        transform={`rotate(45 ${x} ${yMid})`}
-                        fill="var(--color-accent)"
-                      />
+                      {sessions.map((sess, sIdx) => {
+                        const slotCfg = slotSeries[sIdx] ?? slotSeries[0]
+                        const barColor = maxSlots > 1 ? slotCfg.midStyle.color : sStyle.color
+                        const x = baseX + sIdx * barW + barW / 2
+                        const yTop = getY(sess.endMinutes)
+                        const yBot = getY(sess.startMinutes)
+                        const barH = Math.max(4, Math.abs(yBot - yTop))
+                        const yMinRect = Math.min(yTop, yBot)
+                        const yMid = getY(sess.midpointMinutes)
+                        return (
+                          <g key={`bar-${pt.date}-${sIdx}`}>
+                            <rect
+                              x={x - barW / 2}
+                              y={yMinRect}
+                              width={barW}
+                              height={barH}
+                              rx="2"
+                              fill={barColor}
+                              fillOpacity="0.32"
+                              stroke={barColor}
+                              strokeWidth="1"
+                            />
+                            <rect
+                              x={x - 2.2}
+                              y={yMid - 2.2}
+                              width="4.4"
+                              height="4.4"
+                              transform={`rotate(45 ${x} ${yMid})`}
+                              fill={barColor}
+                            />
+                          </g>
+                        )
+                      })}
                     </g>
                   )
                 })
               ) : (
-                <>
-                  {startSeries.path && (
-                    <path
-                      d={startSeries.path}
-                      fill="none"
-                      stroke={sStyle.color}
-                      strokeWidth="1.5"
-                      strokeDasharray="2 3"
-                    />
-                  )}
-                  {endSeries.path && (
-                    <path
-                      d={endSeries.path}
-                      fill="none"
-                      stroke={eStyle.color}
-                      strokeWidth="1.5"
-                      strokeDasharray="2 3"
-                    />
-                  )}
-                  {midSeries.path && (
-                    <path
-                      d={midSeries.path}
-                      fill="none"
-                      stroke="var(--color-accent)"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  )}
-
-                  {startSeries.coords.map((c) => (
-                    <circle key={`s-${c.key}`} cx={c.x} cy={c.y} r="2.2" fill={sStyle.color} />
-                  ))}
-                  {endSeries.coords.map((c) => (
-                    <rect
-                      key={`e-${c.key}`}
-                      x={c.x - 2}
-                      y={c.y - 2}
-                      width="4"
-                      height="4"
-                      fill={eStyle.color}
-                    />
-                  ))}
-                  {midSeries.coords.map((c) => (
-                    <rect
-                      key={`m-${c.key}`}
-                      x={c.x - 2.6}
-                      y={c.y - 2.6}
-                      width="5.2"
-                      height="5.2"
-                      transform={`rotate(45 ${c.x} ${c.y})`}
-                      fill="var(--color-accent)"
-                    />
-                  ))}
-                </>
+                slotSeries.map((slot) => (
+                  <g key={`slot-${slot.slotIndex}`}>
+                    {slot.startSeries.path && (
+                      <path
+                        d={slot.startSeries.path}
+                        fill="none"
+                        stroke={slot.startStyle.color}
+                        strokeWidth="1.4"
+                        strokeDasharray="2 3"
+                      />
+                    )}
+                    {slot.endSeries.path && (
+                      <path
+                        d={slot.endSeries.path}
+                        fill="none"
+                        stroke={slot.endStyle.color}
+                        strokeWidth="1.4"
+                        strokeDasharray="2 3"
+                      />
+                    )}
+                    {slot.midSeries.path && (
+                      <path
+                        d={slot.midSeries.path}
+                        fill="none"
+                        stroke={slot.midStyle.color}
+                        strokeWidth="2.6"
+                        strokeDasharray={slot.midStyle.dash || undefined}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                    {slot.startSeries.coords.map((c) => (
+                      <circle
+                        key={`s-${slot.slotIndex}-${c.key}`}
+                        cx={c.x}
+                        cy={c.y}
+                        r="2"
+                        fill={slot.startStyle.color}
+                      />
+                    ))}
+                    {slot.endSeries.coords.map((c) => (
+                      <rect
+                        key={`e-${slot.slotIndex}-${c.key}`}
+                        x={c.x - 1.8}
+                        y={c.y - 1.8}
+                        width="3.6"
+                        height="3.6"
+                        fill={slot.endStyle.color}
+                      />
+                    ))}
+                    {slot.midSeries.coords.map((c) => (
+                      <rect
+                        key={`m-${slot.slotIndex}-${c.key}`}
+                        x={c.x - 2.4}
+                        y={c.y - 2.4}
+                        width="4.8"
+                        height="4.8"
+                        transform={`rotate(45 ${c.x} ${c.y})`}
+                        fill={slot.midStyle.color}
+                      />
+                    ))}
+                  </g>
+                ))
               )}
 
               {activeHoverIdx !== null && (
@@ -768,20 +826,34 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--color-ink-soft)] px-0.5">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-3 border-t-2 border-dotted" style={{ borderColor: sStyle.color }} />
-              Start
-            </span>
-            <span className="inline-flex items-center gap-1 font-bold text-[var(--color-ink)]">
-              <span className="w-3 border-t-[3px] border-[var(--color-accent)]" />
-              Mid
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-3 border-t-2 border-dotted" style={{ borderColor: eStyle.color }} />
-              End
-            </span>
-          </div>
+          {maxSlots > 1 ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {slotSeries.map((slot) => (
+                <span key={`leg-${slot.slotIndex}`} className="inline-flex items-center gap-1 font-semibold text-[var(--color-ink)]">
+                  <span
+                    className="w-3 border-t-[3px]"
+                    style={{ borderColor: slot.midStyle.color }}
+                  />
+                  {slot.label}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-3 border-t-2 border-dotted" style={{ borderColor: sStyle.color }} />
+                Start
+              </span>
+              <span className="inline-flex items-center gap-1 font-bold text-[var(--color-ink)]">
+                <span className="w-3 border-t-[3px] border-[var(--color-accent)]" />
+                Mid
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-3 border-t-2 border-dotted" style={{ borderColor: eStyle.color }} />
+                End
+              </span>
+            </div>
+          )}
           <span className="font-semibold text-[var(--color-ink)]">
             {model.sessionCount} sessions • Avg {formatDurationMinutes(model.avgSessionMinutes)}
             {model.startSpreadMinutes !== null ? ` • ±${model.startSpreadMinutes}m (${model.regularityLabel})` : ''}
@@ -836,7 +908,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   } ${
                     cell.intensity > 0
                       ? cell.intensity >= 3
-                        ? 'text-white'
+                        ? 'text-[var(--color-on-accent,white)]'
                         : 'text-[var(--color-ink)]'
                       : cell.isUnreachable
                         ? 'border border-dotted border-[var(--color-line)]/50 text-transparent'

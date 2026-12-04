@@ -65,7 +65,7 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
           <div
             className={`w-6 h-6 rounded-[var(--radius-s)] border-2 flex items-center justify-center transition-all ${
               value === true
-                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white shadow-xs scale-105'
+                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs scale-105'
                 : value === false
                   ? 'bg-[var(--color-line)] border-[var(--color-ink-soft)] text-[var(--color-ink-soft)]'
                   : 'bg-[var(--color-surface)] border-[var(--color-line)]'
@@ -103,7 +103,7 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
         <div
           className={`w-6 h-6 rounded-[var(--radius-s)] border-2 flex items-center justify-center transition-all ${
             value === true
-              ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white shadow-xs scale-105'
+              ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs scale-105'
               : value === false
                 ? 'bg-[var(--color-line)] border-[var(--color-ink-soft)] text-[var(--color-ink-soft)]'
                 : 'bg-[var(--color-surface)] border-[var(--color-line)]'

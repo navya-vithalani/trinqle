@@ -11,11 +11,15 @@ export interface ChartSeriesStyle {
  */
 export const CHART_SERIES_STYLES: ChartSeriesStyle[] = [
   { color: '#2563EB', softBg: 'rgba(37, 99, 235, 0.14)', marker: 'circle' },
-  { color: '#D97706', softBg: 'rgba(217, 119, 6, 0.14)', dash: '5 2', marker: 'square' },
-  { color: '#059669', softBg: 'rgba(5, 150, 105, 0.14)', dash: '2 2', marker: 'diamond' },
-  { color: '#7C3AED', softBg: 'rgba(124, 58, 237, 0.14)', dash: '6 2 2 2', marker: 'triangle' },
+  { color: '#EA580C', softBg: 'rgba(234, 88, 12, 0.14)', dash: '5 2', marker: 'square' },
+  { color: '#0D9488', softBg: 'rgba(13, 148, 136, 0.14)', dash: '2 2', marker: 'diamond' },
+  { color: '#9333EA', softBg: 'rgba(147, 51, 234, 0.14)', dash: '6 2 2 2', marker: 'triangle' },
   { color: '#DB2777', softBg: 'rgba(219, 39, 119, 0.14)', dash: '4 3', marker: 'circle' },
-  { color: '#0891B2', softBg: 'rgba(8, 145, 178, 0.14)', dash: '8 2', marker: 'square' },
+  { color: '#0284C7', softBg: 'rgba(2, 132, 199, 0.14)', dash: '8 2', marker: 'square' },
+  { color: '#CA8A04', softBg: 'rgba(202, 138, 4, 0.14)', dash: '3 2', marker: 'diamond' },
+  { color: '#DC2626', softBg: 'rgba(220, 38, 38, 0.14)', dash: '6 3 1 3', marker: 'triangle' },
+  { color: '#059669', softBg: 'rgba(5, 150, 105, 0.14)', dash: '2 3', marker: 'circle' },
+  { color: '#4F46E5', softBg: 'rgba(79, 70, 229, 0.14)', dash: '9 3', marker: 'square' },
 ]
 
 export function getSeriesStyle(index: number): ChartSeriesStyle {

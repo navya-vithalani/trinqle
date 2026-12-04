@@ -11,6 +11,7 @@ import { formatDate } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import { LIMITS } from '../../core/limits'
 import type { Chapter } from '../../data/types'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ChapterDetailsModalProps {
   isOpen: boolean
@@ -43,6 +44,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   onOpenStorybookPreview,
   onCloseChapterDev,
 }) => {
+  useScrollLock(isOpen)
   const [workingTitle, setWorkingTitle] = useState<string>(
     chapter.title || `Chapter ${chapterIndex}`
   )
@@ -190,15 +192,15 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
                   Planned length: <strong>{duration} days</strong>
                 </span>
               </div>
-              {error && <p className="text-xs text-rose-600 font-semibold">{error}</p>}
+              {error && <p className="text-xs text-[var(--color-danger)] font-semibold">{error}</p>}
             </div>
           ) : (
-            <div className="p-2.5 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+            <div className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/35 text-[var(--color-warn)] text-[11px]">
               Chapter end date cannot be extended further (today + 3 days exceeds the {MAX_CHAPTER_DAYS}-day maximum).
             </div>
           )
         ) : (
-          <div className="p-2.5 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+          <div className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/35 text-[var(--color-warn)] text-[11px]">
             Final 2 days: Chapter end date is locked while your storybook preview is open.
           </div>
         )}
@@ -211,7 +213,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
               onClose()
               onOpenBuilder()
             }}
-            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 shadow-xs"
+            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center space-x-1.5 active:scale-95 shadow-xs"
           >
             <BookOpen size={14} />
             <span>Build your storybook</span>
@@ -239,12 +241,12 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
 
         {/* 4. Dev Mode Troubleshooting: Close Chapter */}
         {isDevMode && (
-          <div className="p-3 rounded-[var(--radius-m)] bg-rose-50 border border-rose-200 space-y-1.5 pt-2">
-            <div className="flex items-center space-x-1 text-rose-700 font-bold text-[11px]">
+          <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/35 space-y-1.5 pt-2">
+            <div className="flex items-center space-x-1 text-[var(--color-danger)] font-bold text-[11px]">
               <Shield size={13} />
               <span>Dev Mode Troubleshooting</span>
             </div>
-            <p className="text-[10px] text-rose-600">
+            <p className="text-[10px] text-[var(--color-danger)]">
               Visible only in Dev Mode for testing the full closing ceremony sequence.
             </p>
             <button
@@ -253,7 +255,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
                 onClose()
                 onCloseChapterDev()
               }}
-              className="w-full py-1.5 rounded-[var(--radius-pill)] bg-rose-600 text-white font-bold text-[11px] active:scale-95"
+              className="w-full py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-bold text-[11px] active:scale-95"
             >
               Close Chapter (Dev Test)
             </button>
@@ -266,7 +268,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
             type="button"
             disabled={savingDone}
             onClick={() => void handleDone()}
-            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95 disabled:opacity-60"
+            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink)] font-bold text-xs active:scale-95 disabled:opacity-60"
           >
             {savingDone ? 'Saving...' : 'Done'}
           </button>

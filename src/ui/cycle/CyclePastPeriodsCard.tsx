@@ -35,7 +35,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
-            <Calendar size={15} className="text-rose-500 shrink-0" />
+            <Calendar size={15} className="text-[var(--color-danger)] shrink-0" />
             <span>Past Periods</span>
           </h2>
           <p className="text-xs text-[var(--color-muted)]">
@@ -64,7 +64,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
             onClick={() => setPeriodViewMode('period')}
             className={`px-2.5 py-1 rounded-md transition-colors ${
               periodViewMode === 'period'
-                ? 'bg-rose-500 text-white shadow-xs'
+                ? 'bg-[var(--color-danger)] text-[var(--color-on-accent,white)] shadow-xs'
                 : 'text-[var(--color-muted)]'
             }`}
           >
@@ -98,7 +98,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
       <p className="text-xs text-[var(--color-muted)] py-4">Loading cycles...</p>
     ) : rows.length === 0 ? (
       <div className="p-6 text-center rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-dashed border-[var(--color-line)] space-y-2">
-        <Droplets size={22} className="mx-auto text-rose-400" />
+        <Droplets size={22} className="mx-auto text-[var(--color-danger)] opacity-80" />
         <p className="text-xs text-[var(--color-muted)]">
           No periods logged yet. Tap Start period when your next period begins.
         </p>
@@ -132,7 +132,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                 <span className="text-[10px] text-[var(--color-muted)] leading-tight">
                   {row.lengthDays}d cycle
                 </span>
-                <span className="text-[10px] text-rose-500 font-semibold leading-tight">
+                <span className="text-[10px] text-[var(--color-danger)] font-semibold leading-tight">
                   {row.bleedDays}d {!row.cycle.endDate ? '· Open' : 'bleed'}
                 </span>
               </button>
@@ -206,7 +206,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                           key={cell.date}
                           style={{ width: cellW }}
                           className={`shrink-0 flex flex-col items-center border-r border-dotted border-[var(--color-line)] last:border-r-0 ${
-                            cell.isPeriodDay ? 'bg-rose-500/8' : ''
+                            cell.isPeriodDay ? 'bg-[var(--color-danger)]/8' : ''
                           }`}
                         >
                           <div
@@ -224,7 +224,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                           <div
                             className={`w-full flex-1 flex flex-col justify-center text-center text-[9px] leading-tight border-t border-[var(--color-line)] ${
                               cell.isPeriodDay
-                                ? 'bg-rose-500/18 text-rose-700 dark:text-rose-300 font-semibold'
+                                ? 'bg-[var(--color-danger)]/18 text-[var(--color-danger)] font-semibold'
                                 : 'text-[var(--color-muted)]'
                             }`}
                           >

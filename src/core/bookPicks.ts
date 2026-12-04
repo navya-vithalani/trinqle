@@ -61,8 +61,17 @@ export function computeChapterTargetStats(params: {
   answers: Answer[]
   chapterStartDate: string
   chapterEndDate: string
+  dayBoundaryMinutes?: number
 }): FrozenTargetStat[] {
-  const { parts, questions, days, answers, chapterStartDate, chapterEndDate } = params
+  const {
+    parts,
+    questions,
+    days,
+    answers,
+    chapterStartDate,
+    chapterEndDate,
+    dayBoundaryMinutes = 180,
+  } = params
   const questionMap = new Map(questions.map((q) => [q.id, q]))
   const sessions = deriveSessions({
     answers: answers.filter(
@@ -71,7 +80,7 @@ export function computeChapterTargetStats(params: {
     answerLinks: [],
     questions,
     parts,
-    dayBoundaryMinutes: 180,
+    dayBoundaryMinutes,
   })
   const results: FrozenTargetStat[] = []
   for (const part of parts) {
@@ -85,7 +94,7 @@ export function computeChapterTargetStats(params: {
       allSessions: sessions,
       chapterStartDate,
       todayLogicalDate: chapterEndDate,
-      dayBoundaryMinutes: 180,
+      dayBoundaryMinutes,
     })
     if (!stats) continue
     const questionLabel = questionMap.get(part.questionId)?.label || part.label

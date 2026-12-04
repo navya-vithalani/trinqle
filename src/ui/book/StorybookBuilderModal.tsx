@@ -72,6 +72,7 @@ import {
   type SavedChartSpec,
 } from '../../data/types'
 import { StorybookPickModal, type StorybookPickerKind } from './StorybookPickModal'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface StorybookBuilderModalProps {
   isOpen: boolean
@@ -145,7 +146,7 @@ const SortablePageTab: React.FC<SortablePageTabProps> = ({
         isDragging ? 'scale-105 shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
       } ${
         active
-          ? 'bg-[var(--color-accent)] text-white'
+          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
           : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
       }`}
     >
@@ -211,7 +212,7 @@ const SortableTocRow: React.FC<SortableTocRowProps> = ({
         data-icon-id="builder_remove_page"
         onClick={onRemove}
         aria-label={`Remove ${label} from TOC`}
-        className="p-1 rounded text-rose-600 hover:bg-rose-500/10 shrink-0"
+        className="p-1 rounded text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 shrink-0"
       >
         <Trash2 size={13} />
       </button>
@@ -231,6 +232,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   onClose,
 }) => {
   const [step, setStep] = useState<1 | 2>(initialStep)
+  useScrollLock(isOpen)
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [days, setDays] = useState<Day[]>([])
   const [qotdEntries, setQotdEntries] = useState<QotdEntry[]>([])
@@ -261,28 +263,32 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
 
   const loadAll = useCallback(async () => {
     if (!isOpen || !chapterId) return
-    const chapterRepo = new ChapterRepository()
-    const [ch, allDays, allQotd, allCharts, chPicks, chPhotos, runs] = await Promise.all([
-      chapterRepo.getChapterById(chapterId),
-      new DayRepository().getAllDays(),
-      new QotdRepository().getAll(),
-      new SavedChartRepository().getAll(),
-      new BookPickRepository().getByChapter(chapterId),
-      chapterRepo.getChapterPhotos(chapterId),
-      new InsightRepository().getAllRuns(),
-    ])
-    if (!ch) return
-    const latestRun = runs[0]
-    const chInsights = latestRun ? await new InsightRepository().getInsightsForRun(latestRun.id) : []
-    const endDate = ch.endDate || ch.plannedEndDate
+    try {
+      const chapterRepo = new ChapterRepository()
+      const [ch, allDays, allQotd, allCharts, chPicks, chPhotos, runs] = await Promise.all([
+        chapterRepo.getChapterById(chapterId),
+        new DayRepository().getAllDays(),
+        new QotdRepository().getAll(),
+        new SavedChartRepository().getAll(),
+        new BookPickRepository().getByChapter(chapterId),
+        chapterRepo.getChapterPhotos(chapterId),
+        new InsightRepository().getAllRuns(),
+      ])
+      if (!ch) return
+      const latestRun = runs[0]
+      const chInsights = latestRun ? await new InsightRepository().getInsightsForRun(latestRun.id) : []
+      const endDate = ch.endDate || ch.plannedEndDate
 
-    setChapter(ch)
-    setDays(allDays.filter((d) => !d.deletedAt && d.date >= ch.startDate && d.date <= endDate))
-    setQotdEntries(allQotd.filter((q) => q.date >= ch.startDate && q.date <= endDate))
-    setInsights(chInsights)
-    setSavedCharts(allCharts)
-    setPicks(chPicks)
-    setPhotos(chPhotos)
+      setChapter(ch)
+      setDays(allDays.filter((d) => !d.deletedAt && d.date >= ch.startDate && d.date <= endDate))
+      setQotdEntries(allQotd.filter((q) => q.date >= ch.startDate && q.date <= endDate))
+      setInsights(chInsights)
+      setSavedCharts(allCharts)
+      setPicks(chPicks)
+      setPhotos(chPhotos)
+    } catch (err) {
+      console.error('Failed to load Storybook builder state:', err)
+    }
   }, [chapterId, isOpen])
 
   useEffect(() => {
@@ -588,7 +594,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       onSaved?.()
                     }}
                     aria-label={getIconAriaLabel('builder_remove_page', { subject: label })}
-                    className="p-1 text-rose-600 hover:bg-rose-500/10 rounded shrink-0"
+                    className="p-1 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 rounded shrink-0"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -629,7 +635,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 type="button"
                 onClick={() => setStep(1)}
                 className={`px-2 py-0.5 rounded-full ${
-                  step === 1 ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-ink-soft)]'
+                  step === 1 ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]' : 'text-[var(--color-ink-soft)]'
                 }`}
               >
                 Setup
@@ -638,7 +644,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 type="button"
                 onClick={() => setStep(2)}
                 className={`px-2 py-0.5 rounded-full ${
-                  step === 2 ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-ink-soft)]'
+                  step === 2 ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]' : 'text-[var(--color-ink-soft)]'
                 }`}
               >
                 Pages
@@ -780,7 +786,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleRemoveCover()}
-                      className="text-xs font-bold text-rose-600"
+                      className="text-xs font-bold text-[var(--color-danger)]"
                     >
                       Remove
                     </button>
@@ -941,7 +947,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void deleteTab(currentTab)}
-                      className="inline-flex items-center gap-1 text-rose-600 font-bold"
+                      className="inline-flex items-center gap-1 text-[var(--color-danger)] font-bold"
                     >
                       <Trash2 size={12} />
                       <span>Remove page</span>
@@ -967,7 +973,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     </span>
                   </div>
                   {reflectionBlocks.length > BOOK_PICK_MAX.reflection && (
-                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                    <p className="text-[11px] font-semibold text-[var(--color-warn)] bg-[var(--color-warn)]/15 p-2.5 rounded-xl border border-[var(--color-warn)]/40">
                       This chapter has more than {BOOK_PICK_MAX.reflection} reflections from an earlier version. Remove extras down to {BOOK_PICK_MAX.reflection}.
                     </p>
                   )}
@@ -1010,7 +1016,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                         !newReflText.trim()
                       }
                       onClick={() => void addReflectionBlock()}
-                      className="w-full py-2 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold disabled:opacity-40"
+                      className="w-full py-2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-40"
                     >
                       Add block
                     </button>
@@ -1042,7 +1048,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                               type="button"
                               data-icon-id="builder_remove_page"
                               onClick={() => void removeReflectionBlock(block.id)}
-                              className="p-1 text-rose-600 shrink-0"
+                              className="p-1 text-[var(--color-danger)] shrink-0"
                               aria-label="Delete reflection"
                             >
                               <Trash2 size={13} />
@@ -1090,7 +1096,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPickerKind('best_worst')}
-                      className="w-full py-2 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold"
+                      className="w-full py-2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                     >
                       Choose days
                     </button>
@@ -1120,7 +1126,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 void persistChapter(chapter)
                 setStep(2)
               }}
-              className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95"
+              className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95"
             >
               <span>Continue to book</span>
               <ArrowRight size={14} />
@@ -1138,7 +1144,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink,white)] font-bold text-xs active:scale-95"
               >
                 Done
               </button>
@@ -1213,8 +1219,8 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       <span className="text-xs font-bold truncate">{t.name}</span>
                       {isSelected && (
                         <span
-                          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-white"
-                          style={{ backgroundColor: accent }}
+                          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: accent, color: t.tokens.color.onAccent }}
                         >
                           <Check size={10} />
                         </span>
@@ -1251,7 +1257,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                   void persistChapter({ ...chapter, bookThemeId: draftThemeId })
                   setThemePickerOpen(false)
                 }}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
               >
                 <Check size={14} />
                 <span>Save</span>
@@ -1299,12 +1305,12 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     }`}
                   >
                     {isFeatured && (
-                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
                         Featured
                       </span>
                     )}
                     {char.hasMultiView && (
-                      <span className="absolute -top-1.5 -left-1 px-1.5 py-0.2 rounded-full bg-[var(--color-accent)] text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                      <span className="absolute -top-1.5 -left-1 px-1.5 py-0.2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
                         2 Views
                       </span>
                     )}
@@ -1334,7 +1340,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                   void persistChapter({ ...chapter, characterId: draftCharId })
                   setCharPickerOpen(false)
                 }}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
               >
                 <Check size={14} />
                 <span>Save</span>

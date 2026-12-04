@@ -40,11 +40,11 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
     <div
       role="region"
       aria-label="Backup overdue warning"
-      className="p-4 bg-amber-500/15 border-2 border-amber-500 rounded-[var(--radius-m)] space-y-3 shadow-md"
+      className="p-4 bg-[var(--color-warn)]/15 border-2 border-[var(--color-warn)] rounded-[var(--radius-m)] space-y-3 shadow-md"
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start space-x-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-9 h-9 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] flex items-center justify-center shrink-0 shadow-xs">
             <ShieldAlert size={18} />
           </div>
           <div className="min-w-0">
@@ -74,7 +74,7 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
         type="button"
         disabled={isBackingUp}
         onClick={onBackupNow}
-        className="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-white rounded-[var(--radius-pill)] text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 active:scale-[0.99] transition-all"
+        className="w-full py-2.5 px-4 bg-[var(--color-warn)] hover:opacity-90 text-[var(--color-on-accent,white)] rounded-[var(--radius-pill)] text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 active:scale-[0.99] transition-all"
       >
         <Download size={14} />
         <span>{isBackingUp ? 'Creating verified backup...' : 'Back up now'}</span>

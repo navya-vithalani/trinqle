@@ -226,24 +226,57 @@ export function readZipArchive(data: Uint8Array): ExtractedZipFile[] {
   return files
 }
 
-async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream !== 'undefined') {
-    const ds = new DecompressionStream('deflate-raw')
-    const writer = ds.writable.getWriter()
-    writer.write(new Uint8Array(compressed))
-    writer.close()
-    const buf = await new Response(ds.readable).arrayBuffer()
-    return new Uint8Array(buf)
-  }
-  // Node.js fallback
-  const zlib = await import('zlib')
-  return new Uint8Array(zlib.inflateRawSync(compressed))
-}
-
 export const MAX_ZIP_ENTRIES = 2000
 export const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
 export const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 export const MAX_ZIP_COMPRESSION_RATIO = 50
+
+async function inflateRawBytes(
+  compressed: Uint8Array,
+  maxBytes = MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES
+): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== 'undefined') {
+    const ds = new DecompressionStream('deflate-raw')
+    const writer = ds.writable.getWriter()
+    const writePromise = (async () => {
+      await writer.write(new Uint8Array(compressed))
+      await writer.close()
+    })()
+
+    const reader = ds.readable.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          total += value.byteLength
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => {})
+            throw new Error(`ZIP entry inflated beyond ${Math.round(maxBytes / (1024 * 1024))} MB limit`)
+          }
+          chunks.push(value)
+        }
+      }
+      await writePromise
+    } catch (err) {
+      await writer.abort(err).catch(() => {})
+      throw err
+    }
+
+    const out = new Uint8Array(total)
+    let offset = 0
+    for (const c of chunks) {
+      out.set(c, offset)
+      offset += c.byteLength
+    }
+    return out
+  }
+  // Node.js fallback
+  const zlib = await import('zlib')
+  return new Uint8Array(zlib.inflateRawSync(compressed, { maxOutputLength: maxBytes + 1 }))
+}
 
 /**
  * Async ZIP reader supporting both Store (method 0) and Deflate (method 8),
@@ -321,7 +354,7 @@ export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZi
       if (compMethod === 0) {
         fileBytes = rawBytes
       } else if (compMethod === 8) {
-        fileBytes = await inflateRawBytes(rawBytes)
+        fileBytes = await inflateRawBytes(rawBytes, MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES)
       } else {
         throw new Error(`Unsupported ZIP compression method (${compMethod}) for ${filename}`)
       }

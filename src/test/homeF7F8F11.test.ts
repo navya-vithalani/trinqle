@@ -40,7 +40,7 @@ describe('Features 8 & 11: Month Calendar Layers, Heatmap Quantiles & Added-Late
     label: 'Exercised',
     kind: 'yesno',
     level: 'core',
-    gate: true,
+    gate: false,
     showInCalendar: true,
     order: 1,
     config: {},
@@ -278,5 +278,82 @@ describe('Features 8 & 11: Month Calendar Layers, Heatmap Quantiles & Added-Late
     expect(tiles[0].addedLater).toBe(true)
     expect(tiles[0].intensityStep).toBeGreaterThanOrEqual(4)
     expect(tiles[2].intensityStep).toBe(0) // Nov 3 unfilled
+  })
+
+  it('A2: excludes gated sibling parts when question gate is off, and counts them when gate is on', () => {
+    const qGated: Question = {
+      id: 'q_gated',
+      sectionId: 's1',
+      label: 'Coffee',
+      order: 3,
+      repeats: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const gatePart: Part = {
+      id: 'p_coffee_gate',
+      questionId: 'q_gated',
+      label: 'Had coffee?',
+      kind: 'yesno',
+      level: 'core',
+      gate: true,
+      order: 1,
+      config: {},
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const cupsPart: Part = {
+      id: 'p_coffee_cups',
+      questionId: 'q_gated',
+      label: 'Cups',
+      kind: 'number',
+      level: 'extra',
+      gate: false,
+      order: 2,
+      config: { unit: 'cups' },
+      createdAt: 0,
+      updatedAt: 0,
+    }
+
+    const gateOff = getDayFillMetrics({
+      date: '2026-11-05',
+      snapshot: { questions: [qGated], parts: [gatePart, cupsPart] },
+      dayAnswers: [
+        {
+          id: 'g_off',
+          date: '2026-11-05',
+          questionId: 'q_gated',
+          partId: 'p_coffee_gate',
+          instance: 0,
+          value: false,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      cycles: [],
+    })
+    expect(gateOff.totalReachable).toBe(1)
+    expect(gateOff.unansweredParts).toHaveLength(0)
+
+    const gateOn = getDayFillMetrics({
+      date: '2026-11-06',
+      snapshot: { questions: [qGated], parts: [gatePart, cupsPart] },
+      dayAnswers: [
+        {
+          id: 'g_on',
+          date: '2026-11-06',
+          questionId: 'q_gated',
+          partId: 'p_coffee_gate',
+          instance: 0,
+          value: true,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      cycles: [],
+    })
+    expect(gateOn.totalReachable).toBe(2)
+    expect(gateOn.answeredReachable).toBe(1)
+    expect(gateOn.unansweredParts.map((u) => u.part.id)).toEqual(['p_coffee_cups'])
   })
 })

@@ -27,7 +27,9 @@ import {
   type BookRenderedPage,
 } from '../../core/book'
 import type { ChartDatasetInput } from '../../core/charts/compiler'
+import { getDayBoundaryMinutes } from '../../core/sessions'
 import { loadAppSettings } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { BookExportActions } from './BookExportActions'
 import { BookPageContent } from './BookPageContent'
 
@@ -62,6 +64,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 }) => {
   const stageRef = useRef<HTMLDivElement>(null)
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
+  useScrollLock(true)
 
   const [loading, setLoading] = useState(true)
   const [mode, setMode] = useState<'web' | 'print'>(initialMode)
@@ -179,6 +182,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       const insights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
 
       const endDate = chapter.endDate || chapter.plannedEndDate
+      const dayBoundaryMinutes = getDayBoundaryMinutes(
+        settings.formWindowStart,
+        settings.formWindowEnd
+      )
       setChartDataset({
         chapterStartDate: chapter.startDate,
         chapterEndDate: endDate,
@@ -190,7 +197,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
         parts,
         libraries,
         items,
-        dayBoundaryMinutes: 180,
+        dayBoundaryMinutes,
         timeFormat: settings.timeFormat,
       })
 
@@ -208,6 +215,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
         picks,
         photos,
         dayIdentifiers: settings.dayIdentifiers,
+        dayBoundaryMinutes,
       })
       setAssembled(book)
     } finally {
@@ -369,17 +377,15 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       aria-modal="true"
       aria-label="Storybook viewer"
       data-view-mode={mode}
-      className={`fixed inset-0 z-50 flex flex-col text-white select-none overflow-hidden ${
-        mode === 'print' ? 'bg-zinc-900' : 'bg-neutral-950'
-      }`}
+      className="fixed inset-0 z-50 flex flex-col text-[var(--color-ink)] bg-[var(--color-bg)] select-none overflow-hidden"
     >
       {/* Top Bar */}
-      <header className="px-3 py-2.5 bg-black/55 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+      <header className="px-3 py-2.5 bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close storybook"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] text-xs font-semibold transition-colors"
         >
           <ArrowLeft size={15} />
           <span>Close</span>
@@ -387,7 +393,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 
         <div className="min-w-0 text-center">
           <p className="text-xs font-bold truncate">{assembled?.title || 'Storybook'}</p>
-          <p className="text-[10px] text-white/65">
+          <p className="text-[10px] text-[var(--color-ink-soft)]">
             {activeSlot?.label || 'Loading'} · {mode === 'print' ? 'Fixed print sheet' : isWideSpread ? '2-page spread' : '1-page view'}
           </p>
         </div>
@@ -396,7 +402,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           <div
             role="group"
             aria-label="Storybook layout mode"
-            className="inline-flex items-center rounded-lg bg-white/10 p-0.5 text-[11px] font-bold"
+            className="inline-flex items-center rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] p-0.5 text-[11px] font-bold"
           >
             <button
               type="button"
@@ -406,7 +412,9 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               }}
               aria-pressed={mode === 'web'}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
-                mode === 'web' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+                mode === 'web'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                  : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
               }`}
             >
               <Sparkles size={11} />
@@ -420,7 +428,9 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               }}
               aria-pressed={mode === 'print'}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
-                mode === 'print' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+                mode === 'print'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                  : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
               }`}
             >
               <Printer size={11} />
@@ -435,7 +445,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               onClick={() => setExportOpen((prev) => !prev)}
               aria-label={getIconAriaLabel('book_export')}
               aria-expanded={exportOpen}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+              className="p-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors"
             >
               <Download size={15} />
             </button>
@@ -447,7 +457,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
             onClick={() => void handleToggleFullscreenLandscape()}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen landscape'}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+            className="p-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors"
           >
             {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
@@ -455,7 +465,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       </header>
 
       {frozen && exportOpen && (
-        <div className="px-4 py-2.5 bg-neutral-900 border-b border-white/10 shrink-0">
+        <div className="px-4 py-2.5 bg-[var(--color-surface)] border-b border-[var(--color-line)] shrink-0">
           <div className="max-w-md mx-auto">
             <BookExportActions chapterId={chapterId} compact />
           </div>
@@ -487,13 +497,13 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           disabled={viewIndex <= 0}
           onClick={() => goToView(viewIndex - 1)}
           aria-label={getIconAriaLabel('book_prev_page')}
-          className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 mr-2 shrink-0 transition-colors"
+          className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] hover:border-[var(--color-accent)] disabled:opacity-25 mr-2 shrink-0 transition-colors"
         >
           <ChevronLeft size={18} />
         </button>
 
         {loading || !assembled || !activeSlot ? (
-          <div className="text-xs text-white/70">Binding pages...</div>
+          <div className="text-xs text-[var(--color-ink-soft)]">Binding pages...</div>
         ) : (
           <div
             key={`${viewIndex}-${turnTick}`}
@@ -508,8 +518,8 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               <div
                 className={`w-[310px] sm:w-[340px] h-[440px] sm:h-[480px] overflow-hidden relative ${
                   mode === 'print'
-                    ? 'rounded-sm border border-white/20 shadow-lg'
-                    : 'rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+                    ? 'rounded-sm border border-[var(--color-line)] shadow-lg'
+                    : 'rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.45)]'
                 }`}
               >
                 <BookPageContent
@@ -527,8 +537,8 @@ export const BookViewer: React.FC<BookViewerProps> = ({
               <div
                 className={`flex items-stretch overflow-hidden relative ${
                   mode === 'print'
-                    ? 'rounded-sm border border-white/20 shadow-lg'
-                    : 'rounded-2xl shadow-[0_26px_65px_rgba(0,0,0,0.7)]'
+                    ? 'rounded-sm border border-[var(--color-line)] shadow-lg'
+                    : 'rounded-2xl shadow-[0_26px_65px_rgba(0,0,0,0.45)]'
                 }`}
               >
                 <div className="w-[300px] lg:w-[340px] h-[430px] lg:h-[470px] relative overflow-hidden">
@@ -635,21 +645,21 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           disabled={viewIndex >= views.length - 1}
           onClick={() => goToView(viewIndex + 1)}
           aria-label={getIconAriaLabel('book_next_page')}
-          className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 ml-2 shrink-0 transition-colors"
+          className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] hover:border-[var(--color-accent)] disabled:opacity-25 ml-2 shrink-0 transition-colors"
         >
           <ChevronRight size={18} />
         </button>
       </div>
 
       {/* Bottom Slider & Edge Controls */}
-      <footer className="px-4 py-3 bg-black/55 backdrop-blur-md border-t border-white/10 flex items-center gap-3 shrink-0">
+      <footer className="px-4 py-3 bg-[var(--color-surface)]/95 backdrop-blur-md border-t border-[var(--color-line)] flex items-center gap-3 shrink-0">
         <button
           type="button"
           data-icon-id="book_prev_spread"
           disabled={viewIndex <= 0}
           onClick={() => goToView(viewIndex - 1)}
           aria-label={getIconAriaLabel('book_prev_spread')}
-          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-25"
+          className="p-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] disabled:opacity-25"
         >
           <ChevronLeft size={16} />
         </button>
@@ -661,10 +671,10 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           max={Math.max(0, views.length - 1)}
           value={viewIndex}
           onChange={(e) => goToView(Number(e.target.value))}
-          className="flex-1 accent-white cursor-pointer"
+          className="flex-1 accent-[var(--color-accent)] cursor-pointer"
         />
 
-        <span className="text-[11px] font-semibold text-white/80 min-w-[78px] text-center">
+        <span className="text-[11px] font-semibold text-[var(--color-ink-soft)] min-w-[78px] text-center">
           {views.length > 0 ? `${viewIndex + 1} / ${views.length}` : '0 / 0'}
         </span>
 
@@ -674,7 +684,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           disabled={viewIndex >= views.length - 1}
           onClick={() => goToView(viewIndex + 1)}
           aria-label={getIconAriaLabel('book_next_spread')}
-          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-25"
+          className="p-1.5 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] disabled:opacity-25"
         >
           <ChevronRight size={16} />
         </button>

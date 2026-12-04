@@ -413,7 +413,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       }}
                       className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         (factorKey ? chartType : 'line') === 'line'
-                          ? 'bg-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'text-[var(--color-ink-soft)]'
                       }`}
                     >
@@ -428,7 +428,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       }}
                       className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-40 ${
                         factorKey && chartType === 'scatter'
-                          ? 'bg-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'text-[var(--color-ink-soft)]'
                       }`}
                     >
@@ -453,7 +453,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                         }}
                         className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-40 ${
                           lag === l && factorKey
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -479,7 +479,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                       }}
                       className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
                         range === r
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
                       }`}
                     >
@@ -552,7 +552,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 type="button"
                 disabled={!compiledModel}
                 onClick={handlePinToHome}
-                className="flex-1 py-2.5 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
+                className="flex-1 py-2.5 px-3 rounded-[var(--radius-m)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
               >
                 <Pin size={14} />
                 <span>{existingSaved?.onHome ? 'Pinned on Home' : 'Pin to Home'}</span>

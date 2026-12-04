@@ -10,6 +10,7 @@ import { LibraryRepository } from '../../data/repositories'
 import { WORDS_LIBRARY_ID, type Item } from '../../data/types'
 import { type HeatmapMarkerMode } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface DaySetupCardProps {
   onSettingsChanged?: () => void
@@ -23,6 +24,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
   const [dayIdentifiers, setDayIdentifiers] = useSetting('dayIdentifiers')
   const [heatmapMarker, setHeatmapMarker] = useSetting('heatmapMarker')
   const [previewKind, setPreviewKind] = useState<'sticker' | 'word' | 'colour' | null>(null)
+  useScrollLock(previewKind !== null)
   const [stickerItems, setStickerItems] = useState<StickerItem[]>(BUILTIN_STICKERS)
   const [words, setWords] = useState<Item[]>([])
 
@@ -96,7 +98,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
                   }`}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                       active ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
@@ -135,7 +137,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
                   }}
                   className={`py-1.5 px-2 rounded-[var(--radius-s)] border text-[11px] font-bold transition-colors ${
                     selected
-                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                       : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                   }`}
                 >
@@ -229,7 +231,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewKind(null)}
-                className="w-full py-2 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white text-xs font-bold"
+                className="w-full py-2 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-bold"
               >
                 Done
               </button>

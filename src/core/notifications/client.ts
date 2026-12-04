@@ -255,6 +255,48 @@ export async function reconcilePushSubscription(): Promise<boolean> {
 }
 
 /**
+ * Persists a rotated browser PushSubscription sent from the service worker's `pushsubscriptionchange` handler.
+ */
+export async function syncRotatedPushSubscription(
+  subJson?: {
+    endpoint?: string
+    expirationTime?: number | null
+    keys?: { p256dh?: string; auth?: string }
+  } | null
+): Promise<boolean> {
+  if (!isPushSupported() || getNotificationPermission() !== 'granted') return false
+  const prefs = loadNotificationPrefs()
+  if (subJson?.endpoint && subJson.keys?.p256dh && subJson.keys?.auth) {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      const res = await fetch('/api/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscription: {
+            endpoint: subJson.endpoint,
+            keys: { p256dh: subJson.keys.p256dh, auth: subJson.keys.auth },
+            expirationTime: subJson.expirationTime,
+          },
+          tz,
+          prefs,
+        }),
+      })
+      if (!res.ok) return false
+      const payload = (await res.json().catch(() => ({}))) as { manageToken?: string }
+      if (typeof payload.manageToken === 'string' && payload.manageToken) {
+        saveManageToken(payload.manageToken)
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+  const fallback = await subscribeDeviceToPush(undefined, prefs)
+  return fallback.success
+}
+
+/**
  * Unsubscribes the current device from Web Push and removes from /api/unsubscribe.
  */
 export async function unsubscribeDeviceFromPush(): Promise<{ success: boolean; error?: string }> {

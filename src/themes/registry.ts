@@ -69,6 +69,9 @@ export function applyThemeTokens(tokens: ThemeTokens, isDark: boolean = false): 
   root.style.setProperty('--color-success', tokens.color.success)
   root.style.setProperty('--color-warn', tokens.color.warn)
   root.style.setProperty('--color-danger', tokens.color.danger)
+  root.style.setProperty('--color-on-accent', tokens.color.onAccent)
+  root.style.setProperty('--color-on-ink', tokens.color.onInk)
+  root.style.setProperty('--color-muted', tokens.color.muted)
   root.style.setProperty('--color-star', tokens.color.star)
   root.style.setProperty('--color-chart1', tokens.color.chart1)
   root.style.setProperty('--color-chart2', tokens.color.chart2)
@@ -120,6 +123,8 @@ export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
   applyThemeTokens(theme.tokens, theme.isDark)
 
   const root = document.documentElement
+  root.style.setProperty('--tab-home-active-color', 'var(--color-accent)')
+  root.style.setProperty('--tab-home-inactive-color', 'var(--color-ink-soft)')
   root.removeAttribute('data-archive')
   root.setAttribute('data-theme', theme.id)
 

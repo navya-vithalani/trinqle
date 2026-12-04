@@ -9,6 +9,7 @@ import {
   importFormPackInEditor,
   type EditorPackImportPreview,
 } from '../../data/formPack/importer'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface FormImportExportControlsProps {
   effectiveDate: string
@@ -27,6 +28,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
   const [preview, setPreview] = useState<EditorPackImportPreview | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isApplying, setIsApplying] = useState(false)
+  useScrollLock(Boolean(preview))
 
   const handleExport = async () => {
     try {
@@ -153,7 +155,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
             </div>
 
             {errorMsg ? (
-              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-[var(--radius-s)] p-2.5">
+              <p className="text-xs text-[var(--color-danger)] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/35 rounded-[var(--radius-s)] p-2.5">
                 {errorMsg}
               </p>
             ) : (
@@ -170,7 +172,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
                         }}
                         className={`py-2 rounded-[var(--radius-s)] text-xs font-bold capitalize border ${
                           mode === m
-                            ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                             : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                         }`}
                       >
@@ -189,7 +191,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
                     </div>
                   )}
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-700">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--color-success)]">
                     <ShieldCheck size={14} className="shrink-0" />
                     <span>A full safety snapshot is taken before applying.</span>
                   </div>
@@ -209,7 +211,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
                       type="button"
                       disabled={isApplying}
                       onClick={handleConfirmImport}
-                      className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold disabled:opacity-50"
+                      className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-50"
                     >
                       {isApplying ? 'Applying...' : mode === 'override' ? 'Override form' : 'Merge form'}
                     </button>

@@ -9,6 +9,7 @@ import {
 } from '../../core/formEngine'
 import { YesNoWidget } from '../widgets/YesNoWidget'
 import { FormPartTile } from './FormPartTile'
+import { getQuestionIconComponent } from '../../core/questionIcons'
 
 interface QuestionBoxProps {
   question: Question
@@ -61,6 +62,7 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
   const subQuestions = snapshot.questions
     .filter((sq) => sq.parentId === question.id)
     .sort((a, b) => a.order - b.order)
+  const QuestionIcon = getQuestionIconComponent(question.icon)
 
   return (
     <div
@@ -69,7 +71,12 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
     >
       {/* Compact question header */}
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-bold text-xs text-[var(--color-ink)]">{question.label}</h4>
+        <div className="flex items-center gap-1.5 min-w-0">
+          {QuestionIcon && (
+            <QuestionIcon size={14} className="text-[var(--color-accent)] shrink-0" />
+          )}
+          <h4 className="font-bold text-xs text-[var(--color-ink)] truncate">{question.label}</h4>
+        </div>
 
         {question.repeats && (!gatePart || isGateOn) && !isReadOnly && (
           <button
@@ -164,7 +171,7 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
                           data-icon-id="form_delete_item"
                           aria-label="Remove session"
                           onClick={() => onRemoveSession(question.id, instance)}
-                          className="text-red-400 hover:text-red-600 p-0.5 active:scale-90"
+                          className="text-[var(--color-danger)] opacity-80 hover:opacity-100 p-0.5 active:scale-90"
                           title="Remove session"
                         >
                           <Trash2 size={12} />

@@ -1,19 +1,21 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Trash2, BookOpen, ShieldAlert } from 'lucide-react'
-import type {
-  Part,
-  Question,
-  PartKind,
-  PartLevel,
-  PartConfig,
-  PartTracking,
-  ScaleConfig,
-  NumberConfig,
-  TextConfig,
-  LibraryConfig,
-  ShowWhenRule,
-  Library,
-  Item,
+import {
+  getFixedScaleDivisions,
+  type Part,
+  type Question,
+  type PartKind,
+  type PartLevel,
+  type PartConfig,
+  type PartTracking,
+  type ScaleConfig,
+  type ScaleDisplayType,
+  type NumberConfig,
+  type TextConfig,
+  type LibraryConfig,
+  type ShowWhenRule,
+  type Library,
+  type Item,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
@@ -40,10 +42,18 @@ interface PartSheetProps {
   cycleModuleEnabled: boolean
   trackingExtrasEnabled: boolean
   onOpenLibraryManager: () => void
+  onCreateLibrary?: (name: string) => Promise<Library | null>
   onChange: (updated: Part) => void
   onDelete: (partId: string) => void
   onClose: () => void
 }
+
+const SCALE_FIXED_OPTIONS: { disp: ScaleDisplayType; label: string; hint: string }[] = [
+  { disp: 'slider', label: 'Slider', hint: '10' },
+  { disp: 'blocks', label: 'Blocks', hint: '10' },
+  { disp: 'stars', label: 'Stars', hint: '5' },
+  { disp: 'faces', label: 'Faces', hint: '5' },
+]
 
 export const PartSheet: React.FC<PartSheetProps> = ({
   isOpen,
@@ -57,17 +67,21 @@ export const PartSheet: React.FC<PartSheetProps> = ({
   cycleModuleEnabled,
   trackingExtrasEnabled,
   onOpenLibraryManager,
+  onCreateLibrary,
   onChange,
   onDelete,
   onClose,
 }) => {
+  const [creatingLib, setCreatingLib] = useState(false)
+  const [newLibName, setNewLibName] = useState('')
+  const [savingLib, setSavingLib] = useState(false)
+
   if (!part || !question) return null
 
   const cfg = (part.config || {}) as Partial<
     ScaleConfig & NumberConfig & TextConfig & LibraryConfig & { tracking?: PartTracking }
   >
-  const scaleDisplay = cfg.display || 'slider'
-  const scaleDivisions = scaleDisplay === 'faces' ? 5 : cfg.divisions ?? 10
+  const scaleDisplay = (cfg.display || 'slider') as ScaleDisplayType
   const numberUnit = cfg.unit || ''
   const isLongText = Boolean(cfg.multiline)
   const libraryId = cfg.libraryId || libraries[0]?.id || ''
@@ -128,7 +142,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
         }
         className={`px-2.5 py-0.5 rounded-[var(--radius-pill)] text-[11px] font-bold capitalize transition-colors disabled:opacity-70 ${
           effectiveLevel === 'core'
-            ? 'bg-[var(--color-accent)] text-white'
+            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
             : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
         }`}
       >
@@ -140,7 +154,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
         onClick={() => onDelete(part.id)}
         aria-label="Delete part"
         title="Delete part"
-        className="p-1 rounded-full text-rose-600 hover:bg-rose-50 active:scale-95"
+        className="p-1 rounded-full text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 active:scale-95"
       >
         <Trash2 size={14} />
       </button>
@@ -172,7 +186,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
             aria-label="Part kind"
             value={part.kind}
             onChange={(e) => handleKindSelect(e.target.value as PartKind)}
-            className="px-2 py-1.5 text-xs font-semibold rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] shrink-0"
+            className="px-2 py-1.5 text-xs font-semibold rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] shrink-0 max-w-[45%] truncate"
           >
             {PART_KINDS.map((k) => (
               <option key={k.kind} value={k.kind}>
@@ -184,50 +198,30 @@ export const PartSheet: React.FC<PartSheetProps> = ({
 
         {/* Row 2: Compact kind-specific config */}
         {part.kind === 'scale' && (
-          <div className="flex items-center gap-1.5">
-            <div className="grid grid-cols-4 gap-1 flex-1">
-              {(['slider', 'stars', 'blocks', 'faces'] as const).map((disp) => (
+          <div className="space-y-1">
+            <div className="grid grid-cols-4 gap-1">
+              {SCALE_FIXED_OPTIONS.map((opt) => (
                 <button
-                  key={disp}
+                  key={opt.disp}
                   type="button"
                   onClick={() =>
                     patchConfig({
                       ...cfg,
-                      display: disp,
-                      divisions: disp === 'faces' ? 5 : scaleDivisions,
+                      display: opt.disp,
+                      divisions: getFixedScaleDivisions(opt.disp),
                     })
                   }
-                  className={`py-1 rounded-[var(--radius-s)] text-[11px] font-semibold capitalize border ${
-                    scaleDisplay === disp
-                      ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                  className={`py-1 px-1 rounded-[var(--radius-s)] text-[11px] font-semibold border flex flex-col items-center leading-tight ${
+                    scaleDisplay === opt.disp
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                       : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                   }`}
                 >
-                  {disp}
+                  <span>{opt.label}</span>
+                  <span className="text-[9px] opacity-80">{opt.hint} steps</span>
                 </button>
               ))}
             </div>
-            {scaleDisplay === 'faces' ? (
-              <span className="text-[11px] font-semibold text-[var(--color-ink-soft)] px-1.5 shrink-0">
-                5 faces
-              </span>
-            ) : (
-              <input
-                type="number"
-                aria-label="Divisions"
-                min={2}
-                max={10}
-                value={scaleDivisions}
-                onChange={(e) =>
-                  patchConfig({
-                    ...cfg,
-                    display: scaleDisplay,
-                    divisions: Math.max(2, Math.min(10, Number(e.target.value) || 5)),
-                  })
-                }
-                className="w-12 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-center font-bold shrink-0"
-              />
-            )}
           </div>
         )}
 
@@ -269,7 +263,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
                   onClick={() => patchConfig({ ...cfg, multiline: opt.val })}
                   className={`px-2.5 py-1 rounded-[var(--radius-s)] text-[11px] font-semibold border ${
                     isLongText === opt.val
-                      ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                       : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                   }`}
                 >
@@ -281,52 +275,115 @@ export const PartSheet: React.FC<PartSheetProps> = ({
         )}
 
         {part.kind === 'library' && (
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label="Library"
-              value={libraryId}
-              onChange={(e) =>
-                patchConfig({
-                  libraryId: e.target.value,
-                  multi: libraryMulti,
-                  creatable: cfg.creatable ?? true,
-                })
-              }
-              className="flex-1 min-w-0 px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]"
-            >
-              {libraries.map((lib) => (
-                <option key={lib.id} value={lib.id}>
-                  {lib.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() =>
-                patchConfig({
-                  libraryId,
-                  multi: !libraryMulti,
-                  creatable: cfg.creatable ?? true,
-                })
-              }
-              className={`px-2 py-1 rounded-[var(--radius-s)] text-[11px] font-semibold border shrink-0 ${
-                libraryMulti
-                  ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
-                  : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
-              }`}
-            >
-              Multi
-            </button>
-            <button
-              type="button"
-              data-icon-id="form_manage_libraries"
-              onClick={onOpenLibraryManager}
-              aria-label="Manage libraries"
-              className="p-1.5 rounded-[var(--radius-s)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0"
-              title="Manage libraries"
-            >
-              <BookOpen size={13} />
-            </button>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <select
+                aria-label="Library"
+                value={libraryId}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === '__create_new__') {
+                    if (onCreateLibrary) {
+                      setCreatingLib(true)
+                      setNewLibName('')
+                    } else {
+                      onOpenLibraryManager()
+                    }
+                    return
+                  }
+                  patchConfig({
+                    libraryId: val,
+                    multi: libraryMulti,
+                    creatable: cfg.creatable ?? true,
+                  })
+                }}
+                className="flex-1 min-w-0 max-w-full truncate px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]"
+              >
+                {libraries.map((lib) => (
+                  <option key={lib.id} value={lib.id}>
+                    {lib.name}
+                  </option>
+                ))}
+                <option value="__create_new__">+ Add new library...</option>
+              </select>
+              <button
+                type="button"
+                aria-label={`Selection mode: ${libraryMulti ? 'Multi' : 'Single'}`}
+                onClick={() =>
+                  patchConfig({
+                    libraryId,
+                    multi: !libraryMulti,
+                    creatable: cfg.creatable ?? true,
+                  })
+                }
+                className={`px-2 py-1 rounded-[var(--radius-s)] text-[11px] font-semibold border shrink-0 ${
+                  libraryMulti
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
+                    : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
+                }`}
+              >
+                {libraryMulti ? 'Multi' : 'Single'}
+              </button>
+              <button
+                type="button"
+                data-icon-id="form_manage_libraries"
+                onClick={onOpenLibraryManager}
+                aria-label="Manage libraries"
+                className="p-1.5 rounded-[var(--radius-s)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0"
+                title="Manage libraries"
+              >
+                <BookOpen size={13} />
+              </button>
+            </div>
+
+            {creatingLib && (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <input
+                  type="text"
+                  aria-label="New library name"
+                  value={newLibName}
+                  onChange={(e) => setNewLibName(e.target.value)}
+                  placeholder="New library name..."
+                  autoFocus
+                  className="flex-1 min-w-0 px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-accent)] text-[var(--color-ink)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={savingLib || !newLibName.trim()}
+                  onClick={async () => {
+                    if (!onCreateLibrary || !newLibName.trim()) return
+                    setSavingLib(true)
+                    try {
+                      const created = await onCreateLibrary(newLibName)
+                      if (created) {
+                        patchConfig({
+                          libraryId: created.id,
+                          multi: libraryMulti,
+                          creatable: cfg.creatable ?? true,
+                        })
+                      }
+                      setCreatingLib(false)
+                      setNewLibName('')
+                    } finally {
+                      setSavingLib(false)
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-[var(--radius-s)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold shrink-0 disabled:opacity-50"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatingLib(false)
+                    setNewLibName('')
+                  }}
+                  className="px-2 py-1 rounded-[var(--radius-s)] border border-[var(--color-line)] text-[11px] text-[var(--color-ink-soft)] shrink-0"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -394,7 +451,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
                     onClick={() => patchConfig({ ...cfg, tracking: { mode: 'yesno', want: w } })}
                     className={`flex-1 py-1 rounded text-[11px] font-bold capitalize border ${
                       tracking.want === w
-                        ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                         : 'bg-[var(--color-surface)] border-[var(--color-line)]'
                     }`}
                   >
@@ -405,7 +462,10 @@ export const PartSheet: React.FC<PartSheetProps> = ({
             )}
 
             {tracking && tracking.mode === 'compare' && (() => {
-              const scaleDivs = part.kind === 'scale' ? cfg.divisions || 10 : null
+              const scaleDivs =
+                part.kind === 'scale'
+                  ? getFixedScaleDivisions(cfg.display as ScaleDisplayType | undefined)
+                  : null
               const displayValue =
                 scaleDivs !== null
                   ? Math.round((tracking.value / 10) * scaleDivs * 10) / 10
@@ -475,7 +535,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
                     }
                     className={`py-1 rounded text-[11px] font-semibold border ${
                       tracking.mode === 'duration'
-                        ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                         : 'bg-[var(--color-surface)] border-[var(--color-line)]'
                     }`}
                   >
@@ -496,7 +556,7 @@ export const PartSheet: React.FC<PartSheetProps> = ({
                     }
                     className={`py-1 rounded text-[11px] font-semibold border ${
                       tracking.mode === 'window'
-                        ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                         : 'bg-[var(--color-surface)] border-[var(--color-line)]'
                     }`}
                   >

@@ -75,12 +75,14 @@ const StagePatternBackdrop: React.FC<{
 
 interface CharacterStageProps {
   characterId: string
+  characterName?: string
   greetingText?: string
   ambientMood?: 'normal' | 'sleepy' | 'excited'
 }
 
 export const CharacterStage: React.FC<CharacterStageProps> = ({
   characterId,
+  characterName,
   greetingText,
   ambientMood = 'normal',
 }) => {
@@ -169,14 +171,17 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
   }
 
   const { stageTheme } = character
+  const stageBg = `color-mix(in srgb, ${stageTheme.bgColor} 22%, var(--color-surface))`
+  const stageBorder = `color-mix(in srgb, ${stageTheme.borderColor} 55%, var(--color-line))`
+  const displayName = characterName?.trim() || 'Piqsie'
 
   return (
     <div
       onClick={handleStageTap}
       data-character-id={character.id}
       style={{
-        backgroundColor: stageTheme.bgColor,
-        borderColor: stageTheme.borderColor,
+        background: stageBg,
+        borderColor: stageBorder,
         borderStyle: stageTheme.borderStyle,
       }}
       className="sticker-card p-5 flex flex-col items-center justify-center min-h-[220px] cursor-pointer select-none relative overflow-hidden border-[3px]"
@@ -206,7 +211,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
           <div className="flex items-center justify-center space-x-1.5 mb-0.5">
             <Sparkles size={11} className="text-[var(--color-accent)] shrink-0" />
             <span className="text-[10px] uppercase tracking-wider text-[var(--color-ink-soft)] font-bold">
-              Piqsie
+              {displayName}
             </span>
           </div>
           <p>{greetingText}</p>

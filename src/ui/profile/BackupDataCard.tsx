@@ -28,6 +28,7 @@ import { SettingsRepository } from '../../data/repositories'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { RecoveryModal } from '../components/RecoveryModal'
 import { DataHealthModal } from '../components/DataHealthModal'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface BackupDataCardProps {
   backupStatus: BackupStatusInfo | null
@@ -54,6 +55,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false)
   const [isHealthCheckOpen, setIsHealthCheckOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  useScrollLock(isDeleteModalOpen)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [weeklySnaps, setWeeklySnaps] = useState<SafetySnapshotSummary[]>([])
 
@@ -160,9 +162,9 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         </div>
 
         {backupStatus?.shouldNudge && (
-          <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start justify-between gap-2">
+          <div className="p-3 rounded-2xl bg-[var(--color-warn)]/10 border border-[var(--color-warn)]/35 flex items-start justify-between gap-2">
             <div className="space-y-0.5">
-              <span className="text-xs font-bold text-amber-700 flex items-center gap-1">
+              <span className="text-xs font-bold text-[var(--color-warn)] flex items-center gap-1">
                 <AlertCircle size={13} /> Backup Recommended
               </span>
               <p className="text-[11px] text-[var(--color-ink-soft)]">
@@ -175,7 +177,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
               type="button"
               disabled={isBackingUp}
               onClick={handleBackupNow}
-              className="px-2.5 py-1 rounded-full bg-amber-500 text-white text-[11px] font-bold shrink-0 hover:opacity-90 active:scale-95 disabled:opacity-50"
+              className="px-2.5 py-1 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[11px] font-bold shrink-0 hover:opacity-90 active:scale-95 disabled:opacity-50"
             >
               {isBackingUp ? 'Verifying...' : 'Back up now'}
             </button>
@@ -188,7 +190,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
             type="button"
             disabled={isBackingUp}
             onClick={handleBackupNow}
-            className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-extrabold shadow-sm active:scale-95 transition-all disabled:opacity-50"
+            className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-extrabold shadow-sm active:scale-95 transition-all disabled:opacity-50"
           >
             <Download size={15} />
             <span>{isBackingUp ? 'Creating verified backup...' : 'Back up now'}</span>
@@ -285,15 +287,15 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         <div
           className={`flex items-center justify-between p-2.5 rounded-xl border text-xs pt-2 ${
             isPersisted
-              ? 'bg-emerald-500/5 border-emerald-500/30'
-              : 'bg-amber-500/10 border-amber-500/30'
+              ? 'bg-[var(--color-accent2)]/10 border-[var(--color-accent2)]/35'
+              : 'bg-[var(--color-warn)]/10 border-[var(--color-warn)]/35'
           }`}
         >
           <div className="flex items-center gap-2">
             {isPersisted ? (
-              <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+              <ShieldCheck size={16} className="text-[var(--color-accent2)] shrink-0" />
             ) : (
-              <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+              <AlertTriangle size={16} className="text-[var(--color-warn)] shrink-0" />
             )}
             <div>
               <span className="font-bold text-[var(--color-ink)] block">
@@ -310,7 +312,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
             <button
               type="button"
               onClick={handleRequestPersistence}
-              className="px-2.5 py-1 rounded-full bg-amber-500 text-white text-[11px] font-bold hover:opacity-90 shrink-0"
+              className="px-2.5 py-1 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[11px] font-bold hover:opacity-90 shrink-0"
             >
               Retry
             </button>
@@ -319,8 +321,8 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
       </div>
 
       {/* Danger Zone */}
-      <div className="sticker-card p-4 space-y-3 border-red-200 bg-red-50/30">
-        <div className="flex items-center space-x-2 text-xs font-bold text-red-700">
+      <div className="sticker-card p-4 space-y-3 border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10">
+        <div className="flex items-center space-x-2 text-xs font-bold text-[var(--color-danger)]">
           <Trash2 size={16} />
           <span>Danger zone</span>
         </div>
@@ -330,7 +332,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         <button
           type="button"
           onClick={() => setIsDeleteModalOpen(true)}
-          className="w-full py-2 rounded-[var(--radius-pill)] border border-red-300 bg-red-100 text-red-700 font-semibold text-xs active:scale-95"
+          className="w-full py-2 rounded-[var(--radius-pill)] border border-[var(--color-danger)]/45 bg-[var(--color-danger)]/15 text-[var(--color-danger)] font-semibold text-xs active:scale-95"
         >
           Delete all data
         </button>
@@ -339,19 +341,19 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
       {isDeleteModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-5 space-y-4 shadow-xl">
-            <div className="flex items-center space-x-2 text-red-600 font-bold text-sm">
+            <div className="flex items-center space-x-2 text-[var(--color-danger)] font-bold text-sm">
               <AlertCircle size={20} />
               <span>Are you absolutely sure?</span>
             </div>
             <p className="text-xs text-[var(--color-ink-soft)]">
-              This will completely wipe your local database. Type <strong className="text-red-600">DELETE</strong> to confirm.
+              This will completely wipe your local database. Type <strong className="text-[var(--color-danger)]">DELETE</strong> to confirm.
             </p>
             <input
               type="text"
               value={deleteConfirmation}
               placeholder="Type DELETE"
               onChange={(e) => setDeleteConfirmation(e.target.value)}
-              className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-red-300 bg-white text-xs text-black"
+              className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-danger)]/45 bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
             />
             <div className="flex items-center space-x-2 pt-2">
               <button
@@ -368,7 +370,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
                 type="button"
                 disabled={deleteConfirmation !== 'DELETE'}
                 onClick={handleDeleteAll}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-red-600 text-white font-bold text-xs disabled:opacity-40"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-bold text-xs disabled:opacity-40"
               >
                 Erase forever
               </button>

@@ -44,11 +44,11 @@ interface MonthCalendarCardProps {
 }
 
 const RATING_CELL_BG: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: 'bg-slate-600 text-white border-slate-700',
-  2: 'bg-amber-600/70 text-white border-amber-700',
+  1: 'bg-[var(--color-danger)]/80 text-[var(--color-on-accent,white)] border-[var(--color-danger)]',
+  2: 'bg-[var(--color-warn)]/75 text-[var(--color-on-accent,white)] border-[var(--color-warn)]',
   3: 'bg-[var(--color-accent)]/25 text-[var(--color-ink)] border-[var(--color-accent)]/40',
-  4: 'bg-[var(--color-accent)]/60 text-white border-[var(--color-accent)]',
-  5: 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]',
+  4: 'bg-[var(--color-accent)]/55 text-[var(--color-ink)] border-[var(--color-accent)]',
+  5: 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]',
 }
 
 const RATING_GLYPH: Record<1 | 2 | 3 | 4 | 5, string> = {
@@ -61,8 +61,8 @@ const RATING_GLYPH: Record<1 | 2 | 3 | 4 | 5, string> = {
 
 const CYCLE_STYLE = {
   menstrual_period: {
-    bg: 'rgba(190, 18, 60, 0.85)',
-    text: '#FFFFFF',
+    bg: 'color-mix(in srgb, var(--color-danger) 85%, transparent)',
+    text: 'var(--color-on-accent)',
     badge: 'P',
     label: 'Period',
   },
@@ -170,22 +170,26 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     const rangeEnd = addDays(endDate, 7)
 
     const loadMonth = async () => {
-      const [daysInMonth, answersInMonth, allCycles] = await Promise.all([
-        dayRepo.getDaysInDateRange(rangeStart, rangeEnd),
-        dayRepo.getAnswersInDateRange(rangeStart, rangeEnd),
-        cycleRepo.getAllCycles(),
-      ])
+      try {
+        const [daysInMonth, answersInMonth, allCycles] = await Promise.all([
+          dayRepo.getDaysInDateRange(rangeStart, rangeEnd),
+          dayRepo.getAnswersInDateRange(rangeStart, rangeEnd),
+          cycleRepo.getAllCycles(),
+        ])
 
-      let globalNumAnswers: Answer[] | undefined
-      if (activeLayer.kind === 'part' && activeLayer.part?.kind === 'number') {
-        globalNumAnswers = await dayRepo.getAnswersForPart(activeLayer.part.id)
-      }
+        let globalNumAnswers: Answer[] | undefined
+        if (activeLayer.kind === 'part' && activeLayer.part?.kind === 'number') {
+          globalNumAnswers = await dayRepo.getAnswersForPart(activeLayer.part.id)
+        }
 
-      if (!cancelled) {
-        setMonthDays(daysInMonth)
-        setMonthAnswers(answersInMonth)
-        setAllPartAnswers(globalNumAnswers)
-        setCycles(allCycles)
+        if (!cancelled) {
+          setMonthDays(daysInMonth)
+          setMonthAnswers(answersInMonth)
+          setAllPartAnswers(globalNumAnswers)
+          setCycles(allCycles)
+        }
+      } catch (err) {
+        console.error('Failed to load calendar month data:', err)
       }
     }
 
@@ -379,7 +383,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
               aria-pressed={active}
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-colors ${
                 active
-                  ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                  ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                   : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
               }`}
             >
@@ -417,8 +421,8 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             extraClass = RATING_CELL_BG[disp.rating]
             subSymbol = <span className="text-[8px] font-bold leading-none">{RATING_GLYPH[disp.rating]}</span>
           } else if (disp.kind === 'colour') {
-            customStyle = { backgroundColor: disp.hex, borderColor: disp.hex }
-            extraClass = 'text-white'
+            customStyle = { backgroundColor: disp.hex, borderColor: disp.hex, color: 'var(--color-on-accent)' }
+            extraClass = ''
           } else if (disp.kind === 'sticker') {
             const st = getStickerById(disp.stickerId, customStickers)
             if (st) {
@@ -438,17 +442,17 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
           } else if (disp.kind === 'scale') {
             const opacity = [0.2, 0.38, 0.56, 0.78, 1][disp.step - 1]
             customStyle = { backgroundColor: 'var(--color-accent)', opacity }
-            extraClass = disp.step >= 3 ? 'text-white border-[var(--color-accent)]' : 'text-[var(--color-ink)] border-[var(--color-accent)]/40'
+            extraClass = disp.step >= 3 ? 'text-[var(--color-on-accent,white)] border-[var(--color-accent)]' : 'text-[var(--color-ink)] border-[var(--color-accent)]/40'
             subSymbol = <span className="text-[8px] font-bold leading-none">{disp.value}</span>
           } else if (disp.kind === 'yesno') {
             extraClass = disp.done
-              ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
               : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
             subSymbol = <span className="text-[9px] font-bold leading-none">{disp.done ? '✓' : '–'}</span>
           } else if (disp.kind === 'number') {
             const opacity = [0.2, 0.38, 0.56, 0.78, 1][disp.bucket - 1]
             customStyle = { backgroundColor: 'var(--color-accent)', opacity }
-            extraClass = disp.bucket >= 3 ? 'text-white border-[var(--color-accent)]' : 'text-[var(--color-ink)] border-[var(--color-accent)]/40'
+            extraClass = disp.bucket >= 3 ? 'text-[var(--color-on-accent,white)] border-[var(--color-accent)]' : 'text-[var(--color-ink)] border-[var(--color-accent)]/40'
             subSymbol = <span className="text-[8px] font-bold leading-none">{disp.value}</span>
           }
 
@@ -539,19 +543,30 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
         <span className="ml-auto">Swipe month</span>
       </div>
 
-      {/* Day Strip (only Open button; no fill actions per Feature 8) */}
-      {selectedCell && (
-        <DayPreviewStrip
-          date={selectedCell.date}
-          day={selectedCell.day}
-          dayIdentifiers={dayIdentifiers}
-          customStickers={customStickers}
-          wordNameMap={wordNameMap}
-          isClosedChapter={selectedCell.isClosedChapter}
-          showUnansweredParts={false}
-          onOpenReadingView={onOpenReadingView}
-        />
-      )}
+      {/* Day Strip (quiet future notice or open preview strip) */}
+      {selectedCell &&
+        (selectedCell.isFuture ? (
+          <div
+            role="status"
+            className="mt-2.5 p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-0.5"
+          >
+            <p className="text-[11px] font-bold text-[var(--color-accent)]">
+              {formatDateForUser(selectedCell.date)}
+            </p>
+            <p className="text-xs text-[var(--color-ink-soft)]">This day opens on the day.</p>
+          </div>
+        ) : (
+          <DayPreviewStrip
+            date={selectedCell.date}
+            day={selectedCell.day}
+            dayIdentifiers={dayIdentifiers}
+            customStickers={customStickers}
+            wordNameMap={wordNameMap}
+            isClosedChapter={selectedCell.isClosedChapter}
+            showUnansweredParts={false}
+            onOpenReadingView={onOpenReadingView}
+          />
+        ))}
     </div>
   )
 }

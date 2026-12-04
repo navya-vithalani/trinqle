@@ -53,12 +53,12 @@ describe('Feature 1: ScaleWidget Displays & 0-10 Normalization', () => {
       <ScaleWidget
         label="Energy"
         value={undefined}
-        config={{ display: 'blocks', divisions: 5 }}
+        config={{ display: 'blocks', divisions: 10 }}
         onChange={onBlocksChange}
       />
     )
     cleanups.push(blocksView.unmount)
-    const blockBtn = blocksView.container.querySelector('button[aria-label="Rate 5 of 5"]') as HTMLButtonElement
+    const blockBtn = blocksView.container.querySelector('button[aria-label="Rate 10 of 10"]') as HTMLButtonElement
     act(() => {
       blockBtn.click()
     })

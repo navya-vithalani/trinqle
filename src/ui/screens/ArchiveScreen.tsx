@@ -40,8 +40,10 @@ import {
   type SearchSourceKind,
 } from '../../core/search'
 import { getTheme } from '../../themes/registry'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { BookViewer } from '../book/BookViewer'
 import { ImportDialog } from '../dialogs/ImportDialog'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ArchiveScreenProps {
   onNavigateToDay?: (date: string) => void
@@ -77,6 +79,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
   // Active modals
   const [viewerChapterId, setViewerChapterId] = useState<string | null>(null)
   const [seeAllMode, setSeeAllMode] = useState<'great' | 'awful' | null>(null)
+  useScrollLock(seeAllMode !== null)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [pendingZipFile, setPendingZipFile] = useState<File | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -95,33 +98,30 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
       const libraryRepo = new LibraryRepository()
       const qotdRepo = new QotdRepository()
 
-      const [allChs, allSecs, allQs, allParts, allLibs, allQotd, allDays] = await Promise.all([
-        chapterRepo.getAllChapters(),
-        formRepo.getSections(),
-        formRepo.getQuestions(),
-        formRepo.getParts(),
-        libraryRepo.getLibraries(),
-        qotdRepo.getAll(),
-        dayRepo.getDaysInDateRange('2000-01-01', '2099-12-31'),
-      ])
+      const [allChs, allSecs, allQs, allParts, allLibs, allItems, allQotd, allDays, allAnswers, allLinks] =
+        await Promise.all([
+          chapterRepo.getAllChapters(),
+          formRepo.getSections(),
+          formRepo.getQuestions(),
+          formRepo.getParts(),
+          libraryRepo.getLibraries(),
+          libraryRepo.getAllItems(),
+          qotdRepo.getAll(),
+          dayRepo.getDaysInDateRange('2000-01-01', '2099-12-31'),
+          formRepo.getAllAnswers(),
+          formRepo.getAllAnswerLinks(),
+        ])
 
       setChapters(allChs)
       setSections(allSecs)
       setQuestions(allQs)
       setParts(allParts)
       setLibraries(allLibs)
+      setItems(allItems)
       setQotdEntries(allQotd)
       setDays(allDays)
-
-      const [nestedItems, nestedAns, nestedLinks] = await Promise.all([
-        Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id))),
-        Promise.all(allDays.map((d) => dayRepo.getAnswersForDate(d.date))),
-        Promise.all(allDays.map((d) => dayRepo.getAnswerLinksForDate(d.date))),
-      ])
-
-      setItems(nestedItems.flat())
-      setAnswers(nestedAns.flat())
-      setAnswerLinks(nestedLinks.flat())
+      setAnswers(allAnswers)
+      setAnswerLinks(allLinks)
 
       const closed = allChs.filter((c) => c.status === 'closed')
       const frozenMap: Record<string, ChapterFrozen> = {}
@@ -247,16 +247,16 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           fullWidth ? 'w-full' : 'w-[228px] shrink-0 snap-start'
         } text-left rounded-2xl border-2 p-3.5 space-y-2 transition-transform active:scale-[0.98] ${
           isGreat
-            ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-400/55 hover:border-amber-500'
-            : 'bg-slate-100/85 dark:bg-slate-900/45 border-slate-400/50 hover:border-slate-500'
+            ? 'bg-[var(--color-warn)]/12 border-[var(--color-warn)]/45 hover:border-[var(--color-warn)]'
+            : 'bg-[var(--color-surface)] border-[var(--color-line)] hover:border-[var(--color-ink-soft)]'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <span
             className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${
               isGreat
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-slate-700 dark:text-slate-300'
+                ? 'text-[var(--color-warn)]'
+                : 'text-[var(--color-ink-soft)]'
             }`}
           >
             {isGreat ? (
@@ -294,7 +294,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
   return (
     <div className="space-y-4 pb-20">
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-white text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
           {toastMessage}
         </div>
       )}
@@ -365,7 +365,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
                 onClick={() => setSourceFilter(chip.key)}
                 className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 transition-all ${
                   sourceFilter === chip.key
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
                 }`}
               >
@@ -522,7 +522,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
                         backgroundSize: skin?.coverPatternSize
                           ? `${skin.coverPatternSize}, 100% 100%`
                           : undefined,
-                        color: skin?.coverInk || '#ffffff',
+                        color: skin?.coverInk || 'var(--color-on-ink)',
                         borderLeft: `6px solid ${skin?.spineColor || theme.tokens.color.ink}`,
                         fontFamily: skin?.fontTitle || theme.tokens.type.fontDisplay,
                       }}
@@ -537,7 +537,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
                       </div>
 
                       {coverUrl && (
-                        <div className="w-full h-20 rounded-lg overflow-hidden border border-white/30 my-1 shrink-0">
+                        <div className="w-full h-20 rounded-lg overflow-hidden border border-[var(--color-line)]/60 my-1 shrink-0">
                           <img
                             src={coverUrl}
                             alt=""
@@ -569,7 +569,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           {/* Carousel 2: Good Days (Rated Great) */}
           <section className="space-y-2.5" aria-label="Great days carousel">
             <div className="flex items-center justify-between px-0.5">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 inline-flex items-center gap-1.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-warn)] inline-flex items-center gap-1.5">
                 <Star size={13} fill="currentColor" aria-hidden="true" />
                 <span>Great Days ({greatDays.length})</span>
               </h2>
@@ -598,7 +598,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           {/* Carousel 3: Bad Days (Rated Awful) */}
           <section className="space-y-2.5" aria-label="Awful days carousel">
             <div className="flex items-center justify-between px-0.5">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-soft)] inline-flex items-center gap-1.5">
                 <CloudRain size={13} aria-hidden="true" />
                 <span>Tough Days ({awfulDays.length})</span>
               </h2>
@@ -628,12 +628,14 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
 
       {/* Book Viewer opened directly from Archive book cover */}
       {viewerChapterId && (
-        <BookViewer
-          chapterId={viewerChapterId}
-          frozen={activeViewerFrozen}
-          frozenPhotos={activeViewerPhotos}
-          onClose={() => setViewerChapterId(null)}
-        />
+        <ErrorBoundary compact fallbackLabel="Unable to open Storybook viewer">
+          <BookViewer
+            chapterId={viewerChapterId}
+            frozen={activeViewerFrozen}
+            frozenPhotos={activeViewerPhotos}
+            onClose={() => setViewerChapterId(null)}
+          />
+        </ErrorBoundary>
       )}
 
       {/* See All Good / Bad Days List Modal */}
@@ -649,12 +651,12 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
               <div className="flex items-center gap-1.5 font-extrabold text-sm text-[var(--color-ink)]">
                 {seeAllMode === 'great' ? (
                   <>
-                    <Star size={15} className="text-amber-500" fill="currentColor" />
+                    <Star size={15} className="text-[var(--color-warn)]" fill="currentColor" />
                     <span>All Great Days ({greatDays.length})</span>
                   </>
                 ) : (
                   <>
-                    <CloudRain size={15} className="text-slate-500" />
+                    <CloudRain size={15} className="text-[var(--color-ink-soft)]" />
                     <span>All Tough Days ({awfulDays.length})</span>
                   </>
                 )}

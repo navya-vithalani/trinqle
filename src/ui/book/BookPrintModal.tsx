@@ -4,6 +4,7 @@ import { BookOpen, FileText, Printer, X } from 'lucide-react'
 import { loadChapterExportPayload, type ChapterExportPayload } from '../../core/bookChapterData'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { BookPageContent } from './BookPageContent'
 
 export type PrintDocMode = 'book' | 'daily_forms'
@@ -25,6 +26,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<ChapterExportPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useScrollLock(isOpen)
 
   useEffect(() => {
     if (!isOpen) return
@@ -59,20 +61,20 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
 
   const modalContent = (
     <div
-      className="trinqle-print-portal trinqle-print-modal-chrome fixed inset-0 z-[70] bg-neutral-950/92 flex flex-col overflow-hidden"
+      className="trinqle-print-portal trinqle-print-modal-chrome fixed inset-0 z-[70] bg-[var(--color-bg)] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="PDF print preview"
     >
       {/* Toolbar hidden during actual print */}
-      <header className="trinqle-print-hide px-4 py-3 border-b border-white/15 bg-neutral-950 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <header className="trinqle-print-hide px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
-          <Printer size={16} className="text-amber-300 shrink-0" />
+          <Printer size={16} className="text-[var(--color-accent)] shrink-0" />
           <div>
             <h2 className="text-xs font-extrabold">
-              Print / Save as PDF <span className="text-[10px] font-semibold text-amber-300">(Experimental)</span>
+              Print / Save as PDF <span className="text-[10px] font-semibold text-[var(--color-warn)]">(Experimental)</span>
             </h2>
-            <p className="text-[10px] text-white/65">
+            <p className="text-[10px] text-[var(--color-ink-soft)]">
               Zero scroll · Fixed sheets sized cleanly within print margins
             </p>
           </div>
@@ -82,14 +84,16 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
           <div
             role="group"
             aria-label="PDF document type"
-            className="inline-flex rounded-full bg-white/10 p-0.5 text-[11px] font-bold"
+            className="inline-flex rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] p-0.5 text-[11px] font-bold"
           >
             <button
               type="button"
               onClick={() => setDocMode('book')}
               aria-pressed={docMode === 'book'}
               className={`inline-flex items-center gap-1 px-3 py-1 rounded-full transition-colors ${
-                docMode === 'book' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+                docMode === 'book'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                  : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
               }`}
             >
               <BookOpen size={12} />
@@ -100,7 +104,9 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
               onClick={() => setDocMode('daily_forms')}
               aria-pressed={docMode === 'daily_forms'}
               className={`inline-flex items-center gap-1 px-3 py-1 rounded-full transition-colors ${
-                docMode === 'daily_forms' ? 'bg-white text-neutral-950' : 'text-white/80 hover:text-white'
+                docMode === 'daily_forms'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                  : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
               }`}
             >
               <FileText size={12} />
@@ -112,7 +118,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
             type="button"
             disabled={loading || !payload}
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-neutral-950 text-xs font-extrabold active:scale-95 disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-extrabold active:scale-95 disabled:opacity-45"
           >
             <Printer size={13} />
             <span>Print PDF</span>
@@ -123,7 +129,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
             data-icon-id="modal_close"
             onClick={onClose}
             aria-label={getIconAriaLabel('modal_close', { subject: 'print preview' })}
-            className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+            className="p-1.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] text-[var(--color-ink)]"
           >
             <X size={16} />
           </button>
@@ -133,9 +139,9 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
       {/* Scrollable on screen, non-scrolling fixed page sheets when printing */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {loading ? (
-          <div className="py-16 text-center text-xs text-white/75">Preparing print layout...</div>
+          <div className="py-16 text-center text-xs text-[var(--color-ink-soft)]">Preparing print layout...</div>
         ) : error || !payload || !theme || !colors ? (
-          <div className="max-w-md mx-auto p-4 rounded-xl bg-rose-500/15 border border-rose-400 text-rose-200 text-xs">
+          <div className="max-w-md mx-auto p-4 rounded-xl bg-[var(--color-danger)]/15 border border-[var(--color-danger)] text-[var(--color-danger)] text-xs">
             {error || 'Could not load chapter for PDF export.'}
           </div>
         ) : (
@@ -145,7 +151,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                 <div
                   key={page.id}
                   data-print-sheet="book"
-                  className="trinqle-print-sheet w-[360px] sm:w-[420px] min-h-[540px] rounded-sm border border-black/15 shadow-xl overflow-hidden bg-white"
+                  className="trinqle-print-sheet w-[360px] sm:w-[420px] min-h-[540px] rounded-sm border border-[var(--color-line)] shadow-xl overflow-hidden"
                 >
                   <BookPageContent
                     page={page}
@@ -158,7 +164,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                 </div>
               ))
             ) : payload.dailyEntries.length === 0 ? (
-              <div className="trinqle-print-sheet w-full max-w-[640px] rounded-xl p-6 bg-white text-neutral-900 text-xs">
+              <div className="trinqle-print-sheet w-full max-w-[640px] rounded-xl border border-[var(--color-line)] p-6 text-xs">
                 No logged daily forms found in this chapter window.
               </div>
             ) : (
@@ -272,7 +278,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                           colors.chart7 || colors.accent,
                           colors.chart8 || colors.accent2,
                         ]
-                      : ['#3b82f6']
+                      : ['var(--color-accent)']
                     return (
                       <section
                         data-print-section="day_line"

@@ -11,8 +11,9 @@ interface DevSandboxCardProps {
 }
 
 /**
- * Temporary Settings section for dry-run previews of Onboarding & Chapter Closing Ceremony
- * inside an isolated sandbox with zero impact on live journal data.
+ * PRE-RELEASE NOTE (v2.0.0): Remove `DevSandboxCard` (and its import/render in `SettingsScreen.tsx`)
+ * before public v2.0.0 release. Kept visible to all testers for pre-release verification of
+ * Onboarding & Chapter Closing Ceremony inside an isolated sandbox with zero impact on live data.
  */
 export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({ initialSettings, showToast }) => {
   const [onboardingSandboxOpen, setOnboardingSandboxOpen] = useState(false)
@@ -42,13 +43,13 @@ export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({ initialSettings,
   }
 
   return (
-    <div className="sticker-card p-4 space-y-3 border-amber-300 bg-amber-50/35">
+    <div className="sticker-card p-4 space-y-3 border-[var(--color-warn)]/45 bg-[var(--color-warn)]/10">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center space-x-2 text-xs font-bold text-amber-950">
-          <FlaskConical size={16} className="text-amber-700" />
+        <div className="flex items-center space-x-2 text-xs font-bold text-[var(--color-ink)]">
+          <FlaskConical size={16} className="text-[var(--color-warn)]" />
           <span>Dev Sandbox Previews</span>
         </div>
-        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-900">
+        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--color-warn)]/25 text-[var(--color-warn)] border border-[var(--color-warn)]/40">
           Temp · Safe
         </span>
       </div>

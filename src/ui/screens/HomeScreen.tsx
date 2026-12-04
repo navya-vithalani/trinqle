@@ -42,8 +42,10 @@ import {
 import { getDayBoundaryMinutes } from '../../core/sessions'
 import { isCeremonyDue, getChapterProgress } from '../../core/chapters'
 import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
+import { getDayFillMetrics } from '../../core/heatmap'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { CharacterStage } from '../components/CharacterStage'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { BookViewer } from '../book/BookViewer'
 import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
@@ -54,10 +56,12 @@ import { QotdCard } from '../home/QotdCard'
 import { HomeCarousel } from '../home/HomeCarousel'
 import { MonthCalendarCard } from '../home/MonthCalendarCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
+import { useScrollLock } from '../hooks/useScrollLock'
 import {
   WORDS_LIBRARY_ID,
   type Answer,
   type AnswerLink,
+  type AnswerValue,
   type Chapter,
   type Cycle,
   type Day,
@@ -95,7 +99,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [activeChapter, setActiveChapter] = useState<Chapter | null>(null)
   const [allChapters, setAllChapters] = useState<Chapter[]>([])
   const [allChaptersCount, setAllChaptersCount] = useState(1)
+  const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [todayDay, setTodayDay] = useState<Day | null>(null)
+  const [yesterdayDay, setYesterdayDay] = useState<Day | null>(null)
   const [chapterDays, setChapterDays] = useState<Day[]>([])
   const [allUserDays, setAllUserDays] = useState<Day[]>([])
   const [allUserAnswers, setAllUserAnswers] = useState<Answer[]>([])
@@ -117,6 +123,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPreCloseDismissed, setIsPreCloseDismissed] = useState(false)
   const [isSundayPromptDismissed, setIsSundayPromptDismissed] = useState(false)
   const [showFirstNightPrompt, setShowFirstNightPrompt] = useState(false)
+  useScrollLock(showFirstNightPrompt)
   const [qotdAutoExpandTick, setQotdAutoExpandTick] = useState(0)
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [isBackupNudgeDismissed, setIsBackupNudgeDismissed] = useState(false)
@@ -159,6 +166,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const now = new Date()
   const todayStr = logicalDate(now, undefined, windowEndStr, windowStartStr)
+  const yesterdayDate = addDays(todayStr, -1)
   const windowOpen = isWindowOpen(now, windowStartStr, windowEndStr)
 
   const showToast = (msg: string) => {
@@ -180,133 +188,141 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }
 
   const loadState = useCallback(async () => {
-    const settings = await loadAppSettings()
-    setLoadedSettings(settings)
+    try {
+      const settings = await loadAppSettings()
+      setLoadedSettings(settings)
 
-    const fetchedChapters = await chapterRepo.getAllChapters()
-    let chapter = await chapterRepo.getOpenChapter()
+      const fetchedChapters = await chapterRepo.getAllChapters()
+      let chapter = await chapterRepo.getOpenChapter()
 
-    if (!chapter && (settings.onboardingDone || fetchedChapters.length > 0)) {
-      const nextNum = fetchedChapters.length + 1
-      chapter = await chapterRepo.createChapter({
-        startDate: todayStr,
-        title: `Chapter ${nextNum}`,
-      })
-      fetchedChapters.push(chapter)
-    }
+      if (!chapter && (settings.onboardingDone || fetchedChapters.length > 0)) {
+        const nextNum = fetchedChapters.length + 1
+        chapter = await chapterRepo.createChapter({
+          startDate: todayStr,
+          title: `Chapter ${nextNum}`,
+        })
+        fetchedChapters.push(chapter)
+      }
 
-    if (!chapter) {
+      if (!chapter) {
+        setAllChapters(fetchedChapters)
+        setAllChaptersCount(0)
+        setActiveChapter(null)
+        return
+      }
+
+      const currentChapterIdx =
+        fetchedChapters.findIndex((c) => c.id === chapter?.id) + 1 || fetchedChapters.length || 1
       setAllChapters(fetchedChapters)
-      setAllChaptersCount(0)
-      setActiveChapter(null)
-      return
-    }
+      setAllChaptersCount(currentChapterIdx)
+      setActiveChapter(chapter)
+      void syncChapterCeremonySchedule({
+        plannedEndDate: chapter.plannedEndDate,
+        ceremonyTime: settings.ceremonyTime,
+        dayChangeTime: settings.formWindowEnd,
+        ceremonyReminder: settings.ceremonyReminder,
+        isClosed: false,
+      })
 
-    const currentChapterIdx =
-      fetchedChapters.findIndex((c) => c.id === chapter?.id) + 1 || fetchedChapters.length || 1
-    setAllChapters(fetchedChapters)
-    setAllChaptersCount(currentChapterIdx)
-    setActiveChapter(chapter)
-    void syncChapterCeremonySchedule({
-      plannedEndDate: chapter.plannedEndDate,
-      ceremonyTime: settings.ceremonyTime,
-      dayChangeTime: settings.formWindowEnd,
-      ceremonyReminder: settings.ceremonyReminder,
-      isClosed: false,
-    })
+      if (isCeremonyDue(chapter, new Date(), settings.ceremonyTime, settings.formWindowEnd)) {
+        setIsChapterGateOpen(true)
+      }
 
-    if (isCeremonyDue(chapter, new Date(), settings.ceremonyTime, settings.formWindowEnd)) {
-      setIsChapterGateOpen(true)
-    }
+      const [
+        activeSecsToday,
+        allSecs,
+        allQs,
+        allParts,
+        allLibs,
+        wordItems,
+        loadedStickers,
+        pinnedCharts,
+        allDaysList,
+        allCycles,
+      ] = await Promise.all([
+        formRepo.getSections(todayStr),
+        formRepo.getSections(),
+        formRepo.getQuestions(),
+        formRepo.getParts(),
+        libraryRepo.getLibraries(),
+        libraryRepo.getItems(WORDS_LIBRARY_ID).catch(() => []),
+        loadCustomStickerItems(),
+        chartRepo.getHomeCharts(),
+        dayRepo.getAllDays(),
+        cycleRepo.getAllCycles(),
+      ])
 
-    const [
-      activeSecsToday,
-      allSecs,
-      allQs,
-      allParts,
-      allLibs,
-      wordItems,
-      loadedStickers,
-      pinnedCharts,
-      allDaysList,
-      allCycles,
-    ] = await Promise.all([
-      formRepo.getSections(todayStr),
-      formRepo.getSections(),
-      formRepo.getQuestions(),
-      formRepo.getParts(),
-      libraryRepo.getLibraries(),
-      libraryRepo.getItems(WORDS_LIBRARY_ID).catch(() => []),
-      loadCustomStickerItems(),
-      chartRepo.getHomeCharts(),
-      dayRepo.getAllDays(),
-      cycleRepo.getAllCycles(),
-    ])
+      const nestedItems = await Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id)))
+      const flatItems = nestedItems.flat()
 
-    const nestedItems = await Promise.all(allLibs.map((l) => libraryRepo.getItems(l.id)))
-    const flatItems = nestedItems.flat()
+      setSections(allSecs)
+      setQuestions(allQs)
+      setParts(allParts)
+      setLibraries(allLibs)
+      setItems(flatItems)
+      setHomeCharts(pinnedCharts)
+      setCustomStickers(loadedStickers)
+      setWordNameMap(new Map(wordItems.map((w) => [w.id, w.name])))
+      setAllUserDays(allDaysList)
+      setCycles(allCycles)
 
-    setSections(allSecs)
-    setQuestions(allQs)
-    setParts(allParts)
-    setLibraries(allLibs)
-    setItems(flatItems)
-    setHomeCharts(pinnedCharts)
-    setCustomStickers(loadedStickers)
-    setWordNameMap(new Map(wordItems.map((w) => [w.id, w.name])))
-    setAllUserDays(allDaysList)
-    setCycles(allCycles)
+      setHasFormSections(activeSecsToday.length > 0)
+      const totalDaysCount = await dayRepo.getTotalDaysCount()
+      setIsCompletelyEmpty(
+        activeSecsToday.length === 0 && totalDaysCount === 0 && fetchedChapters.length <= 1
+      )
 
-    setHasFormSections(activeSecsToday.length > 0)
-    const totalDaysCount = await dayRepo.getTotalDaysCount()
-    setIsCompletelyEmpty(
-      activeSecsToday.length === 0 && totalDaysCount === 0 && fetchedChapters.length <= 1
-    )
+      const chEnd = chapter.endDate || todayStr
+      const effectiveEnd = chEnd < chapter.startDate ? chapter.startDate : chEnd
 
-    const chEnd = chapter.endDate || todayStr
-    const effectiveEnd = chEnd < chapter.startDate ? chapter.startDate : chEnd
+      const [entry, yestEntry, chDays, allAns, chLinks] = await Promise.all([
+        dayRepo.getDay(todayStr),
+        dayRepo.getDay(yesterdayDate),
+        dayRepo.getDaysInDateRange(chapter.startDate, chapter.plannedEndDate),
+        dayRepo.getAnswersInDateRange('2000-01-01', '2099-12-31'),
+        dayRepo.getAnswerLinksInDateRange(chapter.startDate, effectiveEnd),
+      ])
 
-    const [entry, chDays, allAns, chLinks] = await Promise.all([
-      dayRepo.getDay(todayStr),
-      dayRepo.getDaysInDateRange(chapter.startDate, chapter.plannedEndDate),
-      dayRepo.getAnswersInDateRange('2000-01-01', '2099-12-31'),
-      dayRepo.getAnswerLinksInDateRange(chapter.startDate, effectiveEnd),
-    ])
+      setTodayDay(entry && !entry.deletedAt ? entry : null)
+      setYesterdayDay(yestEntry && !yestEntry.deletedAt ? yestEntry : null)
+      setChapterDays(chDays)
+      setAllUserAnswers(allAns)
+      setChapterAnswers(allAns.filter((a) => a.date >= chapter.startDate && a.date <= effectiveEnd))
+      setChapterLinks(chLinks)
 
-    setTodayDay(entry && !entry.deletedAt ? entry : null)
-    setChapterDays(chDays)
-    setAllUserAnswers(allAns)
-    setChapterAnswers(allAns.filter((a) => a.date >= chapter.startDate && a.date <= effectiveEnd))
-    setChapterLinks(chLinks)
-
-    // Missing days in the last 3 days for backfill banner
-    const missing: string[] = []
-    for (let i = 1; i <= 3; i++) {
-      const pastDate = addDays(todayStr, -i)
-      if (pastDate >= chapter.startDate) {
-        const pastDay = await dayRepo.getDay(pastDate)
-        if (!pastDay || pastDay.deletedAt) {
-          missing.push(pastDate)
+      // Missing days in the last 3 days for backfill banner
+      const missing: string[] = []
+      for (let i = 1; i <= 3; i++) {
+        const pastDate = addDays(todayStr, -i)
+        if (pastDate >= chapter.startDate) {
+          const pastDay = await dayRepo.getDay(pastDate)
+          if (!pastDay || pastDay.deletedAt) {
+            missing.push(pastDate)
+          }
         }
       }
-    }
-    setMissingDays(missing)
+      setMissingDays(missing)
 
-    try {
-      const { context, dateStr } = await buildGreetingContext(new Date())
-      setLoggingStreak(context.loggingStreak)
-      setGreetingText(evaluateGreetings(context, dateStr).text)
+      try {
+        const { context, dateStr } = await buildGreetingContext(new Date())
+        setLoggingStreak(context.loggingStreak)
+        setGreetingText(evaluateGreetings(context, dateStr).text)
+      } catch {
+        setGreetingText('Welcome back.')
+      }
+
+      try {
+        setBackupStatus(await getBackupStatus())
+      } catch {
+        // Ignore backup status failures
+      }
+
+      setRefreshToken((t) => t + 1)
     } catch {
-      setGreetingText('Welcome back.')
+      showToast('Unable to refresh journal data right now.')
+    } finally {
+      setIsInitialLoading(false)
     }
-
-    try {
-      setBackupStatus(await getBackupStatus())
-    } catch {
-      // Ignore backup status failures
-    }
-
-    setRefreshToken((t) => t + 1)
   }, [
     chapterRepo,
     chartRepo,
@@ -315,6 +331,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     formRepo,
     libraryRepo,
     todayStr,
+    yesterdayDate,
   ])
 
   useEffect(() => {
@@ -457,6 +474,55 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ? getStickerById(todayDay.stickerId, customStickers)
     : undefined
 
+  const draftProgress = useMemo(() => {
+    void isModalOpen
+    void refreshToken
+    if (todayDay || !activeChapter || parts.length === 0) return null
+    try {
+      const raw = localStorage.getItem(`trinqle_draft_${todayStr}`)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as {
+        answers?: Record<string, Record<number, AnswerValue>>
+      }
+      if (!parsed.answers || typeof parsed.answers !== 'object') return null
+      const qById = new Map(questions.map((q) => [q.id, q]))
+      const partById = new Map(parts.map((p) => [p.id, p]))
+      const draftAnswers: Answer[] = []
+      for (const [partId, instances] of Object.entries(parsed.answers)) {
+        const part = partById.get(partId)
+        const q = part ? qById.get(part.questionId) : undefined
+        if (!part || !q) continue
+        for (const [instStr, val] of Object.entries(instances || {})) {
+          if (val === null || val === undefined) continue
+          draftAnswers.push({
+            id: `draft_${partId}_${instStr}`,
+            date: todayStr,
+            questionId: q.id,
+            partId,
+            value: val,
+            instance: Number(instStr) || 0,
+            createdAt: 0,
+            updatedAt: 0,
+          })
+        }
+      }
+      const metrics = getDayFillMetrics({
+        date: todayStr,
+        snapshot: { sections, questions, parts },
+        dayAnswers: draftAnswers,
+        cycles,
+        chapterBounds: {
+          startDate: activeChapter.startDate,
+          endDate: activeChapter.plannedEndDate,
+        },
+      })
+      if (metrics.answeredReachable <= 0 || metrics.totalReachable <= 0) return null
+      return { answered: metrics.answeredReachable, total: metrics.totalReachable }
+    } catch {
+      return null
+    }
+  }, [todayDay, activeChapter, parts, questions, sections, cycles, todayStr, isModalOpen, refreshToken])
+
   const cycleBanner = useMemo(() => {
     if (!effectiveSettings.modules.cycle) return null
     const summary = getCycleBannerSummary({
@@ -525,7 +591,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <button
               type="button"
               onClick={() => onNavigateToInsights?.()}
-              className="px-2.5 py-1 bg-[var(--color-accent3)] text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity"
+              className="px-2.5 py-1 bg-[var(--color-accent3)] text-[var(--color-on-accent,white)] rounded-lg text-xs font-bold hover:opacity-90 transition-opacity"
             >
               Generate
             </button>
@@ -545,12 +611,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* 2. Tonight's Form Card + Backfill Banner */}
       <TonightFormCard
+        isInitialLoading={isInitialLoading}
         hasFormSections={hasFormSections}
         isCompletelyEmpty={isCompletelyEmpty}
         isSeedingDemo={isSeedingDemo}
         todayDay={todayDay}
         todaySticker={todaySticker}
         todayStr={todayStr}
+        yesterdayDate={yesterdayDate}
+        yesterdayDay={yesterdayDay}
+        canFillYesterday={Boolean(activeChapter && yesterdayDate >= activeChapter.startDate)}
+        draftProgress={draftProgress}
         windowOpen={windowOpen}
         windowStartStr={windowStartStr}
         timeFormat={timeFormat}
@@ -566,6 +637,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* 3. Greeting & Animated Character Stage */}
       <CharacterStage
         characterId={activeChapter?.characterId || effectiveSettings.characterId}
+        characterName={effectiveSettings.characterName}
         greetingText={greetingText}
         ambientMood={ambientMood}
       />
@@ -688,10 +760,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {isBookPreviewOpen && activeChapter && (
-        <BookViewer
-          chapterId={activeChapter.id}
-          onClose={() => setIsBookPreviewOpen(false)}
-        />
+        <ErrorBoundary compact fallbackLabel="Unable to open Storybook preview">
+          <BookViewer
+            chapterId={activeChapter.id}
+            onClose={() => setIsBookPreviewOpen(false)}
+          />
+        </ErrorBoundary>
       )}
 
       {/* Form-style Storybook Builder */}
@@ -740,6 +814,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {isFormEditorOpen && (
         <FormEditorScreen
           isOpen={isFormEditorOpen}
+          onSaved={() => showToast('Form saved')}
           onClose={() => {
             setIsFormEditorOpen(false)
             void loadState()
@@ -756,8 +831,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span>Enable daily reminders?</span>
             </div>
             <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-              Piqsie can send a gentle nudge at {formatTimeByPreference(windowStartStr, timeFormat)}{' '}
-              when tonight&apos;s journal is open. Zero journal content ever leaves your device.
+              {effectiveSettings.characterName?.trim() || 'Piqsie'} can send a gentle nudge at{' '}
+              {formatTimeByPreference(windowStartStr, timeFormat)} when tonight&apos;s journal is
+              open. Zero journal content ever leaves your device.
             </p>
             <div className="flex items-center space-x-2 pt-1">
               <button
@@ -787,7 +863,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     showToast(res.error || 'Notifications could not be enabled')
                   }
                 }}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold shadow-xs hover:opacity-90 active:scale-95"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shadow-xs hover:opacity-90 active:scale-95"
               >
                 Enable reminders
               </button>

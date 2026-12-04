@@ -555,7 +555,10 @@ export async function importFullBackupZip(
         db.chapterFrozen,
       ],
       async () => {
+        let preservedLocalSettings: Setting[] = []
         if (mode === 'replace') {
+          const existingSettings = await db.settings.toArray()
+          preservedLocalSettings = existingSettings.filter((s) => isDeviceLocalSettingKey(s.key))
           await Promise.all([
             db.sections.clear(),
             db.questions.clear(),
@@ -585,6 +588,9 @@ export async function importFullBackupZip(
         if (data.parts.length) await db.parts.bulkPut(data.parts)
         if (data.libraries.length) await db.libraries.bulkPut(data.libraries)
 
+        let daysToPut = data.days
+        let answersToPut = data.answers
+
         if (mode === 'merge') {
           const currentItems = await db.items.toArray()
           const remap = new Map<string, string>()
@@ -609,20 +615,40 @@ export async function importFullBackupZip(
               }))
             )
           }
+          if (remap.size > 0) {
+            daysToPut = data.days.map((d) =>
+              d.wordItemId && remap.has(d.wordItemId)
+                ? { ...d, wordItemId: remap.get(d.wordItemId) }
+                : d
+            )
+            answersToPut = data.answers.map((ans) => {
+              if (typeof ans.value === 'string' && remap.has(ans.value)) {
+                return { ...ans, value: remap.get(ans.value)! }
+              }
+              if (Array.isArray(ans.value) && ans.value.some((v) => typeof v === 'string' && remap.has(v))) {
+                return {
+                  ...ans,
+                  value: ans.value.map((v) => (typeof v === 'string' ? remap.get(v) || v : v)),
+                }
+              }
+              return ans
+            })
+          }
         } else {
           if (data.items.length) await db.items.bulkPut(data.items)
           if (data.answerLinks.length) await db.answerLinks.bulkPut(data.answerLinks)
         }
 
         if (data.chapters.length) await db.chapters.bulkPut(data.chapters)
-        if (data.days.length) await db.days.bulkPut(data.days)
-        if (data.answers.length) await db.answers.bulkPut(data.answers)
+        if (daysToPut.length) await db.days.bulkPut(daysToPut)
+        if (answersToPut.length) await db.answers.bulkPut(answersToPut)
         if (data.cycles.length) await db.cycles.bulkPut(data.cycles)
         if (data.runs.length) await db.runs.bulkPut(data.runs)
         if (data.insights.length) await db.insights.bulkPut(data.insights)
         if (data.baselines.length) await db.baselines.bulkPut(data.baselines)
         if (data.stickers.length) await db.stickers.bulkPut(data.stickers)
         if (data.settings.length) await db.settings.bulkPut(data.settings)
+        if (preservedLocalSettings.length) await db.settings.bulkPut(preservedLocalSettings)
         if (data.qotdEntries.length) await db.qotdEntries.bulkPut(data.qotdEntries)
         if (data.savedCharts.length) await db.savedCharts.bulkPut(data.savedCharts)
         if (data.bookPicks.length) await db.bookPicks.bulkPut(data.bookPicks)

@@ -40,7 +40,7 @@ const clayBaseShapeAndMotion: Pick<ThemeTokens, 'shape' | 'type' | 'space' | 'mo
 }
 
 const clayBaseColors = {
-  accent: '#c95e2d', // warm baked terracotta
+  accent: '#bd5222', // warm baked terracotta (>= 4.5:1 on white)
   accent2: '#dba874', // toasted almond
   accent3: '#bf8152', // warm caramel
   accent4: '#e8c497', // golden biscuit
@@ -66,6 +66,9 @@ const clayLightTokens: ThemeTokens = {
     surface: '#fffefc',
     ink: '#3d2b22', // baked chocolate (contrast > 10:1)
     inkSoft: '#785f4e', // warm mocha (contrast > 5.5:1)
+    muted: '#785f4e',
+    onAccent: '#ffffff',
+    onInk: '#fffefc',
     line: '#e6d6c4',
   },
   depth: {
@@ -83,6 +86,9 @@ const clayDarkTokens: ThemeTokens = {
     surface: '#33241d',
     ink: '#fdf7f2', // crisp oat milk (contrast > 12:1)
     inkSoft: '#c4aea0', // warm cream (contrast > 5.5:1)
+    muted: '#c4aea0',
+    onAccent: '#241a15',
+    onInk: '#241a15',
     line: '#4a372c',
     accent: '#e67d47',
     star: '#e8a642',

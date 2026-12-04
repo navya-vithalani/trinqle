@@ -15,6 +15,7 @@ import {
 import type { CompiledChartModel, TextHeatmapCell } from '../../core/charts/compiler'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ChartRenderer } from './ChartRenderer'
 
 interface ChartCardProps {
@@ -121,7 +122,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             aria-pressed={starred}
             className={`p-1.5 rounded-xl border transition-colors ${
               starred
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                ? 'bg-[var(--color-star)]/15 border-[var(--color-star)]/40 text-[var(--color-star)]'
                 : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
             }`}
           >
@@ -139,7 +140,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             aria-pressed={onHome}
             className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[10px] font-bold transition-colors ${
               onHome
-                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                 : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
             }`}
           >
@@ -195,7 +196,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                   </>
                 )}
                 {model.showTargets && model.trackingTargetLabel && (
-                  <span className="px-2 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 font-semibold text-teal-700 dark:text-teal-300">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--color-accent2)]/12 border border-[var(--color-accent2)]/35 font-semibold text-[var(--color-accent2)]">
                     {model.trackingTargetLabel}
                   </span>
                 )}
@@ -214,7 +215,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                 onClick={() => onChangeTimeUseMode('polar_clock')}
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
                   (timeUseMode ?? model.kind) === 'polar_clock'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'text-[var(--color-ink-soft)]'
                 }`}
               >
@@ -225,7 +226,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                 onClick={() => onChangeTimeUseMode('day_lines')}
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
                   (timeUseMode ?? model.kind) === 'day_lines'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'text-[var(--color-ink-soft)]'
                 }`}
               >
@@ -248,7 +249,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                 title="Line view"
                 className={`p-1 rounded-full transition-colors ${
                   displayMode === 'line'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'text-[var(--color-ink-soft)]'
                 }`}
               >
@@ -263,7 +264,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
                 title="Bar view"
                 className={`p-1 rounded-full transition-colors ${
                   displayMode === 'bar'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'text-[var(--color-ink-soft)]'
                 }`}
               >
@@ -305,7 +306,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             title={starred ? 'Starred' : 'Star chart'}
             className={`p-1.5 rounded-xl border transition-colors ${
               starred
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                ? 'bg-[var(--color-star)]/15 border-[var(--color-star)]/40 text-[var(--color-star)]'
                 : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
             }`}
           >
@@ -324,7 +325,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             title={onHome ? 'Pinned to Home' : 'Add to Home'}
             className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[10px] font-bold transition-colors ${
               onHome
-                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                 : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
             }`}
           >
@@ -334,16 +335,18 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       </div>
 
       {/* Shared Chart Body */}
-      <ChartRenderer
-        model={model}
-        displayModeOverride={supportsLineBarToggle ? displayMode : undefined}
-        selectedTextDate={selectedTextCell?.date}
-        onSelectTextCell={(cell) =>
-          setSelectedTextCell((curr) => (curr?.date === cell.date ? null : cell))
-        }
-        onSelectMiniClockDay={onSelectMiniClockDay}
-        onSelectLibraryItem={onSelectLibraryItem}
-      />
+      <ErrorBoundary compact fallbackLabel="Chart failed to render">
+        <ChartRenderer
+          model={model}
+          displayModeOverride={supportsLineBarToggle ? displayMode : undefined}
+          selectedTextDate={selectedTextCell?.date}
+          onSelectTextCell={(cell) =>
+            setSelectedTextCell((curr) => (curr?.date === cell.date ? null : cell))
+          }
+          onSelectMiniClockDay={onSelectMiniClockDay}
+          onSelectLibraryItem={onSelectLibraryItem}
+        />
+      </ErrorBoundary>
 
       {/* Inline Text Preview when tapping a cell in a Text heatmap */}
       {model.kind === 'text_heatmap' && selectedTextCell && (

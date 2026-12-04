@@ -3,6 +3,7 @@ import { X, AlertCircle, Trash2, Home } from 'lucide-react'
 import type { SavedChart } from '../../data/types'
 import { MAX_HOME_CHARTS } from '../../core/limits'
 import { getSpecCategory, DASHBOARD_CATEGORIES } from '../../core/charts/spec'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ReplaceHomeChartModalProps {
   isOpen: boolean
@@ -21,6 +22,7 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
   onPinIncoming,
   onCancel,
 }) => {
+  useScrollLock(isOpen)
   if (!isOpen) return null
 
   const hasRoom = currentHomeCharts.length < MAX_HOME_CHARTS
@@ -35,11 +37,11 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
         role="alertdialog"
         aria-modal="true"
         aria-label={`Home limit reached (max ${MAX_HOME_CHARTS})`}
-        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-rose-500/60 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
+        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-danger)]/60 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-danger)] flex items-center gap-1">
               <AlertCircle size={12} /> Home Limit Reached ({currentHomeCharts.length} / {MAX_HOME_CHARTS})
             </span>
             <h3 className="text-base font-extrabold text-[var(--color-ink)]">
@@ -91,7 +93,7 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onRemoveChart(chart.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/12 text-rose-600 hover:bg-rose-500/20 text-[11px] font-bold shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-danger)]/12 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/20 text-[11px] font-bold shrink-0 transition-colors"
                 >
                   <Trash2 size={12} /> Remove
                 </button>
@@ -112,7 +114,7 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
             type="button"
             disabled={!hasRoom}
             onClick={onPinIncoming}
-            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
             <Home size={13} />
             <span>Add to Home</span>

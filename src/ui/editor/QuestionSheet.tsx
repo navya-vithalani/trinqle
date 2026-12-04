@@ -1,11 +1,10 @@
-import React from 'react'
-import { Trash2, Repeat } from 'lucide-react'
+import React, { useState } from 'react'
+import { Trash2, Repeat, ChevronDown, Sparkles } from 'lucide-react'
 import type { Question, Part, ShowWhenRule, Library, Item, PartLevel } from '../../data/types'
 import { LIMITS } from '../../core/limits'
+import { QUESTION_ICON_OPTIONS, getQuestionIconComponent } from '../../core/questionIcons'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
 import { ShowWhenControl } from './ShowWhenControl'
-
-const QUESTION_ICONS = ['Sparkles', 'Heart', 'Moon', 'Sun', 'Activity', 'BookOpen', 'Coffee', 'Check']
 
 interface QuestionSheetProps {
   isOpen: boolean
@@ -35,11 +34,15 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
   onDelete,
   onClose,
 }) => {
+  const [iconPickerOpen, setIconPickerOpen] = useState(false)
+
   if (!question) return null
 
   const patchQuestion = (patch: Partial<Question>) => {
     onChange({ ...question, ...patch })
   }
+
+  const CurrentIcon = getQuestionIconComponent(question.icon) ?? Sparkles
 
   const headerActions = (
     <div className="flex items-center gap-1.5">
@@ -49,7 +52,7 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
         title="Allow multiple sessions per night"
         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-pill)] text-[11px] font-bold transition-colors ${
           question.repeats
-            ? 'bg-[var(--color-accent)] text-white'
+            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
             : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
         }`}
       >
@@ -63,7 +66,7 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
         onClick={() => onDelete(question.id)}
         aria-label="Delete question"
         title="Delete question"
-        className="p-1 rounded-full text-rose-600 hover:bg-rose-50 active:scale-95"
+        className="p-1 rounded-full text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 active:scale-95"
       >
         <Trash2 size={14} />
       </button>
@@ -79,7 +82,7 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
       onClose={onClose}
     >
       <div className="space-y-2">
-        {/* Row 1: Label + Compact Icon Dropdown */}
+        {/* Row 1: Label + Visual Icon Picker Toggle */}
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -91,19 +94,53 @@ export const QuestionSheet: React.FC<QuestionSheetProps> = ({
             className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
           />
 
-          <select
+          <button
+            type="button"
+            data-icon-id="form_question_icon"
             aria-label="Question icon"
-            value={question.icon || 'Sparkles'}
-            onChange={(e) => patchQuestion({ icon: e.target.value })}
-            className="px-2 py-1.5 text-xs font-medium rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] shrink-0"
+            aria-expanded={iconPickerOpen}
+            onClick={() => setIconPickerOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] hover:border-[var(--color-accent)] shrink-0"
           >
-            {QUESTION_ICONS.map((ic) => (
-              <option key={ic} value={ic}>
-                {ic}
-              </option>
-            ))}
-          </select>
+            <CurrentIcon size={14} className="text-[var(--color-accent)]" />
+            <ChevronDown size={12} className="text-[var(--color-ink-soft)]" />
+          </button>
         </div>
+
+        {iconPickerOpen && (
+          <div
+            role="listbox"
+            aria-label="Choose question icon"
+            className="grid grid-cols-6 gap-1.5 p-2 rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] max-h-36 overflow-y-auto"
+          >
+            {QUESTION_ICON_OPTIONS.map((opt) => {
+              const IconComp = opt.Component
+              const selected = (question.icon || 'Sparkles') === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-icon-id="form_question_icon"
+                  role="option"
+                  aria-selected={selected}
+                  aria-label={opt.label}
+                  title={opt.label}
+                  onClick={() => {
+                    patchQuestion({ icon: opt.id })
+                    setIconPickerOpen(false)
+                  }}
+                  className={`flex flex-col items-center justify-center p-1.5 rounded-[var(--radius-s)] border transition-colors ${
+                    selected
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
+                      : 'bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-line)] hover:border-[var(--color-accent)]'
+                  }`}
+                >
+                  <IconComp size={15} />
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {/* Row 2: Compact ShowWhen */}
         <ShowWhenControl

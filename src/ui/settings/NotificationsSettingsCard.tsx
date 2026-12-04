@@ -13,6 +13,7 @@ import {
   reconcilePushSubscription,
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
+import { formatTimeByPreference } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
 import { ChapterRepository } from '../../data/repositories'
 
@@ -24,6 +25,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
   showToast,
 }) => {
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
+  const [timeFormat] = useSetting('timeFormat')
   const [pushSupported, setPushSupported] = useState(false)
   const [pushPermission, setPushPermission] = useState<NotificationPermission>('default')
   const [isPushSubscribed, setIsPushSubscribed] = useState(false)
@@ -146,12 +148,12 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         <span
           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
             !pushSupported
-              ? 'bg-zinc-100 text-zinc-600'
+              ? 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
               : pushPermission === 'denied'
-              ? 'bg-red-100 text-red-700'
+              ? 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
               : isPushSubscribed
-              ? 'bg-emerald-100 text-emerald-700'
-              : 'bg-zinc-100 text-zinc-600'
+              ? 'bg-[var(--color-success)]/15 text-[var(--color-success)]'
+              : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
           }`}
         >
           {!pushSupported
@@ -210,7 +212,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
           }`}
         >
           <span
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
               isPushSubscribed ? 'translate-x-5' : 'translate-x-0'
             }`}
           />
@@ -237,7 +239,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                     pushPrefs.dailyReminder ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
@@ -245,8 +247,10 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             </div>
 
             {pushPrefs.dailyReminder && (
-              <div className="flex items-center justify-between pl-2 border-l-2 border-[var(--color-line)]">
-                <span className="text-[11px] text-[var(--color-ink-soft)]">Reminder Time</span>
+              <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
+                <span className="text-[11px] text-[var(--color-ink-soft)]">
+                  Reminder Time ({formatTimeByPreference(pushPrefs.dailyReminderTime || '21:00', timeFormat)})
+                </span>
                 <input
                   type="time"
                   value={pushPrefs.dailyReminderTime || '21:00'}
@@ -263,7 +267,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
                 Monday Morning Insights
               </span>
               <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Weekly summary reminder on Mondays at 9:00 AM
+                Weekly summary reminder on Mondays at {formatTimeByPreference('09:00', timeFormat)}
               </span>
             </div>
             <button
@@ -274,7 +278,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                   pushPrefs.mondayInsights ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
@@ -298,7 +302,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                   pushPrefs.chapterEnding ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
@@ -331,7 +335,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                     pushPrefs.qotdReminder ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
@@ -339,8 +343,10 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             </div>
 
             {pushPrefs.qotdReminder && (
-              <div className="flex items-center justify-between pl-2 border-l-2 border-[var(--color-line)]">
-                <span className="text-[11px] text-[var(--color-ink-soft)]">QOTD Time</span>
+              <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
+                <span className="text-[11px] text-[var(--color-ink-soft)]">
+                  QOTD Time ({formatTimeByPreference(pushPrefs.qotdReminderTime || qotdReminderTime || '20:00', timeFormat)})
+                </span>
                 <input
                   type="time"
                   value={pushPrefs.qotdReminderTime || qotdReminderTime || '20:00'}

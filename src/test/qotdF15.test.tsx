@@ -216,6 +216,9 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       })
       await flushUi(80)
 
+      expect(container.textContent).toMatch(/Question of the day is ready\./i)
+      expect(container.textContent).toMatch(/Theme:/i)
+
       const answerBtn = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Answer'
       )
@@ -224,6 +227,11 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
         answerBtn?.click()
       })
       await flushUi()
+
+      const doneDisabled = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
+      ) as HTMLButtonElement | undefined
+      expect(doneDisabled?.disabled).toBe(true)
 
       const textarea = container.querySelector(
         'textarea[aria-label="Question of the day answer"]'
@@ -252,6 +260,7 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
 
       const saved = await db.qotdEntries.where('date').equals('2026-11-30').first()
       expect(saved?.answer).toBe('Spotted a kingfisher on my walk.')
+      expect(saved?.doneAt).toBeUndefined()
 
       // Re-roll persists incremented rerollCount cleanly
       const rerollBtn = container.querySelector(
@@ -264,6 +273,38 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
 
       const updated = await db.qotdEntries.where('date').equals('2026-11-30').first()
       expect(updated?.rerollCount).toBe(1)
+
+      // Closing with X keeps Home card visible
+      const closeBtn = container.querySelector(
+        'button[aria-label="Close Question of the Day"]'
+      ) as HTMLButtonElement
+      await act(async () => {
+        closeBtn.click()
+      })
+      await flushUi()
+      expect(container.querySelector('section[aria-label="Question of the Day"]')).not.toBeNull()
+
+      // Re-open via Continue and mark Done -> hides Home card until next logical day
+      const continueBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Continue'
+      )
+      await act(async () => {
+        continueBtn?.click()
+      })
+      await flushUi()
+
+      const doneBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
+      ) as HTMLButtonElement
+      expect(doneBtn.disabled).toBe(false)
+      await act(async () => {
+        doneBtn.click()
+      })
+      await flushUi(80)
+
+      const finalized = await db.qotdEntries.where('date').equals('2026-11-30').first()
+      expect(typeof finalized?.doneAt).toBe('number')
+      expect(container.querySelector('section[aria-label="Question of the Day"]')).toBeNull()
     } finally {
       await act(async () => {
         root.unmount()
@@ -312,6 +353,15 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       })
       await flushUi(80)
 
+      const openPopupBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Continue' || b.textContent?.trim() === 'Answer'
+      )
+      expect(openPopupBtn).toBeDefined()
+      await act(async () => {
+        openPopupBtn?.click()
+      })
+      await flushUi()
+
       const addBookBtn = Array.from(container.querySelectorAll('button')).find((b) =>
         /Add to book/i.test(b.getAttribute('aria-label') || b.textContent || '')
       ) as HTMLButtonElement | undefined
@@ -343,5 +393,5 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
     expect(stats.chaptersCount).toBe(3)
     const insights = await db.insights.filter((i) => !i.deletedAt).toArray()
     expect(insights.some((i) => i.kind === 'target')).toBe(true)
-  })
+  }, 30_000)
 })

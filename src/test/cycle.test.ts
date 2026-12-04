@@ -3,6 +3,9 @@ import {
   calculateCycleStats,
   calculateAdaptiveBaseline,
   isEarlyEnd,
+  isEarlyPeriodStart,
+  daysSinceLastPeriodEnd,
+  EARLY_PERIOD_THRESHOLD_DAYS,
   isForgottenEnd,
   getPhaseForCycleDay,
   getCycleBannerSummary,
@@ -403,5 +406,39 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
     expect(trends).toHaveLength(2)
     expect(trends[0].summaryLabel).toMatch(/Yes on 50% of logged period days \(1\/2\)/)
     expect(trends[1].summaryLabel).toMatch(/Avg 6\/10 across 2 period days/)
+  })
+
+  it('requires confirmation before starting a period fewer than 20 days after the last ended (E1)', () => {
+    expect(EARLY_PERIOD_THRESHOLD_DAYS).toBe(20)
+    const cycles: Cycle[] = [
+      {
+        id: 'c1',
+        startDate: '2026-10-25',
+        endDate: '2026-11-01',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+
+    // Day 19 after end -> early, prompt required
+    expect(daysSinceLastPeriodEnd(cycles, '2026-11-20')).toBe(19)
+    expect(isEarlyPeriodStart(cycles, '2026-11-20')).toEqual({
+      early: true,
+      daysSinceEnded: 19,
+    })
+
+    // Day 20 after end -> threshold reached, starts directly without prompt
+    expect(daysSinceLastPeriodEnd(cycles, '2026-11-21')).toBe(20)
+    expect(isEarlyPeriodStart(cycles, '2026-11-21')).toEqual({
+      early: false,
+      daysSinceEnded: 20,
+    })
+
+    // No completed periods -> not early
+    expect(daysSinceLastPeriodEnd([], '2026-11-20')).toBeNull()
+    expect(isEarlyPeriodStart([], '2026-11-20')).toEqual({
+      early: false,
+      daysSinceEnded: null,
+    })
   })
 })

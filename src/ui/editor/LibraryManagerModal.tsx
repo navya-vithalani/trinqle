@@ -3,6 +3,7 @@ import { X, Plus, Edit2, Trash2, GitMerge, BookOpen, Check } from 'lucide-react'
 import type { Library, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface LibraryManagerModalProps {
   isOpen: boolean
@@ -30,20 +31,29 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
 
   const [mergingSourceItem, setMergingSourceItem] = useState<Item | null>(null)
   const [mergeTargetItemId, setMergeTargetItemId] = useState<string>('')
+  useScrollLock(isOpen)
 
   const libRepo = useMemo(() => new LibraryRepository(), [])
 
   const loadLibraries = useCallback(async () => {
-    const libs = await libRepo.getLibraries()
-    setLibraries(libs)
-    setSelectedLibraryId((prev) => (prev || (libs.length > 0 ? libs[0].id : '')))
+    try {
+      const libs = await libRepo.getLibraries()
+      setLibraries(libs)
+      setSelectedLibraryId((prev) => (prev || (libs.length > 0 ? libs[0].id : '')))
+    } catch (err) {
+      console.error('Failed to load libraries:', err)
+    }
   }, [libRepo])
 
   const loadItems = useCallback(
     async (libId: string) => {
       if (!libId) return
-      const itms = await libRepo.getItems(libId)
-      setItems(itms)
+      try {
+        const itms = await libRepo.getItems(libId)
+        setItems(itms)
+      } catch (err) {
+        console.error('Failed to load library items:', err)
+      }
     },
     [libRepo]
   )
@@ -155,7 +165,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={handleCreateLibrary}
-                  className="py-1 px-3 rounded-full bg-[var(--color-accent)] text-white font-bold"
+                  className="py-1 px-3 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold"
                 >
                   Save
                 </button>
@@ -179,7 +189,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                     onClick={() => setSelectedLibraryId(lib.id)}
                     className={`py-1.5 px-3 rounded-full font-bold whitespace-nowrap transition-all ${
                       isSelected
-                        ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs'
                         : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)] hover:text-[var(--color-ink)]'
                     }`}
                   >
@@ -192,23 +202,23 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
 
           {/* Merge Dialog Overlay */}
           {mergingSourceItem && (
-            <div className="p-3.5 rounded-[var(--radius-m)] bg-purple-50 border-2 border-purple-200 text-purple-950 space-y-2.5 animate-in fade-in">
+            <div className="p-3.5 rounded-[var(--radius-m)] bg-[var(--color-accent3)]/10 border-2 border-[var(--color-accent3)]/35 text-[var(--color-ink)] space-y-2.5 animate-in fade-in">
               <div className="flex items-center space-x-2 font-bold text-xs">
-                <GitMerge size={16} className="text-purple-700" />
+                <GitMerge size={16} className="text-[var(--color-accent3)]" />
                 <span>Merge "{mergingSourceItem.name}"</span>
               </div>
-              <p className="text-[11px] text-purple-800">
+              <p className="text-[11px] text-[var(--color-ink-soft)]">
                 All historical logs and answer links referencing "{mergingSourceItem.name}" will be rewritten to the chosen target item.
               </p>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-purple-900 block">
+                <label className="text-[10px] font-bold text-[var(--color-ink)] block">
                   Select Target Item to Merge Into:
                 </label>
                 <select
                   value={mergeTargetItemId}
                   onChange={(e) => setMergeTargetItemId(e.target.value)}
-                  className="w-full p-2 rounded border border-purple-300 bg-white font-bold"
+                  className="w-full p-2 rounded border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] font-bold"
                 >
                   <option value="">-- Choose item --</option>
                   {items
@@ -225,7 +235,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMergingSourceItem(null)}
-                  className="py-1 px-3 rounded-full border border-purple-300 bg-white text-purple-900 font-semibold"
+                  className="py-1 px-3 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] font-semibold"
                 >
                   Cancel
                 </button>
@@ -233,7 +243,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                   type="button"
                   disabled={!mergeTargetItemId}
                   onClick={handleConfirmMerge}
-                  className="py-1 px-4 rounded-full bg-purple-700 text-white font-bold disabled:opacity-50"
+                  className="py-1 px-4 rounded-full bg-[var(--color-accent3)] text-[var(--color-on-accent,white)] font-bold disabled:opacity-50"
                 >
                   Execute Merge
                 </button>
@@ -257,7 +267,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                 type="button"
                 disabled={!newItemName.trim()}
                 onClick={handleCreateItem}
-                className="py-2 px-3.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold sticker-button flex items-center space-x-1 disabled:opacity-50 active:scale-95 shrink-0"
+                className="py-2 px-3.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold sticker-button flex items-center space-x-1 disabled:opacity-50 active:scale-95 shrink-0"
               >
                 <Plus size={14} />
                 <span>Add</span>
@@ -287,7 +297,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                           data-icon-id="form_add_section"
                           aria-label="Save item name"
                           onClick={() => handleRenameItem(item.id)}
-                          className="p-1 rounded bg-[var(--color-accent)] text-white"
+                          className="p-1 rounded bg-[var(--color-accent)] text-[var(--color-on-accent,white)]"
                         >
                           <Check size={14} />
                         </button>
@@ -318,7 +328,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                             setMergingSourceItem(item)
                             setMergeTargetItemId('')
                           }}
-                          className="p-1 text-[var(--color-ink-soft)] hover:text-purple-600 active:scale-90"
+                          className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-accent3)] active:scale-90"
                           title="Merge into another item..."
                         >
                           <GitMerge size={14} />
@@ -343,7 +353,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
                           data-icon-id="form_delete_item"
                           aria-label={`Retire ${item.name}`}
                           onClick={() => handleRetireItem(item.id)}
-                          className="p-1 text-[var(--color-ink-soft)] hover:text-rose-600 active:scale-90"
+                          className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] active:scale-90"
                           title="Retire item"
                         >
                           <Trash2 size={14} />
@@ -368,7 +378,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="py-1.5 px-5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95"
+            className="py-1.5 px-5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink)] font-bold text-xs active:scale-95"
           >
             Done
           </button>

@@ -31,7 +31,7 @@ import {
 } from './book'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
 import { type ChartDatasetInput } from './charts/compiler'
-import { getDayBoundaryMinutes, deriveSessions } from './sessions'
+import { buildTimeRangeColorMap, getDayBoundaryMinutes, deriveSessions } from './sessions'
 import {
   formatDateForUser,
   formatTimeByPreference,
@@ -265,15 +265,9 @@ export function buildChapterDailyEntries(params: {
     dayBoundaryMinutes,
   })
   const sessionsByDate = new Map<string, DailyEntryDayLineItem[]>()
-  const questionColorMap = new Map<string, number>()
-  let nextQuestionColor = 0
+  const partColorMap = buildTimeRangeColorMap(parts)
   for (const s of allSessions) {
-    const qKey = s.questionId || s.partId
-    let colorIndex = questionColorMap.get(qKey)
-    if (colorIndex === undefined) {
-      colorIndex = nextQuestionColor++
-      questionColorMap.set(qKey, colorIndex)
-    }
+    const colorIndex = partColorMap.get(s.partId) ?? 0
     const list = sessionsByDate.get(s.date) || []
     list.push({
       partId: s.partId,
@@ -506,6 +500,11 @@ export async function loadChapterExportPayload(
 
   const answerLinks = await dayRepo.getAnswerLinksInDateRange(chapter.startDate, endDate)
 
+  const dayBoundaryMinutes = getDayBoundaryMinutes(
+    settings.formWindowStart,
+    settings.formWindowEnd
+  )
+
   const chartDataset: ChartDatasetInput = {
     chapterStartDate: chapter.startDate,
     chapterEndDate: endDate,
@@ -517,7 +516,7 @@ export async function loadChapterExportPayload(
     parts,
     libraries: libraries as Library[],
     items,
-    dayBoundaryMinutes: getDayBoundaryMinutes(settings.formWindowEnd),
+    dayBoundaryMinutes,
     timeFormat: settings.timeFormat,
   }
 
@@ -540,6 +539,7 @@ export async function loadChapterExportPayload(
         picks,
         photos,
         dayIdentifiers: settings.dayIdentifiers,
+        dayBoundaryMinutes,
       })
 
   const photoDataUrls: Record<string, string> = {}
@@ -570,7 +570,7 @@ export async function loadChapterExportPayload(
     customStickers,
     timeFormat: settings.timeFormat,
     dateFormat: settings.dateFormat,
-    dayBoundaryMinutes: getDayBoundaryMinutes(settings.formWindowEnd),
+    dayBoundaryMinutes,
   })
 
   // Ensure rating faces and SVG stickers are self-contained data URLs for offline exports

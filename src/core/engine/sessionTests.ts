@@ -91,7 +91,12 @@ export function buildSessionInsightCandidates(params: {
     const multiSessionDays = Array.from(byDate.values()).filter((arr) => arr.length >= 2).length
     const isTrulyRepeating = Boolean(q?.repeats) && multiSessionDays >= 2
 
-    // Feed derived time-of-day series into outcomes so weekday/baseline tests see start/end/midpoint too
+    // Feed derived time-of-day series into outcomes using first / longest session per day (never averaged)
+    const longestForDay = (dayS: SessionRecord[]) =>
+      dayS
+        .slice()
+        .sort((a, b) => b.durationMinutes - a.durationMinutes || a.startMinutes - b.startMinutes)[0]
+
     const startSeries = dates.map((d) => {
       const dayS = byDate.get(d)
       if (!dayS || dayS.length === 0) return null
@@ -100,12 +105,12 @@ export function buildSessionInsightCandidates(params: {
     const endSeries = dates.map((d) => {
       const dayS = byDate.get(d)
       if (!dayS || dayS.length === 0) return null
-      return Math.max(...dayS.map((s) => s.endMinutes))
+      return longestForDay(dayS).endMinutes
     })
     const midSeries = dates.map((d) => {
       const dayS = byDate.get(d)
       if (!dayS || dayS.length === 0) return null
-      return dayS.reduce((acc, s) => acc + s.midpointMinutes, 0) / dayS.length
+      return longestForDay(dayS).midpointMinutes
     })
 
     const registerSeries = (key: string, label: string, values: (number | null)[], unit?: string) => {

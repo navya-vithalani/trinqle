@@ -10,6 +10,7 @@ import {
 import { formatDate } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import type { Chapter } from '../../data/types'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface EndDateModalProps {
   isOpen: boolean
@@ -29,6 +30,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(chapter.plannedEndDate)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  useScrollLock(isOpen)
 
   if (!isOpen) return null
 
@@ -80,7 +82,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
         </p>
 
         {!bounds.canExtend ? (
-          <div className="p-3 rounded-[var(--radius-m)] bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/35 text-[var(--color-warn)] text-xs">
             This chapter cannot be adjusted further because today + 3 days exceeds the {MAX_CHAPTER_DAYS}-day maximum ({formatDateForUser(bounds.maxDate)}).
           </div>
         ) : (
@@ -107,7 +109,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
         )}
 
         {error && (
-          <p className="text-xs text-rose-600 font-semibold">{error}</p>
+          <p className="text-xs text-[var(--color-danger)] font-semibold">{error}</p>
         )}
 
         <div className="flex items-center space-x-2 pt-2">
@@ -122,7 +124,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
             type="button"
             disabled={!isValid || saving}
             onClick={handleConfirm}
-            className="flex-1 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button disabled:opacity-50 active:scale-95"
+            className="flex-1 py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button disabled:opacity-50 active:scale-95"
           >
             {saving ? 'Saving...' : 'Update Date'}
           </button>

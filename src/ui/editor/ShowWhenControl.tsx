@@ -167,7 +167,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
           aria-label="Show when"
           value={kind}
           onChange={(e) => handleKindChange(e.target.value as ConditionKind)}
-          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]"
+          className="flex-1 min-w-0 max-w-full truncate px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-s)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)]"
         >
           <option value="always">Always</option>
           {anyParts.length > 0 && (
@@ -206,7 +206,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                 onChange({ partId, op: 'in', value: [] })
               }
             }}
-            className="w-full px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]"
+            className="w-full min-w-0 max-w-full truncate px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]"
           >
             {candidateParts.map((p) => (
               <option key={p.id} value={p.id}>
@@ -228,7 +228,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                       }
                       className={`flex-1 py-1 rounded-[var(--radius-s)] text-xs font-bold border ${
                         value?.value === boolVal
-                          ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                           : 'bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-line)]'
                       }`}
                     >
@@ -242,7 +242,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                   onChange={(e) =>
                     onChange({ partId: selectedRefPart.id, op: 'eq', value: e.target.value })
                   }
-                  className="w-full px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]"
+                  className="w-full min-w-0 max-w-full truncate px-2 py-1 text-xs rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)]"
                 >
                   <option value="">Choose library item...</option>
                   {refLibItems.map((it) => (
@@ -300,7 +300,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                           }}
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
                             active
-                              ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                               : 'bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-line)]'
                           }`}
                         >
@@ -348,7 +348,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                 onClick={() => toggleWeekday(wd.idx)}
                 className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                   active
-                    ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                     : 'bg-[var(--color-surface)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
                 }`}
               >
@@ -376,7 +376,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                 }
                 className={`flex-1 py-1 rounded-[var(--radius-s)] text-[11px] font-semibold border ${
                   (value?.chapterDay?.from || 'start') === dir
-                    ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                     : 'bg-[var(--color-surface)] text-[var(--color-ink)] border-[var(--color-line)]'
                 }`}
               >
@@ -390,7 +390,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                 key={n}
                 type="button"
                 onClick={() => removeChapterDayNum(n)}
-                className="px-2 py-0.5 rounded-full bg-[var(--color-accent)] text-white text-[11px] font-bold"
+                className="px-2 py-0.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold"
               >
                 {n} ×
               </button>
@@ -426,7 +426,7 @@ export const ShowWhenControl: React.FC<ShowWhenControlProps> = ({
                   onClick={() => toggleMonthDay(dNum)}
                   className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                     active
-                      ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                       : 'bg-[var(--color-surface)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
                   }`}
                 >

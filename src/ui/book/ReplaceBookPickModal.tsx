@@ -14,6 +14,7 @@ import {
   QotdRepository,
 } from '../../data/repositories'
 import type { BookPickType, SavedChartSpec } from '../../data/types'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 export interface ReplaceableBookItem {
   id: string
@@ -52,6 +53,7 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
   const [items, setItems] = useState<ReplaceableBookItem[]>([])
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
+  useScrollLock(isOpen)
 
   const max = BOOK_PICK_MAX[pickType]
   const loadExisting = useCallback(async () => {
@@ -195,11 +197,11 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
         role="alertdialog"
         aria-modal="true"
         aria-label={`${TYPE_TITLES[pickType]} limit reached (max ${max})`}
-        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-amber-500/60 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
+        className="w-full max-w-[440px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-warn)]/60 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] flex flex-col shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-warn)] flex items-center gap-1">
               <AlertCircle size={12} /> {TYPE_TITLES[pickType]} Limit ({items.length} / {max})
             </span>
             <h3 className="text-base font-extrabold text-[var(--color-ink)]">
@@ -253,7 +255,7 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRemove(item.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/12 text-rose-600 hover:bg-rose-500/20 text-[11px] font-bold shrink-0 transition-colors disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-danger)]/12 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/20 text-[11px] font-bold shrink-0 transition-colors disabled:opacity-40"
                 >
                   <Trash2 size={12} /> Remove
                 </button>
@@ -274,7 +276,7 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
             type="button"
             disabled={!hasRoom || busy}
             onClick={() => void handleConfirm()}
-            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
             <BookMarked size={13} />
             <span>{pickType === 'reflection' ? 'Add to reflections' : 'Add to book'}</span>

@@ -41,6 +41,7 @@ import { addDays, formatDate } from '../../core/logicalDay'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
 import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/settings'
 import { createSafetySnapshot } from '../../core/snapshots'
+import { useScrollLock } from '../hooks/useScrollLock'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -117,6 +118,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   onChapterClosed,
 }) => {
   const [step, setStep] = useState<CeremonyStep>('intro')
+  useScrollLock(isOpen)
   const [chapter, setChapter] = useState<Chapter>(initialChapter)
   const [days, setDays] = useState<Day[]>([])
   const [qotdEntries, setQotdEntries] = useState<QotdEntry[]>([])
@@ -197,99 +199,108 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
   const loadCeremonyState = useCallback(async () => {
     if (!isOpen) return
-    const chapterRepo = new ChapterRepository(sandboxDb)
-    const dayRepo = new DayRepository(sandboxDb)
-    const formRepo = new FormRepository(sandboxDb)
-    const libRepo = new LibraryRepository(sandboxDb)
-    const qotdRepo = new QotdRepository(sandboxDb)
-    const insightRepo = new InsightRepository(sandboxDb)
-    const pickRepo = new BookPickRepository(sandboxDb)
-    const chartRepo = new SavedChartRepository(sandboxDb)
+    try {
+      const chapterRepo = new ChapterRepository(sandboxDb)
+      const dayRepo = new DayRepository(sandboxDb)
+      const formRepo = new FormRepository(sandboxDb)
+      const libRepo = new LibraryRepository(sandboxDb)
+      const qotdRepo = new QotdRepository(sandboxDb)
+      const insightRepo = new InsightRepository(sandboxDb)
+      const pickRepo = new BookPickRepository(sandboxDb)
+      const chartRepo = new SavedChartRepository(sandboxDb)
 
-    const [
-      freshCh,
-      settings,
-      allDays,
-      allAnswers,
-      allLinks,
-      sections,
-      questions,
-      parts,
-      libraries,
-      items,
-      allQotd,
-      runs,
-      chPicks,
-      chPhotos,
-      allSavedCharts,
-    ] = await Promise.all([
-      chapterRepo.getChapterById(initialChapter.id),
-      loadAppSettings(sandboxDb),
-      dayRepo.getAllDays(),
-      dayRepo.getAllAnswers(),
-      formRepo.getAllAnswerLinks(),
-      formRepo.getSections(),
-      formRepo.getQuestions(),
-      formRepo.getParts(),
-      libRepo.getLibraries(),
-      libRepo.getAllItems(),
-      qotdRepo.getAll(),
-      insightRepo.getAllRuns(),
-      pickRepo.getByChapter(initialChapter.id),
-      chapterRepo.getChapterPhotos(initialChapter.id),
-      chartRepo.getAll(),
-    ])
+      const [
+        freshCh,
+        settings,
+        allDays,
+        allAnswers,
+        allLinks,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        allQotd,
+        runs,
+        chPicks,
+        chPhotos,
+        allSavedCharts,
+      ] = await Promise.all([
+        chapterRepo.getChapterById(initialChapter.id),
+        loadAppSettings(sandboxDb),
+        dayRepo.getAllDays(),
+        dayRepo.getAllAnswers(),
+        formRepo.getAllAnswerLinks(),
+        formRepo.getSections(),
+        formRepo.getQuestions(),
+        formRepo.getParts(),
+        libRepo.getLibraries(),
+        libRepo.getAllItems(),
+        qotdRepo.getAll(),
+        insightRepo.getAllRuns(),
+        pickRepo.getByChapter(initialChapter.id),
+        chapterRepo.getChapterPhotos(initialChapter.id),
+        chartRepo.getAll(),
+      ])
 
-    const current = freshCh || initialChapter
-    const endDate = current.endDate || current.plannedEndDate
-    const chDays = allDays.filter(
-      (d) => !d.deletedAt && d.date >= current.startDate && d.date <= endDate
-    )
-    const chQotd = allQotd.filter((q) => !q.deletedAt && q.date >= current.startDate && q.date <= endDate)
-    const latestRun = runs[0]
-    const chInsights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
+      const current = freshCh || initialChapter
+      const endDate = current.endDate || current.plannedEndDate
+      const chDays = allDays.filter(
+        (d) => !d.deletedAt && d.date >= current.startDate && d.date <= endDate
+      )
+      const chQotd = allQotd.filter((q) => !q.deletedAt && q.date >= current.startDate && q.date <= endDate)
+      const latestRun = runs[0]
+      const chInsights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
 
-    setChapter(current)
-    setUserName(settings.userName || '')
-    setDays(chDays)
-    setQotdEntries(chQotd)
-    setInsights(chInsights)
-    setSavedCharts(allSavedCharts)
-    setPicks(chPicks)
-    setReflections(current.reflections?.blocks || [])
-    setPhotosCount(chPhotos.filter((p) => !p.deletedAt && !p.isCover).length)
-    setHasFinalNight(chDays.some((d) => d.date === current.plannedEndDate))
-    setChartDataset({
-      chapterStartDate: current.startDate,
-      chapterEndDate: endDate,
-      days: allDays,
-      answers: allAnswers,
-      answerLinks: allLinks,
-      sections,
-      questions,
-      parts,
-      libraries,
-      items,
-      dayBoundaryMinutes: getDayBoundaryMinutes(settings.formWindowStart, settings.formWindowEnd),
-      timeFormat: settings.timeFormat,
-    })
+      setChapter(current)
+      setUserName(settings.userName || '')
+      setDays(chDays)
+      setQotdEntries(chQotd)
+      setInsights(chInsights)
+      setSavedCharts(allSavedCharts)
+      setPicks(chPicks)
+      setReflections(current.reflections?.blocks || [])
+      setPhotosCount(chPhotos.filter((p) => !p.deletedAt && !p.isCover).length)
+      setHasFinalNight(chDays.some((d) => d.date === current.plannedEndDate))
+      const dayBoundaryMinutes = getDayBoundaryMinutes(
+        settings.formWindowStart,
+        settings.formWindowEnd
+      )
+      setChartDataset({
+        chapterStartDate: current.startDate,
+        chapterEndDate: endDate,
+        days: allDays,
+        answers: allAnswers,
+        answerLinks: allLinks,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        dayBoundaryMinutes,
+        timeFormat: settings.timeFormat,
+      })
 
-    const book = assembleBookFromLive({
-      chapter: current,
-      days: chDays,
-      answers: allAnswers,
-      sections,
-      questions,
-      parts,
-      libraries,
-      items,
-      qotdEntries: chQotd,
-      insights: chInsights,
-      picks: chPicks,
-      photos: chPhotos,
-      dayIdentifiers: settings.dayIdentifiers,
-    })
-    setAssembledBook(book)
+      const book = assembleBookFromLive({
+        chapter: current,
+        days: chDays,
+        answers: allAnswers,
+        sections,
+        questions,
+        parts,
+        libraries,
+        items,
+        qotdEntries: chQotd,
+        insights: chInsights,
+        picks: chPicks,
+        photos: chPhotos,
+        dayIdentifiers: settings.dayIdentifiers,
+        dayBoundaryMinutes,
+      })
+      setAssembledBook(book)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load chapter ceremony data.')
+    }
   }, [initialChapter, isOpen, sandboxDb])
 
   useEffect(() => {
@@ -427,36 +438,41 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   }
 
   const handleApplyEmptySlotChoices = async () => {
-    const chPhotos = await new ChapterRepository(sandboxDb).getChapterPhotos(chapter.id)
-    const auto = computeAutofillBookPicks({
-      chapterId: chapter.id,
-      days,
-      qotdEntries,
-      insights,
-      savedCharts,
-      photos: chPhotos,
-    })
+    setErrorMsg(null)
+    try {
+      const chPhotos = await new ChapterRepository(sandboxDb).getChapterPhotos(chapter.id)
+      const auto = computeAutofillBookPicks({
+        chapterId: chapter.id,
+        days,
+        qotdEntries,
+        insights,
+        savedCharts,
+        photos: chPhotos,
+      })
 
-    for (const item of emptyCandidateSections) {
-      if (emptyChoices[item.key] !== 'autofill') continue
-      const pickType = PICK_SECTION_TO_TYPE[item.key]
-      const refs: Array<string | SavedChartSpec> =
-        item.key === 'highlights'
-          ? auto.highlightDates
-          : item.key === 'qotd'
-            ? auto.qotdIds
-            : item.key === 'insights'
-              ? auto.insightIds
-              : item.key === 'charts'
-                ? auto.charts
-                : auto.photoIds
-      for (const ref of refs) {
-        await toggleBookPick({ chapterId: chapter.id, type: pickType, ref, db: sandboxDb })
+      for (const item of emptyCandidateSections) {
+        if (emptyChoices[item.key] !== 'autofill') continue
+        const pickType = PICK_SECTION_TO_TYPE[item.key]
+        const refs: Array<string | SavedChartSpec> =
+          item.key === 'highlights'
+            ? auto.highlightDates
+            : item.key === 'qotd'
+              ? auto.qotdIds
+              : item.key === 'insights'
+                ? auto.insightIds
+                : item.key === 'charts'
+                  ? auto.charts
+                  : auto.photoIds
+        for (const ref of refs) {
+          await toggleBookPick({ chapterId: chapter.id, type: pickType, ref, db: sandboxDb })
+        }
       }
+      await loadCeremonyState()
+      setSpreadIndex(0)
+      setStep('read_through')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to apply page selections.')
     }
-    await loadCeremonyState()
-    setSpreadIndex(0)
-    setStep('read_through')
   }
 
   const goSpread = (nextIdx: number) => {
@@ -636,13 +652,13 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
     >
       {/* Persistent Non-Skippable Ceremony Header (or exitable in Dev Sandbox) */}
       {sandboxMode && (
-        <div className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-1.5 bg-[var(--color-accent2)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
           <span>Sandbox Demo Mode · Changes stay inside this temporary preview only</span>
           {onSandboxClose && (
             <button
               type="button"
               onClick={onSandboxClose}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-extrabold shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--color-surface)]/25 hover:bg-[var(--color-surface)]/35 text-[10px] font-extrabold shrink-0"
             >
               <X size={11} />
               <span>Exit Sandbox</span>
@@ -712,9 +728,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
               </div>
 
               {overLimitTypes.length > 0 && (
-                <div className="p-3.5 rounded-2xl border-2 border-amber-400 bg-amber-50 text-amber-900 space-y-2.5">
+                <div className="p-3.5 rounded-2xl border-2 border-[var(--color-warn)] bg-[var(--color-warn)]/12 text-[var(--color-ink)] space-y-2.5">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                    <ShieldAlert size={14} />
+                    <ShieldAlert size={14} className="text-[var(--color-warn)]" />
                     <span>Trim picks down to the book limits before continuing</span>
                   </div>
                   {overLimitTypes.map((entry) => (
@@ -735,10 +751,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                                   )
                                   await loadCeremonyState()
                                 }}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-amber-300 text-[10px] font-semibold"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-warn)]/50 text-[10px] font-semibold"
                               >
                                 <span className="truncate max-w-[120px]">{block.title}</span>
-                                <Trash2 size={10} className="text-rose-600" />
+                                <Trash2 size={10} className="text-[var(--color-danger)]" />
                               </button>
                             ))
                           : activePicks
@@ -751,14 +767,14 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                                     await new BookPickRepository(sandboxDb).removePick(pick.id)
                                     await loadCeremonyState()
                                   }}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-amber-300 text-[10px] font-semibold"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-warn)]/50 text-[10px] font-semibold"
                                 >
                                   <span className="truncate max-w-[120px]">
                                     {typeof pick.ref === 'string'
                                       ? pick.ref
                                       : getChartSpecDisplayTitle(pick.ref)}
                                   </span>
-                                  <Trash2 size={10} className="text-rose-600" />
+                                  <Trash2 size={10} className="text-[var(--color-danger)]" />
                                 </button>
                               ))}
                       </div>
@@ -771,7 +787,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 type="button"
                 disabled={overLimitTypes.length > 0}
                 onClick={handleAdvanceFromIntro}
-                className="w-full py-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
+                className="w-full py-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
                 <span>Begin Ceremony</span>
                 <ArrowRight size={14} />
@@ -802,7 +818,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-full ${
                           emptyChoices[item.key] === 'leave'
-                            ? 'bg-[var(--color-ink)] text-white'
+                            ? 'bg-[var(--color-ink)] text-[var(--color-on-ink,white)]'
                             : 'text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -815,7 +831,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${
                           emptyChoices[item.key] === 'autofill'
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -829,7 +845,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
               <button
                 type="button"
                 onClick={() => void handleApplyEmptySlotChoices()}
-                className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5"
               >
                 <span>Open Storybook Read-Through</span>
                 <ArrowRight size={14} />
@@ -858,7 +874,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                       aria-pressed={readViewMode === 'web'}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-colors ${
                         readViewMode === 'web'
-                          ? 'bg-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'text-[var(--color-ink-soft)]'
                       }`}
                     >
@@ -874,7 +890,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                       aria-pressed={readViewMode === 'print'}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-colors ${
                         readViewMode === 'print'
-                          ? 'bg-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'text-[var(--color-ink-soft)]'
                       }`}
                     >
@@ -985,7 +1001,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   <button
                     type="button"
                     onClick={() => goSpread(spreadIndex + 1)}
-                    className="px-5 py-2 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center gap-1"
+                    className="px-5 py-2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1"
                   >
                     <span>Next</span>
                     <ChevronRight size={14} />
@@ -994,7 +1010,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   <button
                     type="button"
                     onClick={() => setStep('closing_quote')}
-                    className="px-5 py-2 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center gap-1"
+                    className="px-5 py-2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1"
                   >
                     <span>Write Closing Line</span>
                     <ArrowRight size={14} />
@@ -1043,7 +1059,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 </p>
               </div>
 
-              {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
+              {errorMsg && <p className="text-xs font-bold text-[var(--color-danger)]">{errorMsg}</p>}
 
               <div className="flex gap-2">
                 <button
@@ -1057,7 +1073,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   type="button"
                   disabled={isFreezing}
                   onClick={() => void handleFreezeChapter()}
-                  className="flex-1 py-2.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <BookMarked size={14} />
                   <span>{isFreezing ? 'Freezing...' : 'Freeze Chapter'}</span>
@@ -1070,7 +1086,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
             <div className="sticker-card p-5 space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-extrabold flex items-center gap-1.5">
-                  <Check size={16} className="text-emerald-600" />
+                  <Check size={16} className="text-[var(--color-accent2)]" />
                   <span>Chapter Frozen &amp; Preserved</span>
                 </h2>
                 <p className="text-xs text-[var(--color-ink-soft)]">
@@ -1079,11 +1095,11 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
               </div>
 
               {exportMessage && (
-                <p className="text-xs font-semibold text-emerald-700">{exportMessage}</p>
+                <p className="text-xs font-semibold text-[var(--color-accent2)]">{exportMessage}</p>
               )}
 
               {sandboxMode ? (
-                <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-400/40 text-xs text-[var(--color-ink-soft)]">
+                <div className="p-3 rounded-xl bg-[var(--color-accent2)]/10 border border-[var(--color-accent2)]/40 text-xs text-[var(--color-ink-soft)]">
                   Sandbox demo froze cleanly inside the temporary database. Continue below to preview opening the next chapter.
                 </div>
               ) : (
@@ -1116,7 +1132,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   setErrorMsg(null)
                   setStep('next_chapter')
                 }}
-                className="w-full py-2.5 rounded-full bg-[var(--color-ink)] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 rounded-full bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-bold flex items-center justify-center gap-1.5"
               >
                 <span>Start Next Chapter</span>
                 <ArrowRight size={14} />
@@ -1201,13 +1217,13 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 />
               </div>
 
-              {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
+              {errorMsg && <p className="text-xs font-bold text-[var(--color-danger)]">{errorMsg}</p>}
 
               <button
                 type="button"
                 disabled={isStartingNext}
                 onClick={() => void handleStartNextChapter()}
-                className="w-full py-2.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold disabled:opacity-50"
+                className="w-full py-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-50"
               >
                 {isStartingNext ? 'Starting chapter...' : 'Start Chapter'}
               </button>

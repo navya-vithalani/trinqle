@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { FileText, Sliders, Eye, X, ChevronRight } from 'lucide-react'
 import type { Day } from '../../data/types'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ProfileFormCardProps {
   openChapterDays: Day[]
@@ -15,6 +16,7 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
   onInspectDate,
 }) => {
   const [isBrowseModalOpen, setIsBrowseModalOpen] = useState(false)
+  useScrollLock(isBrowseModalOpen)
 
   return (
     <>
@@ -122,7 +124,7 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
             <button
               type="button"
               onClick={() => setIsBrowseModalOpen(false)}
-              className="w-full py-2 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs active:scale-95"
+              className="w-full py-2 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink,white)] font-bold text-xs active:scale-95"
             >
               Done
             </button>

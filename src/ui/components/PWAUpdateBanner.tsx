@@ -33,15 +33,15 @@ export const PWAUpdateBanner: React.FC = () => {
   if (!needRefresh) return null
 
   return (
-    <div className="sticky top-0 z-50 bg-[var(--color-accent)] text-white px-4 py-2.5 flex items-center justify-between shadow-md text-xs font-semibold animate-bounce-in">
+    <div className="sticky top-0 z-50 bg-[var(--color-accent)] text-[var(--color-on-accent,white)] px-4 py-2.5 flex items-center justify-between shadow-md text-xs font-semibold animate-bounce-in">
       <div className="flex items-center space-x-2">
-        <Sparkles size={16} className="animate-spin text-white" />
+        <Sparkles size={16} className="animate-spin" />
         <span>New deployment available!</span>
       </div>
       <button
         type="button"
         onClick={() => updateFunction && updateFunction()}
-        className="flex items-center space-x-1.5 px-3 py-1 bg-white text-[var(--color-ink)] rounded-full text-[11px] font-bold active:scale-95 shadow-xs"
+        className="flex items-center space-x-1.5 px-3 py-1 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-full text-[11px] font-bold active:scale-95 shadow-xs"
       >
         <RefreshCw size={12} className="text-[var(--color-accent)]" />
         <span>Reload app</span>

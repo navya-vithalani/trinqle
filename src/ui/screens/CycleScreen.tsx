@@ -17,8 +17,10 @@ import {
   getCycleBannerSummary,
   getPhaseForCycleDay,
   isEarlyEnd,
+  isEarlyPeriodStart,
   type CycleRowSummary,
 } from '../../core/cycle'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
 import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
 import { logicalDate } from '../../core/logicalDay'
@@ -69,6 +71,8 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   const [selectedPatternPartId, setSelectedPatternPartId] = useState<string>('')
   const [detailRow, setDetailRow] = useState<CycleRowSummary | null>(null)
   const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false)
+  const [confirmEarlyStartDays, setConfirmEarlyStartDays] = useState<number | null>(null)
+  useScrollLock(confirmEarlyStartDays !== null)
   const [isEditCurrentCycleOpen, setIsEditCurrentCycleOpen] = useState(false)
   const [editedStartDate, setEditedStartDate] = useState('')
   const [editedEndDate, setEditedEndDate] = useState('')
@@ -191,8 +195,17 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     [rows, answers, questions, parts, items]
   )
 
-  const handleQuickStart = async () => {
+  const earlyStartCheck = !summary.activeCycle
+    ? isEarlyPeriodStart(cycles, todayLogicalDate)
+    : { early: false, daysSinceEnded: null }
+
+  const handleQuickStart = async (force = false) => {
+    if (!force && earlyStartCheck.early && earlyStartCheck.daysSinceEnded !== null) {
+      setConfirmEarlyStartDays(earlyStartCheck.daysSinceEnded)
+      return
+    }
     await cycleRepo.startCycle(todayLogicalDate)
+    setConfirmEarlyStartDays(null)
     await loadData()
     await onChanged()
     showToast('Period started today')
@@ -324,8 +337,12 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           {!summary.activeCycle ? (
             <button
               type="button"
-              onClick={() => void handleQuickStart()}
-              className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition-colors"
+              onClick={() => void handleQuickStart(false)}
+              className={
+                earlyStartCheck.early
+                  ? 'px-2.5 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] text-xs font-medium transition-colors'
+                  : 'px-3 py-1.5 rounded-lg bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-accent,white)] text-xs font-bold transition-opacity'
+              }
             >
               Start period
             </button>
@@ -362,7 +379,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           </div>
         )}
         {confirmEarlyEnd && summary.activeCycle && (
-          <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-rose-500/40 flex items-center justify-between gap-3 text-xs">
+          <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-[var(--color-danger)]/40 flex items-center justify-between gap-3 text-xs">
             <span>This period is under 3 days. End period today anyway?</span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -375,7 +392,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               <button
                 type="button"
                 onClick={() => void handleQuickEnd(true)}
-                className="px-2.5 py-1 rounded bg-rose-500 text-white font-semibold"
+                className="px-2.5 py-1 rounded bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
               >
                 End today
               </button>
@@ -522,7 +539,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
         <section className="p-4 sm:p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-3 overflow-hidden">
           <div>
             <h2 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
-              <Droplets size={15} className="text-rose-500 shrink-0" />
+              <Droplets size={15} className="text-[var(--color-danger)] shrink-0" />
               <span>During period trends</span>
             </h2>
             <p className="text-xs text-[var(--color-muted)]">
@@ -566,7 +583,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                         >
                           <div className="w-full h-10 flex items-end justify-center bg-[var(--color-surface)] rounded-md border border-[var(--color-line)] p-0.5">
                             <div
-                              className="w-3.5 rounded-t-xs bg-rose-500/70"
+                              className="w-3.5 rounded-t-xs bg-[var(--color-danger)]/75"
                               style={{ height: `${Math.max(4, (pt.avgValue / 10) * 32)}px` }}
                             />
                           </div>
@@ -583,7 +600,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                       {tr.topItems.map((it) => (
                         <span
                           key={it.name}
-                          className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 font-semibold"
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-danger)]/12 text-[var(--color-danger)] font-semibold"
                         >
                           {it.name} · {it.count}d
                         </span>
@@ -713,6 +730,43 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
         onClose={() => setDetailRow(null)}
         onDeleteCycle={(id) => void handleDeleteCycle(id)}
       />
+
+      {confirmEarlyStartDays !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Start a new period?"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmEarlyStartDays(null)
+          }}
+        >
+          <div className="w-full max-w-xs bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] p-4 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Start a new period?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              Your last period ended {confirmEarlyStartDays}{' '}
+              {confirmEarlyStartDays === 1 ? 'day' : 'days'} ago, which is earlier than usual. Start
+              a new period anyway?
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmEarlyStartDays(null)}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleQuickStart(true)}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+              >
+                Start period
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

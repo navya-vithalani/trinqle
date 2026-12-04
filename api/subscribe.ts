@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { subscriptionStore } from './kv.js'
 import {
+  enforceRateLimit,
   generateManageToken,
   hashManageToken,
   readJsonBody,
@@ -23,6 +24,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   }
 
   try {
+    if (!(await enforceRateLimit(req, res, 'subscribe', 30, 60))) return
     const bodyData = await readJsonBody(req)
     const rawSub = bodyData.subscription as Record<string, unknown> | undefined
 

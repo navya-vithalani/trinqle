@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Settings, User } from 'lucide-react'
 import { DEFAULT_THEME_ID, themeRegistry, applyThemeById } from '../../themes/registry'
 import { CHARACTERS } from '../../characters/registry'
@@ -71,12 +71,35 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     loadProfileData()
   }, [loadProfileData])
 
-  const handleSaveUserName = async (name: string) => {
+  const saveNameTimerRef = useRef<number | null>(null)
+
+  const persistUserName = useCallback(
+    async (name: string) => {
+      const settingsRepo = new SettingsRepository()
+      await settingsRepo.setSetting('user_name', name.trim())
+      onSettingsChanged?.()
+    },
+    [onSettingsChanged]
+  )
+
+  const handleSaveUserName = (name: string) => {
     setUserName(name)
-    const settingsRepo = new SettingsRepository()
-    await settingsRepo.setSetting('user_name', name.trim())
-    onSettingsChanged?.()
+    if (saveNameTimerRef.current !== null) {
+      window.clearTimeout(saveNameTimerRef.current)
+    }
+    saveNameTimerRef.current = window.setTimeout(() => {
+      saveNameTimerRef.current = null
+      void persistUserName(name)
+    }, 350)
   }
+
+  useEffect(() => {
+    return () => {
+      if (saveNameTimerRef.current !== null) {
+        window.clearTimeout(saveNameTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleThemeChange = async (themeId: string) => {
     setSelectedThemeId(themeId)
@@ -87,22 +110,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   }
 
   const handleCharacterChange = async (charId: string) => {
+    const char = CHARACTERS.find((c) => c.id === charId)
     setSelectedCharacterId(charId)
     await saveAppSetting('characterId', charId)
+    await saveAppSetting('characterName', char?.name || 'Piqsie')
     const chapterRepo = new ChapterRepository()
     const openChapter = await chapterRepo.getOpenChapter()
     if (openChapter) {
       await chapterRepo.updateChapter({ ...openChapter, characterId: charId })
     }
     onSettingsChanged?.()
-    const char = CHARACTERS.find((c) => c.id === charId)
     showToast(`Selected character: ${char?.name || charId}`)
   }
 
   return (
     <div className="space-y-4 pb-20">
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-white text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-on-ink)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
           {toastMessage}
         </div>
       )}
@@ -137,6 +161,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             placeholder="Add your name..."
             value={userName}
             onChange={(e) => handleSaveUserName(e.target.value)}
+            onBlur={() => {
+              if (saveNameTimerRef.current !== null) {
+                window.clearTimeout(saveNameTimerRef.current)
+                saveNameTimerRef.current = null
+                void persistUserName(userName)
+              }
+            }}
             className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] font-semibold text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
           />
         </div>

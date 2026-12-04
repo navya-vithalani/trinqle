@@ -1,5 +1,6 @@
 import React from 'react'
 import { BookMarked } from 'lucide-react'
+import { formatTimeByPreference } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
 import { ChapterRepository } from '../../data/repositories'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
@@ -16,6 +17,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
   const [ceremonyTime, setCeremonyTime] = useSetting('ceremonyTime')
   const [ceremonyReminder, setCeremonyReminder] = useSetting('ceremonyReminder')
   const [formWindowEnd] = useSetting('formWindowEnd')
+  const [timeFormat] = useSetting('timeFormat')
 
   const syncPush = async (nextTime: string, nextReminder: boolean) => {
     const active = await new ChapterRepository().getOpenChapter().catch(() => undefined)
@@ -38,7 +40,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Closing Ceremony Time
+            Closing Ceremony Time ({formatTimeByPreference(ceremonyTime, timeFormat)})
           </span>
           <span className="text-[10px] text-[var(--color-ink-soft)] block leading-snug">
             Locks for ceremony after this hour on the logical day after your chapter&apos;s end date.
@@ -85,7 +87,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
           }`}
         >
           <span
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
               ceremonyReminder ? 'translate-x-5' : 'translate-x-0'
             }`}
           />

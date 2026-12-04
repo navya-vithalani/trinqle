@@ -4,10 +4,10 @@ import type { TimeRangeValue } from '../../data/types'
 import { formatTimeByPreference } from '../../core/settings'
 import {
   timeToMinutes,
-  formatTime12h,
   calculateTimeRangeDuration,
   formatMinutesToHours,
 } from '../../core/timeRange'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface TimeRangeWidgetProps {
   label: string
@@ -58,6 +58,7 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
   onConfirm,
   onClose,
 }) => {
+  useScrollLock(isOpen)
   const [start, setStart] = useState(initialStart)
   const [end, setEnd] = useState(initialEnd)
   const [startOffset, setStartOffset] = useState(initialOffset) // 0 or -1
@@ -297,11 +298,17 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
               viewBox="0 0 140 140"
               className="w-32 h-32 touch-none cursor-pointer drop-shadow-sm select-none"
               onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId)
                 prevAngleRef.current.start = null
                 handleStartPointer(e)
               }}
               onPointerMove={(e) => {
-                if (e.buttons > 0) handleStartPointer(e)
+                if (e.buttons > 0 || e.pointerType === 'touch') handleStartPointer(e)
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId)
+                }
               }}
             >
               <circle
@@ -356,11 +363,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   startPhase === 'prev_pm'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                Prev PM
+                {timeFormat === '24h' ? 'Prev 12–23' : 'Prev PM'}
               </button>
               <button
                 type="button"
@@ -373,11 +380,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   startPhase === 'today_am'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                AM
+                {timeFormat === '24h' ? '00–11' : 'AM'}
               </button>
               <button
                 type="button"
@@ -390,11 +397,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   startPhase === 'today_pm'
-                    ? 'bg-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                PM
+                {timeFormat === '24h' ? '12–23' : 'PM'}
               </button>
             </div>
           </div>
@@ -409,11 +416,17 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
               viewBox="0 0 140 140"
               className="w-32 h-32 touch-none cursor-pointer drop-shadow-sm select-none"
               onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId)
                 prevAngleRef.current.end = null
                 handleEndPointer(e)
               }}
               onPointerMove={(e) => {
-                if (e.buttons > 0) handleEndPointer(e)
+                if (e.buttons > 0 || e.pointerType === 'touch') handleEndPointer(e)
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId)
+                }
               }}
             >
               <circle
@@ -465,11 +478,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   endPhase === 'today_am'
-                    ? 'bg-[var(--color-accent2)] text-white'
+                    ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                AM
+                {timeFormat === '24h' ? '00–11' : 'AM'}
               </button>
               <button
                 type="button"
@@ -481,11 +494,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   endPhase === 'today_pm'
-                    ? 'bg-[var(--color-accent2)] text-white'
+                    ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                PM
+                {timeFormat === '24h' ? '12–23' : 'PM'}
               </button>
               <button
                 type="button"
@@ -497,11 +510,11 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
                 }}
                 className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                   endPhase === 'next_am'
-                    ? 'bg-[var(--color-accent2)] text-white'
+                    ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
                 }`}
               >
-                Next AM
+                {timeFormat === '24h' ? 'Next 00–11' : 'Next AM'}
               </button>
             </div>
           </div>
@@ -522,7 +535,7 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
               onConfirm(start, end, startOffset)
               onClose()
             }}
-            className="py-2 px-6 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center space-x-1.5 active:scale-95"
+            className="py-2 px-6 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center space-x-1.5 active:scale-95"
           >
             <Check size={14} />
             <span>OK</span>
@@ -635,7 +648,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Time range: ${formatTime12h(start)} to ${formatTime12h(end)}. Click to change.`}
+          aria-label={`Time range: ${formatTimeByPreference(start, timeFormat)} to ${formatTimeByPreference(end, timeFormat)}. Click to change.`}
           onClick={() => !disabled && setIsModalOpen(true)}
           className="flex-1 min-h-[7rem] flex items-center gap-2 p-2 rounded-[var(--radius-s)] bg-[var(--color-surface)] border border-[var(--color-line)] hover:border-[var(--color-accent)]/60 transition-all active:scale-[0.98] text-left"
         >

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react'
+import React, { useMemo, useState, useCallback, useEffect } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -13,9 +13,10 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { Plus, Check, X, GripVertical } from 'lucide-react'
+import { Plus, Check, X, GripVertical, Undo2, Redo2 } from 'lucide-react'
 import { formatDateForUser } from '../../core/settings'
 import type { Part } from '../../data/types'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { useFormEditorDraft } from './useFormEditorDraft'
 import { SectionTabBar } from './SectionTabBar'
 import { EditorQuestionBox } from './EditorQuestionBox'
@@ -28,18 +29,45 @@ import { LibraryManagerModal } from './LibraryManagerModal'
 interface FormEditorScreenProps {
   isOpen: boolean
   onClose: () => void
+  onSaved?: () => void
 }
 
 export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
   isOpen,
   onClose,
+  onSaved,
 }) => {
-  const editor = useFormEditorDraft(isOpen, onClose)
+  const editor = useFormEditorDraft(isOpen, onClose, onSaved)
+  useScrollLock(isOpen)
   const [libraryManagerOpen, setLibraryManagerOpen] = useState(false)
   const [activeDragInfo, setActiveDragInfo] = useState<{
     type: 'section-tab' | 'question' | 'part'
     label: string
   } | null>(null)
+
+  const { canUndo, canRedo, undo, redo } = editor
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        if (canUndo) {
+          e.preventDefault()
+          undo()
+        }
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        if (canRedo) {
+          e.preventDefault()
+          redo()
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, canUndo, canRedo, undo, redo])
 
   // Separate MouseSensor (distance threshold) & TouchSensor (hold threshold) so taps fire clicks cleanly
   const sensors = useSensors(
@@ -182,14 +210,38 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
             </p>
           </div>
 
-          <FormImportExportControls
-            effectiveDate={editor.effectiveDate}
-            onNotice={editor.setNotice}
-            onImported={(msg) => {
-              editor.setNotice(msg)
-              editor.loadDraftFromDb()
-            }}
-          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-icon-id="form_undo"
+              onClick={editor.undo}
+              disabled={!editor.canUndo}
+              aria-label="Undo"
+              title="Undo"
+              className="p-1.5 rounded-[var(--radius-s)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35 active:scale-95"
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              type="button"
+              data-icon-id="form_redo"
+              onClick={editor.redo}
+              disabled={!editor.canRedo}
+              aria-label="Redo"
+              title="Redo"
+              className="p-1.5 rounded-[var(--radius-s)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35 active:scale-95"
+            >
+              <Redo2 size={14} />
+            </button>
+            <FormImportExportControls
+              effectiveDate={editor.effectiveDate}
+              onNotice={editor.setNotice}
+              onImported={(msg) => {
+                editor.setNotice(msg)
+                editor.loadDraftFromDb()
+              }}
+            />
+          </div>
         </header>
 
         {/* Inline Notice Banner */}
@@ -292,7 +344,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
 
           <DragOverlay>
             {activeDragInfo && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold shadow-lg opacity-95 pointer-events-none">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shadow-lg opacity-95 pointer-events-none">
                 <GripVertical size={13} />
                 <span className="truncate max-w-[200px]">{activeDragInfo.label}</span>
               </div>
@@ -315,7 +367,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
             onClick={editor.handleRequestSave}
             className={`flex-1 py-2.5 rounded-[var(--radius-pill)] text-xs font-bold flex items-center justify-center gap-1 active:scale-95 ${
               editor.diff.hasChanges
-                ? 'bg-[var(--color-accent)] text-white sticker-button'
+                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] sticker-button'
                 : 'bg-[var(--color-line)] text-[var(--color-ink-soft)]'
             }`}
           >
@@ -337,6 +389,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
           cycleModuleEnabled={editor.cycleModuleEnabled}
           trackingExtrasEnabled={editor.trackingExtrasEnabled}
           onOpenLibraryManager={() => setLibraryManagerOpen(true)}
+          onCreateLibrary={editor.createLibrary}
           onChange={editor.updatePartLive}
           onDelete={editor.deletePartFromDraft}
           onClose={() => editor.setEditingPartId(null)}
@@ -390,7 +443,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
                 <button
                   type="button"
                   onClick={editor.confirmMakeSubQuestion}
-                  className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold"
+                  className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                 >
                   Make sub-question
                 </button>

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { Droplets, HelpCircle } from 'lucide-react'
 import { useSetting } from '../hooks/useSetting'
+import { formatTimeByPreference } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { listQotdThemes } from '../../core/qotd'
 import {
   getCurrentPushSubscription,
@@ -23,7 +25,9 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
   const [cycleDisclaimerSeen, setCycleDisclaimerSeen] = useSetting('cycleDisclaimerSeen')
   const [qotdThemes, setQotdThemes] = useSetting('qotdThemes')
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
+  const [timeFormat] = useSetting('timeFormat')
   const [showDisclaimerModal, setShowDisclaimerModal] = useState(false)
+  useScrollLock(showDisclaimerModal)
 
   const availableThemes = useMemo(() => listQotdThemes(), [])
   const activeValidThemes = useMemo(() => {
@@ -107,7 +111,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                 modules.cycle ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -140,7 +144,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition ${
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                   cyclePredictions ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
@@ -184,7 +188,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
                   onSettingsChanged?.()
                   showToast('Cycle tracking enabled')
                 }}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold shadow-xs"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shadow-xs"
               >
                 I understand
               </button>
@@ -226,7 +230,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                 modules.qotd ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -256,7 +260,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
                   aria-pressed={activeValidThemes.length === 0}
                   className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors ${
                     activeValidThemes.length === 0
-                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                       : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
                   }`}
                 >
@@ -272,7 +276,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
                       aria-pressed={isPicked}
                       className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors ${
                         isPicked
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                       }`}
                     >
@@ -286,7 +290,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="text-[11px] font-bold text-[var(--color-ink)] block">
-                  QOTD reminder time
+                  QOTD reminder time{qotdReminderTime ? ` (${formatTimeByPreference(qotdReminderTime, timeFormat)})` : ''}
                 </span>
                 <span className="text-[10px] text-[var(--color-ink-soft)]">
                   Works when push notifications are enabled

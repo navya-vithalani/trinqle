@@ -6,6 +6,9 @@ const cyberpunkTokens: ThemeTokens = {
     surface: '#10131e', // Cyber carbon plate
     ink: '#f0f6fc', // Crisp glitch ice white (contrast > 15:1)
     inkSoft: '#8b9bb4', // Readable cold steel (contrast > 6:1)
+    muted: '#8b9bb4',
+    onAccent: '#07080d',
+    onInk: '#07080d',
     line: '#1e2638', // Neon circuit grid
     accent: '#00f0ff', // Electric cyan
     accent2: '#ff0055', // Hot neon magenta

@@ -28,7 +28,6 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   const isCreatable = config?.creatable ?? true
 
   const [items, setItems] = useState<Item[]>([])
-  const [recentIds, setRecentIds] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -37,14 +36,13 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   useEffect(() => {
     if (!libraryId) return
     let active = true
-    Promise.all([
-      libRepo.getItems(libraryId),
-      libRepo.getRecentItemIds(libraryId, 4),
-    ]).then(([allItems, recIds]) => {
-      if (!active) return
-      setItems(allItems)
-      setRecentIds(recIds)
-    })
+    libRepo
+      .getItems(libraryId)
+      .then((allItems) => {
+        if (!active) return
+        setItems(allItems)
+      })
+      .catch(() => {})
     return () => {
       active = false
     }
@@ -120,17 +118,13 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
     (i) => i.name.toLowerCase() === search.trim().toLowerCase()
   )
 
-  const quickRecentItems = recentIds
-    .map((id) => itemById.get(id))
-    .filter((it): it is Item => Boolean(it && !selectedIds.includes(it.id)))
-
   const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
   }`
 
   return (
     <div
-      className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 h-full flex flex-col justify-between"
+      className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 h-full flex flex-col justify-between min-w-0"
       ref={containerRef}
     >
       <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
@@ -143,9 +137,9 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
             return (
               <span
                 key={itemId}
-                className="inline-flex items-center space-x-1 py-1 px-2.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-semibold shadow-xs"
+                className="inline-flex items-center space-x-1 py-1 px-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] text-xs font-semibold shadow-xs max-w-full"
               >
-                <span>{resolvedName}</span>
+                <span className="truncate">{resolvedName}</span>
                 <button
                   type="button"
                   data-icon-id="tag_remove"
@@ -155,7 +149,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                     e.stopPropagation()
                     removeItem(itemId)
                   }}
-                  className="hover:opacity-80"
+                  className="hover:opacity-80 shrink-0"
                 >
                   <X size={12} />
                 </button>
@@ -165,37 +159,18 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
         </div>
       )}
 
-      {/* 1-tap Recent Items Chips */}
-      {!disabled && quickRecentItems.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 pb-0.5">
-          <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] mr-0.5">
-            Recent:
-          </span>
-          {quickRecentItems.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              onClick={() => toggleItem(it.id)}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink)] hover:border-[var(--color-accent)] active:scale-95 transition-all"
-            >
-              + {it.name}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Input container with dropdown trigger */}
-      <div className="relative">
+      <div className="relative min-w-0">
         <div
           onClick={() => !disabled && setIsOpen(true)}
-          className="flex items-center border-2 border-[var(--color-line)] rounded-[var(--radius-pill)] bg-[var(--color-bg)] px-3 py-1.5 focus-within:border-[var(--color-accent)] cursor-pointer"
+          className="flex items-center gap-1.5 border-2 border-[var(--color-line)] rounded-[var(--radius-pill)] bg-[var(--color-bg)] px-2.5 py-1.5 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0"
         >
           <input
             type="text"
             maxLength={LIMITS.LIBRARY_ITEM_NAME}
             value={search}
             disabled={disabled}
-            placeholder={selectedIds.length === 0 ? 'Select or type to add...' : 'Add more...'}
+            placeholder={selectedIds.length === 0 ? 'Select or type...' : 'Add more...'}
             onFocus={() => setIsOpen(true)}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -211,7 +186,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                 }
               }
             }}
-            className="flex-1 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none"
+            className="flex-1 min-w-0 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none truncate"
           />
           <ChevronDown size={14} className="text-[var(--color-ink-soft)] shrink-0" />
         </div>
@@ -237,12 +212,12 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => toggleItem(item.id)}
-                  className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between hover:bg-[var(--color-bg)] transition-colors ${
+                  className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between gap-2 hover:bg-[var(--color-bg)] transition-colors ${
                     isSelected ? 'font-bold text-[var(--color-accent)]' : 'text-[var(--color-ink)]'
                   }`}
                 >
-                  <span>{item.name}</span>
-                  {isSelected && <Check size={14} />}
+                  <span className="truncate min-w-0">{item.name}</span>
+                  {isSelected && <Check size={14} className="shrink-0" />}
                 </button>
               )
             })}

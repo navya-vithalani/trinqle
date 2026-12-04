@@ -24,6 +24,7 @@ import {
 import { createSafetySnapshot } from '../../core/snapshots'
 import { readZipArchiveAsync } from '../../core/zip'
 import { ChapterRepository, DayRepository } from '../../data/repositories'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ImportDialogProps {
   isOpen: boolean
@@ -43,6 +44,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
   const [fullBackupPreview, setFullBackupPreview] = useState<FullBackupPreview | null>(null)
   const [zipBytes, setZipBytes] = useState<Uint8Array | null>(null)
   const [zipConflictExists, setZipConflictExists] = useState(false)
+  useScrollLock(isOpen)
   const [zipConflictMode, setZipConflictMode] = useState<'replace' | 'skip'>('replace')
   const [fullBackupMode, setFullBackupMode] = useState<'replace' | 'merge'>('replace')
   const [errors, setErrors] = useState<string[]>([])
@@ -223,7 +225,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
 
         {/* Errors view */}
         {errors.length > 0 && (
-          <div className="bg-red-50 border border-red-200 rounded-[var(--radius-m)] p-3 text-xs text-red-700 space-y-1">
+          <div className="bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/35 rounded-[var(--radius-m)] p-3 text-xs text-[var(--color-danger)] space-y-1">
             <div className="flex items-center space-x-1.5 font-bold">
               <AlertCircle size={14} />
               <span>Import error</span>
@@ -260,7 +262,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                   onClick={() => setMode('replace')}
                   className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium transition-all ${
                     mode === 'replace'
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                       : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                   }`}
                 >
@@ -271,7 +273,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                   onClick={() => setMode('merge')}
                   className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium transition-all ${
                     mode === 'merge'
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                       : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                   }`}
                 >
@@ -292,7 +294,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 type="button"
                 disabled={isImporting}
                 onClick={handleCommit}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-semibold text-xs sticker-button disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold text-xs sticker-button disabled:opacity-50"
               >
                 {isImporting ? 'Importing...' : 'Commit import'}
               </button>
@@ -329,7 +331,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                   onClick={() => setFullBackupMode('replace')}
                   className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium ${
                     fullBackupMode === 'replace'
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                       : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                   }`}
                 >
@@ -340,7 +342,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                   onClick={() => setFullBackupMode('merge')}
                   className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium ${
                     fullBackupMode === 'merge'
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                       : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                   }`}
                 >
@@ -361,7 +363,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 type="button"
                 disabled={isImporting}
                 onClick={handleCommit}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-semibold text-xs sticker-button disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold text-xs sticker-button disabled:opacity-50"
               >
                 {isImporting ? 'Restoring...' : 'Restore backup'}
               </button>
@@ -391,7 +393,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
 
             {zipConflictExists && (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-amber-700 block">
+                <span className="text-[11px] font-semibold text-[var(--color-warn)] block">
                   A chapter with this ID already exists on this device:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -400,7 +402,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                     onClick={() => setZipConflictMode('replace')}
                     className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium ${
                       zipConflictMode === 'replace'
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                         : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                     }`}
                   >
@@ -411,7 +413,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                     onClick={() => setZipConflictMode('skip')}
                     className={`py-2 px-3 text-xs rounded-[var(--radius-pill)] border-2 font-medium ${
                       zipConflictMode === 'skip'
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white font-semibold'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold'
                         : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                     }`}
                   >
@@ -433,7 +435,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 type="button"
                 disabled={isImporting}
                 onClick={handleCommit}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-semibold text-xs sticker-button disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-semibold text-xs sticker-button disabled:opacity-50"
               >
                 {isImporting ? 'Importing...' : 'Import archive'}
               </button>

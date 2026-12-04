@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react'
 import { Droplets, ShieldAlert, BookMarked, Sliders, X } from 'lucide-react'
 import type { Chapter } from '../../data/types'
 import { getChapterProgress } from '../../core/chapters'
+import { formatTimeByPreference } from '../../core/settings'
 
 interface CycleBannerData {
   dayLabel: string
@@ -28,7 +29,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   activeChapter,
   allChaptersCount,
   todayLogicalDate,
-  ceremonyTimeLabel = '9:00 AM',
+  ceremonyTimeLabel = formatTimeByPreference('09:00', '12h'),
   previewsRemaining = 3,
   isPreCloseDismissed,
   cycleBanner,
@@ -59,10 +60,10 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             onOpenCyclePopup?.()
           }
         }}
-        className={`${standalone ? 'w-full' : 'w-full shrink-0 snap-center'} cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 border-rose-500/25 bg-[var(--color-surface)] shadow-xs hover:border-rose-500/60`}
+        className={`${standalone ? 'w-full' : 'w-full shrink-0 snap-center'} cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-danger)]/25 bg-[var(--color-surface)] shadow-xs hover:border-[var(--color-danger)]/60`}
       >
         <div className="flex items-center justify-between text-xs gap-2">
-          <span className="text-[11px] font-bold text-rose-500 uppercase tracking-wider flex items-center gap-1 shrink-0">
+          <span className="text-[11px] font-bold text-[var(--color-danger)] uppercase tracking-wider flex items-center gap-1 shrink-0">
             <Droplets size={12} />
             <span>{cycleBanner.dayLabel}</span>
           </span>
@@ -83,10 +84,10 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   if (isFinalTwoDays && !isPreCloseDismissed) {
     return (
       <div className="space-y-2">
-        <div className="p-4 bg-[var(--color-warn)] text-white rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
+        <div className="p-4 bg-[var(--color-warn)] text-[var(--color-on-accent,white)] rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center space-x-2.5">
-              <ShieldAlert size={20} className="text-white shrink-0" />
+              <ShieldAlert size={20} className="shrink-0" />
               <div>
                 <h4 className="font-extrabold text-sm leading-tight">
                   {chapterWorkingName} wraps up{' '}
@@ -95,7 +96,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                     : `in ${progress.daysRemaining} day${progress.daysRemaining === 1 ? '' : 's'}`}
                   !
                 </h4>
-                <p className="text-xs text-white/90 mt-0.5">
+                <p className="text-xs opacity-90 mt-0.5">
                   Preview is open now — build your storybook before the closing ceremony locks at{' '}
                   {ceremonyTimeLabel}.
                 </p>
@@ -109,14 +110,14 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                 e.stopPropagation()
                 onDismissPreClose()
               }}
-              className="p-1 hover:bg-black/10 rounded text-white/80 hover:text-white transition-colors shrink-0"
+              className="p-1 hover:bg-black/10 rounded opacity-85 hover:opacity-100 transition-opacity shrink-0"
               title="Dismiss countdown card"
             >
               <X size={16} />
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/30">
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--color-on-accent,white)]/30">
             <button
               type="button"
               onClick={onOpenBuilder}
@@ -130,7 +131,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                 type="button"
                 disabled={previewsRemaining <= 0}
                 onClick={onOpenPreview}
-                className="px-3 py-1.5 bg-black/20 hover:bg-black/30 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors"
+                className="px-3 py-1.5 bg-[var(--color-surface)]/20 hover:bg-[var(--color-surface)]/30 disabled:opacity-50 text-[var(--color-on-accent,white)] rounded-lg text-xs font-semibold transition-colors"
               >
                 Preview ({previewsRemaining} left)
               </button>
@@ -138,7 +139,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             <button
               type="button"
               onClick={onOpenChapterDetails}
-              className="px-3 py-1.5 bg-black/20 hover:bg-black/30 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-[var(--color-surface)]/20 hover:bg-[var(--color-surface)]/30 text-[var(--color-on-accent,white)] rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
             >
               <Sliders size={13} />
               <span>Chapter details</span>

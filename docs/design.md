@@ -11,11 +11,11 @@ Every component styles itself through CSS variables injected by `src/themes/regi
 5. `newspaper`
 6. `cyberpunk`
 
-Each theme defines both app tokens (`color`, `shape`, `depth`, `type`, `motion`) and a dedicated **`BookSkin`** (`coverBg`, `coverInk`, `coverSubInk`, `spineColor`, `pageBg`, `pageInk`, `pageInkSoft`, `accent`, `accentBorder`, `coverPatternCss`, `pagePatternCss`, `fontTitle`, `fontBody`).
+Each theme defines both app tokens (`color` including `muted`, `onAccent`, `onInk`, plus `shape`, `depth`, `type`, `motion`) and a dedicated **`BookSkin`** (`coverBg`, `coverInk`, `coverSubInk`, `spineColor`, `pageBg`, `pageInk`, `pageInkSoft`, `accent`, `accentBorder`, `coverPatternCss`, `pagePatternCss`, `fontTitle`, `fontBody`).
 
 ## 2. Navigation & Core Layout
 Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
-- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown banner (opens Chapter Overview + Storybook Builder) -> Tonight Bento Form status card + Missing backfill nudge -> Daily greeting -> **QOTD Card** (when enabled) -> Collapsible Pinned Charts & Time-Use **Home Carousel** -> Animated **Piqsie Stage** with per-character SVG pattern wallpaper -> Collapsible **Monthly Calendar Card** (`MonthCalendarCard`) -> Overdue >14d Backup Warning Banner (`HomeBackupBar`, when due).
+- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown banner (opens Chapter Overview + Storybook Builder) -> Tonight Bento Form status card (`Continue X of Y` draft progress + compact Yesterday fill/edit row) -> Daily greeting -> **QOTD Card** (compact prompt launcher -> dialog popup with **Done** state) -> Collapsible Pinned Charts & Time-Use **Home Carousel** -> Animated **Piqsie Stage** with per-character SVG pattern wallpaper -> Collapsible **Monthly Calendar Card** (`MonthCalendarCard`, read-only sheet on future dates) -> Overdue >14d Backup Warning Banner (`HomeBackupBar`, when due).
 - **Archive (`ArchiveScreen`):** Instant fuzzy/exact search bar across entries, highlights, QOTD, reflections, and tags + horizontal **Storybooks**, **Great Days**, and **Tough Days** carousels (each with expandable "See all" modal sheets).
 - **Dashboard (`DashboardScreen`) & Explore (`ExploreScreen`):** Current-chapter KPI summary (`Questions` | `Libraries` toggle, Saved charts grid, interactive pointer-hover charts with tracking target bands/lines) plus floating **Explore** launcher (`Line` / `Scatter`, factor/outcome lag `0..3`, Pin to Home).
 - **Insights (`InsightsScreen`):** Searchable all-history feed filtered by `Numbers` / `Writing` / `Targets` and `Active` / `Rated` / `Discarded`, with interactive evidence snippets, 5-point agreement ratings, and `See as chart` previews.

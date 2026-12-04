@@ -579,8 +579,14 @@ export function buildDailyMetricsTable(
     const rowHourBins: Record<string, number[]> = {}
 
     for (const part of parts) {
-      // Check effective dating
+      // Check effective dating for both owning question and part
+      const question = qMap.get(part.questionId)
+      const isQuestionEffective =
+        !question ||
+        ((!question.validFrom || question.validFrom <= date) &&
+          (!question.validTo || question.validTo > date))
       const isEffective =
+        isQuestionEffective &&
         (!part.validFrom || part.validFrom <= date) &&
         (!part.validTo || part.validTo > date)
 

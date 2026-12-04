@@ -15,6 +15,7 @@ import {
   polarPoint,
 } from './palette'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface PolarClockVisualProps {
   mode: 'polar_clock' | 'day_lines'
@@ -26,12 +27,21 @@ interface PolarClockVisualProps {
   onSelectDay?: (date: string) => void
 }
 
-const HOUR_MARKS = [
-  { min: 0, label: '00' },
-  { min: 360, label: '06' },
-  { min: 720, label: '12' },
-  { min: 1080, label: '18' },
-]
+function getHourMarks(timeFormat: '12h' | '24h' = '12h') {
+  return timeFormat === '24h'
+    ? [
+        { min: 0, label: '00' },
+        { min: 360, label: '06' },
+        { min: 720, label: '12' },
+        { min: 1080, label: '18' },
+      ]
+    : [
+        { min: 0, label: '12a' },
+        { min: 360, label: '6a' },
+        { min: 720, label: '12p' },
+        { min: 1080, label: '6p' },
+      ]
+}
 
 function arcWithMinVisibility(
   cx: number,
@@ -49,9 +59,11 @@ export const SingleDayPolarClock: React.FC<{
   sessions: SessionRecord[]
   partColorMap: Map<string, number>
   boundaryMinutes: number
+  timeFormat?: '12h' | '24h'
   size?: number
   label?: string
-}> = ({ sessions, partColorMap, boundaryMinutes, size = 140, label }) => {
+}> = ({ sessions, partColorMap, boundaryMinutes, timeFormat = '12h', size = 140, label }) => {
+  const hourMarks = getHourMarks(timeFormat)
   const cx = 50
   const cy = 50
   const ringRadius = 34
@@ -85,7 +97,7 @@ export const SingleDayPolarClock: React.FC<{
         strokeWidth="1.2"
         strokeDasharray="2 2"
       />
-      {HOUR_MARKS.map((hm) => {
+      {hourMarks.map((hm) => {
         const ang = clockMinutesToAngleRad(hm.min)
         const p = polarPoint(cx, cy, 45.5, ang)
         return (
@@ -216,6 +228,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
   onSelectDay,
 }) => {
   const [showAllDayLinesModal, setShowAllDayLinesModal] = useState(false)
+  useScrollLock(showAllDayLinesModal)
 
   const partColorMap = new Map<string, number>()
   blocks.forEach((b) => partColorMap.set(b.partId, b.colorIndex))
@@ -228,6 +241,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
     )
   }
 
+  const hourMarks = getHourMarks(timeFormat)
   const boundaryTickLabel = minutesSinceBoundaryToClock(0, boundaryMinutes, timeFormat)
 
   if (mode === 'day_lines') {
@@ -426,7 +440,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
             strokeWidth="1.5"
             strokeDasharray="3 2"
           />
-          {HOUR_MARKS.map((hm) => {
+          {hourMarks.map((hm) => {
             const ang = clockMinutesToAngleRad(hm.min)
             const pt = polarPoint(cx, cy, 72.5, ang)
             return (

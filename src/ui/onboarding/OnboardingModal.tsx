@@ -22,6 +22,7 @@ import { addDays, logicalDate } from '../../core/logicalDay'
 import { LIMITS } from '../../core/limits'
 import {
   formatDateForUser,
+  formatTimeByPreference,
   loadAppSettings,
   saveAppSetting,
   updateAppSettings,
@@ -33,6 +34,7 @@ import type { FormPack } from '../../data/types'
 import { seedFreshDemoExperience } from '../../tools/demoData'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { CharacterStage } from '../components/CharacterStage'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface OnboardingModalProps {
   isOpen: boolean
@@ -145,6 +147,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onOpenTermsPrivacy,
 }) => {
   const [stage, setStage] = useState<'carousel' | 'setup'>('carousel')
+  useScrollLock(isOpen)
   const [slideIdx, setSlideIdx] = useState(0)
   const [setupStep, setSetupStep] = useState<1 | 2 | 3 | 4 | 5>(1)
 
@@ -325,12 +328,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     >
       <div className="w-full max-w-[440px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {sandboxMode && (
-          <div className="px-4 py-1.5 bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-1.5 bg-[var(--color-accent2)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
             <span>Sandbox Onboarding Preview · Nothing saved</span>
             <button
               type="button"
               onClick={() => onSandboxClose?.()}
-              className="px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-extrabold shrink-0"
+              className="px-2 py-0.5 rounded-full bg-[var(--color-surface)]/25 hover:bg-[var(--color-surface)]/35 text-[10px] font-extrabold shrink-0"
             >
               Exit Sandbox
             </button>
@@ -503,8 +506,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </h2>
                   <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
                     Night owls don’t live strictly by midnight. Set your nightly window and the hour
-                    when one day gives way to the next. For example, at 2:00 AM before an 03:00 boundary
-                    it still counts as yesterday.
+                    when one day gives way to the next. For example, at{' '}
+                    {formatTimeByPreference('02:00', initialSettings.timeFormat)} before an{' '}
+                    {formatTimeByPreference('03:00', initialSettings.timeFormat)} boundary it still
+                    counts as yesterday.
                   </p>
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <label className="space-y-1 text-xs">
@@ -572,7 +577,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                           cycleEnabled
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'bg-[var(--color-line)] text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -602,7 +607,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                           trackingExtrasEnabled
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'bg-[var(--color-line)] text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -632,7 +637,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                           qotdEnabled
-                            ? 'bg-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'bg-[var(--color-line)] text-[var(--color-ink-soft)]'
                         }`}
                       >
@@ -829,7 +834,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       onChange={(e) => setOpeningLine(e.target.value)}
                       className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)] resize-none"
                     />
-                    <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    <p className="text-[10px] font-semibold text-[var(--color-warn)]">
                       This opening line cannot be changed once your chapter begins.
                     </p>
                   </div>
@@ -837,7 +842,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               )}
 
               {errorMsg && (
-                <p className="text-xs font-bold text-rose-600 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2">
+                <p className="text-xs font-bold text-[var(--color-danger)] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/30 rounded-lg p-2">
                   {errorMsg}
                 </p>
               )}
@@ -887,7 +892,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSlideIdx((i) => Math.min(SLIDES.length - 1, i + 1))}
-                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                   >
                     <span>Next</span>
                     <ChevronRight size={14} />
@@ -899,7 +904,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       if (guideOnly) onCloseGuide?.()
                       else setStage('setup')
                     }}
-                    className="px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold"
+                    className="px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                   >
                     {guideOnly ? 'Done' : 'Begin setup'}
                   </button>
@@ -921,7 +926,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSetupStep((s) => (s < 5 ? ((s + 1) as 1 | 2 | 3 | 4 | 5) : s))}
-                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                   >
                     <span>Continue</span>
                     <ChevronRight size={14} />
@@ -931,7 +936,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleFinishSetup()}
-                    className="px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold disabled:opacity-50"
+                    className="px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-50"
                   >
                     {busy ? 'Creating chapter...' : 'Start first chapter'}
                   </button>

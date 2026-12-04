@@ -2,6 +2,7 @@ import React from 'react'
 import { formatDateForUser } from '../../core/settings'
 import { Check, AlertTriangle, X } from 'lucide-react'
 import type { DraftDiffResult } from './draftEngine'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface ChangeSummaryModalProps {
   isOpen: boolean
@@ -18,6 +19,7 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
   onConfirmSave,
   onCancel,
 }) => {
+  useScrollLock(Boolean(isOpen && diff))
   if (!isOpen || !diff) return null
 
   return (
@@ -62,7 +64,7 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
             type="button"
             onClick={onConfirmSave}
             disabled={isSaving}
-            className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+            className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-50"
           >
             <Check size={14} />
             <span>{isSaving ? 'Saving...' : 'Save changes'}</span>
@@ -84,12 +86,13 @@ export const UnsavedExitModal: React.FC<UnsavedExitModalProps> = ({
   onDiscardExit,
   onKeepEditing,
 }) => {
+  useScrollLock(isOpen)
   if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-3.5 shadow-xl">
-        <div className="flex items-center gap-2 text-amber-600 font-bold text-sm">
+        <div className="flex items-center gap-2 text-[var(--color-warn)] font-bold text-sm">
           <AlertTriangle size={18} />
           <span>Discard unsaved changes?</span>
         </div>
@@ -107,7 +110,7 @@ export const UnsavedExitModal: React.FC<UnsavedExitModalProps> = ({
           <button
             type="button"
             onClick={onDiscardExit}
-            className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-rose-600 text-white text-xs font-bold"
+            className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
           >
             Discard & exit
           </button>

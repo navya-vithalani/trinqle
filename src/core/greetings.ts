@@ -16,6 +16,8 @@ export interface GreetingContext {
   windowEnd: string
   timeOfDay: 'morning' | 'afternoon' | 'evening' | 'night'
   weekday: number // 0=Sun..6=Sat
+  weekStart?: 'Monday' | 'Sunday'
+  isWeekStart?: boolean
   chapterNumber: number
   chapterDay: number
   chapterDaysLeft: number
@@ -326,6 +328,8 @@ export async function buildGreetingContext(
     windowEnd,
     timeOfDay,
     weekday,
+    weekStart: settings.weekStart,
+    isWeekStart: settings.weekStart === 'Sunday' ? weekday === 0 : weekday === 1,
     chapterNumber,
     chapterDay,
     chapterDaysLeft,

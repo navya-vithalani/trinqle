@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Smile, Type, Palette, Plus, X, Check } from 'lucide-react'
 import type { DayRating, Item } from '../../data/types'
 import { COLOR_SWATCHES, getColorSwatch, type ColorKey } from '../../core/colors'
 import { RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 import { LIMITS } from '../../core/limits'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface DayHeaderStepProps {
   isReadOnly: boolean
@@ -15,6 +16,7 @@ interface DayHeaderStepProps {
   onOpenStickerPicker: () => void
   dayRating?: DayRating
   setDayRating: (r: DayRating | undefined) => void
+  showValidation?: boolean
   showStickerTile?: boolean
   showWordChip: boolean
   showColourChip: boolean
@@ -36,6 +38,7 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
   onOpenStickerPicker,
   dayRating,
   setDayRating,
+  showValidation = false,
   showStickerTile = true,
   showWordChip,
   showColourChip,
@@ -46,9 +49,24 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
   colorKey,
   setColorKey,
 }) => {
+  const titleMissing = showValidation && !title.trim()
+  const ratingMissing = showValidation && dayRating === undefined
   const [wordModalOpen, setWordModalOpen] = useState(false)
   const [colourModalOpen, setColourModalOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
+  useScrollLock(wordModalOpen || colourModalOpen)
+
+  useEffect(() => {
+    if (!wordModalOpen && !colourModalOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWordModalOpen(false)
+        setColourModalOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [wordModalOpen, colourModalOpen])
 
   const selectedWord = wordItems.find((w) => w.id === wordItemId)
   const selectedSwatch = colorKey ? getColorSwatch(colorKey) : undefined
@@ -169,8 +187,8 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
   const headlineBlock = (
     <div className="flex flex-col justify-between space-y-1">
       <div className="flex items-center justify-between">
-        <label className="text-xs font-semibold text-[var(--color-ink)]">
-          Day Headline
+        <label htmlFor="day-headline-input" className="text-xs font-semibold text-[var(--color-ink)]">
+          Day Headline <span className="text-[var(--color-accent)]">*</span>
         </label>
         {title.length >= Math.floor(LIMITS.DAY_TITLE * 0.85) && (
           <span className="text-[10px] text-[var(--color-ink-soft)]">
@@ -179,14 +197,24 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
         )}
       </div>
       <input
+        id="day-headline-input"
         type="text"
         maxLength={LIMITS.DAY_TITLE}
         placeholder="e.g. Rainy cafe morning & deep focus"
         value={title}
         disabled={isReadOnly}
+        aria-required="true"
+        aria-invalid={titleMissing}
         onChange={(e) => setTitle(e.target.value)}
-        className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] font-semibold text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
+        className={`w-full p-2.5 rounded-[var(--radius-m)] border-2 bg-[var(--color-bg)] font-semibold text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75 ${
+          titleMissing ? 'border-[var(--color-danger)]' : 'border-[var(--color-line)]'
+        }`}
       />
+      {titleMissing && (
+        <p className="text-[10px] font-semibold text-[var(--color-danger)]">
+          A short day headline is required to save.
+        </p>
+      )}
     </div>
   )
 
@@ -237,9 +265,15 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
       </div>
 
       {/* 5-Face Day Rating (Awful .. Great, neutral in middle) */}
-      <div className="p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border-2 border-[var(--color-line)] space-y-2.5">
+      <div
+        className={`p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border-2 space-y-2.5 ${
+          ratingMissing ? 'border-[var(--color-danger)]' : 'border-[var(--color-line)]'
+        }`}
+      >
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--color-ink)]">Day Rating</span>
+          <span className="text-xs font-semibold text-[var(--color-ink)]">
+            Day Rating <span className="text-[var(--color-accent)]">*</span>
+          </span>
           {dayRating !== undefined && !isReadOnly && (
             <button
               type="button"
@@ -250,6 +284,11 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
             </button>
           )}
         </div>
+        {ratingMissing && (
+          <p className="text-[10px] font-semibold text-[var(--color-danger)]">
+            Choose one of the five faces to rate your day.
+          </p>
+        )}
 
         <div className="grid grid-cols-5 gap-1.5 items-center">
           {RATING_FACE_STICKERS.map((face) => {
@@ -292,7 +331,12 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
 
       {/* Word of the Day Picker Modal */}
       {wordModalOpen && showWordChip && !isReadOnly && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Word of the day picker"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[75vh] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Word of the day</h3>
@@ -354,7 +398,7 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
                       }}
                       className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs border-2 transition-all ${
                         active
-                          ? 'bg-[var(--color-accent)] text-white border-transparent font-bold'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-transparent font-bold'
                           : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink)]'
                       }`}
                     >
@@ -391,7 +435,12 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
 
       {/* Day Colour Swatches Picker Modal */}
       {colourModalOpen && showColourChip && !isReadOnly && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Day colour picker"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[75vh] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Day colour</h3>

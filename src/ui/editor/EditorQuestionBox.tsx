@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useDroppable, useDndContext } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -41,7 +41,32 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
 }) => {
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const menuContainerRef = useRef<HTMLDivElement>(null)
   const { active } = useDndContext()
+
+  useEffect(() => {
+    if (!addMenuOpen && !moreMenuOpen) return
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setAddMenuOpen(false)
+        setMoreMenuOpen(false)
+      }
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAddMenuOpen(false)
+        setMoreMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('touchstart', handleOutside)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('touchstart', handleOutside)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [addMenuOpen, moreMenuOpen])
 
   const activeData = active?.data.current as
     | { type?: string; questionId?: string; isSub?: boolean }
@@ -96,7 +121,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
       }
     >
       {/* Question Header */}
-      <div className="flex items-center justify-between gap-2 relative">
+      <div ref={menuContainerRef} className="flex items-center justify-between gap-2 relative">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"

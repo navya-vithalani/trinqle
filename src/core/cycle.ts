@@ -300,6 +300,34 @@ export function getPhaseForCycleDay(
   }
 }
 
+export const EARLY_PERIOD_THRESHOLD_DAYS = 20
+
+/**
+ * Returns whole calendar days elapsed since the most recent completed period ended
+ * on or before `todayLogicalDate` (`null` when there is no prior completed period).
+ */
+export function daysSinceLastPeriodEnd(
+  cycles: Cycle[],
+  todayLogicalDate: string
+): number | null {
+  const ended = cycles
+    .filter((c) => !c.deletedAt && c.endDate && c.endDate <= todayLogicalDate)
+    .sort((a, b) => (a.endDate! > b.endDate! ? -1 : a.endDate! < b.endDate! ? 1 : 0))
+  if (ended.length === 0) return null
+  return Math.max(0, daysBetween(ended[0].endDate!, todayLogicalDate))
+}
+
+export function isEarlyPeriodStart(
+  cycles: Cycle[],
+  todayLogicalDate: string
+): { early: boolean; daysSinceEnded: number | null } {
+  const daysSinceEnded = daysSinceLastPeriodEnd(cycles, todayLogicalDate)
+  return {
+    early: daysSinceEnded !== null && daysSinceEnded < EARLY_PERIOD_THRESHOLD_DAYS,
+    daysSinceEnded,
+  }
+}
+
 export function isEarlyEnd(startDate: string, endDate: string): boolean {
   return daysBetween(startDate, endDate) + 1 < 3
 }

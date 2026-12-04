@@ -23,6 +23,7 @@ import type {
   SavedChart,
   SavedChartSpec,
 } from '../../data/types'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 export type StorybookPickerKind =
   | 'highlights'
@@ -73,6 +74,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
   onClose,
 }) => {
   const [query, setQuery] = useState('')
+  useScrollLock(isOpen)
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -338,7 +340,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
         )}
 
         {errorMsg && (
-          <p className="px-4 pt-2 text-[11px] font-bold text-amber-600">{errorMsg}</p>
+          <p className="px-4 pt-2 text-[11px] font-bold text-[var(--color-warn)]">{errorMsg}</p>
         )}
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
@@ -380,7 +382,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                       <span
                         className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                           selected
-                            ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                            ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                             : 'border-[var(--color-line)]'
                         }`}
                       >
@@ -456,7 +458,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     <span
                       className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'border-[var(--color-line)]'
                       }`}
                     >
@@ -493,7 +495,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     <span
                       className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'border-[var(--color-line)]'
                       }`}
                     >
@@ -535,7 +537,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     <span
                       className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                           : 'border-[var(--color-line)]'
                       }`}
                     >
@@ -602,7 +604,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                           aria-label={getIconAriaLabel('pick_toggle_include', { active: selected })}
                           className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
                             selected
-                              ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                              ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                               : 'border-[var(--color-line)]'
                           }`}
                         >
@@ -613,7 +615,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                           data-icon-id="builder_remove_page"
                           onClick={() => void removePhoto(photo)}
                           aria-label="Delete photo"
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 shrink-0"
+                          className="p-1.5 rounded-lg text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 shrink-0"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -702,7 +704,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white text-xs font-bold active:scale-95"
+            className="w-full py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-bold active:scale-95"
           >
             Done
           </button>

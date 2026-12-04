@@ -30,10 +30,15 @@ import {
 } from '../../data/repositories'
 import { runInsightsAsync } from '../../core/engine/workerClient'
 import { formatDateForUser, formatDateTimeForUser } from '../../core/settings'
-import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
+import {
+  compileChartSpec,
+  isChartModelEmpty,
+  type ChartDatasetInput,
+} from '../../core/charts/compiler'
 import { toggleBookPick } from '../../core/book'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
+import { useScrollLock } from '../hooks/useScrollLock'
 import type {
   Run,
   Insight,
@@ -75,7 +80,7 @@ function renderHighlightedText(text: string, phrase?: string): React.ReactNode {
   return (
     <>
       &quot;{before}
-      <mark className="bg-amber-200/75 dark:bg-amber-500/30 text-[var(--color-ink)] font-semibold rounded-xs px-0.5">
+      <mark className="bg-[var(--color-warn)]/30 text-[var(--color-ink)] font-semibold rounded-xs px-0.5">
         {match}
       </mark>
       {after}&quot;
@@ -131,6 +136,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     spec: SavedChartSpec
     saved?: boolean
   } | null>(null)
+  useScrollLock(chartSheetState !== null)
 
   const insightRepo = useMemo(() => new InsightRepository(), [])
   const dayRepo = useMemo(() => new DayRepository(), [])
@@ -227,6 +233,8 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           setInsights([])
           setPrevRunSignatures(new Set())
         }
+      } catch (err) {
+        console.error('Failed to load insights:', err)
       } finally {
         setIsLoading(false)
       }
@@ -492,7 +500,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             type="button"
             onClick={() => handleGenerate('manual')}
             disabled={isGenerating}
-            className="px-3 py-1.5 bg-[var(--color-accent)] text-white rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50 shrink-0"
+            className="px-3 py-1.5 bg-[var(--color-accent)] text-[var(--color-on-accent,white)] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50 shrink-0"
           >
             {isGenerating ? (
               <RefreshCw size={14} className="animate-spin" />
@@ -573,7 +581,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                   aria-pressed={active}
                   className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                       : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                   }`}
                 >
@@ -604,7 +612,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             type="button"
             onClick={() => handleGenerate('manual')}
             disabled={isGenerating}
-            className="px-4 py-2 bg-[var(--color-accent)] text-white rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all shadow-xs"
+            className="px-4 py-2 bg-[var(--color-accent)] text-[var(--color-on-accent,white)] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all shadow-xs"
           >
             Generate first run
           </button>
@@ -627,16 +635,16 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
 
             const cardAccentClass =
               ins.kind === 'text'
-                ? 'border-l-4 border-l-amber-500'
+                ? 'border-l-4 border-l-[var(--color-warn)]'
                 : ins.kind === 'target'
-                  ? 'border-l-4 border-l-teal-600'
+                  ? 'border-l-4 border-l-[var(--color-accent2)]'
                   : 'border-l-4 border-l-[var(--color-accent)]'
 
             const typeBadge =
               ins.kind === 'text'
-                ? { label: 'Writing', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40' }
+                ? { label: 'Writing', cls: 'bg-[var(--color-warn)]/15 text-[var(--color-warn)] border-[var(--color-warn)]/40' }
                 : ins.kind === 'target'
-                  ? { label: 'Target', cls: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/40' }
+                  ? { label: 'Target', cls: 'bg-[var(--color-accent2)]/15 text-[var(--color-accent2)] border-[var(--color-accent2)]/40' }
                   : { label: 'Numbers', cls: 'bg-[var(--color-accent)]/12 text-[var(--color-accent)] border-[var(--color-accent)]/35' }
 
             return (
@@ -660,7 +668,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                     <span
                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
                         isAboveBar
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-300'
+                          ? 'bg-[var(--color-accent2)]/15 text-[var(--color-accent2)] border-[var(--color-accent2)]/40'
                           : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-line)]'
                       }`}
                     >
@@ -668,13 +676,13 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                     </span>
 
                     {isNewInRun && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[var(--color-accent)] text-white">
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)]">
                         New
                       </span>
                     )}
 
                     {isStillTrue && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-accent)]/12 text-[var(--color-accent)] border border-[var(--color-accent)]/30">
                         Still true
                       </span>
                     )}
@@ -685,7 +693,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                       type="button"
                       data-icon-id="insight_discard"
                       onClick={() => handleDiscard(ins.id)}
-                      className="p-1 text-[var(--color-ink-soft)] hover:text-red-500 rounded transition-colors shrink-0"
+                      className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] rounded transition-colors shrink-0"
                       title="Discard insight"
                       aria-label="Discard insight"
                     >
@@ -841,8 +849,8 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                             size={14}
                             className={
                               isFilled
-                                ? 'fill-amber-400 text-amber-500'
-                                : 'text-neutral-300 dark:text-neutral-600 hover:text-amber-400'
+                                ? 'fill-[var(--color-warn)] text-[var(--color-warn)]'
+                                : 'text-[var(--color-line)] hover:text-[var(--color-warn)]'
                             }
                           />
                         </button>
@@ -874,7 +882,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           onClick={() => onOpenExplore()}
           aria-label="Open Explore"
           title="Open Explore"
-          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-white shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
+          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
         >
           <Compass size={19} />
         </button>
@@ -909,11 +917,11 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
               </button>
             </div>
 
-            {compiledSheetModel ? (
+            {compiledSheetModel && !isChartModelEmpty(compiledSheetModel) ? (
               <ChartRenderer model={compiledSheetModel} />
             ) : (
               <div className="py-8 text-center text-xs text-[var(--color-ink-soft)]">
-                Could not build chart from this finding.
+                Not enough data yet to chart this finding.
               </div>
             )}
 
@@ -935,7 +943,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                 type="button"
                 disabled={!compiledSheetModel || chartSheetState.saved}
                 onClick={handleSaveSheetChart}
-                className="px-3.5 py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
+                className="px-3.5 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
               >
                 <BookmarkCheck size={14} />
                 <span>{chartSheetState.saved ? 'Saved to Dashboard' : 'Save to Dashboard'}</span>

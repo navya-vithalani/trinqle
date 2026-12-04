@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import type { TabId } from './types'
 import { Navbar } from './components/Navbar'
 import { PWAUpdateBanner } from './components/PWAUpdateBanner'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { HomeScreen } from './screens/HomeScreen'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InsightsScreen } from './screens/InsightsScreen'
@@ -21,7 +22,10 @@ import { TermsPrivacyModal } from './settings/TermsPrivacyModal'
 import { applyThemeById } from '../themes/registry'
 import type { Chapter, SavedChartSpec } from '../data/types'
 import { ChapterRepository, DayRepository } from '../data/repositories'
-import { migrateLegacyLibraryAnswersIfNeeded } from '../data/migrations'
+import {
+  migrateLegacyLibraryAnswersIfNeeded,
+  normalizeScaleDivisionsIfNeeded,
+} from '../data/migrations'
 import {
   DEFAULT_APP_SETTINGS,
   formatHeaderLogicalDate,
@@ -35,6 +39,7 @@ import { maybeCreateWeeklySnapshot } from '../core/snapshots'
 import { logicalDate, msUntilNextLogicalDayBoundary } from '../core/logicalDay'
 import { getCeremonyMoment } from '../core/chapters'
 import { getDayBoundaryMinutes } from '../core/sessions'
+import { syncRotatedPushSubscription } from '../core/notifications/client'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
 
@@ -184,6 +189,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     applyThemeById(DEFAULT_APP_SETTINGS.themeId)
     migrateLegacyLibraryAnswersIfNeeded().catch(() => {})
+    normalizeScaleDivisionsIfNeeded().catch(() => {})
     requestPersistentStorage().catch(() => {})
     maybeCreateWeeklySnapshot().catch(() => {})
     refreshSettings()
@@ -191,6 +197,24 @@ export const App: React.FC = () => {
       void refreshSettings()
     })
   }, [refreshSettings])
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; subscription?: unknown } | null
+      if (data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
+        void syncRotatedPushSubscription(
+          data.subscription as {
+            endpoint?: string
+            expirationTime?: number | null
+            keys?: { p256dh?: string; auth?: string }
+          } | null
+        )
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', onSwMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage)
+  }, [])
 
   useEffect(() => {
     if (!settingsLoaded || !appSettings.pinHash) return
@@ -346,7 +370,7 @@ export const App: React.FC = () => {
         <PWAUpdateBanner />
 
         {readingTarget ? (
-          <>
+          <ErrorBoundary compact fallbackLabel="Unable to open reading view">
             <ReadingView
               date={readingTarget.date}
               todayLogicalDate={todayLogicalStr}
@@ -377,26 +401,32 @@ export const App: React.FC = () => {
                 }}
               />
             )}
-          </>
+          </ErrorBoundary>
         ) : isSettingsOpen ? (
-          <SettingsScreen
-            onBack={() => setIsSettingsOpen(false)}
-            onSettingsChanged={refreshSettings}
-          />
+          <ErrorBoundary compact fallbackLabel="Unable to open settings">
+            <SettingsScreen
+              onBack={() => setIsSettingsOpen(false)}
+              onSettingsChanged={refreshSettings}
+            />
+          </ErrorBoundary>
         ) : isCyclePageOpen ? (
-          <CycleScreen
-            onBack={() => setIsCyclePageOpen(false)}
-            onChanged={() => setRefreshTick((t) => t + 1)}
-          />
+          <ErrorBoundary compact fallbackLabel="Unable to open cycle tracker">
+            <CycleScreen
+              onBack={() => setIsCyclePageOpen(false)}
+              onChanged={() => setRefreshTick((t) => t + 1)}
+            />
+          </ErrorBoundary>
         ) : exploreState ? (
-          <ExploreScreen
-            windowStart={appSettings.formWindowStart}
-            windowEnd={appSettings.formWindowEnd}
-            timeFormat={appSettings.timeFormat}
-            initialSpec={exploreState.initialSpec}
-            onBack={() => setExploreState(null)}
-            onSaved={() => setRefreshTick((t) => t + 1)}
-          />
+          <ErrorBoundary compact fallbackLabel="Unable to open Explore">
+            <ExploreScreen
+              windowStart={appSettings.formWindowStart}
+              windowEnd={appSettings.formWindowEnd}
+              timeFormat={appSettings.timeFormat}
+              initialSpec={exploreState.initialSpec}
+              onBack={() => setExploreState(null)}
+              onSaved={() => setRefreshTick((t) => t + 1)}
+            />
+          </ErrorBoundary>
         ) : (
           <>
             {/* Top bar with safe area inset */}
@@ -421,66 +451,68 @@ export const App: React.FC = () => {
 
             {/* Main Content Area */}
             <main className="flex-1 p-4 overflow-y-auto">
-              {activeTab === 'home' && (
-                <HomeScreen
-                  key={`home-${refreshTick}`}
-                  appSettings={appSettings}
-                  onNavigateToDay={handleInspectDay}
-                  onNavigateToInsights={() => setActiveTab('insights')}
-                  onOpenCyclePopup={() => {
-                    if (appSettings.modules.cycle) {
-                      setIsCyclePopupOpen(true)
-                    }
-                  }}
-                  onOpenCyclePage={() => {
-                    if (appSettings.modules.cycle) {
-                      setIsCyclePageOpen(true)
-                    }
-                  }}
-                />
-              )}
+              <ErrorBoundary key={activeTab} compact fallbackLabel="Unable to load this screen">
+                {activeTab === 'home' && (
+                  <HomeScreen
+                    key={`home-${refreshTick}`}
+                    appSettings={appSettings}
+                    onNavigateToDay={handleInspectDay}
+                    onNavigateToInsights={() => setActiveTab('insights')}
+                    onOpenCyclePopup={() => {
+                      if (appSettings.modules.cycle) {
+                        setIsCyclePopupOpen(true)
+                      }
+                    }}
+                    onOpenCyclePage={() => {
+                      if (appSettings.modules.cycle) {
+                        setIsCyclePageOpen(true)
+                      }
+                    }}
+                  />
+                )}
 
-              {activeTab === 'dashboard' && (
-                <DashboardScreen
-                  key={`dash-${refreshTick}`}
-                  windowStart={appSettings.formWindowStart}
-                  windowEnd={appSettings.formWindowEnd}
-                  windowEndHour={appSettings.windowEndHour}
-                  timeFormat={appSettings.timeFormat}
-                  trackingExtras={appSettings.modules.trackingExtras}
-                  onNavigateToProfileBrowse={handleInspectDay}
-                  onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
-                />
-              )}
+                {activeTab === 'dashboard' && (
+                  <DashboardScreen
+                    key={`dash-${refreshTick}`}
+                    windowStart={appSettings.formWindowStart}
+                    windowEnd={appSettings.formWindowEnd}
+                    windowEndHour={appSettings.windowEndHour}
+                    timeFormat={appSettings.timeFormat}
+                    trackingExtras={appSettings.modules.trackingExtras}
+                    onNavigateToProfileBrowse={handleInspectDay}
+                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
+                  />
+                )}
 
-              {activeTab === 'insights' && (
-                <InsightsScreen
-                  key={`ins-${refreshTick}`}
-                  dayBoundaryMinutes={getDayBoundaryMinutes(
-                    appSettings.formWindowStart,
-                    appSettings.formWindowEnd ?? appSettings.windowEndHour
-                  )}
-                  timeFormat={appSettings.timeFormat}
-                  trackingExtras={appSettings.modules.trackingExtras}
-                  onNavigateToProfileBrowse={handleInspectDay}
-                  onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
-                />
-              )}
+                {activeTab === 'insights' && (
+                  <InsightsScreen
+                    key={`ins-${refreshTick}`}
+                    dayBoundaryMinutes={getDayBoundaryMinutes(
+                      appSettings.formWindowStart,
+                      appSettings.formWindowEnd ?? appSettings.windowEndHour
+                    )}
+                    timeFormat={appSettings.timeFormat}
+                    trackingExtras={appSettings.modules.trackingExtras}
+                    onNavigateToProfileBrowse={handleInspectDay}
+                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
+                  />
+                )}
 
-              {activeTab === 'archive' && (
-                <ArchiveScreen
-                  key={`arch-${refreshTick}`}
-                  onNavigateToDay={handleInspectDay}
-                />
-              )}
+                {activeTab === 'archive' && (
+                  <ArchiveScreen
+                    key={`arch-${refreshTick}`}
+                    onNavigateToDay={handleInspectDay}
+                  />
+                )}
 
-              {activeTab === 'profile' && (
-                <ProfileScreen
-                  onInspectDate={handleInspectDay}
-                  onOpenSettings={() => setIsSettingsOpen(true)}
-                  onSettingsChanged={refreshSettings}
-                />
-              )}
+                {activeTab === 'profile' && (
+                  <ProfileScreen
+                    onInspectDate={handleInspectDay}
+                    onOpenSettings={() => setIsSettingsOpen(true)}
+                    onSettingsChanged={refreshSettings}
+                  />
+                )}
+              </ErrorBoundary>
             </main>
 
             {/* Bottom Navigation Bar */}

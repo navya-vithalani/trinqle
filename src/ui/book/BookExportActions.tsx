@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Download, FileArchive, Globe, Printer, ShieldAlert } from 'lucide-react'
 import { exportChapterHtml } from '../../core/bookHtmlExport'
 import { downloadOrShareFile, exportChapterZip } from '../../core/export'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { BookPrintModal, type PrintDocMode } from './BookPrintModal'
 
 interface BookExportActionsProps {
@@ -19,6 +20,7 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
   const [htmlNoticeOpen, setHtmlNoticeOpen] = useState(false)
   const [printMode, setPrintMode] = useState<PrintDocMode | null>(null)
   const [localStatus, setLocalStatus] = useState<string | null>(null)
+  useScrollLock(htmlNoticeOpen)
 
   const report = (msg: string) => {
     setLocalStatus(msg)
@@ -103,7 +105,7 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
       </div>
 
       {!onStatusMessage && localStatus && (
-        <p className="text-[11px] font-semibold text-emerald-600 mt-1">{localStatus}</p>
+        <p className="text-[11px] font-semibold text-[var(--color-success)] mt-1">{localStatus}</p>
       )}
 
       {/* Privacy Notice prior to HTML export */}
@@ -116,7 +118,7 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
         >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl p-5 space-y-4">
             <div className="flex items-start gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500/15 text-amber-600 shrink-0">
+              <div className="p-2 rounded-xl bg-[var(--color-warn)]/15 text-[var(--color-warn)] shrink-0">
                 <ShieldAlert size={18} />
               </div>
               <div className="space-y-1">
@@ -139,7 +141,7 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
               <button
                 type="button"
                 onClick={() => void runHtmlExport()}
-                className="flex-1 py-2.5 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95"
+                className="flex-1 py-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold active:scale-95"
               >
                 Export HTML
               </button>

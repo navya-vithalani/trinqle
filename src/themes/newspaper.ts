@@ -6,6 +6,9 @@ const newspaperTokens: ThemeTokens = {
     surface: '#faf7f0',
     ink: '#1a1918', // rich printer carbon ink (> 14:1)
     inkSoft: '#5c5750', // editorial subhead ink (> 5.2:1)
+    muted: '#5c5750',
+    onAccent: '#ffffff',
+    onInk: '#faf7f0',
     line: '#2b2926', // crisp broadsheet rule lines
     accent: '#8b1e0f', // editorial red headline stamp
     accent2: '#1f4863', // daily press blue
@@ -13,7 +16,7 @@ const newspaperTokens: ThemeTokens = {
     accent4: '#4a5240', // typeset olive
     success: '#1d5e37',
     warn: '#8a5200',
-    danger: '#8b1e0f',
+    danger: '#b42318',
     star: '#8b1e0f',
     chart1: '#1a1918',
     chart2: '#8b1e0f',

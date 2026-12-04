@@ -22,7 +22,7 @@ import type {
 import { computeFormDiff } from './freeze'
 import { calculateDayRatingStats } from './metrics/calculator'
 import { calculateChapterDuration } from './chapters'
-import { deriveSessions } from './sessions'
+import { buildTimeRangeColorMap, deriveSessions } from './sessions'
 import {
   DEFAULT_OVERVIEW_STAT_KEYS,
   computeBestWorstPicks,
@@ -91,6 +91,7 @@ export function assembleBookFromLive(params: {
   photos: ChapterPhoto[]
   dayIdentifiers: { sticker: boolean; word: boolean; colour: boolean }
   overrideThemeId?: string
+  dayBoundaryMinutes?: number
 }): AssembledBook {
   const {
     chapter,
@@ -107,6 +108,7 @@ export function assembleBookFromLive(params: {
     photos,
     dayIdentifiers,
     overrideThemeId,
+    dayBoundaryMinutes = 180,
   } = params
 
   const theme = getTheme(overrideThemeId || chapter.bookThemeId || chapter.themeId)
@@ -196,18 +198,12 @@ export function assembleBookFromLive(params: {
     answerLinks: [],
     questions,
     parts,
-    dayBoundaryMinutes: 180,
+    dayBoundaryMinutes,
   })
   const dayLineMap = new Map<string, FrozenDayLine['sessions']>()
-  const questionColorMap = new Map<string, number>()
-  let nextQuestionColor = 0
+  const partColorMap = buildTimeRangeColorMap(parts)
   for (const s of sessions) {
-    const qKey = s.questionId || s.partId
-    let colorIndex = questionColorMap.get(qKey)
-    if (colorIndex === undefined) {
-      colorIndex = nextQuestionColor++
-      questionColorMap.set(qKey, colorIndex)
-    }
+    const colorIndex = partColorMap.get(s.partId) ?? 0
     const arr = dayLineMap.get(s.date) || []
     arr.push({
       partId: s.partId,
@@ -230,6 +226,7 @@ export function assembleBookFromLive(params: {
     answers,
     chapterStartDate: chapter.startDate,
     chapterEndDate: endDate,
+    dayBoundaryMinutes,
   })
   const qotdSummary = computeQotdSummary(
     qotdEntries.filter((q) => q.date >= chapter.startDate && q.date <= endDate)

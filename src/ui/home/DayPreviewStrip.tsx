@@ -162,7 +162,7 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
           <button
             type="button"
             onClick={() => onOpenReadingView(date, isClosedChapter)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-[11px] font-bold shrink-0 active:scale-95"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold shrink-0 active:scale-95"
           >
             <span>Open</span>
             <ExternalLink size={12} />
@@ -177,7 +177,7 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
             <button
               type="button"
               onClick={() => onFillDate(date)}
-              className="w-full py-1.5 px-3 rounded-[var(--radius-s)] bg-[var(--color-warn)] text-white text-[11px] font-bold flex items-center justify-center gap-1.5"
+              className="w-full py-1.5 px-3 rounded-[var(--radius-s)] bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center justify-center gap-1.5"
             >
               <Sparkles size={12} />
               <span>Backfill this day</span>

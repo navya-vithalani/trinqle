@@ -114,9 +114,9 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
         {addedLaterEnabled && (
           <div className="flex items-center gap-1">
             <span
-              className="w-3 h-3 rounded-xs border border-amber-600/60 inline-block"
+              className="w-3 h-3 rounded-xs border border-[var(--color-warn)] inline-block"
               style={{
-                backgroundColor: 'rgba(217, 119, 6, 0.45)',
+                backgroundColor: 'color-mix(in srgb, var(--color-warn) 45%, transparent)',
                 backgroundImage:
                   'repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.22) 2px, rgba(0,0,0,0.22) 3px)',
               }}
@@ -191,7 +191,7 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
             >
               <span
                 className={`text-[10px] leading-none ${
-                  lightText ? 'text-white' : 'text-[var(--color-ink)]'
+                  lightText ? 'text-[var(--color-on-accent,white)]' : 'text-[var(--color-ink)]'
                 }`}
               >
                 {tile.dayNumber}
@@ -204,13 +204,13 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
                     <img src={sticker.url} alt="" className="w-3 h-3 object-contain" />
                   ) : swatch ? (
                     <span
-                      className="w-2.5 h-2.5 rounded-full border border-white/70"
+                      className="w-2.5 h-2.5 rounded-full border border-[var(--color-surface)]"
                       style={{ backgroundColor: swatch.hex }}
                     />
                   ) : rating !== undefined ? (
                     <span
                       className={`text-[8px] font-extrabold leading-none ${
-                        lightText ? 'text-white/95' : 'text-[var(--color-ink)]'
+                        lightText ? 'text-[var(--color-on-accent,white)]' : 'text-[var(--color-ink)]'
                       }`}
                     >
                       {rating}/5
@@ -229,21 +229,32 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
         </p>
       )}
 
-      {selectedTile && (
-        <DayPreviewStrip
-          date={selectedTile.date}
-          day={selectedTile.day}
-          dayIdentifiers={dayIdentifiers}
-          customStickers={customStickers}
-          wordNameMap={wordNameMap}
-          isClosedChapter={chapter.status === 'closed'}
-          canBackfill={selectedTile.canBackfill}
-          showUnansweredParts={chapter.status === 'open'}
-          unansweredParts={selectedTile.unansweredParts}
-          onOpenReadingView={onOpenReadingView}
-          onFillDate={onFillDate}
-        />
-      )}
+      {selectedTile &&
+        (selectedTile.date > todayLogicalDate ? (
+          <div
+            role="status"
+            className="mt-2.5 p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-0.5"
+          >
+            <p className="text-[11px] font-bold text-[var(--color-accent)]">
+              {formatDateForUser(selectedTile.date)}
+            </p>
+            <p className="text-xs text-[var(--color-ink-soft)]">This day opens on the day.</p>
+          </div>
+        ) : (
+          <DayPreviewStrip
+            date={selectedTile.date}
+            day={selectedTile.day}
+            dayIdentifiers={dayIdentifiers}
+            customStickers={customStickers}
+            wordNameMap={wordNameMap}
+            isClosedChapter={chapter.status === 'closed'}
+            canBackfill={selectedTile.canBackfill}
+            showUnansweredParts={chapter.status === 'open'}
+            unansweredParts={selectedTile.unansweredParts}
+            onOpenReadingView={onOpenReadingView}
+            onFillDate={onFillDate}
+          />
+        ))}
     </div>
   )
 }

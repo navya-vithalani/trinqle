@@ -37,7 +37,8 @@ export class LibraryRepository {
   }
 
   async getLibraryById(id: string): Promise<Library | undefined> {
-    return this.db.libraries.get(id)
+    const lib = await this.db.libraries.get(id)
+    return lib && !lib.deletedAt ? lib : undefined
   }
 
   async getItems(libraryId: string): Promise<Item[]> {
@@ -128,34 +129,70 @@ export class LibraryRepository {
 
   /**
    * Merges a source item into a target item.
-   * Marks source as mergedInto and updates all AnswerLink rows.
+   * Marks source as mergedInto and updates AnswerLink, Answer.value, and Day.wordItemId rows without duplicates.
    */
   async mergeItems(
     _libraryId: string,
     sourceItemId: string,
     targetItemId: string
   ): Promise<void> {
+    if (!sourceItemId || !targetItemId || sourceItemId === targetItemId) {
+      return
+    }
     const now = Date.now()
-    await this.db.transaction('rw', [this.db.items, this.db.answerLinks], async () => {
-      const source = await this.db.items.get(sourceItemId)
-      if (source) {
-        await this.db.items.put({
-          ...source,
-          mergedInto: targetItemId,
-          retired: true,
-          updatedAt: now,
-        })
-      }
+    await this.db.transaction(
+      'rw',
+      [this.db.items, this.db.answerLinks, this.db.answers, this.db.days],
+      async () => {
+        const source = await this.db.items.get(sourceItemId)
+        if (source) {
+          await this.db.items.put({
+            ...source,
+            mergedInto: targetItemId,
+            retired: true,
+            updatedAt: now,
+          })
+        }
 
-      const links = await this.db.answerLinks.where('itemId').equals(sourceItemId).toArray()
-      for (const link of links) {
-        await this.db.answerLinks.put({
-          ...link,
-          itemId: targetItemId,
-          updatedAt: now,
-        })
+        const links = await this.db.answerLinks.where('itemId').equals(sourceItemId).toArray()
+        const targetLinks = await this.db.answerLinks.where('itemId').equals(targetItemId).toArray()
+        const existingTargetAnswerIds = new Set(
+          targetLinks.filter((l) => !l.deletedAt).map((l) => l.answerId)
+        )
+
+        for (const link of links) {
+          if (existingTargetAnswerIds.has(link.answerId)) {
+            await this.db.answerLinks.delete(link.id)
+          } else {
+            existingTargetAnswerIds.add(link.answerId)
+            await this.db.answerLinks.put({
+              ...link,
+              itemId: targetItemId,
+              updatedAt: now,
+            })
+          }
+        }
+
+        const allAnswers = await this.db.answers.filter((a) => !a.deletedAt).toArray()
+        for (const ans of allAnswers) {
+          if (ans.value === sourceItemId) {
+            await this.db.answers.put({ ...ans, value: targetItemId, updatedAt: now })
+          } else if (Array.isArray(ans.value) && ans.value.includes(sourceItemId)) {
+            const remapped = Array.from(
+              new Set(ans.value.map((v) => (v === sourceItemId ? targetItemId : v)))
+            )
+            await this.db.answers.put({ ...ans, value: remapped, updatedAt: now })
+          }
+        }
+
+        const affectedDays = await this.db.days
+          .filter((d) => !d.deletedAt && d.wordItemId === sourceItemId)
+          .toArray()
+        for (const day of affectedDays) {
+          await this.db.days.put({ ...day, wordItemId: targetItemId, updatedAt: now })
+        }
       }
-    })
+    )
   }
 
   async retireItem(itemId: string): Promise<void> {

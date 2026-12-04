@@ -28,6 +28,7 @@ import { deriveSessions, getDayBoundaryMinutes } from '../../core/sessions'
 import {
   buildChapterDashboardModels,
   compileChartSpec,
+  isChartModelEmpty,
   type ChartDatasetInput,
   type CompiledChartModel,
 } from '../../core/charts/compiler'
@@ -267,6 +268,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const filteredPremade = useMemo(() => {
     const qClean = searchQuery.trim()
     const enriched = premadeModels
+      .filter((model) => !isChartModelEmpty(model))
       .map((model) => {
         const saved = findSavedChartForSpec(savedCharts, model.spec)
         return {
@@ -301,6 +303,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       .filter(
         (item): item is { saved: SavedChart; model: CompiledChartModel } =>
           item.model !== null &&
+          !isChartModelEmpty(item.model) &&
           (!starredOnly || item.saved.starred) &&
           (selectedCategories.size === 0 ||
             selectedCategories.has(getSpecCategory(item.saved.spec))) &&
@@ -518,7 +521,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             aria-pressed={starredOnly}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors shrink-0 ${
               starredOnly
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                ? 'bg-[var(--color-warn)]/15 border-[var(--color-warn)]/45 text-[var(--color-warn)]'
                 : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
             }`}
           >
@@ -554,7 +557,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 aria-pressed={active}
                 className={`px-3 py-1 text-[11px] font-bold rounded-full whitespace-nowrap border transition-colors ${
                   active
-                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-white'
+                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                     : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                 }`}
               >
@@ -764,7 +767,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onClick={() => onOpenExplore()}
           aria-label="Open Explore"
           title="Open Explore"
-          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-white shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
+          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
         >
           <Compass size={19} />
         </button>

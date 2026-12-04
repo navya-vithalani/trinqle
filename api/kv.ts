@@ -67,8 +67,13 @@ async function kvFetchJson<T = unknown>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
+  const timeoutSignal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(8000)
+      : undefined
   const res = await fetch(`${kvUrl}${path}`, {
     ...init,
+    signal: init.signal ?? timeoutSignal,
     headers: {
       Authorization: `Bearer ${kvToken}`,
       ...(init.headers || {}),
@@ -130,6 +135,58 @@ sub["updatedAt"] = tonumber(ARGV[3])
 redis.call("SET", KEYS[1], cjson.encode(sub))
 return 1
 `
+
+const UPDATE_PREFS_LUA = `
+local raw = redis.call("GET", KEYS[1])
+if not raw then
+  return 0
+end
+local sub = cjson.decode(raw)
+local patch = cjson.decode(ARGV[1])
+if not sub["prefs"] or type(sub["prefs"]) ~= "table" then
+  sub["prefs"] = {}
+end
+for k, v in pairs(patch) do
+  sub["prefs"][k] = v
+end
+if ARGV[2] ~= "" then
+  sub["tz"] = ARGV[2]
+end
+sub["updatedAt"] = tonumber(ARGV[3])
+redis.call("SET", KEYS[1], cjson.encode(sub))
+return 1
+`
+
+const RATE_LIMIT_MEMORY = new Map<string, { count: number; resetAt: number }>()
+
+/**
+ * Simple sliding/fixed window rate limiter backed by Redis in production or memory in tests.
+ */
+export async function checkRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowSeconds: number
+): Promise<boolean> {
+  const safeKey = `rl:${crypto.createHash('sha256').update(bucketKey, 'utf8').digest('hex')}`
+  const cfg = getKvConfig()
+  if (cfg) {
+    const res = await kvPipeline(cfg.kvUrl, cfg.kvToken, [
+      ['INCR', safeKey],
+      ['EXPIRE', safeKey, windowSeconds, 'NX'],
+    ])
+    const count = Number(res[0]?.result || 0)
+    return count <= maxRequests
+  }
+
+  const now = Date.now()
+  const entry = RATE_LIMIT_MEMORY.get(safeKey)
+  if (!entry || now >= entry.resetAt) {
+    RATE_LIMIT_MEMORY.set(safeKey, { count: 1, resetAt: now + windowSeconds * 1000 })
+    return true
+  }
+  entry.count += 1
+  return entry.count <= maxRequests
+}
 
 export class SubscriptionStore {
   /**
@@ -240,23 +297,34 @@ export class SubscriptionStore {
   }
 
   /**
-   * Updates notification preferences and timezone for an endpoint.
+   * Updates notification preferences and timezone for an endpoint atomically.
    */
   async updatePrefs(
     endpoint: string,
     prefs: Partial<NotificationPrefs>,
     tz?: string
   ): Promise<boolean> {
-    const existing = await this.get(endpoint)
+    const key = endpointToKey(endpoint)
+    const nowMs = Date.now()
+    const cfg = getKvConfig()
+
+    if (cfg) {
+      const results = await kvPipeline(cfg.kvUrl, cfg.kvToken, [
+        ['EVAL', UPDATE_PREFS_LUA, 1, key, JSON.stringify(prefs), tz || '', String(nowMs)],
+      ])
+      return Number(results[0]?.result || 0) === 1
+    }
+
+    const existing = memoryStore.get(key)
     if (!existing) return false
 
     const updated: StoredSubscription = {
       ...existing,
       prefs: { ...existing.prefs, ...prefs },
       tz: tz || existing.tz,
-      updatedAt: Date.now(),
+      updatedAt: nowMs,
     }
-    await this.save(updated)
+    memoryStore.set(key, updated)
     return true
   }
 
@@ -305,6 +373,7 @@ export class SubscriptionStore {
    */
   async clearAll(): Promise<void> {
     memoryStore.clear()
+    RATE_LIMIT_MEMORY.clear()
   }
 
   async clear(): Promise<void> {

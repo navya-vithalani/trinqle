@@ -4,6 +4,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
 import type { Section } from '../../data/types'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface SortableTabProps {
   section: Section
@@ -41,9 +42,9 @@ const SortableSectionTab: React.FC<SortableTabProps> = ({
       role="tab"
       className={`touch-manipulation inline-flex items-center gap-1 px-3 py-1.5 rounded-[var(--radius-pill)] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors active:scale-95 ${
         isDropTarget
-          ? 'bg-emerald-600 text-white ring-2 ring-emerald-300'
+          ? 'bg-[var(--color-success)] text-[var(--color-on-accent,white)] ring-2 ring-[var(--color-success)]/45'
           : isActive
-            ? 'bg-[var(--color-accent)] text-white shadow-xs'
+            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs'
             : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
       }`}
     >
@@ -79,6 +80,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
   const [newSectionName, setNewSectionName] = useState('')
+  useScrollLock(sectionSheetOpen)
 
   const activeSection = sections.find((s) => s.id === activeSectionId) || null
 
@@ -137,7 +139,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
               data-icon-id="form_add_section"
               onClick={submitAddSection}
               aria-label="Create section"
-              className="p-1.5 rounded-full bg-[var(--color-accent)] text-white"
+              className="p-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)]"
             >
               <Check size={12} />
             </button>
@@ -202,7 +204,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
                       onDeleteSection(activeSection.id)
                       setSectionSheetOpen(false)
                     }}
-                    className="flex-1 py-2 rounded-[var(--radius-pill)] bg-rose-600 text-white text-xs font-bold"
+                    className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
                   >
                     Delete section
                   </button>
@@ -227,7 +229,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
                     type="button"
                     disabled={sections.length <= 1}
                     onClick={() => setConfirmDelete(true)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-[var(--radius-pill)] border border-rose-300 text-rose-600 text-xs font-semibold disabled:opacity-40"
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-[var(--radius-pill)] border border-[var(--color-danger)]/45 text-[var(--color-danger)] text-xs font-semibold disabled:opacity-40"
                   >
                     <Trash2 size={13} />
                     <span>Delete</span>
@@ -240,7 +242,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
                       if (trimmed) onRenameSection(activeSection.id, trimmed)
                       setSectionSheetOpen(false)
                     }}
-                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                   >
                     <Check size={12} />
                     <span>Apply</span>

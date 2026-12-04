@@ -35,6 +35,8 @@ import {
   GitMerge,
   Search,
   Compass,
+  Undo2,
+  Redo2,
 } from 'lucide-react'
 import {
   ICON_GUIDE_AREAS,
@@ -42,6 +44,7 @@ import {
   getIconRegistryList,
   type IconSymbolName,
 } from '../../core/iconRegistry'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface IconGuideModalProps {
   isOpen: boolean
@@ -84,6 +87,8 @@ const SYMBOL_MAP: Record<IconSymbolName, React.ComponentType<{ size?: number; cl
   Minus,
   GitMerge,
   Compass,
+  Undo2,
+  Redo2,
 }
 
 export const IconGuideModal: React.FC<IconGuideModalProps> = ({
@@ -93,6 +98,7 @@ export const IconGuideModal: React.FC<IconGuideModalProps> = ({
 }) => {
   const [query, setQuery] = useState('')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  useScrollLock(isOpen)
 
   const allEntries = useMemo(() => getIconRegistryList(), [])
 
@@ -241,7 +247,7 @@ export const IconGuideModal: React.FC<IconGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95"
+            className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold active:scale-95"
           >
             Done
           </button>

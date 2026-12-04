@@ -2,6 +2,7 @@ import React from 'react'
 import { Clock } from 'lucide-react'
 import {
   formatDateByPreset,
+  formatTimeByPreference,
   type DateFormatPreset,
 } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
@@ -46,7 +47,9 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">Opens at</span>
+            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+              Opens at ({formatTimeByPreference(formWindowStart, timeFormat)})
+            </span>
             <input
               type="time"
               aria-label="Form opens at"
@@ -60,7 +63,9 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
             />
           </div>
           <div>
-            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">Closes at</span>
+            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+              Closes at ({formatTimeByPreference(formWindowEnd, timeFormat)})
+            </span>
             <input
               type="time"
               aria-label="Form closes at"
@@ -99,7 +104,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
               }}
               className={`py-1 px-3 rounded-[var(--radius-pill)] text-[11px] font-bold transition-all ${
                 timeFormat === opt.id
-                  ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs'
                   : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
               }`}
             >
@@ -129,7 +134,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
               }}
               className={`py-1 px-3 rounded-[var(--radius-pill)] text-[11px] font-bold transition-all ${
                 weekStart === w
-                  ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs'
                   : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
               }`}
             >
@@ -154,7 +159,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
               }}
               className={`py-1.5 px-2 rounded-[var(--radius-s)] text-[11px] font-semibold border transition-all ${
                 dateFormat === preset.id
-                  ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
                   : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
               }`}
             >

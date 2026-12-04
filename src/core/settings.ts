@@ -321,15 +321,19 @@ export function triggerHapticTick(enabled: boolean, durationMs = 12): void {
 
 export function formatTimeByPreference(t: string, timeFormat: '12h' | '24h' = '12h'): string {
   if (!t || !t.includes(':')) return t
+  const [hStr, mStr = '00'] = t.split(':')
+  const parsedH = parseInt(hStr, 10)
+  const parsedM = parseInt(mStr, 10)
+  if (!Number.isFinite(parsedH) || !Number.isFinite(parsedM)) return t
+  const hNorm = ((parsedH % 24) + 24) % 24
+  const mNorm = Math.max(0, Math.min(59, parsedM))
+  const mPadded = String(mNorm).padStart(2, '0')
   if (timeFormat === '24h') {
-    const [hStr, mStr] = t.split(':')
-    return `${String(parseInt(hStr, 10) || 0).padStart(2, '0')}:${mStr.padStart(2, '0')}`
+    return `${String(hNorm).padStart(2, '0')}:${mPadded}`
   }
-  const [hStr, mStr] = t.split(':')
-  let h = parseInt(hStr, 10)
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  h = h % 12 || 12
-  return `${h}:${mStr} ${ampm}`
+  const ampm = hNorm >= 12 ? 'PM' : 'AM'
+  const h12 = hNorm % 12 || 12
+  return `${h12}:${mPadded} ${ampm}`
 }
 
 const LEGACY_THEME_STORAGE_KEY = 'trinqle_theme_id'

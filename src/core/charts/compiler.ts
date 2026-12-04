@@ -20,6 +20,7 @@ import {
   deriveSessions,
   summarizePartTimeUse,
   type PartTimeDayPoint,
+  type PartTimeSlotSummary,
   type SessionRecord,
   type TypicalPartClockBlock,
 } from '../sessions'
@@ -199,6 +200,7 @@ export type CompiledChartModel =
       meanMidpointMinutes: number | null
       startSpreadMinutes: number | null
       regularityLabel: string
+      slotSummaries?: PartTimeSlotSummary[]
       points: PartTimeDayPoint[]
       tracking?: PartTracking
       trackingStats?: PartTrackingStats
@@ -675,6 +677,7 @@ export function compileChartSpec(
         meanMidpointMinutes: summary.meanMidpointMinutes,
         startSpreadMinutes: summary.startSpreadMinutes,
         regularityLabel: summary.regularityLabel,
+        slotSummaries: summary.slotSummaries,
         points: summary.points,
         ...computeTrackingMeta(),
       }
@@ -1040,6 +1043,31 @@ export function compileChartSpec(
   }
 
   return null
+}
+
+/**
+ * Returns true if a compiled chart model has zero recorded observations in its window.
+ */
+export function isChartModelEmpty(model: CompiledChartModel): boolean {
+  switch (model.kind) {
+    case 'yesno_heatmap':
+      return model.answeredCount === 0
+    case 'scale_number_series':
+      return model.points.every((p) => p.value === null || p.isMissing || p.isUnreachable)
+    case 'text_heatmap':
+      return model.filledDays === 0
+    case 'library_part':
+      return model.totalUsages === 0 || model.items.length === 0
+    case 'library_item':
+      return model.totalUses === 0 || model.parts.length === 0
+    case 'polar_clock':
+    case 'day_lines':
+      return model.totalSessions === 0
+    case 'timerange_part':
+      return model.sessionCount === 0
+    case 'custom_xy':
+      return model.points.length === 0
+  }
 }
 
 /**

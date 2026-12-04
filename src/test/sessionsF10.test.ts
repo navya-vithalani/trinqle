@@ -215,8 +215,67 @@ describe('Feature 10: Session Derivation & Time-Use Maths', () => {
         { part: studyWhen, questionLabel: 'Studies' },
       ],
     })
-    expect(blocks).toHaveLength(2)
+    // Studies had 2 disjoint sessions on the same day, so each slot keeps its own typical block (Sleep + Studies (1) + Studies (2))
+    expect(blocks).toHaveLength(3)
     expect(blocks[0].typicalArcs.length).toBeGreaterThan(0)
+  })
+
+  it('A1: keeps 00:00-06:00 and 09:00-10:00 with 03:00 boundary as two separate sessions with 7h total and no afternoon average', () => {
+    const dayAnswers: Answer[] = [
+      {
+        id: 'sl_night',
+        date: '2026-11-10',
+        questionId: 'q_sleep',
+        partId: 'p_sleep_when',
+        instance: 0,
+        value: { start: '00:00', end: '06:00', crossesMidnight: false },
+        createdAt: 0,
+        updatedAt: 0,
+      },
+      {
+        id: 'sl_nap',
+        date: '2026-11-10',
+        questionId: 'q_sleep',
+        partId: 'p_sleep_when',
+        instance: 1,
+        value: { start: '09:00', end: '10:00', crossesMidnight: false },
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]
+
+    const derived = deriveSessions({
+      answers: dayAnswers,
+      answerLinks: [],
+      questions: [sleepQuestion],
+      parts: [sleepWhen],
+      dayBoundaryMinutes: 180,
+    })
+    expect(derived).toHaveLength(2)
+
+    const summary = summarizePartTimeUse({
+      sessions: derived,
+      part: sleepWhen,
+      questionLabel: 'Sleep',
+      chapterDates: ['2026-11-10'],
+      dayBoundaryMinutes: 180,
+    })
+    expect(summary.totalMinutes).toBe(420)
+    expect(summary.points[0].sessions).toHaveLength(2)
+    expect(summary.points[0].sessions[0].startClock).toBe('09:00')
+    expect(summary.points[0].sessions[1].startClock).toBe('00:00')
+    expect(summary.slotSummaries).toHaveLength(2)
+    // Neither slot summary sits in the afternoon (~16:30 = 810 min after 03:00)
+    expect(summary.slotSummaries[0].meanStartMinutes).toBe(360) // 09:00
+    expect(summary.slotSummaries[1].meanStartMinutes).toBe(1260) // 00:00
+
+    const blocks = buildTypicalClockBlocks({
+      sessions: derived,
+      timeRangeParts: [{ part: sleepWhen, questionLabel: 'Sleep' }],
+    })
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].meanStartMinutes).toBe(360)
+    expect(blocks[1].meanStartMinutes).toBe(1260)
   })
 
   it('reports start regularity labels accurately', () => {

@@ -126,7 +126,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
           <button
             type="button"
             onClick={() => setEditing('set')}
-            className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white"
+            className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-[var(--color-on-accent,white)]"
           >
             Set PIN
           </button>
@@ -175,7 +175,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold text-[var(--color-ink)]">Recovery question</h3>
               {hasRecovery && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--color-accent2)]/15 text-[var(--color-accent2)] text-[10px] font-bold">
                   <Check size={10} />
                   Saved
                 </span>
@@ -215,7 +215,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
               </button>
             </div>
             {recoveryError && (
-              <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+              <p role="alert" className="text-xs font-semibold text-[var(--color-danger)]">
                 {recoveryError}
               </p>
             )}
@@ -269,7 +269,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
             </>
           )}
           {pinError && (
-            <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+            <p role="alert" className="text-xs font-semibold text-[var(--color-danger)]">
               {pinError}
             </p>
           )}
@@ -277,7 +277,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
             <button
               type="button"
               onClick={() => void (editing === 'off' ? disablePin() : savePin())}
-              className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-white"
+              className="rounded-full bg-[var(--color-accent)] px-3 py-2 text-xs font-bold text-[var(--color-on-accent,white)]"
             >
               Save
             </button>

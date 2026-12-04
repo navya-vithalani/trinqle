@@ -111,7 +111,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
               <button
                 type="button"
                 onClick={() => onEdit(date, chapter.id)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold active:scale-95"
               >
                 <Pencil size={13} />
                 <span>Fill this day</span>

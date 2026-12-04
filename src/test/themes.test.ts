@@ -66,13 +66,16 @@ describe('Theme System (F2)', () => {
     expect(getTheme('sports').id).toBe('cutesy-light')
   })
 
-  it('ensures all 8 themes pass WCAG AA contrast checks for ink and inkSoft', () => {
+  it('ensures all 8 themes pass WCAG AA contrast checks for ink, inkSoft, onAccent, and onInk', () => {
     for (const theme of getAllThemes()) {
-      const { bg, surface, ink, inkSoft } = theme.tokens.color
+      const { bg, surface, ink, inkSoft, accent, onAccent, onInk, warn, danger } = theme.tokens.color
       expect(contrastRatio(ink, bg), `${theme.id} ink vs bg`).toBeGreaterThanOrEqual(7.0)
       expect(contrastRatio(ink, surface), `${theme.id} ink vs surface`).toBeGreaterThanOrEqual(7.0)
       expect(contrastRatio(inkSoft, bg), `${theme.id} inkSoft vs bg`).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(inkSoft, surface), `${theme.id} inkSoft vs surface`).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(onAccent, accent), `${theme.id} onAccent vs accent`).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(onInk, ink), `${theme.id} onInk vs ink`).toBeGreaterThanOrEqual(7.0)
+      expect(warn).not.toBe(danger)
     }
   })
 

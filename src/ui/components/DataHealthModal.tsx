@@ -16,6 +16,7 @@ import {
   type DataHealthReport,
 } from '../../core/healthCheck'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface DataHealthModalProps {
   isOpen: boolean
@@ -40,6 +41,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
   const [report, setReport] = useState<DataHealthReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [fixing, setFixing] = useState(false)
+  useScrollLock(isOpen)
 
   const scan = async () => {
     setLoading(true)
@@ -124,8 +126,8 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
               <div
                 className={`p-3 rounded-[var(--radius-m)] border flex items-center gap-2.5 ${
                   report.totalIssues === 0
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700'
-                    : 'bg-amber-500/10 border-amber-500/30 text-amber-800'
+                    ? 'bg-[var(--color-success)]/12 border-[var(--color-success)]/35 text-[var(--color-success)]'
+                    : 'bg-[var(--color-warn)]/12 border-[var(--color-warn)]/35 text-[var(--color-warn)]'
                 }`}
               >
                 {report.totalIssues === 0 ? (
@@ -153,7 +155,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                   </span>
                   <span
                     className={`font-bold ${
-                      report.isPersisted ? 'text-emerald-600' : 'text-amber-700'
+                      report.isPersisted ? 'text-[var(--color-success)]' : 'text-[var(--color-warn)]'
                     }`}
                   >
                     {report.isPersisted ? 'Protected' : 'Not protected'}
@@ -199,7 +201,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                     type="button"
                     disabled={fixing}
                     onClick={handleFixOrphans}
-                    className="w-full py-1.5 px-3 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                    className="w-full py-1.5 px-3 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center justify-center gap-1 disabled:opacity-50"
                   >
                     <Wrench size={12} />
                     <span>Snapshot & Clean Orphaned Answers</span>
@@ -217,7 +219,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                     type="button"
                     disabled={fixing}
                     onClick={handleFixDuplicates}
-                    className="w-full py-1.5 px-3 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                    className="w-full py-1.5 px-3 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[11px] font-bold flex items-center justify-center gap-1 disabled:opacity-50"
                   >
                     <Wrench size={12} />
                     <span>Snapshot & Deduplicate Records</span>
@@ -238,7 +240,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                   </span>
                 </div>
                 {report.invalidValues.length > 0 && (
-                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-700">
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--color-warn)]">
                     {report.invalidValues.slice(0, 6).map((v) => (
                       <li key={v.id}>
                         {formatDateForUser(v.date)}: {v.detail}

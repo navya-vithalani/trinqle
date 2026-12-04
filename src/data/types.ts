@@ -64,8 +64,24 @@ export interface YesNoConfig {
   tracking?: PartTracking
 }
 
+export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'faces'
+
+export const FIXED_SCALE_DIVISIONS: Record<ScaleDisplayType, number> = {
+  slider: 10,
+  blocks: 10,
+  stars: 5,
+  faces: 5,
+}
+
+export function getFixedScaleDivisions(display?: string): number {
+  if (display === 'stars' || display === 'faces' || display === 'blocks' || display === 'slider') {
+    return FIXED_SCALE_DIVISIONS[display]
+  }
+  return FIXED_SCALE_DIVISIONS.slider
+}
+
 export interface ScaleConfig {
-  display: 'stars' | 'slider' | 'blocks' | 'faces'
+  display: ScaleDisplayType
   divisions: number
   icon?: string
   tracking?: PartTracking
@@ -229,6 +245,7 @@ export interface QotdEntry extends BaseRecord {
   theme: string
   answer?: string | null
   rerollCount: number
+  doneAt?: number
 }
 
 export interface SavedChartSpec {

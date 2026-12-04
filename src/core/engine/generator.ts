@@ -10,6 +10,7 @@ import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle, Qot
 import { buildDailyMetricsTable } from '../metrics/calculator'
 import { dayRatingToEngineScore } from '../colors'
 import { calculateAdaptiveBaseline, calculateCycleStats } from '../cycle'
+import { addDays } from '../logicalDay'
 import type {
   CandidateResult,
   EngineOptions,
@@ -83,6 +84,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
   // Sort days chronologically
   const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date))
   const dates = sortedDays.map((d) => d.date)
+  const dateToIndex = new Map(dates.map((d, idx) => [d, idx]))
   const windowStart = dates[0] || ''
   const windowEnd = dates[dates.length - 1] || ''
   const effectiveMinN = Math.min(minN, dates.length)
@@ -283,10 +285,12 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
         const rawGroup0: number[] = []
         const evidencePairs: EvidenceDay[] = []
 
-        for (let i = 0; i < dates.length - lag; i++) {
+        for (let i = 0; i < dates.length; i++) {
+          const targetIdx = lag === 0 ? i : dateToIndex.get(addDays(dates[i], lag))
+          if (targetIdx === undefined) continue
           const dVal = driver.values[i]
-          const oVal = outcome.detrendedValues[i + lag]
-          const rawOVal = outcome.values[i + lag]
+          const oVal = outcome.detrendedValues[targetIdx]
+          const rawOVal = outcome.values[targetIdx]
           if (dVal === null || oVal === null || rawOVal === null) continue
 
           const curDate = dates[i]
@@ -392,11 +396,13 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
         const yVals: number[] = []
         const evidencePairs: EvidenceDay[] = []
 
-        for (let i = 0; i < dates.length - lag; i++) {
+        for (let i = 0; i < dates.length; i++) {
+          const targetIdx = lag === 0 ? i : dateToIndex.get(addDays(dates[i], lag))
+          if (targetIdx === undefined) continue
           const x = driverSeries[i]
-          const y = outcome.detrendedValues[i + lag]
+          const y = outcome.detrendedValues[targetIdx]
           const rawX = driver.values[i]
-          const rawY = outcome.values[i + lag]
+          const rawY = outcome.values[targetIdx]
           if (x === null || y === null || rawX === null || rawY === null) continue
 
           xVals.push(x)
@@ -484,20 +490,29 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
 
   // 3. Weekday Effects (Outcome across weekdays)
   for (const outcome of outcomes) {
+    if (testsEvaluated >= maxTests) {
+      truncated = true
+      break
+    }
     const validPoints = dates
       .map((d, idx) => ({ date: d, val: outcome.values[idx] }))
       .filter((p): p is { date: string; val: number } => p.val !== null && !isNaN(p.val))
 
     if (validPoints.length >= 14) {
       for (let weekdayNum = 0; weekdayNum < 7; weekdayNum++) {
+        if (testsEvaluated >= maxTests) {
+          truncated = true
+          break
+        }
         const dayVals = validPoints
-          .filter((p) => new Date(p.date + 'T00:00:00').getDay() === weekdayNum)
+          .filter((p) => new Date(p.date + 'T12:00:00Z').getUTCDay() === weekdayNum)
           .map((p) => p.val)
         const otherVals = validPoints
-          .filter((p) => new Date(p.date + 'T00:00:00').getDay() !== weekdayNum)
+          .filter((p) => new Date(p.date + 'T12:00:00Z').getUTCDay() !== weekdayNum)
           .map((p) => p.val)
 
         if (dayVals.length >= 3 && otherVals.length >= 7) {
+          testsEvaluated++
           const mwu = mannWhitneyU(dayVals, otherVals)
           const diff = mwu.mean1 - mwu.mean0
           const dir = diff > 0 ? 'positive' : 'negative'
@@ -517,7 +532,7 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
           const surprise = Math.min(10.0, Math.max(1.0, Math.abs(mwu.cliffsDelta) * 10.0))
 
           const evidencePairs: EvidenceDay[] = validPoints
-            .filter((p) => new Date(p.date + 'T00:00:00').getDay() === weekdayNum)
+            .filter((p) => new Date(p.date + 'T12:00:00Z').getUTCDay() === weekdayNum)
             .slice(0, 5)
             .map((p) => {
               const day = dayByDate.get(p.date)
@@ -573,9 +588,10 @@ export function generateInsights(input: GenerateInsightsInput): EngineRunOutput 
         let otherDaysCount = 0
         let otherBOccurrences = 0
 
-        for (let dIdx = 0; dIdx < dates.length - lag; dIdx++) {
+        for (let dIdx = 0; dIdx < dates.length; dIdx++) {
           const curDate = dates[dIdx]
-          const nextDate = dates[dIdx + lag]
+          const nextDate = addDays(curDate, lag)
+          if (!dateToIndex.has(nextDate)) continue
 
           if (datesA.has(curDate)) {
             aOccurrences++

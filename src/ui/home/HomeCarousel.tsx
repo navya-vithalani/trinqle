@@ -15,7 +15,11 @@ import type {
 } from '../../data/types'
 import type { DayIdentifierToggles, HeatmapMarkerMode } from '../../core/settings'
 import type { StickerItem } from '../../core/stickers'
-import { compileChartSpec, type ChartDatasetInput } from '../../core/charts/compiler'
+import {
+  compileChartSpec,
+  isChartModelEmpty,
+  type ChartDatasetInput,
+} from '../../core/charts/compiler'
 import { MAX_HOME_CHARTS } from '../../core/limits'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { HeatmapCalendar } from '../components/HeatmapCalendar'
@@ -128,7 +132,10 @@ export const HomeCarousel: React.FC<HomeCarouselProps> = ({
           id: saved.id,
           model: compileChartSpec(saved.spec, dataset),
         }))
-        .filter((x): x is { id: string; model: NonNullable<typeof x.model> } => x.model !== null),
+        .filter(
+          (x): x is { id: string; model: NonNullable<typeof x.model> } =>
+            x.model !== null && !isChartModelEmpty(x.model)
+        ),
     [homeCharts, dataset]
   )
 

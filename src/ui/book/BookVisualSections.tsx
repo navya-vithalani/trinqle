@@ -381,9 +381,10 @@ export const BestWorstBody: React.FC<{
   page: BookRenderedPage
   accent: string
   inkSoft: string
+  surface?: string
   interactive?: boolean
   isPrintMode?: boolean
-}> = ({ page, accent, inkSoft, interactive = false, isPrintMode = false }) => {
+}> = ({ page, accent, inkSoft, surface = 'var(--color-surface)', interactive = false, isPrintMode = false }) => {
   const [expandedDate, setExpandedDate] = useState<string | null>(null)
   const data = page.data as {
     side?: 'left' | 'right'
@@ -464,8 +465,8 @@ export const BestWorstBody: React.FC<{
               return (
                 <div
                   key={tile.date}
-                  style={{ borderColor: isBest ? accent : inkSoft }}
-                  className="p-1.5 rounded-lg border bg-white/90 text-center space-y-0.5"
+                  style={{ borderColor: isBest ? accent : inkSoft, backgroundColor: surface }}
+                  className="p-1.5 rounded-lg border text-center space-y-0.5"
                 >
                   <div className="text-[8.5px] font-extrabold uppercase tracking-wide" style={{ color: isBest ? accent : inkSoft }}>
                     {isBest ? 'Best' : 'Tough'} · {formatDateForUser(tile.date, { includeYear: false })}
@@ -545,7 +546,7 @@ export const BestWorstBody: React.FC<{
               cx={cx}
               cy={cy}
               r={6}
-              fill={isBest ? accent : 'var(--color-surface, #ffffff)'}
+              fill={isBest ? accent : 'var(--color-surface)'}
               stroke={isBest ? accent : inkSoft}
               strokeWidth={isBest ? 2 : 2.5}
             />
@@ -578,8 +579,9 @@ export const BestWorstBody: React.FC<{
               top: placeBelow ? `${Math.min(72, yPct + 8)}%` : `${Math.max(8, yPct - 24)}%`,
               transform: 'translateX(-50%)',
               borderColor: isBest ? accent : inkSoft,
+              backgroundColor: surface,
             }}
-            className={`absolute w-[114px] p-1.5 rounded-xl border bg-white/90 backdrop-blur-xs shadow-xs text-center space-y-0.5 ${
+            className={`absolute w-[114px] p-1.5 rounded-xl border backdrop-blur-xs shadow-xs text-center space-y-0.5 ${
               canExpand ? 'cursor-pointer hover:ring-2 hover:ring-black/15 active:scale-95 transition-all' : 'cursor-default'
             }`}
           >
@@ -621,8 +623,8 @@ export const BestWorstBody: React.FC<{
         <div
           role="region"
           aria-label={`Highlight for ${formatDateForUser(expandedTile.date, { includeYear: false })}`}
-          className="absolute inset-x-2 bottom-2 z-20 p-2.5 rounded-xl border-2 bg-white/95 shadow-lg space-y-1 text-left"
-          style={{ borderColor: bestSet.has(expandedTile.date) ? accent : inkSoft }}
+          className="absolute inset-x-2 bottom-2 z-20 p-2.5 rounded-xl border-2 shadow-lg space-y-1 text-left"
+          style={{ borderColor: bestSet.has(expandedTile.date) ? accent : inkSoft, backgroundColor: surface }}
         >
           <div className="flex items-center justify-between gap-2">
             <span

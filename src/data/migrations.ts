@@ -5,11 +5,13 @@ import {
   CURRENT_SCHEMA_VERSION,
   WORDS_LIBRARY_ID,
   WORDS_LIBRARY_NAME,
+  getFixedScaleDivisions,
   type AnswerLink,
   type Chapter,
   type LibraryConfig,
   type ReflectionBlock,
   type ScaleConfig,
+  type ScaleDisplayType,
   type ShowWhenRule,
 } from './types'
 import { generateUUIDv7 } from '../core/ids'
@@ -144,8 +146,7 @@ export async function runV1ToV2Upgrade(tx: Transaction): Promise<void> {
       const cfg = p.config || {}
       const min = typeof cfg.min === 'number' ? cfg.min : 0
       const max = typeof cfg.max === 'number' ? cfg.max : 10
-      const step = typeof cfg.step === 'number' ? cfg.step : 1
-      const display =
+      const display: ScaleDisplayType =
         cfg.display === 'stars' ||
         cfg.display === 'slider' ||
         cfg.display === 'blocks' ||
@@ -153,16 +154,7 @@ export async function runV1ToV2Upgrade(tx: Transaction): Promise<void> {
           ? cfg.display
           : 'slider'
 
-      let divisions = typeof cfg.divisions === 'number' ? cfg.divisions : 10
-      if (typeof cfg.divisions !== 'number') {
-        if (display === 'stars' || (max <= 5 && step >= 1)) {
-          divisions = Math.min(10, Math.max(2, Math.round(max - min + (min === 1 ? 1 : 0))))
-        } else if (step >= 1 && max > min) {
-          divisions = Math.min(10, Math.max(2, Math.round((max - min) / step) + (min === 1 ? 1 : 0)))
-        } else {
-          divisions = 10
-        }
-      }
+      const divisions = getFixedScaleDivisions(display)
 
       if (max > min && (min !== 0 || max !== 10)) {
         scaleRescaleMap.set(p.id, { min, max })
@@ -427,7 +419,8 @@ export async function migrateLegacyLibraryAnswersIfNeeded(
   let migratedCount = 0
   const now = Date.now()
 
-  await db.transaction('rw', [db.answers, db.answerLinks, db.items, db.settings], async () => {
+  await db.runBypassingClosedGuard(() =>
+    db.transaction('rw', [db.answers, db.answerLinks, db.items, db.settings], async () => {
     for (const ans of libAnswers) {
       const part = partMap.get(ans.partId)
       if (!part) continue
@@ -515,6 +508,85 @@ export async function migrateLegacyLibraryAnswersIfNeeded(
 
     await db.settings.put({ key: MIGRATION_FLAG_KEY, value: true })
   })
+  )
 
   return migratedCount
+}
+
+const SCALE_DIVISIONS_FLAG_KEY = 'migration_scale_divisions_v2'
+
+/**
+ * Idempotently snaps all scale parts to fixed divisions (slider: 10, blocks: 10, stars: 5, faces: 5)
+ * while keeping existing 0..10 normalized answers intact (only clamping out-of-bounds values >10 or <0).
+ */
+export async function normalizeScaleDivisionsIfNeeded(
+  db: TrinqleDB = defaultDb
+): Promise<{ partsUpdated: number; answersAdjusted: number }> {
+  const done = await db.settings.get(SCALE_DIVISIONS_FLAG_KEY)
+  if (done?.value === true) return { partsUpdated: 0, answersAdjusted: 0 }
+
+  const parts = await db.parts.filter((p) => !p.deletedAt && p.kind === 'scale').toArray()
+  let partsUpdated = 0
+  let answersAdjusted = 0
+  const now = Date.now()
+
+  await db.runBypassingClosedGuard(() =>
+    db.transaction('rw', [db.parts, db.answers, db.settings], async () => {
+      for (const part of parts) {
+        const cfg = (part.config || {}) as Partial<ScaleConfig>
+        const display: ScaleDisplayType =
+          cfg.display === 'stars' ||
+          cfg.display === 'slider' ||
+          cfg.display === 'blocks' ||
+          cfg.display === 'faces'
+            ? cfg.display
+            : 'slider'
+        const fixedDivisions = getFixedScaleDivisions(display)
+
+        if (cfg.display !== display || cfg.divisions !== fixedDivisions) {
+          const partAnswers = await db.answers.where('partId').equals(part.id).toArray()
+          const maxRaw = partAnswers.reduce((acc, a) => {
+            if (typeof a.value === 'number' && Number.isFinite(a.value)) {
+              return Math.max(acc, a.value)
+            }
+            return acc
+          }, 0)
+
+          if (maxRaw > 10) {
+            const divisor = typeof cfg.divisions === 'number' && cfg.divisions > 10 ? cfg.divisions : maxRaw
+            for (const ans of partAnswers) {
+              if (typeof ans.value === 'number' && Number.isFinite(ans.value)) {
+                const rescaled = Math.round(Math.min(10, Math.max(0, (ans.value / divisor) * 10)) * 100) / 100
+                if (rescaled !== ans.value) {
+                  await db.answers.put({ ...ans, value: rescaled, updatedAt: now })
+                  answersAdjusted++
+                }
+              }
+            }
+          } else {
+            for (const ans of partAnswers) {
+              if (typeof ans.value === 'number' && Number.isFinite(ans.value) && ans.value < 0) {
+                await db.answers.put({ ...ans, value: 0, updatedAt: now })
+                answersAdjusted++
+              }
+            }
+          }
+
+          await db.parts.put({
+            ...part,
+            config: {
+              ...cfg,
+              display,
+              divisions: fixedDivisions,
+            } as ScaleConfig,
+            updatedAt: now,
+          })
+          partsUpdated++
+        }
+      }
+      await db.settings.put({ key: SCALE_DIVISIONS_FLAG_KEY, value: true })
+    })
+  )
+
+  return { partsUpdated, answersAdjusted }
 }

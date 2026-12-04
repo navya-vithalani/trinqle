@@ -40,7 +40,7 @@ const cutesyBaseShapeAndMotion: Pick<ThemeTokens, 'shape' | 'type' | 'space' | '
 }
 
 const cutesyBaseColors = {
-  accent: '#e0678f', // warm pink (> 4.5:1 on white)
+  accent: '#c2436e', // warm pink (>= 4.5:1 on white)
   accent2: '#48a885', // mint
   accent3: '#906fc9', // lavender
   accent4: '#e0833a', // peach
@@ -66,6 +66,9 @@ const cutesyLightTokens: ThemeTokens = {
     surface: '#ffffff',
     ink: '#523a48', // high contrast ink (> 8:1)
     inkSoft: '#7a5d6f', // readable soft ink (>= 4.5:1)
+    muted: '#7a5d6f',
+    onAccent: '#ffffff',
+    onInk: '#ffffff',
     line: '#f6dfe7',
   },
   depth: {
@@ -83,6 +86,9 @@ const cutesyDarkTokens: ThemeTokens = {
     surface: '#2c1e33',
     ink: '#fdf2f7', // high contrast (> 13:1)
     inkSoft: '#c6a8ba', // readable (> 5.5:1)
+    muted: '#c6a8ba',
+    onAccent: '#1e1422',
+    onInk: '#1e1422',
     line: '#432f4e',
     accent: '#ff8fb1',
     accent2: '#9fe3c8',

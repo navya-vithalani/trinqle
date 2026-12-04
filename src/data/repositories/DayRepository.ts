@@ -12,7 +12,8 @@ export class DayRepository {
   }
 
   async getDay(date: string): Promise<Day | undefined> {
-    return this.db.days.get(date)
+    const day = await this.db.days.get(date)
+    return day && !day.deletedAt ? day : undefined
   }
 
   async getDaysInDateRange(startDate: string, endDate: string): Promise<Day[]> {
@@ -75,7 +76,8 @@ export class DayRepository {
   async saveDay(
     day: Day,
     answers: Answer[],
-    answerLinks: AnswerLink[] = []
+    answerLinks: AnswerLink[] = [],
+    options?: { replacePartIds?: string[] }
   ): Promise<void> {
     await this.chapterRepo.assertDateNotClosed(day.date)
     const now = Date.now()
@@ -88,37 +90,62 @@ export class DayRepository {
       updatedAt: day.updatedAt ?? now,
     }
 
-    await this.db.transaction('rw', [this.db.days, this.db.answers, this.db.answerLinks], async () => {
-      // Preserve existing answer createdAt timestamps before replacing date answers
-      const existingAnswers = await this.db.answers.where('date').equals(sanitizedDay.date).toArray()
-      const existingCreatedAtMap = new Map<string, number>()
-      for (const ea of existingAnswers) {
-        existingCreatedAtMap.set(`${ea.date}|${ea.partId}|${ea.instance}`, ea.createdAt)
-      }
-
-      const sanitizedAnswers: Answer[] = answers.map((a) => {
-        const key = `${a.date}|${a.partId}|${a.instance}`
-        const preservedCreatedAt = existingCreatedAtMap.get(key) ?? a.createdAt
-        return {
-          ...a,
-          createdAt: preservedCreatedAt,
-          value: typeof a.value === 'string' ? clampText(a.value, LIMITS.LONG_TEXT) : a.value,
+    await this.db.transaction(
+      'rw',
+      [this.db.days, this.db.answers, this.db.answerLinks, this.db.chapters],
+      async () => {
+        await this.chapterRepo.assertDateNotClosed(sanitizedDay.date)
+        const existingAnswers = await this.db.answers.where('date').equals(sanitizedDay.date).toArray()
+        const existingCreatedAtMap = new Map<string, number>()
+        for (const ea of existingAnswers) {
+          existingCreatedAtMap.set(`${ea.date}|${ea.partId}|${ea.instance}`, ea.createdAt)
         }
-      })
 
-      await this.db.days.put(sanitizedDay)
-      await this.db.answers.where('date').equals(sanitizedDay.date).delete()
+        const sanitizedAnswers: Answer[] = answers.map((a) => {
+          const key = `${a.date}|${a.partId}|${a.instance}`
+          const preservedCreatedAt = existingCreatedAtMap.get(key) ?? a.createdAt
+          return {
+            ...a,
+            createdAt: preservedCreatedAt,
+            value: typeof a.value === 'string' ? clampText(a.value, LIMITS.LONG_TEXT) : a.value,
+          }
+        })
 
-      if (sanitizedAnswers.length > 0) {
-        await this.db.answers.bulkPut(sanitizedAnswers)
+        await this.db.days.put(sanitizedDay)
+
+        if (options?.replacePartIds) {
+          const replaceSet = new Set(options.replacePartIds)
+          const toDeleteAnswers = existingAnswers.filter((ea) => replaceSet.has(ea.partId))
+          const replacedAnswerIds = new Set(toDeleteAnswers.map((ea) => ea.id))
+          if (toDeleteAnswers.length > 0) {
+            await this.db.answers.bulkDelete(toDeleteAnswers.map((ea) => ea.id))
+          }
+          if (sanitizedAnswers.length > 0) {
+            await this.db.answers.bulkPut(sanitizedAnswers)
+          }
+          const existingLinks = await this.db.answerLinks.where('date').equals(sanitizedDay.date).toArray()
+          const submittedAnswerIds = new Set(sanitizedAnswers.map((sa) => sa.id))
+          const linkIdsToDelete = existingLinks
+            .filter((lnk) => replacedAnswerIds.has(lnk.answerId) || submittedAnswerIds.has(lnk.answerId))
+            .map((lnk) => lnk.id)
+          if (linkIdsToDelete.length > 0) {
+            await this.db.answerLinks.bulkDelete(linkIdsToDelete)
+          }
+          if (answerLinks.length > 0) {
+            await this.db.answerLinks.bulkPut(answerLinks)
+          }
+        } else {
+          await this.db.answers.where('date').equals(sanitizedDay.date).delete()
+          if (sanitizedAnswers.length > 0) {
+            await this.db.answers.bulkPut(sanitizedAnswers)
+          }
+          await this.db.answerLinks.where('date').equals(sanitizedDay.date).delete()
+          if (answerLinks.length > 0) {
+            await this.db.answerLinks.bulkPut(answerLinks)
+          }
+        }
       }
-
-      await this.db.answerLinks.where('date').equals(sanitizedDay.date).delete()
-
-      if (answerLinks.length > 0) {
-        await this.db.answerLinks.bulkPut(answerLinks)
-      }
-    })
+    )
   }
 
   /**

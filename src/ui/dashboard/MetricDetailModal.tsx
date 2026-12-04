@@ -4,6 +4,7 @@ import type { CompiledChartModel } from '../../core/charts/compiler'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { formatDurationMinutes, minutesSinceBoundaryToClock } from '../../core/sessions'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface MetricDetailModalProps {
   isOpen: boolean
@@ -83,6 +84,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
   onSelectMiniClockDay,
   onSelectLibraryItem,
 }) => {
+  useScrollLock(Boolean(isOpen && model))
   if (!isOpen || !model) return null
 
   const rows = getDailyRows(model)

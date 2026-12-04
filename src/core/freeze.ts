@@ -20,7 +20,6 @@ import type {
   FrozenDayIdentifierStrip,
   FrozenDayLine,
   FormSnapshotData,
-  TimeRangeValue,
   SavedChartSpec,
 } from '../data/types'
 import { DEFAULT_CHAPTER_BOOK_PAGE_LIST, DEFAULT_CHAPTER_OVERVIEW_STATS } from '../data/types'
@@ -34,7 +33,7 @@ import type { CompiledChartModel } from './charts/compiler'
 import { computeBestWorstPicks, computeSelectedOverviewStats } from './bookStats'
 
 import { computePartTrackingStats, formatTrackingTargetLabel } from './tracking'
-import { deriveSessions } from './sessions'
+import { buildTimeRangeColorMap, deriveSessions } from './sessions'
 
 export const CURRENT_FROZEN_SCHEMA_VERSION = 3
 export const CURRENT_FROZEN_RENDERER_VERSION = 1
@@ -55,6 +54,8 @@ export interface FreezeChapterOptions {
   title?: string
   summary?: string
   endDate?: string
+  dayBoundaryMinutes?: number
+  timeFormat?: '12h' | '24h'
   themeTokens?: Record<string, unknown>
 }
 
@@ -86,6 +87,7 @@ export function computeFormDiff(
         return Object.fromEntries(
           Object.entries(entry as Record<string, unknown>)
             .filter(([key]) => !['id', 'createdAt', 'updatedAt', 'deletedAt', 'order'].includes(key))
+            .sort(([a], [b]) => a.localeCompare(b))
             .map(([key, child]) => [key, normalize(child)])
         )
       }
@@ -124,12 +126,6 @@ export function computeFormDiff(
   return diff
 }
 
-function hhmmToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number)
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0
-  return h * 60 + m
-}
-
 /**
  * Computes the v2 ChapterFrozen payload stored in `chapterFrozen`.
  * Keeps only what the Storybook uses: overview stats, days-per-rating,
@@ -153,6 +149,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
     title,
     summary,
     endDate,
+    dayBoundaryMinutes = 180,
+    timeFormat = '12h',
     themeTokens,
   } = options
 
@@ -196,6 +194,8 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
       parts,
       libraries,
       items,
+      dayBoundaryMinutes,
+      timeFormat,
     })
     if (!model) return []
     return [{
@@ -219,7 +219,6 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
   )
 
   const itemNameMap = new Map(items.map((it) => [it.id, it.name]))
-  const partMap = new Map(parts.map((p) => [p.id, p]))
 
   const highlights = pageSet.has('highlights')
     ? sortedDays
@@ -262,56 +261,35 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
         }))
       : []
 
-  const answersByDate = new Map<string, Answer[]>()
-  for (const ans of answers) {
-    const list = answersByDate.get(ans.date) || []
-    list.push(ans)
-    answersByDate.set(ans.date, list)
-  }
-
-  const questionColorMap = new Map<string, number>()
-  let nextQuestionColor = 0
-  for (const p of parts) {
-    if (!questionColorMap.has(p.questionId)) {
-      questionColorMap.set(p.questionId, nextQuestionColor++)
-    }
-  }
   const qMap = new Map(questions.map((q) => [q.id, q]))
+  const partColorMap = buildTimeRangeColorMap(parts)
+  const chapterSessions = deriveSessions({
+    answers: answers.filter(
+      (a) => !a.deletedAt && a.date >= chapter.startDate && a.date <= resolvedEndDate
+    ),
+    answerLinks,
+    questions,
+    parts,
+    dayBoundaryMinutes,
+  })
+  const sessionsByDate = new Map<string, FrozenDayLine['sessions']>()
+  for (const s of chapterSessions) {
+    const arr = sessionsByDate.get(s.date) || []
+    arr.push({
+      partId: s.partId,
+      label: s.partLabel || s.questionLabel || 'Session',
+      questionLabel: s.questionLabel || s.partLabel || 'Activity',
+      colorIndex: partColorMap.get(s.partId) ?? 0,
+      startMinutes: s.startMinutes,
+      endMinutes: s.endMinutes,
+    })
+    sessionsByDate.set(s.date, arr)
+  }
 
   const dayLines: FrozenDayLine[] = pageSet.has('day_lines')
-    ? sortedDays.map((d) => {
-        const dayAnswers = answersByDate.get(d.date) || []
-        const sessions = dayAnswers
-          .filter((a) => {
-            const part = partMap.get(a.partId)
-            return (
-              part?.kind === 'timerange' &&
-              a.value &&
-              typeof a.value === 'object' &&
-              'start' in a.value
-            )
-          })
-          .map((a) => {
-            const part = partMap.get(a.partId)
-            const qLabel = (part ? qMap.get(part.questionId)?.label : undefined) || part?.label || 'Activity'
-            const colorIndex = part ? (questionColorMap.get(part.questionId) ?? 0) : 0
-            const tr = a.value as TimeRangeValue
-            const startMinutes = hhmmToMinutes(tr.start)
-            let endMinutes = hhmmToMinutes(tr.end)
-            if (tr.crossesMidnight || endMinutes < startMinutes) {
-              endMinutes += 1440
-            }
-            return {
-              partId: a.partId,
-              label: part?.label || 'Session',
-              questionLabel: qLabel,
-              colorIndex,
-              startMinutes,
-              endMinutes,
-            }
-          })
-        return { date: d.date, sessions }
-      })
+    ? Array.from(sessionsByDate.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, sessions]) => ({ date, sessions }))
     : []
 
   const formSnapshotEnd: FormSnapshotData = {
@@ -350,13 +328,6 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
 
   const targetStats = pageSet.has('targets')
     ? (() => {
-        const sessionsForTargets = deriveSessions({
-          answers,
-          answerLinks: [],
-          questions,
-          parts,
-          dayBoundaryMinutes: 180,
-        })
         const out: NonNullable<ChapterFrozen['targetStats']> = []
         for (const part of parts) {
           if (part.deletedAt) continue
@@ -366,10 +337,10 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
             part,
             allDays: sortedDays,
             allAnswers: answers,
-            allSessions: sessionsForTargets,
+            allSessions: chapterSessions,
             chapterStartDate: chapter.startDate,
             todayLogicalDate: resolvedEndDate,
-            dayBoundaryMinutes: 180,
+            dayBoundaryMinutes,
           })
           if (!st) continue
           const questionLabel = qMap.get(part.questionId)?.label || part.label
@@ -475,6 +446,15 @@ export function readChapterFrozen(record: unknown): ChapterFrozen | undefined {
   if (typeof raw.schemaVersion === 'number' && raw.schemaVersion >= 2) {
     return {
       ...raw,
+      dayStrip: Array.isArray(raw.dayStrip) ? raw.dayStrip : [],
+      dayLines: Array.isArray(raw.dayLines) ? raw.dayLines : [],
+      targetStats: Array.isArray(raw.targetStats) ? raw.targetStats : [],
+      highlights: Array.isArray(raw.highlights) ? raw.highlights : [],
+      qotdEntries: Array.isArray(raw.qotdEntries) ? raw.qotdEntries : [],
+      reflections: Array.isArray(raw.reflections) ? raw.reflections : [],
+      insights: Array.isArray(raw.insights) ? raw.insights : [],
+      charts: Array.isArray(raw.charts) ? raw.charts : [],
+      formDiff: Array.isArray(raw.formDiff) ? raw.formDiff : [],
       schemaVersion: CURRENT_FROZEN_SCHEMA_VERSION,
     } as ChapterFrozen
   }

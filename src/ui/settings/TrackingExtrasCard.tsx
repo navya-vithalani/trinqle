@@ -95,7 +95,7 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition ${
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
                     active ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />

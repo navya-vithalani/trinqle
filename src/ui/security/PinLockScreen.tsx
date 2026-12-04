@@ -27,6 +27,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const [resetModalOpen, setResetModalOpen] = useState(false)
+  const [resetConfirmText, setResetConfirmText] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
 
   const remainingMs = Math.max(0, (settings.pinLockedUntil ?? 0) - now)
   const hasRecovery = Boolean(
@@ -63,6 +66,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         setPin('')
         setError('That PIN did not match. Try again.')
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify PIN right now.')
     } finally {
       setBusy(false)
     }
@@ -96,6 +101,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         setAnswer('')
         setError('That answer did not match. Try again.')
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to check recovery answer right now.')
     } finally {
       setBusy(false)
     }
@@ -120,17 +127,24 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
       })
       setNewPin('')
       onUnlock()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save new PIN right now.')
     } finally {
       setBusy(false)
     }
   }
 
-  const handleResetApp = async () => {
-    if (!window.confirm('Reset this app and erase all local data? Restore a backup afterward.')) {
-      return
+  const handleConfirmResetApp = async () => {
+    if (resetConfirmText.trim() !== 'RESET' || resetBusy) return
+    setResetBusy(true)
+    try {
+      await deleteAllData('DELETE')
+      window.location.reload()
+    } catch (err) {
+      setResetBusy(false)
+      setResetModalOpen(false)
+      setError(err instanceof Error ? err.message : 'Failed to reset app data.')
     }
-    await deleteAllData('DELETE')
-    window.location.reload()
   }
 
   const handleKeypadPress = (
@@ -249,7 +263,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         </div>
 
         {remainingMs > 0 && (
-          <p role="status" className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+          <p role="status" className="text-xs font-semibold text-[var(--color-warn)]">
             Too many tries. Try again in {Math.ceil(remainingMs / 1000)} seconds.
           </p>
         )}
@@ -261,7 +275,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
             <button
               type="submit"
               disabled={busy || pin.length < 4 || remainingMs > 0}
-              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45 active:scale-95 transition-transform"
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-accent,white)] disabled:opacity-45 active:scale-95 transition-transform"
             >
               {busy ? 'Checking...' : 'Unlock'}
             </button>
@@ -320,7 +334,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
             <button
               type="submit"
               disabled={busy || remainingMs > 0 || !answer.trim()}
-              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45"
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-accent,white)] disabled:opacity-45"
             >
               {busy ? 'Verifying...' : 'Verify answer'}
             </button>
@@ -347,7 +361,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
             <button
               type="submit"
               disabled={busy || newPin.length < 4}
-              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-45"
+              className="w-full rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-accent,white)] disabled:opacity-45"
             >
               {busy ? 'Saving...' : 'Set new PIN and unlock'}
             </button>
@@ -355,7 +369,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         )}
 
         {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+          <p role="alert" className="text-xs font-semibold text-[var(--color-danger)]">
             {error}
           </p>
         )}
@@ -363,7 +377,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         <div className="pt-2 border-t border-[var(--color-line)] space-y-1.5">
           <button
             type="button"
-            onClick={() => void handleResetApp()}
+            onClick={() => {
+              setResetConfirmText('')
+              setResetModalOpen(true)
+            }}
             className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-soft)] underline"
           >
             <RotateCcw size={12} />
@@ -374,6 +391,54 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
           </p>
         </div>
       </section>
+
+      {resetModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm app data reset"
+        >
+          <div className="w-full max-w-sm bg-[var(--color-surface)] border-2 border-[var(--color-danger)]/50 rounded-[var(--radius-l)] p-5 space-y-3 shadow-2xl text-left">
+            <h2 className="text-sm font-extrabold text-[var(--color-danger)]">
+              Erase all local data?
+            </h2>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              This permanently removes all chapters, daily entries, photos, custom libraries, and settings on this device. You can restore from a backup ZIP afterward. Type{' '}
+              <strong className="text-[var(--color-danger)]">RESET</strong> to confirm.
+            </p>
+            <input
+              type="text"
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              placeholder="Type RESET"
+              aria-label="Type RESET to confirm"
+              className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-danger)]/45 bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
+            />
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => {
+                  setResetModalOpen(false)
+                  setResetConfirmText('')
+                }}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resetConfirmText.trim() !== 'RESET' || resetBusy}
+                onClick={() => void handleConfirmResetApp()}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-40"
+              >
+                {resetBusy ? 'Resetting...' : 'Reset app'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

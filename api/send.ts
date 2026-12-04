@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { subscriptionStore } from './kv.js'
 import {
+  enforceRateLimit,
   extractBearerToken,
   readJsonBody,
   sendEndpointError,
@@ -8,7 +9,7 @@ import {
   timingSafeEqualStrings,
   verifyManageToken,
 } from './_utils.js'
-import { evaluateNotificationDue } from '../src/core/notifications/scheduler.js'
+import { evaluateAllNotificationsDue } from '../src/core/notifications/scheduler.js'
 import { validatePushEndpoint } from '../src/core/notifications/validation.js'
 import { sendWebPushNotification, type VapidKeys } from '../src/core/notifications/vapid.js'
 import type { GenericNotificationPayload } from '../src/core/notifications/types.js'
@@ -46,6 +47,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
 
     // 1. Direct Test Notification (requires valid endpoint + per-device manageToken)
     if (bodyData.test === true) {
+      if (!(await enforceRateLimit(req, res, 'send_test', 10, 60))) return
       const endpointCheck = validatePushEndpoint(bodyData.endpoint)
       if (!endpointCheck.ok) {
         sendJson(res, 400, { error: endpointCheck.error })
@@ -74,7 +76,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
 
       const testPayload: GenericNotificationPayload = {
         title: 'Trinqle',
-        body: 'Test notification from Piqsie. Everything is working!',
+        body: 'Test notification from Trinqle. Everything is working!',
         url: '/',
         tag: 'test-notification',
       }
@@ -111,8 +113,11 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     for (const sub of allSubs) {
       countEvaluated++
       try {
-        const evalResult = evaluateNotificationDue(sub, nowUtc)
-        if (evalResult.due && evalResult.payload && evalResult.type && evalResult.dateStr) {
+        const dueList = evaluateAllNotificationsDue(sub, nowUtc)
+        for (const evalResult of dueList) {
+          if (!evalResult.due || !evalResult.payload || !evalResult.type || !evalResult.dateStr) {
+            continue
+          }
           const sendResult = await sendWebPushNotification(
             sub.subscription,
             evalResult.payload,
@@ -130,6 +135,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
           } else if (sendResult.status === 404 || sendResult.status === 410) {
             countRemoved++
             await subscriptionStore.remove(sub.subscription.endpoint)
+            break
           } else {
             countErrors++
           }

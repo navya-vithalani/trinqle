@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { subscriptionStore } from './kv.js'
 import {
+  enforceRateLimit,
   extractBearerToken,
   readJsonBody,
   sendEndpointError,
@@ -20,6 +21,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   }
 
   try {
+    if (!(await enforceRateLimit(req, res, 'prefs', 60, 60))) return
     const bodyData = await readJsonBody(req)
     const endpointCheck = validatePushEndpoint(bodyData.endpoint)
     if (!endpointCheck.ok) {

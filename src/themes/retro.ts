@@ -6,6 +6,9 @@ const retroTokens: ThemeTokens = {
     surface: '#f4f0e6',
     ink: '#1a1a1a', // mechanical ink (> 12:1)
     inkSoft: '#5a5750', // readable (> 4.8:1)
+    muted: '#5a5750',
+    onAccent: '#ffffff',
+    onInk: '#f4f0e6',
     line: '#c5c0b4',
     accent: '#008080', // classic Windows 95 teal
     accent2: '#800080', // retro vapor purple

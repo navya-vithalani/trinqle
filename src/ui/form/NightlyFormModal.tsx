@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { X, Check, ChevronLeft, ChevronRight, Pencil, Droplets } from 'lucide-react'
 import { getStickerById } from '../../core/stickers'
 import { useSetting } from '../hooks/useSetting'
+import { useScrollLock } from '../hooks/useScrollLock'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
 import { CyclePopupModal } from '../cycle/CyclePopupModal'
 import { useNightlyForm } from './useNightlyForm'
@@ -43,6 +44,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
   const [dayIdentifiers] = useSetting('dayIdentifiers')
   const [modules] = useSetting('modules')
   const [cyclePredictions] = useSetting('cyclePredictions')
+  useScrollLock(isOpen)
 
   const form = useNightlyForm({
     isOpen,
@@ -70,7 +72,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           <div className="flex items-center space-x-2">
             <span className="text-sm font-bold text-[var(--color-ink)]">{formatDateForUser(date)}</span>
             {form.isBackfill && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 font-bold border border-amber-400">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-warn)]/20 text-[var(--color-warn)] font-bold border border-[var(--color-warn)]/50">
                 Backfill
               </span>
             )}
@@ -102,7 +104,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               <button
                 type="button"
                 onClick={form.attemptSave}
-                className="flex items-center space-x-1 px-3 py-1 rounded-full bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95 shadow-xs"
+                className="flex items-center space-x-1 px-3 py-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold active:scale-95 shadow-xs"
               >
                 <Check size={12} />
                 <span>Save</span>
@@ -121,8 +123,8 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                 }}
                 className={`p-1.5 rounded-full active:scale-95 transition-colors ${
                   form.cycleActive
-                    ? 'bg-rose-500/15 text-rose-500'
-                    : 'text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] hover:text-rose-500'
+                    ? 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
+                    : 'text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]'
                 }`}
               >
                 <Droplets size={16} />
@@ -158,13 +160,20 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
             <DayHeaderStep
               isReadOnly={form.isReadOnly}
               title={form.title}
-              setTitle={form.setTitle}
+              setTitle={(val) => {
+                form.setValidationMessage(null)
+                form.setTitle(val)
+              }}
               highlights={form.highlights}
               setHighlights={form.setHighlights}
               selectedSticker={selectedSticker}
               onOpenStickerPicker={() => setIsStickerPickerOpen(true)}
               dayRating={form.dayRating}
-              setDayRating={form.setDayRating}
+              setDayRating={(r) => {
+                form.setValidationMessage(null)
+                form.setDayRating(r)
+              }}
+              showValidation={form.showHeaderValidation}
               showStickerTile={dayIdentifiers.sticker}
               showWordChip={dayIdentifiers.word}
               showColourChip={dayIdentifiers.colour}
@@ -236,7 +245,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                     onClick={() =>
                       form.setActiveSectionId(form.visibleSectionGroups[currentSectionIdx + 1].id)
                     }
-                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
                   >
                     <span>Next</span>
                     <ChevronRight size={16} />
@@ -245,7 +254,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-white font-bold text-xs sticker-button active:scale-95"
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-ink)] text-[var(--color-on-ink,white)] font-bold text-xs sticker-button active:scale-95"
                   >
                     Done
                   </button>
@@ -253,7 +262,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
                   <button
                     type="button"
                     onClick={form.attemptSave}
-                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
+                    className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
                   >
                     <Check size={15} />
                     <span>Complete</span>
@@ -275,7 +284,7 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => form.setStep('questions')}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center justify-center space-x-1 active:scale-95"
               >
                 <span>Continue to form</span>
                 <ChevronRight size={16} />

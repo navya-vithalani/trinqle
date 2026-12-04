@@ -5,6 +5,7 @@ import { formatDurationMinutes, type SessionRecord } from '../../core/sessions'
 import { formatDateForUser, formatTimeByPreference } from '../../core/settings'
 import { SingleDayPolarClock } from './PolarClockVisual'
 import { getSeriesStyle } from './palette'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface DaySessionsModalProps {
   date: string
@@ -31,6 +32,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
 }) => {
   const itemMap = new Map(items.map((it) => [it.id, it.name]))
   const totalMins = sessions.reduce((acc, s) => acc + s.durationMinutes, 0)
+  useScrollLock(true)
 
   return (
     <div
@@ -68,6 +70,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
             sessions={sessions}
             partColorMap={partColorMap}
             boundaryMinutes={boundaryMinutes}
+            timeFormat={timeFormat}
             size={128}
             label={formatDateForUser(date)}
           />
@@ -143,7 +146,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
                 onNavigateToDay(date)
                 onClose()
               }}
-              className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 rounded-2xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <ExternalLink size={14} />
               Open reading view

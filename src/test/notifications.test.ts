@@ -8,7 +8,11 @@ import {
   createVapidToken,
   encryptWebPushPayload,
 } from '../core/notifications/vapid'
-import { evaluateNotificationDue, getLocalDateTimeInZone } from '../core/notifications/scheduler'
+import {
+  evaluateNotificationDue,
+  evaluateAllNotificationsDue,
+  getLocalDateTimeInZone,
+} from '../core/notifications/scheduler'
 import {
   sanitizeNotificationPrefs,
   validatePushEndpoint,
@@ -359,5 +363,31 @@ describe('Notifications & Push API Hardening (S1-S5)', () => {
     await subscriptionStore.recordSent(sub.subscription.endpoint, 'ceremony_reminder', '2026-11-29')
     const reloaded = await subscriptionStore.get(sub.subscription.endpoint)
     expect(reloaded?.lastSent?.ceremonyReminder).toBe('2026-11-29')
+  })
+
+  it('evaluates multiple overlapping alerts in the same cron window without dropping later ones', () => {
+    const keys = makeTestKeys()
+    const sub: StoredSubscription = {
+      id: 'sub_multi_1',
+      subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/multi',
+        keys,
+      },
+      tz: 'UTC',
+      prefs: {
+        dailyReminder: true,
+        dailyReminderTime: '20:00',
+        mondayInsights: false,
+        mondayInsightsTime: '09:00',
+        chapterEnding: false,
+        qotdReminder: true,
+        qotdReminderTime: '20:00',
+      },
+      createdAt: 1000,
+      updatedAt: 1000,
+    }
+
+    const dueList = evaluateAllNotificationsDue(sub, new Date('2026-06-15T20:05:00.000Z'))
+    expect(dueList.map((d) => d.type)).toEqual(['qotd_reminder', 'daily'])
   })
 })

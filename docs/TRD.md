@@ -7,7 +7,7 @@ Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 - **PWA:** `vite-plugin-pwa` (`registerType: 'prompt'`, custom push handler in `src/sw/`).
 - **Persistence:** Dexie (IndexedDB `trinqle_db` v2, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
 - **Enforced Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred from importing `dexie` or `src/data/db` directly (`no-restricted-imports`). All reads/writes go through repositories, `src/core/settings.ts`, or `src/tools/` adapters.
-- **Zero-Emoji & Date-Formatting Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistryF22.test.ts`) guard UI strings, date handling, and accessibility labels.
+- **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistryF22.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
 
 ## 2. Repository Layout
 ```
@@ -39,7 +39,7 @@ Mutable rows extend `{ id: UUIDv7, createdAt, updatedAt, deletedAt? }`. Logical 
 - **Chapters & Storybooks:**
   - `chapters`: `{ id, status ('open'|'closed'), title?, summary?, startDate, plannedEndDate, endDate?, themeId, characterId, openingQuote?, closingQuote?, reflections? (ChapterReflections), bookThemeId?, bookPageList?, overviewStatKeys?, highlightDisplay?, bestWorstPicks?, previewCount?, formSnapshotStart?, closedAt? }`
   - `chapterPhotos`: `{ id, chapterId, blob, caption?, isCover, order }`
-  - `chapterFrozen`: `{ chapterId (PK), schemaVersion (2), rendererVersion (1), title, summary?, startDate, endDate, themeId, bookThemeId?, characterId, overviewStats, daysPerRating, dayStrip, highlights, qotdEntries, reflections, charts, dayLines, targetStats?, insights, formDiff, formSnapshotStart, formSnapshotEnd, pageList?, openingQuote?, closingQuote?, backCoverText?, bestWorstPicks?, pickedPhotoIds? }`
+  - `chapterFrozen`: `{ chapterId (PK), schemaVersion (3), rendererVersion (1), title, summary?, startDate, endDate, themeId, bookThemeId?, characterId, overviewStats, daysPerRating, dayStrip, highlights, qotdEntries, reflections, charts, dayLines, targetStats?, insights, formDiff, formSnapshotStart, formSnapshotEnd, pageList?, openingQuote?, closingQuote?, backCoverText?, bestWorstPicks?, pickedPhotoIds? }`
   - `bookPicks`: per-chapter selections (`highlight`, `qotd`, `insight`, `chart`, `photo`).
   - `qotdEntries` (`&date`), `savedCharts`, `baselines`, `runs`, `insights`, `stickers`, `settings`.
 

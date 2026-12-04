@@ -1,12 +1,13 @@
 import React, { useState } from 'react'
 import { BookmarkCheck, BookmarkPlus, Star } from 'lucide-react'
-import type {
-  Part,
-  AnswerValue,
-  Item,
-  ScaleConfig,
-  NumberConfig,
-  TimeRangeValue,
+import {
+  getFixedScaleDivisions,
+  type Part,
+  type AnswerValue,
+  type Item,
+  type ScaleConfig,
+  type NumberConfig,
+  type TimeRangeValue,
 } from '../../data/types'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { formatTimeByPreference } from '../../core/settings'
@@ -89,7 +90,7 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
     const display = cfg?.display ?? 'slider'
     const numVal = typeof value === 'number' ? value : Number(value)
     const clamped = Number.isFinite(numVal) ? Math.max(0, Math.min(10, numVal)) : 0
-    const divisions = display === 'faces' ? 5 : Math.max(2, Math.min(10, cfg?.divisions ?? 10))
+    const divisions = getFixedScaleDivisions(display)
 
     if (display === 'faces') {
       const selectedIdx = Math.round((clamped / 10) * 4)
@@ -99,7 +100,7 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-[var(--color-ink-soft)]">{part.label}</span>
             <span className="text-xs font-semibold text-[var(--color-accent)]">
-              {selectedFace?.label} ({clamped.toFixed(1)}/10)
+              {selectedFace?.label}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -145,9 +146,6 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
                 )
               })}
             </div>
-            <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
-              {clamped.toFixed(1)}
-            </span>
           </div>
         </div>
       )
@@ -158,9 +156,6 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
         <div className="py-1 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-[var(--color-ink-soft)]">{part.label}</span>
-            <span className="text-xs font-bold text-[var(--color-accent)]">
-              {clamped.toFixed(1)}/10
-            </span>
           </div>
           <div className="flex items-center gap-1">
             {Array.from({ length: divisions }).map((_, idx) => {

@@ -1,6 +1,7 @@
 import React from 'react'
 import { ShieldCheck, Lock, CloudOff, Bell, FileWarning, HeartHandshake, X, Compass } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface TermsPrivacyModalProps {
   isOpen: boolean
@@ -13,6 +14,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
   onClose,
   onOpenIconGuide,
 }) => {
+  useScrollLock(isOpen)
   if (!isOpen) return null
 
   return (
@@ -114,7 +116,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold active:scale-95"
+            className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold active:scale-95"
           >
             Done
           </button>

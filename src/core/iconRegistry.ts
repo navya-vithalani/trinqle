@@ -41,6 +41,8 @@ export type IconSymbolName =
   | 'Minus'
   | 'GitMerge'
   | 'Compass'
+  | 'Undo2'
+  | 'Redo2'
 
 export interface IconRegistryEntry {
   id: string
@@ -294,6 +296,33 @@ export const ICON_REGISTRY = {
     meaning: 'Hold and drag to rearrange sections, questions, or parts in order.',
     where: 'Form Editor question & part cards',
     details: 'Updates display order for tonight’s form cleanly.',
+  },
+  form_undo: {
+    id: 'form_undo',
+    area: 'journaling',
+    iconName: 'Undo2',
+    label: 'Undo edit',
+    meaning: 'Steps backward one change in your Form Editor draft.',
+    where: 'Form Editor top toolbar',
+    details: 'Works up to 50 draft edits until you save or exit.',
+  },
+  form_redo: {
+    id: 'form_redo',
+    area: 'journaling',
+    iconName: 'Redo2',
+    label: 'Redo edit',
+    meaning: 'Restores the last undone change in your Form Editor draft.',
+    where: 'Form Editor top toolbar',
+    details: 'Re-applies edits undone during this editing session.',
+  },
+  form_question_icon: {
+    id: 'form_question_icon',
+    area: 'journaling',
+    iconName: 'Sparkles',
+    label: 'Question icon',
+    meaning: 'Chooses the icon badge shown on the question header during nightly check-in.',
+    where: 'Question settings sheet in the Form Editor',
+    details: 'Tap to browse and pick from the built-in Lucide icon gallery.',
   },
   form_question_options: {
     id: 'form_question_options',

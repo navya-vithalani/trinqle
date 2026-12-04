@@ -1,8 +1,7 @@
 import type { Answer, Chapter, Cycle, Day, Part, Question } from '../data/types'
 import { isActiveOnDate } from './effectiveDating'
 import {
-  isQuestionVisible,
-  passesShowWhenRule,
+  isPartReachable,
   type ChapterBounds,
   type FormSnapshot,
 } from './formEngine'
@@ -144,29 +143,18 @@ export function getDayFillMetrics(params: {
   for (const part of snapshot.parts) {
     if (part.deletedAt || !isActiveOnDate(part, date)) continue
     const q = qMap.get(part.questionId)
-    if (!q || q.deletedAt) continue
+    if (!q || q.deletedAt || !isActiveOnDate(q, date)) continue
 
-    const qVisible = isQuestionVisible(
-      q,
+    const reachable = isPartReachable(
+      part,
       snapshot,
       dayAnswers,
       date,
       cycleActive,
       0,
-      new Set(),
       chapterBounds
     )
-    if (!qVisible) continue
-
-    const partVisible = passesShowWhenRule(
-      part.showWhen,
-      dayAnswers,
-      date,
-      cycleActive,
-      0,
-      chapterBounds
-    )
-    if (!partVisible) continue
+    if (!reachable) continue
 
     reachableParts.push({
       part,
@@ -276,6 +264,7 @@ export function buildHeatmapTiles(params: {
       snapshot,
       dayAnswers: dAns,
       cycles,
+      chapterBounds,
     })
     if (m.answeredReachable > 0) {
       globalShares.push(m.share)

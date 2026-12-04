@@ -6,9 +6,11 @@ import {
   daysBetween,
   getCycleBannerSummary,
   isEarlyEnd,
+  isEarlyPeriodStart,
   isForgottenEnd,
 } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface CyclePopupModalProps {
   isOpen: boolean
@@ -40,7 +42,10 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
   const [showEndEarlierInput, setShowEndEarlierInput] = useState(false)
   const [endEarlierDate, setEndEarlierDate] = useState(todayLogicalDate)
   const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false)
+  const [confirmEarlyStartDays, setConfirmEarlyStartDays] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+
+  useScrollLock(isOpen)
 
   const reload = async () => {
     const all = await cycleRepo.getAllCycles()
@@ -52,6 +57,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
     setShowEarlierInput(false)
     setShowEndEarlierInput(false)
     setConfirmEarlyEnd(false)
+    setConfirmEarlyStartDays(null)
     setEarlierDate(todayLogicalDate)
     setEndEarlierDate(todayLogicalDate)
     void reload()
@@ -66,14 +72,22 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
   })
   const activeCycle = summary.activeCycle
   const lastPeriod = activeCycle || summary.lastCompleted
+  const earlyStartCheck = !activeCycle
+    ? isEarlyPeriodStart(cycles, todayLogicalDate)
+    : { early: false, daysSinceEnded: null }
   const forgottenPrompt =
     activeCycle !== undefined && isForgottenEnd(activeCycle.startDate, todayLogicalDate)
 
-  const handleStartToday = async () => {
+  const handleStartToday = async (force = false) => {
     if (busy) return
+    if (!force && earlyStartCheck.early && earlyStartCheck.daysSinceEnded !== null) {
+      setConfirmEarlyStartDays(earlyStartCheck.daysSinceEnded)
+      return
+    }
     setBusy(true)
     try {
       await cycleRepo.startCycle(todayLogicalDate)
+      setConfirmEarlyStartDays(null)
       await reload()
       await onChanged()
       showToast('Period started today')
@@ -137,7 +151,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
       <div className="bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] shadow-xl max-w-sm w-full p-5 space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-rose-500/12 text-rose-500">
+            <div className="p-2 rounded-xl bg-[var(--color-danger)]/12 text-[var(--color-danger)]">
               <Droplets size={18} />
             </div>
             <div>
@@ -191,7 +205,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
         </div>
 
         {forgottenPrompt && activeCycle && (
-          <div className="p-3 rounded-[var(--radius-m)] bg-amber-500/10 border border-amber-500/30 text-xs text-[var(--color-ink)] space-y-2">
+          <div className="p-3 rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/40 text-xs text-[var(--color-ink)] space-y-2">
             <p>
               This period has been open for{' '}
               {daysBetween(activeCycle.startDate, todayLogicalDate) + 1} days — did it end
@@ -210,14 +224,51 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
         {/* Instant Start / End Action (no Save step) */}
         <div className="space-y-2">
           {!activeCycle ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleStartToday()}
-              className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold shadow-xs transition-colors disabled:opacity-60"
-            >
-              Start period
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleStartToday(false)}
+                className={
+                  earlyStartCheck.early
+                    ? 'w-full py-1.5 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] text-xs font-medium transition-colors hover:border-[var(--color-line)] disabled:opacity-60'
+                    : 'w-full py-2.5 px-4 rounded-xl bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-accent,white)] text-sm font-bold shadow-xs transition-opacity disabled:opacity-60'
+                }
+              >
+                Start period
+              </button>
+              {confirmEarlyStartDays !== null && (
+                <div
+                  role="alertdialog"
+                  aria-label="Start a new period?"
+                  className="p-3 rounded-lg bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2 text-xs"
+                >
+                  <p className="font-bold text-[var(--color-ink)]">Start a new period?</p>
+                  <p className="text-[var(--color-ink-soft)] leading-relaxed">
+                    Your last period ended {confirmEarlyStartDays}{' '}
+                    {confirmEarlyStartDays === 1 ? 'day' : 'days'} ago, which is earlier than
+                    usual. Start a new period anyway?
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmEarlyStartDays(null)}
+                      className="px-2.5 py-1 rounded-md border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleStartToday(true)}
+                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
+                    >
+                      Start period
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <button
@@ -244,7 +295,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleEndPeriod(todayLogicalDate, true)}
-                      className="px-2.5 py-1 rounded-md bg-rose-500 text-white font-semibold"
+                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
                     >
                       Yes, end today
                     </button>
@@ -292,7 +343,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                 type="button"
                 disabled={busy || !earlierDate || earlierDate > todayLogicalDate}
                 onClick={() => void handleApplyEarlierStart()}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-semibold disabled:opacity-50"
               >
                 Apply
               </button>
@@ -319,7 +370,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                   endEarlierDate > todayLogicalDate
                 }
                 onClick={() => void handleEndPeriod(endEarlierDate, true)}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-semibold disabled:opacity-50"
               >
                 End
               </button>

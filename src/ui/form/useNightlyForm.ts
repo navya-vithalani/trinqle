@@ -31,6 +31,8 @@ import {
 import { loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import { generateUUIDv7 } from '../../core/ids'
 import { getLocalTimeZone } from '../../core/logicalDay'
+import { loadAppSettings, triggerHapticTick } from '../../core/settings'
+import { getDayBoundaryMinutes } from '../../core/sessions'
 
 export interface UseNightlyFormParams {
   isOpen: boolean
@@ -94,6 +96,9 @@ export function useNightlyForm({
   // Validation highlight pulse & save hint
   const [pulsingPartId, setPulsingPartId] = useState<string | null>(null)
   const [validationMessage, setValidationMessage] = useState<string | null>(null)
+  const [showHeaderValidation, setShowHeaderValidation] = useState(false)
+  const [dayBoundaryMinutes, setDayBoundaryMinutes] = useState(180)
+  const [hapticsEnabled, setHapticsEnabled] = useState(true)
 
   // Baseline for Edited flag detection
   const [existingDayRecord, setExistingDayRecord] = useState<Day | null>(null)
@@ -117,25 +122,38 @@ export function useNightlyForm({
 
     async function loadData() {
       setIsLoading(true)
-      const [allSecs, allQs, allParts, cycles, customSts, ch, words] = await Promise.all([
-        formRepo.getSections(date),
-        formRepo.getQuestions(date),
-        formRepo.getParts(date),
-        cycleRepo.getAllCycles(),
-        loadCustomStickerItems(),
-        chapterRepo.getChapterById(chapterId),
-        libraryRepo.getItems(WORDS_LIBRARY_ID),
-      ])
+      try {
+        const [allSecs, allQs, allParts, cycles, customSts, ch, words, settings] = await Promise.all([
+          formRepo.getSections(date),
+          formRepo.getQuestions(date),
+          formRepo.getParts(date),
+          cycleRepo.getAllCycles(),
+          loadCustomStickerItems(),
+          chapterRepo.getChapterById(chapterId),
+          libraryRepo.getItems(WORDS_LIBRARY_ID),
+          loadAppSettings().catch(() => null),
+        ])
 
-      setSections(allSecs)
-      setQuestions(allQs)
-      setParts(allParts)
-      setAllCycles(cycles)
-      setCustomStickers(customSts)
-      setWordItems(words)
-      setValidationMessage(null)
-      setPulsingPartId(null)
-      setActiveSectionId(null)
+        if (cancelled) return
+        if (settings) {
+          setDayBoundaryMinutes(
+            getDayBoundaryMinutes(settings.formWindowStart, settings.formWindowEnd)
+          )
+          setHapticsEnabled(Boolean(settings.haptics))
+        }
+        setSections(allSecs)
+        setQuestions(allQs)
+        setParts(allParts)
+        setAllCycles(cycles)
+        setCustomStickers(customSts)
+        setWordItems(words)
+        setValidationMessage(null)
+        setShowHeaderValidation(false)
+        setPulsingPartId(null)
+        setActiveSectionId(null)
+        if (!initialPartId) {
+          setStep('header')
+        }
 
       if (ch) {
         const chap = ch as Chapter
@@ -247,7 +265,6 @@ export function useNightlyForm({
         }
       }
       if (!cancelled) {
-        setIsLoading(false)
         if (initialPartId) {
           const targetPart = allParts.find((p) => p.id === initialPartId)
           if (targetPart) {
@@ -273,6 +290,15 @@ export function useNightlyForm({
             }, 1500)
           }
         }
+      }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setValidationMessage(
+            err instanceof Error ? err.message : 'Unable to load this day form.'
+          )
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false)
       }
     }
 
@@ -402,12 +428,12 @@ export function useNightlyForm({
       }
     }
     for (const [qId, list] of timeRangesByQuestion.entries()) {
-      if (checkOverlappingTimeRanges(list)) {
+      if (checkOverlappingTimeRanges(list, dayBoundaryMinutes)) {
         overlapping.add(qId)
       }
     }
     return overlapping
-  }, [currentAnswerArray])
+  }, [currentAnswerArray, dayBoundaryMinutes])
 
   const handleAnswerChange = useCallback(
     (partId: string, instance: number, value: AnswerValue) => {
@@ -549,6 +575,21 @@ export function useNightlyForm({
       return
     }
 
+    const missingTitle = !title.trim()
+    const missingRating = dayRating === undefined
+    if (missingTitle || missingRating) {
+      setShowHeaderValidation(true)
+      setStep('header')
+      setValidationMessage(
+        missingTitle && missingRating
+          ? 'Please enter a Day Headline and pick a Day Rating before saving.'
+          : missingTitle
+            ? 'Please enter a Day Headline before saving.'
+            : 'Please pick a Day Rating before saving.'
+      )
+      return
+    }
+
     if (!completeness.complete && completeness.missingPartIds.length > 0) {
       scrollToAndPulseMissingPart(completeness.missingPartIds[0])
       return
@@ -632,7 +673,10 @@ export function useNightlyForm({
       tz: getLocalTimeZone(),
     }
 
-    await dayRepo.saveDay(dayRecord, finalAnswers, finalLinks)
+    await dayRepo.saveDay(dayRecord, finalAnswers, finalLinks, {
+      replacePartIds: parts.map((p) => p.id),
+    })
+    triggerHapticTick(hapticsEnabled, 14)
     localStorage.removeItem(`trinqle_draft_${date}`)
     onSaved()
     onClose()
@@ -654,6 +698,7 @@ export function useNightlyForm({
     chapterId,
     stickerId,
     isBackfill,
+    hapticsEnabled,
     dayRepo,
     onSaved,
     onClose,
@@ -699,6 +744,8 @@ export function useNightlyForm({
     overlappingQuestionIds,
     pulsingPartId,
     validationMessage,
+    showHeaderValidation,
+    setValidationMessage,
     repeatingSessions,
     activeSessionIndex,
     setActiveSessionIndex,

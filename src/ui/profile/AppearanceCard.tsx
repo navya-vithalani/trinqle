@@ -9,6 +9,7 @@ import {
   getCharacter,
   getCharacterOfTheMonth,
 } from '../../characters/registry'
+import { useScrollLock } from '../hooks/useScrollLock'
 
 interface AppearanceCardProps {
   selectedThemeId: string
@@ -27,6 +28,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
   const [draftThemeId, setDraftThemeId] = useState(selectedThemeId)
   const [charModalOpen, setCharModalOpen] = useState(false)
   const [draftCharId, setDraftCharId] = useState(selectedCharacterId)
+  useScrollLock(themeModalOpen || charModalOpen)
 
   const activeTheme = getTheme(selectedThemeId)
   const activeChar = getCharacter(selectedCharacterId)
@@ -167,8 +169,8 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                       <span className="text-xs font-bold truncate">{theme.name}</span>
                       {isSelected && (
                         <span
-                          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-white"
-                          style={{ backgroundColor: accent }}
+                          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: accent, color: theme.tokens.color.onAccent }}
                         >
                           <Check size={10} />
                         </span>
@@ -206,7 +208,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                   onSelectTheme(draftThemeId)
                   setThemeModalOpen(false)
                 }}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
               >
                 <Check size={14} />
                 <span>Save</span>
@@ -250,12 +252,12 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                     }`}
                   >
                     {isFeatured && (
-                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
                         Featured
                       </span>
                     )}
                     {char.hasMultiView && (
-                      <span className="absolute -top-1.5 -left-1 px-1.5 py-0.2 rounded-full bg-[var(--color-accent)] text-white text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                      <span className="absolute -top-1.5 -left-1 px-1.5 py-0.2 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
                         2 Views
                       </span>
                     )}
@@ -285,7 +287,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                   onSelectCharacter(draftCharId)
                   setCharModalOpen(false)
                 }}
-                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
+                className="flex-1 py-2.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1 active:scale-95"
               >
                 <Check size={14} />
                 <span>Save</span>

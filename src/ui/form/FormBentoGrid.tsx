@@ -108,7 +108,7 @@ export const FormBentoGrid: React.FC<FormBentoGridProps> = ({
                 onClick={() => onSelectSection(group.id)}
                 className={`px-3 py-1.5 rounded-[var(--radius-pill)] text-xs font-semibold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                   isActive
-                    ? 'bg-[var(--color-accent)] text-white shadow-xs'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-xs'
                     : 'bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                 }`}
               >

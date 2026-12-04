@@ -8,7 +8,7 @@ Folder-level overview of the project structure and enforced layering rules.
 ## Source Folders (`src/`)
 
 - **`src/data/`** — IndexedDB (Dexie v2), schema types, upgrades, and repositories:
-  - `types.ts`: Canonical v2 entity interfaces (`Section`, `Question`, `Part`, `Day`, `Chapter`, `QotdEntry`, `SavedChart`, `BookPick`, `ChapterPhoto`, `ChapterFrozen`, `FormPack`, etc.) and constants (`WORDS_LIBRARY_ID`, `CURRENT_SCHEMA_VERSION`).
+  - `types.ts`: Canonical v2 entity interfaces (`Section`, `Question`, `Part`, `Day`, `Chapter`, `QotdEntry`, `SavedChart`, `BookPick`, `ChapterPhoto`, `ChapterFrozen`, `FormPack`, etc.) and constants (`WORDS_LIBRARY_ID`, `CURRENT_SCHEMA_VERSION`). Note: `ChapterFrozen` uses `CURRENT_FROZEN_SCHEMA_VERSION = 3` in `src/core/freeze.ts`.
   - `db.ts`: `TrinqleDB` Dexie v2 schema (20 tables), closed-chapter write-protection hooks, and pre-upgrade snapshot hook.
   - `migrations.ts`: Full v1 -> v2 schema upgrade (`runV1ToV2Upgrade`) migrating embedded photos/frozen/reflections/scales cleanly.
   - `reset.ts`: Wipes user data cleanly after saving a safety snapshot, preserving clean onboarding reset state and re-seeding default `Words` library.
@@ -21,7 +21,7 @@ Folder-level overview of the project structure and enforced layering rules.
   - `book.ts`, `bookPicks.ts`, `bookPagination.ts`, `bookStats.ts`, `bookChapterData.ts`, `bookHtmlExport.ts`, `freeze.ts`: Storybook picks/autofill, non-truncating multi-page pagination, TOC generation, Best/Worst/Target stats, versioned chapter freeze (`buildFrozenChapter` / `readChapterFrozen`), and standalone interactive HTML + Daily Forms carousel exporter.
   - `metrics/`, `tracking.ts`, `cycle.ts`, `calendar.ts`, `sessions.ts`: Metric calculator, target hit-rate & streak stats, irregular-safe cycle analytics, monthly calendar builder, and shared Day Line session derivation.
   - `engine/`: Deterministic Web Worker statistical insights engine (`generator.ts`, `stats.ts`, `phrasing.ts`, `sessionTests.ts`, `textAnalysis.ts`, `targetTests.ts`, `baseline.ts`).
-  - `fullBackup.ts`, `export.ts`, `markdownExport.ts`, `snapshots.ts`, `healthCheck.ts`, `search.ts`, `greetings.ts`, `qotd.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Backup ZIP (`formatVersion: 4`), chapter ZIP (`formatVersion: 2`), per-chapter Markdown writing export ZIP, rolling weekly (max 3) & safety (max 5) snapshots in `SnapshotsDB`, data health diagnostics, fuzzy search, 424-prompt QOTD rotation, and PKZIP helpers.
+  - `fullBackup.ts`, `export.ts`, `markdownExport.ts`, `snapshots.ts`, `healthCheck.ts`, `search.ts`, `greetings.ts`, `qotd.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Backup ZIP (`formatVersion: 4`), chapter ZIP (`formatVersion: 3`, importing v2 & v3), per-chapter Markdown writing export ZIP, rolling weekly (max 3) & safety (max 5) snapshots in `SnapshotsDB`, data health diagnostics, fuzzy search, 424-prompt QOTD rotation, and PKZIP helpers.
   - `notifications/`: Web Push client helpers and timed closing ceremony scheduler (`syncChapterCeremonySchedule`).
 
 - **`src/themes/`** — Eight single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with `BookSkin` specs (`registry.ts`).

@@ -11,7 +11,7 @@ import {
   Sun,
   Award,
 } from 'lucide-react'
-import type { ScaleConfig } from '../../data/types'
+import { getFixedScaleDivisions, type ScaleConfig } from '../../data/types'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
 
 const SCALE_ICONS: Record<
@@ -50,7 +50,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   isPulsing,
 }) => {
   const display = config?.display ?? 'slider'
-  const divisions = display === 'faces' ? 5 : Math.max(2, Math.min(10, config?.divisions ?? 10))
+  const divisions = getFixedScaleDivisions(display)
   const iconName = config?.icon || 'Sparkles'
   const IconComponent = SCALE_ICONS[iconName] || Sparkles
 
@@ -70,9 +70,6 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
       <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          <span className="text-[11px] font-bold text-[var(--color-accent)] shrink-0">
-            {value !== undefined ? `${value.toFixed(1)}/10` : '—'}
-          </span>
         </div>
 
         <div className="grid grid-cols-5 gap-1 items-center pt-0.5">
@@ -114,9 +111,6 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
       <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          <span className="text-[11px] font-bold text-[var(--color-accent)] shrink-0">
-            {value !== undefined ? `${value.toFixed(1)}/10` : '—'}
-          </span>
         </div>
 
         <div className="flex items-center gap-1 pt-0.5">
@@ -149,9 +143,6 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
       <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 h-full flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          <span className="text-[11px] font-bold text-[var(--color-accent)] shrink-0">
-            {value !== undefined ? `${value.toFixed(1)}/10` : '—'}
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-0.5 pt-0.5">
@@ -205,6 +196,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">0</span>
         <input
           type="range"
+          aria-label={label}
           min={0}
           max={10}
           step={sliderStep}

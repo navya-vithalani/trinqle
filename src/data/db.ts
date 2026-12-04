@@ -56,10 +56,14 @@ export class TrinqleDB extends Dexie {
   chapterFrozen!: Table<ChapterFrozen, string>
 
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
-  private bypassClosedGuard = false
+  private bypassClosedGuardDepth = 0
   private snapshotDb: SnapshotsDB
   private preUpgradePromise: Promise<void> | null = null
   private preUpgradeDone = false
+
+  private get isBypassingClosedGuard(): boolean {
+    return this.bypassClosedGuardDepth > 0
+  }
 
   constructor(dbName = 'trinqle_db', snapshotDb: SnapshotsDB = defaultSnapshotsDb) {
     super(dbName)
@@ -109,11 +113,11 @@ export class TrinqleDB extends Dexie {
         chapterFrozen: 'chapterId, schemaVersion',
       })
       .upgrade(async (tx) => {
-        this.bypassClosedGuard = true
+        this.bypassClosedGuardDepth++
         try {
           await runV1ToV2Upgrade(tx)
         } finally {
-          this.bypassClosedGuard = false
+          this.bypassClosedGuardDepth = Math.max(0, this.bypassClosedGuardDepth - 1)
         }
       })
 
@@ -140,7 +144,7 @@ export class TrinqleDB extends Dexie {
     })
 
     const assertDateOpen = (date?: string) => {
-      if (this.bypassClosedGuard || !date) return
+      if (this.isBypassingClosedGuard || !date) return
       for (const span of this.closedChaptersCache.values()) {
         if (date >= span.startDate && date <= span.endDate) {
           throw new Error('Chapter is closed and write-protected')
@@ -149,7 +153,7 @@ export class TrinqleDB extends Dexie {
     }
 
     const assertChapterIdOpen = (chapterId?: string) => {
-      if (this.bypassClosedGuard || !chapterId) return
+      if (this.isBypassingClosedGuard || !chapterId) return
       if (this.closedChaptersCache.has(chapterId)) {
         throw new Error('Chapter is closed and write-protected')
       }
@@ -157,7 +161,7 @@ export class TrinqleDB extends Dexie {
 
     // Track closed chapter transitions and block mutations on already-closed chapters
     this.chapters.hook('creating', (_primKey, obj) => {
-      if (!this.bypassClosedGuard && this.closedChaptersCache.has(obj.id)) {
+      if (!this.isBypassingClosedGuard && this.closedChaptersCache.has(obj.id)) {
         throw new Error('Chapter is closed and write-protected')
       }
       if (obj.status === 'closed' && !obj.deletedAt) {
@@ -170,7 +174,7 @@ export class TrinqleDB extends Dexie {
     })
 
     this.chapters.hook('updating', (modifications, primKey, obj) => {
-      if (!this.bypassClosedGuard && obj.status === 'closed') {
+      if (!this.isBypassingClosedGuard && obj.status === 'closed' && !obj.deletedAt) {
         throw new Error('Chapter is closed and write-protected')
       }
       const next = { ...obj, ...modifications } as Chapter
@@ -186,7 +190,7 @@ export class TrinqleDB extends Dexie {
     })
 
     this.chapters.hook('deleting', (primKey, obj) => {
-      if (!this.bypassClosedGuard && obj?.status === 'closed') {
+      if (!this.isBypassingClosedGuard && obj?.status === 'closed' && !obj.deletedAt) {
         throw new Error('Chapter is closed and write-protected')
       }
       this.closedChaptersCache.delete(String(primKey))
@@ -315,23 +319,25 @@ export class TrinqleDB extends Dexie {
    * Executes an explicit restore/reset operation with closed-chapter hooks temporarily bypassed.
    */
   async runBypassingClosedGuard<T>(fn: () => Promise<T>): Promise<T> {
-    this.bypassClosedGuard = true
+    this.bypassClosedGuardDepth++
     try {
       return await fn()
     } finally {
-      this.bypassClosedGuard = false
-      const closed = await this.chapters
-        .where('status')
-        .equals('closed')
-        .toArray()
-      this.closedChaptersCache.clear()
-      for (const ch of closed) {
-        if (!ch.deletedAt) {
-          this.closedChaptersCache.set(ch.id, {
-            id: ch.id,
-            startDate: ch.startDate,
-            endDate: ch.endDate || ch.plannedEndDate,
-          })
+      this.bypassClosedGuardDepth = Math.max(0, this.bypassClosedGuardDepth - 1)
+      if (this.bypassClosedGuardDepth === 0) {
+        const closed = await this.chapters
+          .where('status')
+          .equals('closed')
+          .toArray()
+        this.closedChaptersCache.clear()
+        for (const ch of closed) {
+          if (!ch.deletedAt) {
+            this.closedChaptersCache.set(ch.id, {
+              id: ch.id,
+              startDate: ch.startDate,
+              endDate: ch.endDate || ch.plannedEndDate,
+            })
+          }
         }
       }
     }

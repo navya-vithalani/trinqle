@@ -1,6 +1,6 @@
-# Trinqle v2.0.0 — Changelog
+# Trinqle — Changelog
 
-Complete summary of changes delivered between **v1.0.0** and **v2.0.0**, organized by system area.
+Complete summary of changes delivered, maintained as a continuous record.
 
 ---
 
@@ -91,3 +91,12 @@ Complete summary of changes delivered between **v1.0.0** and **v2.0.0**, organiz
 
 ## 7. v2.0.0 Final Release Cleanup & Documentation Pass
 - Deleted legacy `STOPGAP` archive views (`ArchiveHomeScreen.tsx`, `FrozenDashboardView.tsx`), split oversized modules (`book.ts`, `BookPageContent.tsx`, `CycleScreen.tsx`, `TimeRangeWidget.tsx` helpers), resolved all 22 ESLint warnings (`0 errors, 0 warnings`), enriched [`demoData.ts`](src/tools/demoData.ts) with non-cover labeled photos, multiple charts, and Chapter 2 form diffs, bumped [`package.json`](package.json) to `2.0.0`, and updated [`README.md`](README.md), [`docs/PRD.md`](docs/PRD.md), [`docs/TRD.md`](docs/TRD.md), [`docs/design.md`](docs/design.md), and [`docs/code-map.md`](docs/code-map.md) (archiving [`docs/v2-plan.md`](docs/v2-plan.md)).
+
+---
+
+## 8. Pre-2.0.0 Backlog & Audit Hardening
+- **Theme Tokenization & Contrast (`F1` · [`src/themes/`](src/themes/registry.ts), [`themeColorGuard.test.ts`](src/test/themeColorGuard.test.ts)):** Added `onAccent`, `onInk`, and `muted` semantic tokens with automated WCAG AA verification (`>= 4.5:1` / `>= 7.0:1`) and Distinct `warn`/`danger` tokens across all 8 themes; replaced raw Tailwind palette colors and raw hexes across `src/ui/**`, fixed Clay CSS `[data-theme^="clay"]` rules + reduced-motion keyframe overrides, and added Navbar gradient + CharacterStage backdrop support.
+- **24h / 12h Time Preference Uniformity (`F2` · [`timeFormatGuard.test.ts`](src/test/timeFormatGuard.test.ts)):** Wired `timeFormat` across `PolarClockVisual`, `DaySessionsModal`, `TimeRangeWidget`, Settings notification/day-time/ceremony cards, `HomeBannerCarousel`, and `OnboardingModal`.
+- **Home, QOTD, Dashboard & Explore:** Streamlined [`TonightFormCard.tsx`](src/ui/home/TonightFormCard.tsx) (initial skeleton, yesterday quick-fill/edit row, draft `Continue (X of Y)` progress, removed Preview button); redesigned [`QotdCard.tsx`](src/ui/home/QotdCard.tsx) as a compact launcher opening a popup dialog with persistent **Done** state (`QotdEntry.doneAt`); filtered empty charts via `isChartModelEmpty` on Dashboard/Home/Insights; plotted multi-session slots cleanly in [`ChartRenderer.tsx`](src/ui/charts/ChartRenderer.tsx) using a 10-series color-blind-safe palette.
+- **Form Editor, Cycle & Calendar:** Snapped scale divisions cleanly (`Slider`/`Blocks` 10, `Stars`/`Faces` 5) without mutating existing answers; added Single/Multi toggle, inline `+ Add new library...`, visual icon grid picker (`ICON_REGISTRY`), 50-step Undo/Redo, and outside-click/Escape menu dismissal; added <20d confirmation modal in [`CycleScreen.tsx`](src/ui/screens/CycleScreen.tsx) & [`CyclePopupModal.tsx`](src/ui/cycle/CyclePopupModal.tsx); blocked interactive actions on future dates in calendar views; standardized iOS-safe body scroll locking across all 48 overlays ([`useScrollLock.ts`](src/ui/hooks/useScrollLock.ts)).
+- **Reliability, Security, Offline SW & API Hardening:** Preserved device PIN & recovery settings on Full Backup `'replace'` restore; debounced [`ProfileScreen.tsx`](src/ui/screens/ProfileScreen.tsx) name persistence and synced `characterName`; added `RESET` typed confirmation + WebCrypto guard on [`PinLockScreen.tsx`](src/ui/security/PinLockScreen.tsx); wrapped tab screens, charts, and book viewers with compact [`ErrorBoundary`](src/ui/components/ErrorBoundary.tsx) isolation; eliminated N+1 queries in [`ArchiveScreen.tsx`](src/ui/screens/ArchiveScreen.tsx); registered offline `NavigationRoute` + `pushsubscriptionchange` sync in [`src/sw/sw.ts`](src/sw/sw.ts); and added atomic Lua `updatePrefs`, KV timeouts, multi-alert cron support, masked 500 errors, and rate limiting in `api/`. (Temporary [`DevSandboxCard.tsx`](src/ui/settings/DevSandboxCard.tsx) remains visible in Settings for pre-release testing and is marked for removal before public launch.)
