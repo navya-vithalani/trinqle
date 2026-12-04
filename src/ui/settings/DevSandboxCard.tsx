@@ -1,9 +1,14 @@
-import React, { useState } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
 import { FlaskConical, Play, Sparkles } from 'lucide-react'
-import { createCeremonySandboxSession, type CeremonySandboxSession } from '../../tools/devSandbox'
+import type { CeremonySandboxSession } from '../../tools/devSandbox'
 import type { AppSettings } from '../../core/settings'
-import { OnboardingModal } from '../onboarding/OnboardingModal'
-import { ChapterGate } from '../screens/ChapterGate'
+
+const OnboardingModal = lazy(() =>
+  import('../onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+)
+const ChapterGate = lazy(() =>
+  import('../screens/ChapterGate').then((m) => ({ default: m.ChapterGate }))
+)
 
 interface DevSandboxCardProps {
   initialSettings: AppSettings
@@ -24,6 +29,7 @@ export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({ initialSettings,
     if (busyCeremony) return
     setBusyCeremony(true)
     try {
+      const { createCeremonySandboxSession } = await import('../../tools/devSandbox')
       const session = await createCeremonySandboxSession()
       setCeremonySession(session)
     } catch (err: unknown) {
@@ -81,37 +87,41 @@ export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({ initialSettings,
       </div>
 
       {onboardingSandboxOpen && (
-        <OnboardingModal
-          isOpen={true}
-          sandboxMode={true}
-          initialSettings={initialSettings}
-          onSandboxClose={() => {
-            setOnboardingSandboxOpen(false)
-            showToast('Onboarding sandbox preview closed (nothing saved).')
-          }}
-          onCompleted={() => {
-            setOnboardingSandboxOpen(false)
-            showToast('Onboarding sandbox preview complete (nothing saved).')
-          }}
-        />
+        <Suspense fallback={null}>
+          <OnboardingModal
+            isOpen={true}
+            sandboxMode={true}
+            initialSettings={initialSettings}
+            onSandboxClose={() => {
+              setOnboardingSandboxOpen(false)
+              showToast('Onboarding sandbox preview closed (nothing saved).')
+            }}
+            onCompleted={() => {
+              setOnboardingSandboxOpen(false)
+              showToast('Onboarding sandbox preview complete (nothing saved).')
+            }}
+          />
+        </Suspense>
       )}
 
       {ceremonySession && (
-        <ChapterGate
-          isOpen={true}
-          chapter={ceremonySession.chapter}
-          todayLogicalDate={ceremonySession.todayLogicalDate}
-          sandboxMode={true}
-          sandboxDb={ceremonySession.db}
-          onSandboxClose={() =>
-            handleCloseCeremonySandbox('Closing ceremony sandbox preview closed (nothing saved).')
-          }
-          onChapterClosed={() =>
-            handleCloseCeremonySandbox(
-              'Closing ceremony sandbox completed cleanly (live data untouched).'
-            )
-          }
-        />
+        <Suspense fallback={null}>
+          <ChapterGate
+            isOpen={true}
+            chapter={ceremonySession.chapter}
+            todayLogicalDate={ceremonySession.todayLogicalDate}
+            sandboxMode={true}
+            sandboxDb={ceremonySession.db}
+            onSandboxClose={() =>
+              handleCloseCeremonySandbox('Closing ceremony sandbox preview closed (nothing saved).')
+            }
+            onChapterClosed={() =>
+              handleCloseCeremonySandbox(
+                'Closing ceremony sandbox completed cleanly (live data untouched).'
+              )
+            }
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -3,6 +3,31 @@ import { db as defaultDb } from './db'
 import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
 import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
 import { createSafetySnapshot } from '../core/snapshots'
+import { unsubscribeDeviceFromPush } from '../core/notifications/client'
+
+function clearTrinqleLocalStorage(): void {
+  try {
+    const storage =
+      typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage
+        : typeof globalThis.localStorage !== 'undefined'
+          ? globalThis.localStorage
+          : null
+    if (!storage) return
+    const keysToRemove: string[] = []
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i)
+      if (k && k.startsWith('trinqle_') && k !== 'trinqle_dev_mode') {
+        keysToRemove.push(k)
+      }
+    }
+    for (const k of keysToRemove) {
+      storage.removeItem(k)
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
 
 export async function deleteAllData(
   confirmation: string,
@@ -18,7 +43,12 @@ export async function deleteAllData(
     await createSafetySnapshot('before_delete_all', 'Before Delete All Data', db)
   }
 
+  if (db === defaultDb && typeof window !== 'undefined') {
+    await unsubscribeDeviceFromPush().catch(() => {})
+  }
+
   await db.deleteAllData()
+  clearTrinqleLocalStorage()
 
   const now = Date.now()
   await db.libraries.put({

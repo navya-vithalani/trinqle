@@ -169,4 +169,50 @@ describe('Repositories & Closed Chapter Write Protection', () => {
     expect(await settingsRepo.getSetting('week_start')).toBe(1)
     expect(await settingsRepo.getSetting('characterName')).toBe('Piqsie')
   })
+
+  it('clears trinqle_* localStorage drafts and prefs on deleteAllData while preserving dev flag', async () => {
+    const store = new Map<string, string>([
+      ['trinqle_draft_2026-10-05', JSON.stringify({ title: 'Secret draft' })],
+      ['trinqle_calendar_layer_id', 'rating'],
+      ['trinqle_push_manage_token', 'tok_abc'],
+      ['trinqle_dev_mode', '1'],
+      ['unrelated_key', 'keep'],
+    ])
+    const prevLs = (globalThis as { localStorage?: Storage }).localStorage
+    ;(globalThis as { localStorage: Storage }).localStorage = {
+      get length() {
+        return store.size
+      },
+      key(index: number) {
+        return Array.from(store.keys())[index] ?? null
+      },
+      getItem(k: string) {
+        return store.get(k) ?? null
+      },
+      setItem(k: string, v: string) {
+        store.set(k, v)
+      },
+      removeItem(k: string) {
+        store.delete(k)
+      },
+      clear() {
+        store.clear()
+      },
+    }
+
+    try {
+      await deleteAllData('DELETE', testDb)
+      expect(store.has('trinqle_draft_2026-10-05')).toBe(false)
+      expect(store.has('trinqle_calendar_layer_id')).toBe(false)
+      expect(store.has('trinqle_push_manage_token')).toBe(false)
+      expect(store.get('trinqle_dev_mode')).toBe('1')
+      expect(store.get('unrelated_key')).toBe('keep')
+    } finally {
+      if (prevLs) {
+        ;(globalThis as { localStorage: Storage }).localStorage = prevLs
+      } else {
+        delete (globalThis as { localStorage?: Storage }).localStorage
+      }
+    }
+  })
 })

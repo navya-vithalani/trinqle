@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { Sparkles, X, BellRing } from 'lucide-react'
 import {
   isPushSupported,
@@ -7,9 +7,7 @@ import {
   subscribeDeviceToPush,
   syncChapterCeremonySchedule,
 } from '../../core/notifications/client'
-import { NightlyFormModal } from '../form/NightlyFormModal'
 import { ImportDialog } from '../dialogs/ImportDialog'
-import { FormEditorScreen } from '../editor/FormEditorScreen'
 import {
   ChapterRepository,
   DayRepository,
@@ -23,7 +21,6 @@ import { downloadOrShareFile } from '../../core/export'
 import { exportFullBackupZip, getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
 import { importFormPack } from '../../data/formPack/importer'
 import starterPackRaw from '../../content/starter-form-pack.json'
-import { seedFreshDemoExperience } from '../../tools/demoData'
 import { isDevToolsEnabled } from '../../core/devFlag'
 import { getStickerById, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import {
@@ -47,9 +44,6 @@ import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { CharacterStage } from '../components/CharacterStage'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
-import { BookViewer } from '../book/BookViewer'
-import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
-import { ChapterGate } from './ChapterGate'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { TonightFormCard } from '../home/TonightFormCard'
 import { QotdCard } from '../home/QotdCard'
@@ -57,6 +51,22 @@ import { HomeCarousel } from '../home/HomeCarousel'
 import { MonthCalendarCard } from '../home/MonthCalendarCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
 import { useScrollLock } from '../hooks/useScrollLock'
+
+const NightlyFormModal = lazy(() =>
+  import('../form/NightlyFormModal').then((m) => ({ default: m.NightlyFormModal }))
+)
+const FormEditorScreen = lazy(() =>
+  import('../editor/FormEditorScreen').then((m) => ({ default: m.FormEditorScreen }))
+)
+const BookViewer = lazy(() =>
+  import('../book/BookViewer').then((m) => ({ default: m.BookViewer }))
+)
+const StorybookBuilderModal = lazy(() =>
+  import('../book/StorybookBuilderModal').then((m) => ({ default: m.StorybookBuilderModal }))
+)
+const ChapterGate = lazy(() =>
+  import('./ChapterGate').then((m) => ({ default: m.ChapterGate }))
+)
 import {
   WORDS_LIBRARY_ID,
   type Answer,
@@ -385,6 +395,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const handleSeeAppScopeDemo = async () => {
     setIsSeedingDemo(true)
     try {
+      const { seedFreshDemoExperience } = await import('../../tools/demoData')
       const stats = await seedFreshDemoExperience()
       showToast(
         `Demo ready: ${stats.chaptersCount} chapters, ${stats.daysCount} days, ${stats.insightsCount} insights!`
@@ -716,28 +727,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Nightly Form Modal */}
       {isModalOpen && (
-        <NightlyFormModal
-          isOpen={isModalOpen}
-          date={modalDate}
-          chapterId={activeChapter?.id || ''}
-          todayLogicalDate={todayStr}
-          initialPartId={modalInitialPartId}
-          timeFormat={timeFormat}
-          onClose={() => {
-            setIsModalOpen(false)
-            setModalInitialPartId(undefined)
-          }}
-          onCycleChanged={() => void loadState()}
-          onOpenCyclePage={onOpenCyclePage}
-          onSaved={() => {
-            showToast('Night saved successfully!')
-            void loadState()
-            void checkFirstNightPrompt()
-            if (modalDate === todayStr && activeChapter?.status === 'open' && effectiveSettings.modules.qotd) {
-              setQotdAutoExpandTick((t) => t + 1)
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <NightlyFormModal
+            isOpen={isModalOpen}
+            date={modalDate}
+            chapterId={activeChapter?.id || ''}
+            todayLogicalDate={todayStr}
+            initialPartId={modalInitialPartId}
+            timeFormat={timeFormat}
+            onClose={() => {
+              setIsModalOpen(false)
+              setModalInitialPartId(undefined)
+            }}
+            onCycleChanged={() => void loadState()}
+            onOpenCyclePage={onOpenCyclePage}
+            onSaved={() => {
+              showToast('Night saved successfully!')
+              void loadState()
+              void checkFirstNightPrompt()
+              if (modalDate === todayStr && activeChapter?.status === 'open' && effectiveSettings.modules.qotd) {
+                setQotdAutoExpandTick((t) => t + 1)
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Chapter Details Modal */}
@@ -761,41 +774,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {isBookPreviewOpen && activeChapter && (
         <ErrorBoundary compact fallbackLabel="Unable to open Storybook preview">
-          <BookViewer
-            chapterId={activeChapter.id}
-            onClose={() => setIsBookPreviewOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <BookViewer
+              chapterId={activeChapter.id}
+              onClose={() => setIsBookPreviewOpen(false)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
       {/* Form-style Storybook Builder */}
       {isBuilderOpen && activeChapter && (
-        <StorybookBuilderModal
-          isOpen={isBuilderOpen}
-          chapterId={activeChapter.id}
-          daysRemaining={progress.daysRemaining}
-          todayLogicalDate={todayStr}
-          onSaved={() => void loadState()}
-          onClose={() => {
-            setIsBuilderOpen(false)
-            void loadState()
-          }}
-        />
+        <Suspense fallback={null}>
+          <StorybookBuilderModal
+            isOpen={isBuilderOpen}
+            chapterId={activeChapter.id}
+            daysRemaining={progress.daysRemaining}
+            todayLogicalDate={todayStr}
+            onSaved={() => void loadState()}
+            onClose={() => {
+              setIsBuilderOpen(false)
+              void loadState()
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Chapter Closing Ceremony Gate */}
       {isChapterGateOpen && activeChapter && (
-        <ChapterGate
-          isOpen={isChapterGateOpen}
-          chapter={activeChapter}
-          todayLogicalDate={todayStr}
-          onChapterClosed={(next) => {
-            setIsChapterGateOpen(false)
-            setActiveChapter(next)
-            showToast(`Chapter closed! Welcome to ${next.title || 'Next Chapter'}`)
-            void loadState()
-          }}
-        />
+        <Suspense fallback={null}>
+          <ChapterGate
+            isOpen={isChapterGateOpen}
+            chapter={activeChapter}
+            todayLogicalDate={todayStr}
+            onChapterClosed={(next) => {
+              setIsChapterGateOpen(false)
+              setActiveChapter(next)
+              showToast(`Chapter closed! Welcome to ${next.title || 'Next Chapter'}`)
+              void loadState()
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Import Dialog */}
@@ -812,14 +831,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Form Editor Screen */}
       {isFormEditorOpen && (
-        <FormEditorScreen
-          isOpen={isFormEditorOpen}
-          onSaved={() => showToast('Form saved')}
-          onClose={() => {
-            setIsFormEditorOpen(false)
-            void loadState()
-          }}
-        />
+        <Suspense fallback={null}>
+          <FormEditorScreen
+            isOpen={isFormEditorOpen}
+            onSaved={() => showToast('Form saved')}
+            onClose={() => {
+              setIsFormEditorOpen(false)
+              void loadState()
+            }}
+          />
+        </Suspense>
       )}
 
       {/* First-Night Push Notification Prompt */}

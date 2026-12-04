@@ -1,24 +1,47 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react'
 import type { TabId } from './types'
 import { Navbar } from './components/Navbar'
 import { PWAUpdateBanner } from './components/PWAUpdateBanner'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { HomeScreen } from './screens/HomeScreen'
-import { DashboardScreen } from './screens/DashboardScreen'
-import { InsightsScreen } from './screens/InsightsScreen'
-import { ExploreScreen } from './screens/ExploreScreen'
-import { ArchiveScreen } from './screens/ArchiveScreen'
-import { ProfileScreen } from './screens/ProfileScreen'
-import { NightlyFormModal } from './form/NightlyFormModal'
-import { ReadingView } from './reading/ReadingView'
-import { SettingsScreen } from './settings/SettingsScreen'
-import { CycleScreen } from './screens/CycleScreen'
 import { CyclePopupModal } from './cycle/CyclePopupModal'
-import { ChapterGate } from './screens/ChapterGate'
 import { PinLockScreen } from './security/PinLockScreen'
-import { OnboardingModal } from './onboarding/OnboardingModal'
 import { IconGuideModal } from './settings/IconGuideModal'
 import { TermsPrivacyModal } from './settings/TermsPrivacyModal'
+
+const DashboardScreen = lazy(() =>
+  import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
+)
+const InsightsScreen = lazy(() =>
+  import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen }))
+)
+const ExploreScreen = lazy(() =>
+  import('./screens/ExploreScreen').then((m) => ({ default: m.ExploreScreen }))
+)
+const ArchiveScreen = lazy(() =>
+  import('./screens/ArchiveScreen').then((m) => ({ default: m.ArchiveScreen }))
+)
+const ProfileScreen = lazy(() =>
+  import('./screens/ProfileScreen').then((m) => ({ default: m.ProfileScreen }))
+)
+const NightlyFormModal = lazy(() =>
+  import('./form/NightlyFormModal').then((m) => ({ default: m.NightlyFormModal }))
+)
+const ReadingView = lazy(() =>
+  import('./reading/ReadingView').then((m) => ({ default: m.ReadingView }))
+)
+const SettingsScreen = lazy(() =>
+  import('./settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+)
+const CycleScreen = lazy(() =>
+  import('./screens/CycleScreen').then((m) => ({ default: m.CycleScreen }))
+)
+const ChapterGate = lazy(() =>
+  import('./screens/ChapterGate').then((m) => ({ default: m.ChapterGate }))
+)
+const OnboardingModal = lazy(() =>
+  import('./onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+)
 import { applyThemeById } from '../themes/registry'
 import type { Chapter, SavedChartSpec } from '../data/types'
 import { ChapterRepository, DayRepository } from '../data/repositories'
@@ -371,61 +394,93 @@ export const App: React.FC = () => {
 
         {readingTarget ? (
           <ErrorBoundary compact fallbackLabel="Unable to open reading view">
-            <ReadingView
-              date={readingTarget.date}
-              todayLogicalDate={todayLogicalStr}
-              lockedClosed={readingTarget.lockedClosed}
-              timeFormat={appSettings.timeFormat}
-              dateFormat={appSettings.dateFormat}
-              reloadTick={readingReloadTick}
-              onBack={handleCloseReadingView}
-              onEdit={(editDate, chapterId) =>
-                setEditTarget({ date: editDate, chapterId })
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                  Loading…
+                </div>
               }
-            />
-
-            {editTarget && (
-              <NightlyFormModal
-                isOpen={true}
-                date={editTarget.date}
-                chapterId={editTarget.chapterId}
+            >
+              <ReadingView
+                date={readingTarget.date}
                 todayLogicalDate={todayLogicalStr}
-                readOnly={false}
-                lockedClosed={false}
+                lockedClosed={readingTarget.lockedClosed}
                 timeFormat={appSettings.timeFormat}
-                onClose={() => setEditTarget(null)}
-                onSaved={() => {
-                  setEditTarget(null)
-                  setReadingReloadTick((t) => t + 1)
-                  setRefreshTick((t) => t + 1)
-                }}
+                dateFormat={appSettings.dateFormat}
+                reloadTick={readingReloadTick}
+                onBack={handleCloseReadingView}
+                onEdit={(editDate, chapterId) =>
+                  setEditTarget({ date: editDate, chapterId })
+                }
               />
-            )}
+
+              {editTarget && (
+                <NightlyFormModal
+                  isOpen={true}
+                  date={editTarget.date}
+                  chapterId={editTarget.chapterId}
+                  todayLogicalDate={todayLogicalStr}
+                  readOnly={false}
+                  lockedClosed={false}
+                  timeFormat={appSettings.timeFormat}
+                  onClose={() => setEditTarget(null)}
+                  onSaved={() => {
+                    setEditTarget(null)
+                    setReadingReloadTick((t) => t + 1)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                />
+              )}
+            </Suspense>
           </ErrorBoundary>
         ) : isSettingsOpen ? (
           <ErrorBoundary compact fallbackLabel="Unable to open settings">
-            <SettingsScreen
-              onBack={() => setIsSettingsOpen(false)}
-              onSettingsChanged={refreshSettings}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                  Loading…
+                </div>
+              }
+            >
+              <SettingsScreen
+                onBack={() => setIsSettingsOpen(false)}
+                onSettingsChanged={refreshSettings}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : isCyclePageOpen ? (
           <ErrorBoundary compact fallbackLabel="Unable to open cycle tracker">
-            <CycleScreen
-              onBack={() => setIsCyclePageOpen(false)}
-              onChanged={() => setRefreshTick((t) => t + 1)}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                  Loading…
+                </div>
+              }
+            >
+              <CycleScreen
+                onBack={() => setIsCyclePageOpen(false)}
+                onChanged={() => setRefreshTick((t) => t + 1)}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : exploreState ? (
           <ErrorBoundary compact fallbackLabel="Unable to open Explore">
-            <ExploreScreen
-              windowStart={appSettings.formWindowStart}
-              windowEnd={appSettings.formWindowEnd}
-              timeFormat={appSettings.timeFormat}
-              initialSpec={exploreState.initialSpec}
-              onBack={() => setExploreState(null)}
-              onSaved={() => setRefreshTick((t) => t + 1)}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                  Loading…
+                </div>
+              }
+            >
+              <ExploreScreen
+                windowStart={appSettings.formWindowStart}
+                windowEnd={appSettings.formWindowEnd}
+                timeFormat={appSettings.timeFormat}
+                initialSpec={exploreState.initialSpec}
+                onBack={() => setExploreState(null)}
+                onSaved={() => setRefreshTick((t) => t + 1)}
+              />
+            </Suspense>
           </ErrorBoundary>
         ) : (
           <>
@@ -452,66 +507,74 @@ export const App: React.FC = () => {
             {/* Main Content Area */}
             <main className="flex-1 p-4 overflow-y-auto">
               <ErrorBoundary key={activeTab} compact fallbackLabel="Unable to load this screen">
-                {activeTab === 'home' && (
-                  <HomeScreen
-                    key={`home-${refreshTick}`}
-                    appSettings={appSettings}
-                    onNavigateToDay={handleInspectDay}
-                    onNavigateToInsights={() => setActiveTab('insights')}
-                    onOpenCyclePopup={() => {
-                      if (appSettings.modules.cycle) {
-                        setIsCyclePopupOpen(true)
-                      }
-                    }}
-                    onOpenCyclePage={() => {
-                      if (appSettings.modules.cycle) {
-                        setIsCyclePageOpen(true)
-                      }
-                    }}
-                  />
-                )}
+                <Suspense
+                  fallback={
+                    <div className="py-16 flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                      Loading…
+                    </div>
+                  }
+                >
+                  {activeTab === 'home' && (
+                    <HomeScreen
+                      key={`home-${refreshTick}`}
+                      appSettings={appSettings}
+                      onNavigateToDay={handleInspectDay}
+                      onNavigateToInsights={() => setActiveTab('insights')}
+                      onOpenCyclePopup={() => {
+                        if (appSettings.modules.cycle) {
+                          setIsCyclePopupOpen(true)
+                        }
+                      }}
+                      onOpenCyclePage={() => {
+                        if (appSettings.modules.cycle) {
+                          setIsCyclePageOpen(true)
+                        }
+                      }}
+                    />
+                  )}
 
-                {activeTab === 'dashboard' && (
-                  <DashboardScreen
-                    key={`dash-${refreshTick}`}
-                    windowStart={appSettings.formWindowStart}
-                    windowEnd={appSettings.formWindowEnd}
-                    windowEndHour={appSettings.windowEndHour}
-                    timeFormat={appSettings.timeFormat}
-                    trackingExtras={appSettings.modules.trackingExtras}
-                    onNavigateToProfileBrowse={handleInspectDay}
-                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
-                  />
-                )}
+                  {activeTab === 'dashboard' && (
+                    <DashboardScreen
+                      key={`dash-${refreshTick}`}
+                      windowStart={appSettings.formWindowStart}
+                      windowEnd={appSettings.formWindowEnd}
+                      windowEndHour={appSettings.windowEndHour}
+                      timeFormat={appSettings.timeFormat}
+                      trackingExtras={appSettings.modules.trackingExtras}
+                      onNavigateToProfileBrowse={handleInspectDay}
+                      onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
+                    />
+                  )}
 
-                {activeTab === 'insights' && (
-                  <InsightsScreen
-                    key={`ins-${refreshTick}`}
-                    dayBoundaryMinutes={getDayBoundaryMinutes(
-                      appSettings.formWindowStart,
-                      appSettings.formWindowEnd ?? appSettings.windowEndHour
-                    )}
-                    timeFormat={appSettings.timeFormat}
-                    trackingExtras={appSettings.modules.trackingExtras}
-                    onNavigateToProfileBrowse={handleInspectDay}
-                    onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
-                  />
-                )}
+                  {activeTab === 'insights' && (
+                    <InsightsScreen
+                      key={`ins-${refreshTick}`}
+                      dayBoundaryMinutes={getDayBoundaryMinutes(
+                        appSettings.formWindowStart,
+                        appSettings.formWindowEnd ?? appSettings.windowEndHour
+                      )}
+                      timeFormat={appSettings.timeFormat}
+                      trackingExtras={appSettings.modules.trackingExtras}
+                      onNavigateToProfileBrowse={handleInspectDay}
+                      onOpenExplore={(spec) => setExploreState({ initialSpec: spec })}
+                    />
+                  )}
 
-                {activeTab === 'archive' && (
-                  <ArchiveScreen
-                    key={`arch-${refreshTick}`}
-                    onNavigateToDay={handleInspectDay}
-                  />
-                )}
+                  {activeTab === 'archive' && (
+                    <ArchiveScreen
+                      key={`arch-${refreshTick}`}
+                      onNavigateToDay={handleInspectDay}
+                    />
+                  )}
 
-                {activeTab === 'profile' && (
-                  <ProfileScreen
-                    onInspectDate={handleInspectDay}
-                    onOpenSettings={() => setIsSettingsOpen(true)}
-                    onSettingsChanged={refreshSettings}
-                  />
-                )}
+                  {activeTab === 'profile' && (
+                    <ProfileScreen
+                      onInspectDate={handleInspectDay}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                      onSettingsChanged={refreshSettings}
+                    />
+                  )}
+                </Suspense>
               </ErrorBoundary>
             </main>
 
@@ -530,31 +593,35 @@ export const App: React.FC = () => {
         />
 
         {ceremonyLockChapter && (
-          <ChapterGate
-            isOpen={true}
-            chapter={ceremonyLockChapter}
-            todayLogicalDate={todayLogicalStr}
-            onChapterClosed={() => {
-              setCeremonyLockChapter(null)
-              setActiveTab('home')
-              setRefreshTick((t) => t + 1)
-            }}
-          />
+          <Suspense fallback={null}>
+            <ChapterGate
+              isOpen={true}
+              chapter={ceremonyLockChapter}
+              todayLogicalDate={todayLogicalStr}
+              onChapterClosed={() => {
+                setCeremonyLockChapter(null)
+                setActiveTab('home')
+                setRefreshTick((t) => t + 1)
+              }}
+            />
+          </Suspense>
         )}
 
         {needsOnboarding && !isLocked && (
-          <OnboardingModal
-            isOpen={true}
-            initialSettings={appSettings}
-            onCompleted={() => {
-              setNeedsOnboarding(false)
-              setActiveTab('home')
-              setRefreshTick((t) => t + 1)
-              void refreshSettings()
-            }}
-            onOpenIconGuide={() => setIsIconGuideOpen(true)}
-            onOpenTermsPrivacy={() => setIsTermsOpen(true)}
-          />
+          <Suspense fallback={null}>
+            <OnboardingModal
+              isOpen={true}
+              initialSettings={appSettings}
+              onCompleted={() => {
+                setNeedsOnboarding(false)
+                setActiveTab('home')
+                setRefreshTick((t) => t + 1)
+                void refreshSettings()
+              }}
+              onOpenIconGuide={() => setIsIconGuideOpen(true)}
+              onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+            />
+          </Suspense>
         )}
 
         <IconGuideModal

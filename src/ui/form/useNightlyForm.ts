@@ -50,6 +50,30 @@ function isCycleActiveOnDate(cycles: Cycle[], date: string): boolean {
   return cycles.some((c) => !c.deletedAt && c.startDate <= date && (!c.endDate || date <= c.endDate))
 }
 
+/**
+ * Produces a deterministic snapshot string of editable day fields so edits
+ * (including sticker-only changes) reliably set `Day.editedAt`.
+ */
+export function buildDayEditSnapshot(params: {
+  answers: Record<string, Record<number, AnswerValue>>
+  title: string
+  highlights: string
+  stickerId?: string
+  dayRating?: DayRating
+  wordItemId?: string
+  colorKey?: ColorKey
+}): string {
+  return JSON.stringify({
+    answers: params.answers,
+    title: params.title.trim(),
+    highlights: params.highlights.trim(),
+    stickerId: params.stickerId,
+    dayRating: params.dayRating,
+    wordItemId: params.wordItemId,
+    colorKey: params.colorKey,
+  })
+}
+
 export function useNightlyForm({
   isOpen,
   date,
@@ -209,10 +233,11 @@ export function useNightlyForm({
         setActiveSessionIndex({})
 
         setInitialSnapshotJson(
-          JSON.stringify({
+          buildDayEditSnapshot({
             answers: loadedAnswers,
             title: existingDay.title || '',
             highlights: existingDay.highlights || '',
+            stickerId: existingDay.stickerId,
             dayRating: existingDay.dayRating,
             wordItemId: existingDay.wordItemId,
             colorKey: existingDay.colorKey,
@@ -644,10 +669,11 @@ export function useNightlyForm({
       })
     })
 
-    const currentSnapshotJson = JSON.stringify({
+    const currentSnapshotJson = buildDayEditSnapshot({
       answers: answersMap,
-      title: title.trim(),
-      highlights: highlights.trim(),
+      title,
+      highlights,
+      stickerId,
       dayRating,
       wordItemId,
       colorKey,

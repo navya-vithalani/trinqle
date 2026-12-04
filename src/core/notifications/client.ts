@@ -3,7 +3,7 @@ import type {
   PushSubscriptionData,
 } from './types.js'
 import { DEFAULT_NOTIFICATION_PREFS } from './types.js'
-import { urlBase64ToUint8Array } from './vapid.js'
+import { urlBase64ToUint8Array } from './validation.js'
 import { getCeremonyMoment } from '../chapters.js'
 
 const PREFS_STORAGE_KEY = 'trinqle_notification_prefs'

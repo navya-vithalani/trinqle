@@ -15,6 +15,7 @@ import {
 } from '../core/notifications/scheduler'
 import {
   sanitizeNotificationPrefs,
+  urlBase64ToUint8Array as urlBase64FromValidation,
   validatePushEndpoint,
   validatePushKeys,
   validateTimeZone,
@@ -105,6 +106,7 @@ describe('Notifications & Push API Hardening (S1-S5)', () => {
     )
     expect(encrypted.body.length).toBeGreaterThan(86)
     expect(urlBase64ToUint8Array(clientKeys.auth).length).toBe(16)
+    expect(urlBase64FromValidation(clientKeys.auth).length).toBe(16)
   })
 
   it('rejects SSRF / non-allowlisted endpoints, bad keys, invalid tz, and malformed prefs', () => {
@@ -389,5 +391,14 @@ describe('Notifications & Push API Hardening (S1-S5)', () => {
 
     const dueList = evaluateAllNotificationsDue(sub, new Date('2026-06-15T20:05:00.000Z'))
     expect(dueList.map((d) => d.type)).toEqual(['qotd_reminder', 'daily'])
+  })
+
+  it('enforces rate limiting on unsubscribe requests', async () => {
+    for (let i = 0; i < 30; i++) {
+      const res = await invokeHandler(unsubscribeHandler, { body: {} })
+      expect(res.status).toBe(400)
+    }
+    const limited = await invokeHandler(unsubscribeHandler, { body: {} })
+    expect(limited.status).toBe(429)
   })
 })

@@ -204,6 +204,8 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={isPushSubscribed}
           disabled={!pushSupported || isPushLoading}
           onClick={handleToggleMasterPush}
           aria-label="Enable Push Notifications"
@@ -233,6 +235,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
               </div>
               <button
                 type="button"
+                role="switch"
+                aria-checked={Boolean(pushPrefs.dailyReminder)}
+                aria-label="Daily Journal Reminder"
                 onClick={() => handleUpdatePrefs({ dailyReminder: !pushPrefs.dailyReminder })}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                   pushPrefs.dailyReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
@@ -272,6 +277,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={Boolean(pushPrefs.mondayInsights)}
+              aria-label="Monday Morning Insights"
               onClick={() => handleUpdatePrefs({ mondayInsights: !pushPrefs.mondayInsights })}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                 pushPrefs.mondayInsights ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
@@ -296,6 +304,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={Boolean(pushPrefs.chapterEnding)}
+              aria-label="Chapter Ending Alert"
               onClick={() => handleUpdatePrefs({ chapterEnding: !pushPrefs.chapterEnding })}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                 pushPrefs.chapterEnding ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'

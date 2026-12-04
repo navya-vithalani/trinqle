@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Database, AlertCircle, RefreshCw } from 'lucide-react'
-import { generateDemoData } from '../../tools/demoData'
 import { importFormPack } from '../../data/formPack/importer'
 import analyticPackRaw from '../../content/analytic-form-pack.json'
 import type { FormPack } from '../../data/types'
@@ -22,6 +21,7 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
     setIsGeneratingDemo(true)
     setDemoAlert(null)
     try {
+      const { generateDemoData } = await import('../../tools/demoData')
       const parsedSeed = demoSeedInput.trim() ? Number(demoSeedInput.trim()) : undefined
       const stats = await generateDemoData(undefined, {
         seed: parsedSeed && Number.isFinite(parsedSeed) ? parsedSeed : undefined,

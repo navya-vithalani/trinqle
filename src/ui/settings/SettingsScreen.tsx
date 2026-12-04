@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { isDevToolsEnabled } from '../../core/devFlag'
 import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
@@ -13,9 +13,12 @@ import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
 import { DevSandboxCard } from './DevSandboxCard'
-import { OnboardingModal } from '../onboarding/OnboardingModal'
 import { IconGuideModal } from './IconGuideModal'
 import { TermsPrivacyModal } from './TermsPrivacyModal'
+
+const OnboardingModal = lazy(() =>
+  import('../onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+)
 
 interface SettingsScreenProps {
   onBack: () => void
@@ -91,15 +94,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       </main>
 
       {isGuideOpen && (
-        <OnboardingModal
-          isOpen={isGuideOpen}
-          guideOnly={true}
-          initialSettings={settingsSnapshot}
-          onCloseGuide={() => setIsGuideOpen(false)}
-          onCompleted={() => setIsGuideOpen(false)}
-          onOpenIconGuide={() => setIsIconGuideOpen(true)}
-          onOpenTermsPrivacy={() => setIsTermsOpen(true)}
-        />
+        <Suspense fallback={null}>
+          <OnboardingModal
+            isOpen={isGuideOpen}
+            guideOnly={true}
+            initialSettings={settingsSnapshot}
+            onCloseGuide={() => setIsGuideOpen(false)}
+            onCompleted={() => setIsGuideOpen(false)}
+            onOpenIconGuide={() => setIsIconGuideOpen(true)}
+            onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+          />
+        </Suspense>
       )}
 
       <IconGuideModal

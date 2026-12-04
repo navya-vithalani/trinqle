@@ -67,19 +67,19 @@ const CYCLE_STYLE = {
     label: 'Period',
   },
   follicular: {
-    bg: 'rgba(168, 85, 247, 0.25)',
+    bg: 'color-mix(in srgb, var(--color-accent3) 26%, transparent)',
     text: 'var(--color-ink)',
     badge: 'F',
     label: 'Follicular',
   },
   ovulatory: {
-    bg: 'rgba(59, 130, 246, 0.30)',
+    bg: 'color-mix(in srgb, var(--color-accent2) 28%, transparent)',
     text: 'var(--color-ink)',
     badge: 'O',
     label: 'Ovulatory',
   },
   luteal: {
-    bg: 'rgba(217, 119, 6, 0.28)',
+    bg: 'color-mix(in srgb, var(--color-warn) 28%, transparent)',
     text: 'var(--color-ink)',
     badge: 'L',
     label: 'Luteal',

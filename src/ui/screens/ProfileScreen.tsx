@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react'
 import { Settings, User } from 'lucide-react'
 import { DEFAULT_THEME_ID, themeRegistry, applyThemeById } from '../../themes/registry'
 import { CHARACTERS } from '../../characters/registry'
@@ -12,10 +12,13 @@ import {
   DayRepository,
 } from '../../data/repositories'
 import type { Day } from '../../data/types'
-import { FormEditorScreen } from '../editor/FormEditorScreen'
 import { ProfileFormCard } from '../profile/ProfileFormCard'
 import { AppearanceCard } from '../profile/AppearanceCard'
 import { BackupDataCard } from '../profile/BackupDataCard'
+
+const FormEditorScreen = lazy(() =>
+  import('../editor/FormEditorScreen').then((m) => ({ default: m.FormEditorScreen }))
+)
 
 interface ProfileScreenProps {
   onInspectDate?: (date: string) => void
@@ -199,13 +202,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </div>
 
       {isFormEditorOpen && (
-        <FormEditorScreen
-          isOpen={isFormEditorOpen}
-          onClose={() => {
-            setIsFormEditorOpen(false)
-            loadProfileData()
-          }}
-        />
+        <Suspense fallback={null}>
+          <FormEditorScreen
+            isOpen={isFormEditorOpen}
+            onClose={() => {
+              setIsFormEditorOpen(false)
+              loadProfileData()
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -31,7 +31,6 @@ import {
 import { importFormPack } from '../../data/formPack/importer'
 import { ChapterRepository, DayRepository } from '../../data/repositories'
 import type { FormPack } from '../../data/types'
-import { seedFreshDemoExperience } from '../../tools/demoData'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { CharacterStage } from '../components/CharacterStage'
 import { useScrollLock } from '../hooks/useScrollLock'
@@ -237,6 +236,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setBusy(true)
     setErrorMsg(null)
     try {
+      const { seedFreshDemoExperience } = await import('../../tools/demoData')
       await seedFreshDemoExperience()
       await saveAppSetting('onboardingDone', true)
       onCompleted()

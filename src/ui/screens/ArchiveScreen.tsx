@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Calendar,
@@ -41,9 +41,12 @@ import {
 } from '../../core/search'
 import { getTheme } from '../../themes/registry'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { BookViewer } from '../book/BookViewer'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { useScrollLock } from '../hooks/useScrollLock'
+
+const BookViewer = lazy(() =>
+  import('../book/BookViewer').then((m) => ({ default: m.BookViewer }))
+)
 
 interface ArchiveScreenProps {
   onNavigateToDay?: (date: string) => void
@@ -629,12 +632,14 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
       {/* Book Viewer opened directly from Archive book cover */}
       {viewerChapterId && (
         <ErrorBoundary compact fallbackLabel="Unable to open Storybook viewer">
-          <BookViewer
-            chapterId={viewerChapterId}
-            frozen={activeViewerFrozen}
-            frozenPhotos={activeViewerPhotos}
-            onClose={() => setViewerChapterId(null)}
-          />
+          <Suspense fallback={null}>
+            <BookViewer
+              chapterId={viewerChapterId}
+              frozen={activeViewerFrozen}
+              frozenPhotos={activeViewerPhotos}
+              onClose={() => setViewerChapterId(null)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 

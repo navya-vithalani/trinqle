@@ -677,39 +677,52 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'Insights & Explore Features 12 & 13')
   })
 
-  test('8. Question of the Day (Feature 15): answer inline, re-roll, change themes, post-save prompt & off toggle', async ({
+  test('8. Question of the Day (Feature 15): popup dialog, re-roll, save draft, Done hides card, change themes & off toggle', async ({
     page,
   }) => {
     await page.goto('/')
     await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
-    // QOTD card renders above Carousel on Home
+    // QOTD compact launcher renders above Carousel on Home and opens popup dialog
     const qotdSection = page.getByRole('region', { name: 'Question of the Day' })
     await expect(qotdSection).toBeVisible()
-    const initialPrompt = await qotdSection.locator('p').first().textContent()
+    await expect(qotdSection.getByText(/Question of the day is ready/i)).toBeVisible()
 
-    // Re-roll changes question deterministically
-    await qotdSection.getByRole('button', { name: 'Re-roll question' }).click()
+    await qotdSection.getByRole('button', { name: /^Answer$/i }).click()
+    const qotdDialog = page.getByRole('dialog', { name: 'Question of the Day dialog' })
+    await expect(qotdDialog).toBeVisible()
+
+    // Done stays disabled while answer is blank; Re-roll changes question deterministically
+    await expect(qotdDialog.getByRole('button', { name: /^Done$/i })).toBeDisabled()
+    const initialPrompt = await qotdDialog.locator('p').first().textContent()
+    await qotdDialog.getByRole('button', { name: 'Re-roll question' }).click()
     if (initialPrompt) {
-      await expect(qotdSection.locator('p').first()).not.toHaveText(initialPrompt)
+      await expect(qotdDialog.locator('p').first()).not.toHaveText(initialPrompt)
     }
 
-    // Answer inline and Save
-    await qotdSection.getByRole('button', { name: /^Answer$/i }).click()
-    await qotdSection
+    // Save draft, close popup -> card remains with Continue
+    await qotdDialog
       .getByLabel('Question of the day answer')
       .fill('Watched the rain settle outside after finishing work.')
-    await qotdSection.getByRole('button', { name: /^Save$/i }).click()
-    await expect(
-      qotdSection.getByText('Watched the rain settle outside after finishing work.')
-    ).toBeVisible()
+    await qotdDialog.getByRole('button', { name: /^Save$/i }).click()
+    await expect(qotdDialog.getByText('Saved')).toBeVisible()
+    await qotdDialog.getByRole('button', { name: 'Close Question of the Day' }).click()
+    await expect(qotdDialog).toHaveCount(0)
+    await expect(qotdSection.getByRole('button', { name: /^Continue$/i })).toBeVisible()
 
-    // Toggle Add to book on saved QOTD answer
-    await qotdSection.getByRole('button', { name: /^Add to book$/i }).click()
-    await expect(qotdSection.getByRole('button', { name: /^Added to book$/i })).toBeVisible()
+    // Reopen -> toggle Add to book -> click Done -> card disappears until next logical day
+    await qotdSection.getByRole('button', { name: /^Continue$/i }).click()
+    await expect(qotdDialog.getByLabel('Question of the day answer')).toHaveValue(
+      'Watched the rain settle outside after finishing work.'
+    )
+    await qotdDialog.getByRole('button', { name: /^Add to book$/i }).click()
+    await expect(qotdDialog.getByRole('button', { name: /^Added to book$/i })).toBeVisible()
+    await qotdDialog.getByRole('button', { name: /^Done$/i }).click()
+    await expect(qotdDialog).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Question of the Day' })).toHaveCount(0)
 
-    // Settings -> Modules: select specific theme & switch QOTD OFF -> verify card disappears from Home
+    // Settings -> Modules: select specific theme & switch QOTD OFF -> verify card stays hidden on Home
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: /Settings/i }).click()
     const gratitudeChip = page.getByRole('button', { name: 'Gratitude', exact: true })

@@ -1,5 +1,18 @@
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs, type PushSubscriptionKeys } from './types.js'
-import { urlBase64ToUint8Array } from './vapid.js'
+
+/**
+ * Decodes a base64url string (such as a VAPID public key or Web Push key) into raw bytes.
+ */
+export function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i)
+  }
+  return outputArray
+}
 
 const ALLOWED_PUSH_HOSTS = new Set([
   'fcm.googleapis.com',

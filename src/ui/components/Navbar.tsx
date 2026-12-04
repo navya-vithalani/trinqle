@@ -137,7 +137,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab }) => {
                     : 'none',
               }}
               aria-label={item.label}
-              aria-selected={isActive}
+              aria-current={isActive ? 'page' : undefined}
             >
               <div
                 className={`p-1 transition-transform duration-200 ${

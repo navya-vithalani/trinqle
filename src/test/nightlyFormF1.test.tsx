@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { ScaleWidget } from '../ui/widgets/ScaleWidget'
+import { buildDayEditSnapshot } from '../ui/form/useNightlyForm'
 
 function mountIntoDom(element: React.ReactElement): { container: HTMLDivElement; unmount: () => void } {
   const container = document.createElement('div')
@@ -102,5 +103,23 @@ describe('Feature 1: ScaleWidget Displays & 0-10 Normalization', () => {
       slider.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(onSliderChange).toHaveBeenCalledWith(7.5)
+  })
+
+  it('detects sticker-only edits in buildDayEditSnapshot', () => {
+    const base = {
+      answers: {},
+      title: 'Evening',
+      highlights: 'Calm',
+      stickerId: 'sun',
+      dayRating: 4 as const,
+      wordItemId: undefined,
+      colorKey: undefined,
+    }
+    const before = buildDayEditSnapshot(base)
+    const afterSame = buildDayEditSnapshot({ ...base, title: '  Evening  ' })
+    const afterStickerChange = buildDayEditSnapshot({ ...base, stickerId: 'moon' })
+
+    expect(before).toBe(afterSame)
+    expect(afterStickerChange).not.toBe(before)
   })
 })

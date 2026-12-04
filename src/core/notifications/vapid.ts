@@ -6,21 +6,13 @@
 
 import crypto from 'crypto'
 import type { PushSubscriptionData, GenericNotificationPayload } from './types.js'
+import { urlBase64ToUint8Array } from './validation.js'
+
+export { urlBase64ToUint8Array }
 
 export interface VapidKeys {
   publicKey: string // Base64URL-encoded uncompressed P-256 public key (65 bytes)
   privateKey: string // Base64URL-encoded P-256 private key (32 bytes)
-}
-
-export function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i)
-  }
-  return outputArray
 }
 
 export function bufferToBase64Url(buffer: Buffer | Uint8Array): string {
