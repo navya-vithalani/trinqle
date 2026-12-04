@@ -7,7 +7,6 @@ import type {
 } from '../../data/types'
 import { DayRepository, FormRepository } from '../../data/repositories'
 import { addDays } from '../../core/logicalDay'
-import { formatDateForUser } from '../../core/settings'
 import { generateUUIDv7 } from '../../core/ids'
 
 export interface FormDraftSnapshot {
@@ -24,6 +23,7 @@ export interface MoveCheckResult {
 export interface DraftDiffResult {
   hasChanges: boolean
   effectiveDate: string
+  typeChangeWarnings: string[]
   summaryLines: string[]
   retiredSectionIds: string[]
   upsertedSections: Section[]
@@ -179,23 +179,25 @@ function hasSectionChanged(base: Section, cur: Section): boolean {
   return base.name !== cur.name || base.icon !== cur.icon || base.order !== cur.order
 }
 
-function hasQuestionChanged(base: Question, cur: Question): boolean {
+function hasQuestionNonOrderChanged(base: Question, cur: Question): boolean {
   return (
     base.sectionId !== cur.sectionId ||
     (base.parentId || undefined) !== (cur.parentId || undefined) ||
     base.label !== cur.label ||
     (base.icon || undefined) !== (cur.icon || undefined) ||
-    base.order !== cur.order ||
     Boolean(base.repeats) !== Boolean(cur.repeats) ||
     stableJson(base.showWhen) !== stableJson(cur.showWhen)
   )
 }
 
-function hasPartMetadataChanged(base: Part, cur: Part): boolean {
+function hasQuestionChanged(base: Question, cur: Question): boolean {
+  return base.order !== cur.order || hasQuestionNonOrderChanged(base, cur)
+}
+
+function hasPartNonOrderMetadataChanged(base: Part, cur: Part): boolean {
   return (
     base.questionId !== cur.questionId ||
     base.label !== cur.label ||
-    base.order !== cur.order ||
     base.level !== cur.level ||
     Boolean(base.gate) !== Boolean(cur.gate) ||
     Boolean(base.showOnCycle) !== Boolean(cur.showOnCycle) ||
@@ -203,6 +205,10 @@ function hasPartMetadataChanged(base: Part, cur: Part): boolean {
     stableJson(base.showWhen) !== stableJson(cur.showWhen) ||
     stableJson(base.config) !== stableJson(cur.config)
   )
+}
+
+function hasPartMetadataChanged(base: Part, cur: Part): boolean {
+  return base.order !== cur.order || hasPartNonOrderMetadataChanged(base, cur)
 }
 
 /**
@@ -228,13 +234,14 @@ export function computeDraftDiff(
   const retiredPartIds: string[] = []
   const upsertedParts: Part[] = []
   const newTrackerReplacements: Array<{ oldPart: Part; replacementPart: Part }> = []
+  const typeChangeWarnings: string[] = []
   const summaryLines: string[] = []
 
   // Sections
   for (const baseSec of baseline.sections) {
     if (!draftSecMap.has(baseSec.id)) {
       retiredSectionIds.push(baseSec.id)
-      summaryLines.push(`Delete section "${baseSec.name}" from ${formatDateForUser(effectiveDate)}`)
+      summaryLines.push(`Delete section "${baseSec.name}"`)
     }
   }
   for (const curSec of draft.sections) {
@@ -256,7 +263,7 @@ export function computeDraftDiff(
   for (const baseQ of baseline.questions) {
     if (!draftQMap.has(baseQ.id)) {
       retiredQuestionIds.push(baseQ.id)
-      summaryLines.push(`Delete question "${baseQ.label}" from ${formatDateForUser(effectiveDate)}`)
+      summaryLines.push(`Delete question "${baseQ.label}"`)
     }
   }
   for (const curQ of draft.questions) {
@@ -279,7 +286,7 @@ export function computeDraftDiff(
         summaryLines.push(`Move "${curQ.label}" to "${destName}"`)
       } else if (baseQ.label !== curQ.label) {
         summaryLines.push(`Update question "${baseQ.label}" to "${curQ.label}"`)
-      } else {
+      } else if (hasQuestionNonOrderChanged(baseQ, curQ)) {
         summaryLines.push(`Update question "${curQ.label}"`)
       }
     }
@@ -291,7 +298,7 @@ export function computeDraftDiff(
   for (const basePart of baseline.parts) {
     if (!draftPartMap.has(basePart.id)) {
       retiredPartIds.push(basePart.id)
-      summaryLines.push(`Delete part "${basePart.label}" from ${formatDateForUser(effectiveDate)}`)
+      summaryLines.push(`Delete part "${basePart.label}"`)
     }
   }
 
@@ -313,14 +320,17 @@ export function computeDraftDiff(
       }
       replacedPartIdMap.set(basePart.id, replacementPart.id)
       newTrackerReplacements.push({ oldPart: basePart, replacementPart })
-      summaryLines.push(
-        `Update "${curPart.label}" type (Changing the type starts a new tracker; old answers stay with the old one)`
+      typeChangeWarnings.push(
+        `Type change on "${curPart.label}" (${basePart.kind} → ${curPart.kind}) starts a new tracker; old answers stay with the previous one.`
       )
     } else if (hasPartMetadataChanged(basePart, curPart)) {
       upsertedParts.push(curPart)
       if (basePart.questionId !== curPart.questionId) {
-        summaryLines.push(`Move part "${curPart.label}"`)
-      } else {
+        const destQ = draftQMap.get(curPart.questionId)?.label
+        summaryLines.push(
+          destQ ? `Move part "${curPart.label}" to "${destQ}"` : `Move part "${curPart.label}"`
+        )
+      } else if (hasPartNonOrderMetadataChanged(basePart, curPart)) {
         summaryLines.push(`Update part "${curPart.label}"`)
       }
     }
@@ -363,6 +373,7 @@ export function computeDraftDiff(
   return {
     hasChanges,
     effectiveDate,
+    typeChangeWarnings,
     summaryLines,
     retiredSectionIds,
     upsertedSections,

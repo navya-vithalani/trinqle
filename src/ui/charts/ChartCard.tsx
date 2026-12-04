@@ -80,7 +80,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2 flex-1">
           <Clock size={15} className="text-[var(--color-accent)] shrink-0" />
-          <span className="text-sm font-bold text-[var(--color-ink)] truncate">
+          <span className="text-sm font-bold text-[var(--color-ink)] break-words">
             {model.title}
           </span>
           <span className="text-[11px] text-[var(--color-ink-soft)] shrink-0">
@@ -167,12 +167,12 @@ export const ChartCard: React.FC<ChartCardProps> = ({
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1.5">
             {isTimeOverview && <Clock size={14} className="text-[var(--color-accent)] shrink-0" />}
-            <h3 className="text-sm font-bold text-[var(--color-ink)] truncate">{model.title}</h3>
+            <h3 className="text-sm font-bold text-[var(--color-ink)] break-words">{model.title}</h3>
             {isTimeOverview && (
               <ChevronUp size={14} className="text-[var(--color-ink-soft)] shrink-0" />
             )}
           </div>
-          <p className="text-[11px] text-[var(--color-ink-soft)] truncate">{model.subtitle}</p>
+          <p className="text-[11px] text-[var(--color-ink-soft)] break-words">{model.subtitle}</p>
           {(model.kind === 'yesno_heatmap' ||
             model.kind === 'scale_number_series' ||
             model.kind === 'timerange_part') &&

@@ -143,7 +143,7 @@ export const EditorQuestionBox: React.FC<EditorQuestionBoxProps> = ({
               {isSubQuestion && (
                 <CornerDownRight size={12} className="text-[var(--color-accent)] shrink-0" />
               )}
-              <span className="text-xs font-bold text-[var(--color-ink)] group-hover:text-[var(--color-accent)] truncate">
+              <span className="text-xs font-bold text-[var(--color-ink)] group-hover:text-[var(--color-accent)] break-words min-w-0">
                 {question.label}
               </span>
               {question.repeats && (

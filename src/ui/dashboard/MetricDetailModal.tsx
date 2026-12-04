@@ -107,9 +107,9 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]">
               {model.subtitle}
             </span>
-            <h3 className="text-base font-extrabold text-[var(--color-ink)] flex items-center gap-1.5">
-              <Activity size={17} className="text-[var(--color-accent)] shrink-0" />
-              <span className="truncate">{model.title}</span>
+            <h3 className="text-base font-extrabold text-[var(--color-ink)] flex items-start gap-1.5">
+              <Activity size={17} className="text-[var(--color-accent)] shrink-0 mt-0.5" />
+              <span className="break-words">{model.title}</span>
             </h3>
           </div>
           <button
@@ -166,7 +166,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                   </div>
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`truncate ${
+                      className={`break-words text-right ${
                         row.muted
                           ? 'text-[11px] text-[var(--color-ink-soft)]'
                           : 'font-bold text-[var(--color-ink)]'

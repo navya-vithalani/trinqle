@@ -139,7 +139,7 @@ export const TonightFormCard: React.FC<TonightFormCardProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2 min-w-0">
             <Clock size={18} className="text-[var(--color-accent)] shrink-0" />
-            <h3 className="font-semibold text-sm text-[var(--color-ink)] truncate">
+            <h3 className="font-semibold text-sm text-[var(--color-ink)] break-words">
               Tonight&apos;s journal
             </h3>
           </div>
@@ -175,7 +175,7 @@ export const TonightFormCard: React.FC<TonightFormCardProps> = ({
                 </div>
               )}
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+                <p className="text-xs font-bold text-[var(--color-ink)] break-words">
                   {todayDay.title || todayDay.highlights || 'Tonight logged'}
                 </p>
                 <div className="flex items-center space-x-1.5 text-[10px] text-[var(--color-ink-soft)]">
@@ -229,7 +229,7 @@ export const TonightFormCard: React.FC<TonightFormCardProps> = ({
 
             {showYesterdayRow && yesterdayDate && (
               <div className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)]">
-                <span className="text-xs text-[var(--color-ink)] truncate min-w-0">
+                <span className="text-xs text-[var(--color-ink)] break-words min-w-0">
                   {yesterdayDay ? (
                     <>
                       <span className="font-semibold">{yesterdayDay.title || 'Yesterday'}</span>

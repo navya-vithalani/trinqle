@@ -42,14 +42,36 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
           Applies cleanly from <strong className="text-[var(--color-ink)]">{formatDateForUser(diff.effectiveDate)}</strong>. Past logged days keep their original form.
         </p>
 
-        <ul className="max-h-56 overflow-y-auto space-y-1.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
-          {diff.summaryLines.map((line, i) => (
-            <li key={i} className="text-xs text-[var(--color-ink)] leading-snug flex items-start gap-2">
-              <span className="text-[var(--color-accent)] font-bold shrink-0">•</span>
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
+        {diff.typeChangeWarnings.length > 0 && (
+          <div className="rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border-2 border-[var(--color-warn)]/50 p-3 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-warn)]">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>Part type changes</span>
+            </div>
+            <ul className="space-y-1">
+              {diff.typeChangeWarnings.map((warning, i) => (
+                <li key={i} className="text-xs text-[var(--color-ink)] leading-snug">
+                  {warning}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {diff.summaryLines.length > 0 ? (
+          <ul className="max-h-56 overflow-y-auto space-y-1.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
+            {diff.summaryLines.map((line, i) => (
+              <li key={i} className="text-xs text-[var(--color-ink)] leading-snug flex items-start gap-2">
+                <span className="text-[var(--color-accent)] font-bold shrink-0">•</span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        ) : diff.typeChangeWarnings.length === 0 ? (
+          <p className="text-xs text-[var(--color-ink-soft)] rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
+            Order updated within existing sections and questions.
+          </p>
+        ) : null}
 
         <div className="flex items-center gap-2 pt-1">
           <button

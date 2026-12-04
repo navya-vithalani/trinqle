@@ -138,7 +138,9 @@ describe('Feature 3: Form Editor Draft, Effective Dating & Import Engine', () =>
     const diff = computeDraftDiff(baseline, draft, '2026-11-29')
     expect(diff.hasChanges).toBe(true)
     expect(diff.newTrackerReplacements.length).toBe(1)
-    expect(diff.summaryLines.some((l) => l.includes('Changing the type starts a new tracker'))).toBe(true)
+    expect(diff.typeChangeWarnings.some((l) => l.includes('starts a new tracker'))).toBe(true)
+    expect(diff.summaryLines.some((l) => l === 'Delete part "Temporary Note"')).toBe(true)
+    expect(diff.summaryLines.every((l) => !l.includes('2026'))).toBe(true)
 
     await commitFormDraft(baseline, draft, '2026-11-29', formRepo)
 
@@ -226,5 +228,39 @@ describe('Feature 3: Form Editor Draft, Effective Dating & Import Engine', () =>
 
     const snapsAfterOverride = await snapDb.snapshots.toArray()
     expect(snapsAfterOverride.length).toBe(2)
+  })
+
+  it('omits summary entries for same-container reorders while keeping cross-container moves', async () => {
+    const secA = await formRepo.createSection({ name: 'Morning', order: 0, validFrom: '2026-11-01' })
+    const secB = await formRepo.createSection({ name: 'Evening', order: 1, validFrom: '2026-11-01' })
+    const q1 = await formRepo.createQuestion({ sectionId: secA.id, label: 'Sleep', order: 0, validFrom: '2026-11-01' })
+    const q2 = await formRepo.createQuestion({ sectionId: secA.id, label: 'Mood', order: 1, validFrom: '2026-11-01' })
+    const p1 = await formRepo.createPart({ questionId: q1.id, kind: 'yesno', label: 'Rested', order: 0, validFrom: '2026-11-01' })
+    const p2 = await formRepo.createPart({ questionId: q1.id, kind: 'yesno', label: 'Early', order: 1, validFrom: '2026-11-01' })
+
+    const baseline = await formRepo.getSnapshot('2026-11-29')
+    const draftSameContainer = cloneDraftSnapshot(baseline)
+    // Reorder q1/q2 within secA and p1/p2 within q1
+    draftSameContainer.questions = draftSameContainer.questions.map((q) =>
+      q.id === q1.id ? { ...q, order: 1 } : q.id === q2.id ? { ...q, order: 0 } : q
+    )
+    draftSameContainer.parts = draftSameContainer.parts.map((p) =>
+      p.id === p1.id ? { ...p, order: 1 } : p.id === p2.id ? { ...p, order: 0 } : p
+    )
+
+    const reorderDiff = computeDraftDiff(baseline, draftSameContainer, '2026-11-29')
+    expect(reorderDiff.hasChanges).toBe(true)
+    expect(reorderDiff.summaryLines).toEqual([])
+
+    const draftCrossMove = cloneDraftSnapshot(baseline)
+    draftCrossMove.questions = draftCrossMove.questions.map((q) =>
+      q.id === q2.id ? { ...q, sectionId: secB.id } : q
+    )
+    draftCrossMove.parts = draftCrossMove.parts.map((p) =>
+      p.id === p2.id ? { ...p, questionId: q2.id } : p
+    )
+    const moveDiff = computeDraftDiff(baseline, draftCrossMove, '2026-11-29')
+    expect(moveDiff.summaryLines).toContain('Move "Mood" to "Evening"')
+    expect(moveDiff.summaryLines).toContain('Move part "Early" to "Mood"')
   })
 })

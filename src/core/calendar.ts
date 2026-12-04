@@ -1,5 +1,6 @@
 import type { Answer, Chapter, Cycle, Day, NumberConfig, Part, Question } from '../data/types'
 import { addDays, formatDate } from './logicalDay'
+import { isActiveOnDate } from './effectiveDating'
 import {
   calculateAdaptiveBaseline,
   daysBetween,
@@ -15,6 +16,7 @@ export interface CalendarLayerOption {
   kind: 'rating' | 'colour' | 'sticker' | 'cycle' | 'part'
   part?: Part
   questionLabel?: string
+  retired?: boolean
 }
 
 export interface MonthCalendarCell {
@@ -86,6 +88,7 @@ export function listCalendarLayers(params: {
   cycleEnabled: boolean
   parts: Part[]
   questions: Question[]
+  referenceDate?: string
 }): CalendarLayerOption[] {
   const layers: CalendarLayerOption[] = [{ id: 'rating', label: 'Day rating', kind: 'rating' }]
 
@@ -109,12 +112,16 @@ export function listCalendarLayers(params: {
 
   for (const part of flaggedParts) {
     const q = qMap.get(part.questionId)
+    const retired = params.referenceDate
+      ? !isActiveOnDate(part, params.referenceDate) || (q ? !isActiveOnDate(q, params.referenceDate) : false)
+      : Boolean(part.validTo || q?.validTo)
     layers.push({
       id: `part:${part.id}`,
       label: part.label,
       kind: 'part',
       part,
       questionLabel: q?.label,
+      retired,
     })
   }
 

@@ -6,6 +6,7 @@ import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { isBookPickSelected, toggleBookPick } from '../../core/book'
 import { formatDateForUser } from '../../core/settings'
 import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
+import { MarkdownText } from './MarkdownText'
 
 interface ReadingHeaderProps {
   day: Day | null
@@ -128,9 +129,7 @@ export const ReadingHeader: React.FC<ReadingHeaderProps> = ({
 
       {day.highlights?.trim() && (
         <div className="rounded-[var(--radius-m)] bg-[var(--color-surface)] border border-[var(--color-line)] p-4 space-y-2.5">
-          <p className="text-[15px] leading-relaxed text-[var(--color-ink)] whitespace-pre-wrap break-words">
-            {day.highlights}
-          </p>
+          <MarkdownText text={day.highlights} />
           {canPickForBook && day.chapterId && (
             <div className="flex justify-end pt-1">
               <button

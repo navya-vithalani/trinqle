@@ -96,7 +96,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                   style={{ backgroundColor: activeTheme.tokens.color.ink }}
                 />
               </div>
-              <span className="text-xs font-bold block truncate">{activeTheme.name}</span>
+              <span className="text-xs font-bold block break-words">{activeTheme.name}</span>
             </div>
           </button>
 
@@ -119,7 +119,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                 className="w-11 h-11 object-contain shrink-0"
               />
               <div className="min-w-0">
-                <span className="text-xs font-bold text-[var(--color-ink)] block truncate">
+                <span className="text-xs font-bold text-[var(--color-ink)] block break-words">
                   {activeChar.name}
                 </span>
                 <span className="text-[10px] text-[var(--color-ink-soft)] block">
@@ -166,7 +166,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                     style={{ backgroundColor: surface, color: ink }}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold truncate">{theme.name}</span>
+                      <span className="text-xs font-bold break-words">{theme.name}</span>
                       {isSelected && (
                         <span
                           className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"

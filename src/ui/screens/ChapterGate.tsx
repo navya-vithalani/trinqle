@@ -549,7 +549,6 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       }
 
       setClosedChapter(closed)
-      const allChapters = await chapterRepo.getAllChapters()
       const duration = calculateChapterDuration(closed.startDate, closed.endDate || closed.plannedEndDate)
       const nextStart = addDays(closed.endDate || closed.plannedEndDate, 1)
       const bounds = getPlannedEndBounds(nextStart, todayLogicalDate)
@@ -561,7 +560,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
             ? bounds.maxDate
             : idealEnd
 
-      setNextTitle(`Chapter ${allChapters.length + 1}`)
+      setNextTitle('New Chapter')
       setNextThemeId(closed.bookThemeId || closed.themeId)
       setNextCharacterId(closed.characterId)
       setNextEndDate(resolvedEnd)
@@ -670,7 +669,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <Lock size={15} className="text-[var(--color-accent)] shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate">
+            <h1 className="text-sm font-extrabold break-words leading-snug">
               Closing Ceremony · {chapter.title || 'Current Chapter'}
             </h1>
             <p className="text-[10px] text-[var(--color-ink-soft)]">

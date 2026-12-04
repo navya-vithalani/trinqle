@@ -8,7 +8,7 @@ import {
   Layers,
 } from 'lucide-react'
 import type { Answer, Chapter, Cycle, Day, Part, Question } from '../../data/types'
-import { CycleRepository, DayRepository } from '../../data/repositories'
+import { CycleRepository, DayRepository, FormRepository } from '../../data/repositories'
 import {
   buildMonthLayerCells,
   formatMonthYearFromDate,
@@ -24,6 +24,7 @@ import { formatDateForUser } from '../../core/settings'
 import { getStickerById, type StickerItem } from '../../core/stickers'
 import type { CalendarLayerMode, DayIdentifierToggles } from '../../core/settings'
 import { saveAppSetting } from '../../core/settings'
+import { CalendarLayersModal } from './CalendarLayersModal'
 import { DayPreviewStrip } from './DayPreviewStrip'
 
 const REMEMBERED_LAYER_KEY = 'trinqle_calendar_layer_id'
@@ -41,6 +42,7 @@ interface MonthCalendarCardProps {
   wordNameMap: Map<string, string>
   refreshToken?: number
   onOpenReadingView: (date: string, isClosed: boolean) => void
+  onPartsChanged?: () => void
 }
 
 const RATING_CELL_BG: Record<1 | 2 | 3 | 4 | 5, string> = {
@@ -99,8 +101,12 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
   wordNameMap,
   refreshToken = 0,
   onOpenReadingView,
+  onPartsChanged,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
+  const [isManageLayersOpen, setIsManageLayersOpen] = useState(false)
+  const [layerToast, setLayerToast] = useState<{ message: string; undoPart?: Part } | null>(null)
+  const [localShowOverrides, setLocalShowOverrides] = useState<Record<string, boolean>>({})
   const [visibleMonth, setVisibleMonth] = useState<string>(() =>
     formatMonthYearFromDate(todayLogicalDate)
   )
@@ -128,19 +134,44 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     lastY: number
   } | null>(null)
   const suppressNextClick = useRef(false)
+  const chipLongPressTimer = useRef<number | null>(null)
+  const chipLongPressStart = useRef<{ x: number; y: number } | null>(null)
+  const suppressChipClick = useRef(false)
+  const toastTimerRef = useRef<number | null>(null)
 
   const dayRepo = useMemo(() => new DayRepository(), [])
   const cycleRepo = useMemo(() => new CycleRepository(), [])
+  const formRepo = useMemo(() => new FormRepository(), [])
+
+  useEffect(() => {
+    setLocalShowOverrides({})
+  }, [parts])
+
+  useEffect(() => {
+    return () => {
+      if (chipLongPressTimer.current !== null) window.clearTimeout(chipLongPressTimer.current)
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  const effectiveParts = useMemo(
+    () =>
+      parts.map((p) =>
+        p.id in localShowOverrides ? { ...p, showInCalendar: localShowOverrides[p.id] } : p
+      ),
+    [parts, localShowOverrides]
+  )
 
   const availableLayers = useMemo(
     () =>
       listCalendarLayers({
         dayIdentifiers,
         cycleEnabled,
-        parts,
+        parts: effectiveParts,
         questions,
+        referenceDate: todayLogicalDate,
       }),
-    [dayIdentifiers, cycleEnabled, parts, questions]
+    [dayIdentifiers, cycleEnabled, effectiveParts, questions, todayLogicalDate]
   )
 
   const activeLayer: CalendarLayerOption = useMemo(() => {
@@ -160,6 +191,45 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     const mode: CalendarLayerMode =
       layer.kind === 'cycle' ? 'cycle' : layer.kind === 'rating' ? 'rating' : 'custom'
     saveAppSetting('calendarLayer', mode).catch(() => {})
+  }
+
+  const updatePartCalendarVisibility = async (
+    part: Part,
+    nextShowInCalendar: boolean,
+    withUndoToast = false
+  ) => {
+    setLocalShowOverrides((prev) => ({ ...prev, [part.id]: nextShowInCalendar }))
+    if (!nextShowInCalendar && activeLayer.id === `part:${part.id}`) {
+      setSelectedLayerId('rating')
+      try {
+        window.localStorage.setItem(REMEMBERED_LAYER_KEY, 'rating')
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    await formRepo.savePart({
+      ...part,
+      showInCalendar: nextShowInCalendar,
+      updatedAt: Date.now(),
+    })
+    onPartsChanged?.()
+
+    if (withUndoToast) {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+      setLayerToast({
+        message: `Removed "${part.label}" from Calendar`,
+        undoPart: part,
+      })
+      toastTimerRef.current = window.setTimeout(() => setLayerToast(null), 4000)
+    }
+  }
+
+  const cancelChipLongPress = () => {
+    if (chipLongPressTimer.current !== null) {
+      window.clearTimeout(chipLongPressTimer.current)
+      chipLongPressTimer.current = null
+    }
+    chipLongPressStart.current = null
   }
 
   // Load ONLY days, answers, and cycles needed for the visible month (+ all answers of chosen number part for global quantiles)
@@ -270,7 +340,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2">
           <CalendarIcon size={15} className="text-[var(--color-accent)] shrink-0" />
-          <span className="text-sm font-bold text-[var(--color-ink)] truncate">
+          <span className="text-sm font-bold text-[var(--color-ink)] break-words">
             Monthly calendar
           </span>
           <span className="text-[11px] text-[var(--color-ink-soft)] shrink-0">
@@ -372,26 +442,100 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
       >
-        <Layers size={12} className="text-[var(--color-ink-soft)] shrink-0" />
+        <button
+          type="button"
+          data-icon-id="calendar_manage_layers"
+          aria-label="Manage calendar parts"
+          title="Add or remove calendar parts"
+          onClick={() => setIsManageLayersOpen(true)}
+          className="p-1.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] shrink-0 transition-colors"
+        >
+          <Layers size={12} />
+        </button>
         {availableLayers.map((layer) => {
           const active = activeLayer.id === layer.id
+          const isPartLayer = layer.kind === 'part' && Boolean(layer.part)
           return (
             <button
               key={layer.id}
               type="button"
-              onClick={() => handleSelectLayer(layer)}
+              aria-label={layer.retired ? `${layer.label} (retired)` : layer.label}
+              title={
+                isPartLayer
+                  ? `${layer.retired ? 'Retired part · ' : ''}Tap to select, hold to remove from Calendar`
+                  : layer.label
+              }
+              onClick={() => {
+                if (suppressChipClick.current) {
+                  suppressChipClick.current = false
+                  return
+                }
+                handleSelectLayer(layer)
+              }}
+              onPointerDown={(e) => {
+                if (!isPartLayer || !layer.part) return
+                const targetPart = layer.part
+                suppressChipClick.current = false
+                chipLongPressStart.current = { x: e.clientX, y: e.clientY }
+                cancelChipLongPress()
+                chipLongPressStart.current = { x: e.clientX, y: e.clientY }
+                chipLongPressTimer.current = window.setTimeout(() => {
+                  suppressChipClick.current = true
+                  chipLongPressTimer.current = null
+                  void updatePartCalendarVisibility(targetPart, false, true)
+                }, 500)
+              }}
+              onPointerMove={(e) => {
+                if (!chipLongPressStart.current) return
+                const dx = e.clientX - chipLongPressStart.current.x
+                const dy = e.clientY - chipLongPressStart.current.y
+                if (dx * dx + dy * dy > 64) {
+                  cancelChipLongPress()
+                }
+              }}
+              onPointerUp={cancelChipLongPress}
+              onPointerCancel={cancelChipLongPress}
+              onPointerLeave={cancelChipLongPress}
+              onContextMenu={(e) => {
+                if (isPartLayer) e.preventDefault()
+              }}
               aria-pressed={active}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition-colors select-none ${
                 active
                   ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
                   : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-              }`}
+              } ${layer.retired ? 'opacity-55 saturate-50 italic' : ''}`}
             >
               {layer.label}
+              {layer.retired ? ' · retired' : ''}
             </button>
           )
         })}
       </div>
+
+      {layerToast && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] text-[11px] text-[var(--color-ink)]"
+        >
+          <span className="break-words min-w-0">{layerToast.message}</span>
+          {layerToast.undoPart && (
+            <button
+              type="button"
+              onClick={() => {
+                const restoreTarget = layerToast.undoPart
+                setLayerToast(null)
+                if (restoreTarget) {
+                  void updatePartCalendarVisibility(restoreTarget, true, false)
+                }
+              }}
+              className="font-bold text-[var(--color-accent)] hover:underline shrink-0"
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Weekday Header */}
       <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-[var(--color-ink-soft)]">
@@ -441,9 +585,10 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             subSymbol = <span className="text-[8px] font-extrabold leading-none">{st.badge}</span>
           } else if (disp.kind === 'scale') {
             const opacity = [0.2, 0.38, 0.56, 0.78, 1][disp.step - 1]
+            const scalePct = Math.round((Math.min(10, Math.max(0, disp.value)) / 10) * 100)
             customStyle = { backgroundColor: 'var(--color-accent)', opacity }
             extraClass = disp.step >= 3 ? 'text-[var(--color-on-accent,white)] border-[var(--color-accent)]' : 'text-[var(--color-ink)] border-[var(--color-accent)]/40'
-            subSymbol = <span className="text-[8px] font-bold leading-none">{disp.value}</span>
+            subSymbol = <span className="text-[7.5px] font-bold leading-none">{scalePct}%</span>
           } else if (disp.kind === 'yesno') {
             extraClass = disp.done
               ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
@@ -532,7 +677,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
           <span>5 global quantile buckets (all chapters)</span>
         )}
         {activeLayer.kind === 'part' && activeLayer.part?.kind === 'scale' && (
-          <span>0–10 heat ramp</span>
+          <span>0–100% heat ramp</span>
         )}
         {activeLayer.kind === 'part' && activeLayer.part?.kind === 'yesno' && (
           <span>✓ Yes · – No</span>
@@ -567,6 +712,15 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             onOpenReadingView={onOpenReadingView}
           />
         ))}
+
+      <CalendarLayersModal
+        isOpen={isManageLayersOpen}
+        parts={effectiveParts}
+        questions={questions}
+        todayLogicalDate={todayLogicalDate}
+        onTogglePart={(part, next) => void updatePartCalendarVisibility(part, next, false)}
+        onClose={() => setIsManageLayersOpen(false)}
+      />
     </div>
   )
 }

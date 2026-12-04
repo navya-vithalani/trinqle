@@ -43,6 +43,7 @@ export type IconSymbolName =
   | 'Compass'
   | 'Undo2'
   | 'Redo2'
+  | 'Layers'
 
 export interface IconRegistryEntry {
   id: string
@@ -380,6 +381,15 @@ export const ICON_REGISTRY = {
     meaning: 'Moves the Monthly Calendar forward by one month.',
     where: 'Monthly Calendar card on Home',
     details: 'Disabled past the current calendar horizon when unneeded.',
+  },
+  calendar_manage_layers: {
+    id: 'calendar_manage_layers',
+    area: 'home_charts',
+    iconName: 'Layers',
+    label: 'Manage calendar parts',
+    meaning: 'Opens a quick picker to add or remove form parts shown on the Monthly Calendar.',
+    where: 'Monthly Calendar card on Home (left of layer chips)',
+    details: 'You can also press and hold any part chip on the calendar to hide it quickly.',
   },
   chart_expand: {
     id: 'chart_expand',

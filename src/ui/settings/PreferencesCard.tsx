@@ -48,6 +48,23 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
           />
         </button>
       </div>
+
+      <div className="pt-2.5 border-t border-[var(--color-line)]/70 space-y-1">
+        <span className="text-xs font-bold text-[var(--color-ink)] block">
+          Markdown in journal writing
+        </span>
+        <p className="text-[10px] text-[var(--color-ink-soft)] leading-relaxed">
+          All text answers and day highlights format Markdown automatically in Reading View: use{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">**bold**</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">*italic*</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">~~strike~~</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">`code`</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]"># heading</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">&gt; quote</code>,{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">- list</code>, or{' '}
+          <code className="px-1 rounded bg-[var(--color-bg)]">[link](https://...)</code>.
+        </p>
+      </div>
     </div>
   )
 }

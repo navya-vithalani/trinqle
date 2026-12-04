@@ -237,10 +237,10 @@ export const QotdCard: React.FC<QotdCardProps> = ({
               <MessageCircleQuestion size={16} />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+              <p className="text-xs font-bold text-[var(--color-ink)] break-words">
                 Question of the day is ready.
               </p>
-              <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
                 Theme: {themeLabel}.
               </p>
             </div>
@@ -270,7 +270,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
                 <MessageCircleQuestion size={17} className="text-[var(--color-accent)] shrink-0" />
-                <h3 className="text-xs font-bold text-[var(--color-ink)] truncate">
+                <h3 className="text-xs font-bold text-[var(--color-ink)] break-words">
                   Question of the Day
                 </h3>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">

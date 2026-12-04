@@ -115,14 +115,14 @@ export const DayPreviewStrip: React.FC<DayPreviewStripProps> = ({
             </div>
 
             {day?.title ? (
-              <p className="text-xs font-bold text-[var(--color-ink)] truncate">{day.title}</p>
+              <p className="text-xs font-bold text-[var(--color-ink)] break-words">{day.title}</p>
             ) : !hasEntry ? (
               <p className="text-xs text-[var(--color-ink-soft)]">No entry logged on this date.</p>
             ) : null}
 
             {day?.highlights && (
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2 flex-1">
+                <p className="text-[11px] text-[var(--color-ink-soft)] whitespace-pre-wrap break-words flex-1">
                   {day.highlights}
                 </p>
                 {!isClosedChapter && day.chapterId && (

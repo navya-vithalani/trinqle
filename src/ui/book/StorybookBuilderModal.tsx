@@ -1,22 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   DndContext,
-  PointerSensor,
+  DragOverlay,
+  KeyboardSensor,
+  MouseSensor,
   TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import {
   SortableContext,
   arrayMove,
   horizontalListSortingStrategy,
+  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
   useSortable,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { MarkdownText } from '../reading/MarkdownText'
 import {
   ArrowLeft,
   ArrowRight,
@@ -139,11 +144,12 @@ const SortablePageTab: React.FC<SortablePageTabProps> = ({
       type="button"
       aria-selected={active}
       onClick={onSelect}
+      onContextMenu={(e) => e.preventDefault()}
       {...attributes}
       {...listeners}
       role="tab"
-      className={`touch-manipulation px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors select-none ${
-        isDragging ? 'scale-105 shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
+      className={`touch-manipulation px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors select-none cursor-grab active:cursor-grabbing ${
+        isDragging ? 'opacity-40 scale-105 shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
       } ${
         active
           ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
@@ -176,14 +182,16 @@ const SortableTocRow: React.FC<SortableTocRowProps> = ({
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.65 : 1,
+    opacity: isDragging ? 0.45 : 1,
     zIndex: isDragging ? 10 : undefined,
   }
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] ${
+      onContextMenu={(e) => e.preventDefault()}
+      {...listeners}
+      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] select-none touch-manipulation ${
         isDragging ? 'shadow-md ring-2 ring-[var(--color-accent)]/40' : ''
       }`}
     >
@@ -192,8 +200,7 @@ const SortableTocRow: React.FC<SortableTocRowProps> = ({
         data-icon-id="builder_reorder"
         aria-label={getIconAriaLabel('builder_reorder', { subject: label })}
         {...attributes}
-        {...listeners}
-        className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] touch-manipulation cursor-grab active:cursor-grabbing shrink-0"
+        className="p-1.5 -ml-0.5 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] touch-none cursor-grab active:cursor-grabbing shrink-0"
       >
         <GripVertical size={14} />
       </button>
@@ -204,12 +211,14 @@ const SortableTocRow: React.FC<SortableTocRowProps> = ({
         className="flex-1 min-w-0 text-left flex items-center gap-2 text-xs font-semibold text-[var(--color-ink)] hover:text-[var(--color-accent)]"
       >
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)] w-4">{orderNumber}.</span>
-        <span className="truncate">{label}</span>
+        <span className="break-words">{label}</span>
       </button>
 
       <button
         type="button"
         data-icon-id="builder_remove_page"
+        onPointerDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
         onClick={onRemove}
         aria-label={`Remove ${label} from TOC`}
         className="p-1 rounded text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 shrink-0"
@@ -251,14 +260,16 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
 
   const [newReflTitle, setNewReflTitle] = useState('')
   const [newReflText, setNewReflText] = useState('')
+  const [activeDragSection, setActiveDragSection] = useState<BookSectionKind | null>(null)
 
   const allThemes = useMemo(() => getAllThemes(), [])
   const allCharacters = useMemo(() => getAllCharacters(), [])
   const featuredCharId = useMemo(() => getCharacterOfTheMonth().id, [])
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
   const loadAll = useCallback(async () => {
@@ -319,7 +330,15 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const activeBookTheme = getTheme(chapter.bookThemeId || chapter.themeId)
   const activeChar = getCharacter(chapter.characterId)
 
+  const handlePageDragStart = (event: DragStartEvent) => {
+    const clean = String(event.active.id).replace(/^toc:/, '') as BookSectionKind
+    if (clean in SECTION_LABELS) {
+      setActiveDragSection(clean)
+    }
+  }
+
   const handlePageDragEnd = async (event: DragEndEvent) => {
+    setActiveDragSection(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
     const stripPrefix = (raw: unknown) => String(raw).replace(/^toc:/, '') as BookSectionKind
@@ -327,10 +346,12 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
     const newIndex = activeBodyPages.indexOf(stripPrefix(over.id))
     if (oldIndex < 0 || newIndex < 0) return
     const reordered = arrayMove(activeBodyPages, oldIndex, newIndex)
-    await persistChapter({
+    const updatedChapter: Chapter = {
       ...chapter,
       bookPageList: ['cover', 'overview', ...reordered, 'back_cover'],
-    })
+    }
+    setChapter(updatedChapter)
+    await persistChapter(updatedChapter)
   }
 
   const coverPhoto = photos.find((p) => !p.deletedAt && p.isCover)
@@ -818,7 +839,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
+                  onDragStart={handlePageDragStart}
                   onDragEnd={(event) => void handlePageDragEnd(event)}
+                  onDragCancel={() => setActiveDragSection(null)}
                 >
                   <SortableContext
                     items={activeBodyPages.map((s) => `toc:${s}`)}
@@ -840,6 +863,14 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       ))}
                     </div>
                   </SortableContext>
+                  <DragOverlay>
+                    {activeDragSection && (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shadow-lg pointer-events-none">
+                        <GripVertical size={13} />
+                        <span>{SECTION_LABELS[activeDragSection]}</span>
+                      </div>
+                    )}
+                  </DragOverlay>
                 </DndContext>
 
                 {deletedBodyPages.length > 0 && (
@@ -870,7 +901,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
+                  onDragStart={handlePageDragStart}
                   onDragEnd={(event) => void handlePageDragEnd(event)}
+                  onDragCancel={() => setActiveDragSection(null)}
                 >
                   <div
                     role="tablist"
@@ -900,6 +933,13 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       </button>
                     )}
                   </div>
+                  <DragOverlay>
+                    {activeDragSection && (
+                      <span className="px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold shadow-lg pointer-events-none">
+                        {SECTION_LABELS[activeDragSection]}
+                      </span>
+                    )}
+                  </DragOverlay>
                 </DndContext>
 
                 {addPageMenuOpen && deletedBodyPages.length > 0 && (
@@ -1037,7 +1077,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0 flex items-baseline gap-1.5">
-                              <span className="text-xs font-bold text-[var(--color-ink)] truncate">
+                              <span className="text-xs font-bold text-[var(--color-ink)] break-words">
                                 {block.title}
                               </span>
                               <span className="text-[10px] text-[var(--color-ink-soft)] shrink-0">
@@ -1054,9 +1094,10 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                               <Trash2 size={13} />
                             </button>
                           </div>
-                          <p className="text-[11px] text-[var(--color-ink-soft)] whitespace-pre-wrap">
-                            {block.text}
-                          </p>
+                          <MarkdownText
+                            text={block.text}
+                            className="text-[11px] text-[var(--color-ink-soft)] break-words space-y-1"
+                          />
                         </div>
                       )
                     })}

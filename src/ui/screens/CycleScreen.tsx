@@ -24,6 +24,7 @@ import { useScrollLock } from '../hooks/useScrollLock'
 import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
 import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
 import { logicalDate } from '../../core/logicalDay'
+import { isActiveOnDate } from '../../core/effectiveDating'
 import { loadAppSettings } from '../../core/settings'
 import { formatDateForUser } from '../../core/settings'
 
@@ -308,9 +309,23 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     return polarToCartesian(80, 80, 58, deg)
   }, [currentDay, ringLength])
 
+  const isPartRetired = useCallback(
+    (p: Part) => {
+      const q = questionMap.get(p.questionId)
+      return !isActiveOnDate(p, todayLogicalDate) || (q ? !isActiveOnDate(q, todayLogicalDate) : false)
+    },
+    [questionMap, todayLogicalDate]
+  )
+
+  const retiredPartIds = useMemo(
+    () => new Set(parts.filter((p) => isPartRetired(p)).map((p) => p.id)),
+    [parts, isPartRetired]
+  )
+
   const partDisplayName = (p: Part) => {
     const q = questionMap.get(p.questionId)
-    return q ? `${q.label} — ${p.label}` : p.label
+    const base = q ? `${q.label} — ${p.label}` : p.label
+    return isPartRetired(p) ? `${base} (Retired)` : base
   }
 
   return (
@@ -530,6 +545,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           setPeriodViewMode={setPeriodViewMode}
           scaleParts={scaleParts}
           selectedScalePartId={selectedScalePartId}
+          selectedScaleRetired={retiredPartIds.has(selectedScalePartId)}
           setSelectedScalePartId={setSelectedScalePartId}
           partDisplayName={partDisplayName}
           onSelectRow={setDetailRow}
@@ -554,15 +570,24 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
             </p>
           ) : (
             <div className="space-y-2.5">
-              {periodConditionalTrends.map((tr) => (
+              {periodConditionalTrends.map((tr) => {
+                const isRetired = retiredPartIds.has(tr.partId)
+                return (
                 <div
                   key={tr.partId}
-                  className="p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2"
+                  className={`p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2 ${
+                    isRetired ? 'opacity-55 saturate-50' : ''
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[var(--color-ink)] break-words">
                         {tr.questionLabel} — {tr.partLabel}
+                        {isRetired && (
+                          <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--color-line)]/60 text-[var(--color-ink-soft)] align-middle">
+                            Retired
+                          </span>
+                        )}
                       </p>
                       <p className="text-[11px] text-[var(--color-muted)]">{tr.summaryLabel}</p>
                     </div>
@@ -619,7 +644,8 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                     </div>
                   )}
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
@@ -635,12 +661,14 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
             </div>
 
             {flaggedParts.length > 0 && (
-              <div className="w-full min-w-0">
+              <div className="w-full min-w-0 flex items-center gap-2">
                 <select
                   aria-label="Pattern part"
                   value={selectedPatternPartId}
                   onChange={(e) => setSelectedPatternPartId(e.target.value)}
-                  className="w-full max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)]"
+                  className={`flex-1 w-full max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
+                    retiredPartIds.has(selectedPatternPartId) ? 'opacity-60 saturate-50' : ''
+                  }`}
                 >
                   {flaggedParts.map((fp) => (
                     <option key={fp.id} value={fp.id}>
@@ -648,6 +676,11 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
                     </option>
                   ))}
                 </select>
+                {retiredPartIds.has(selectedPatternPartId) && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
+                    Retired
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -697,17 +730,29 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
             </p>
           ) : (
             <div className="space-y-2">
-              {targetedInsights.map((ins) => (
+              {targetedInsights.map((ins) => {
+                const isRetired = retiredPartIds.has(ins.partId)
+                return (
                 <div
                   key={ins.partId}
-                  className="p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2"
+                  className={`p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2 ${
+                    isRetired ? 'opacity-55 saturate-50' : ''
+                  }`}
                 >
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-[var(--color-ink)]">{ins.partLabel}</p>
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-[var(--color-ink)] break-words">
+                      {ins.partLabel}
+                      {isRetired && (
+                        <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--color-line)]/60 text-[var(--color-ink-soft)]">
+                          Retired
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-[var(--color-muted)]">{ins.sentence}</p>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>

@@ -106,7 +106,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: st.color }}
                       />
-                      <span className="text-xs font-bold text-[var(--color-ink)] truncate">
+                      <span className="text-xs font-bold text-[var(--color-ink)] break-words">
                         {s.questionLabel} &gt; {s.partLabel}
                       </span>
                     </div>

@@ -168,7 +168,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const [themeId, setThemeId] = useState(initialSettings.themeId || 'cutesy-light')
   const [characterId, setCharacterId] = useState(initialSettings.characterId || 'white-cat')
-  const [chapterTitle, setChapterTitle] = useState('Chapter 1')
+  const [chapterTitle, setChapterTitle] = useState('New Chapter')
 
   const setupTodayLogical = useMemo(
     () => logicalDate(new Date(), undefined, formWindowEnd, formWindowStart),
@@ -275,7 +275,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           plannedEndDate: effectivePlannedEnd,
           themeId,
           characterId,
-          title: chapterTitle.trim() || 'Chapter 1',
+          title: chapterTitle.trim() || 'New Chapter',
           openingQuote: trimmedLine
             ? {
                 text: trimmedLine,
@@ -727,10 +727,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               {setupStep === 5 && (
                 <div className="space-y-3">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-accent)]">
-                    Step 5 · Begin Your First Chapter
+                    Step 5 · Begin Your Chapter
                   </span>
                   <h2 className="text-lg font-extrabold text-[var(--color-ink)]">
-                    Name &amp; set the tone for Chapter 1
+                    Name &amp; set the tone for your chapter
                   </h2>
 
                   <div className="space-y-1">
@@ -743,7 +743,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       aria-label="Chapter working title"
                       value={chapterTitle}
                       onChange={(e) => setChapterTitle(e.target.value)}
-                      placeholder="Chapter 1"
+                      placeholder="New Chapter"
                       className="w-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
                     />
                   </div>
@@ -793,11 +793,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       className="w-9 h-9 object-contain shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+                      <p className="text-xs font-bold text-[var(--color-ink)] break-words">
                         {activeTheme?.name} · {activeChar.name}
                       </p>
-                      <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
-                        Chapter 1 companion &amp; palette
+                      <p className="text-[10px] text-[var(--color-ink-soft)] break-words">
+                        Chapter companion &amp; palette
                       </p>
                     </div>
                   </div>

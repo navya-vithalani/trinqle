@@ -75,7 +75,7 @@ export const QuestionBox: React.FC<QuestionBoxProps> = ({
           {QuestionIcon && (
             <QuestionIcon size={14} className="text-[var(--color-accent)] shrink-0" />
           )}
-          <h4 className="font-bold text-xs text-[var(--color-ink)] truncate">{question.label}</h4>
+          <h4 className="font-bold text-xs text-[var(--color-ink)] break-words">{question.label}</h4>
         </div>
 
         {question.repeats && (!gatePart || isGateOn) && !isReadOnly && (

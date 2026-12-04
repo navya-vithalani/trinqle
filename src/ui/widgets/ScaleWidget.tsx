@@ -180,8 +180,8 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   return (
     <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
       <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className={`text-xs leading-tight truncate ${labelClass}`}>{label}</span>
+        <div className="flex items-start gap-1.5 min-w-0">
+          <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
           <IconComponent
             size={dynamicIconSize}
             className="text-[var(--color-accent)] transition-all duration-150 shrink-0"

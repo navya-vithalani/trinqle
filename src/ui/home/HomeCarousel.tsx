@@ -173,7 +173,7 @@ export const HomeCarousel: React.FC<HomeCarouselProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2">
           <Flame size={15} className="text-[var(--color-accent)] shrink-0" />
-          <span className="text-sm font-bold text-[var(--color-ink)] truncate">
+          <span className="text-sm font-bold text-[var(--color-ink)] break-words">
             Chapter heatmap &amp; charts
           </span>
           <span className="text-[11px] text-[var(--color-ink-soft)] shrink-0">
@@ -196,7 +196,7 @@ export const HomeCarousel: React.FC<HomeCarouselProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2">
           <Flame size={15} className="text-[var(--color-accent)] shrink-0" />
-          <span className="text-xs font-extrabold text-[var(--color-ink)] truncate">
+          <span className="text-xs font-extrabold text-[var(--color-ink)] break-words">
             Chapter heatmap &amp; charts
           </span>
           <span className="text-[11px] text-[var(--color-ink-soft)] shrink-0">
@@ -256,10 +256,10 @@ export const HomeCarousel: React.FC<HomeCarouselProps> = ({
           <div key={id} className="w-full shrink-0 snap-center">
             <div className="sticker-card p-3.5 min-h-[270px] flex flex-col justify-between space-y-2">
               <div className="border-b border-[var(--color-line)] pb-2">
-                <h3 className="text-xs font-extrabold text-[var(--color-ink)] truncate">
+                <h3 className="text-xs font-extrabold text-[var(--color-ink)] break-words">
                   {model.title}
                 </h3>
-                <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
+                <p className="text-[10px] text-[var(--color-ink-soft)] break-words">
                   {model.subtitle}
                 </p>
               </div>

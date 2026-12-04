@@ -956,8 +956,8 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   }}
                   className="w-full text-left space-y-1 p-1 rounded-lg hover:bg-[var(--color-surface)] transition-colors"
                 >
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-[var(--color-ink)] truncate pr-2">
+                  <div className="flex items-start justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[var(--color-ink)] break-words min-w-0">
                       {item.name}
                     </span>
                     <span className="font-semibold text-[var(--color-ink-soft)] shrink-0">
@@ -1011,8 +1011,8 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
               const pct = Math.max(8, Math.round((p.count / maxCount) * 100))
               return (
                 <div key={p.partId} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-[var(--color-ink)] truncate pr-2">
+                  <div className="flex items-start justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[var(--color-ink)] break-words min-w-0">
                       {p.questionLabel} &gt; {p.partLabel}
                     </span>
                     <span className="font-semibold text-[var(--color-ink-soft)] shrink-0">

@@ -39,9 +39,9 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
   return (
     <div className="h-full flex flex-col justify-between p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2">
       <div className="min-w-0">
-        <span className={`text-xs leading-tight block truncate ${labelClass}`}>{label}</span>
+        <span className={`text-xs leading-tight block break-words ${labelClass}`}>{label}</span>
         {unit && (
-          <span className="text-[10px] text-[var(--color-ink-soft)] block truncate">{unit}</span>
+          <span className="text-[10px] text-[var(--color-ink-soft)] block break-words">{unit}</span>
         )}
       </div>
 

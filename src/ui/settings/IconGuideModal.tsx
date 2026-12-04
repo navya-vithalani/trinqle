@@ -37,6 +37,7 @@ import {
   Compass,
   Undo2,
   Redo2,
+  Layers,
 } from 'lucide-react'
 import {
   ICON_GUIDE_AREAS,
@@ -89,6 +90,7 @@ const SYMBOL_MAP: Record<IconSymbolName, React.ComponentType<{ size?: number; cl
   Compass,
   Undo2,
   Redo2,
+  Layers,
 }
 
 export const IconGuideModal: React.FC<IconGuideModalProps> = ({

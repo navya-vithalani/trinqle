@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { Plus, X, ChevronDown, Check } from 'lucide-react'
 import type { LibraryConfig, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
@@ -30,8 +31,34 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   const [items, setItems] = useState<Item[]>([])
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{
+    top: number
+    left: number
+    width: number
+    openUpward: boolean
+  } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const libRepo = useRef(new LibraryRepository()).current
+
+  const updateMenuPosition = useCallback(() => {
+    const el = triggerRef.current
+    if (!el || typeof window === 'undefined') return
+    const rect = el.getBoundingClientRect()
+    const viewportW = window.innerWidth
+    const viewportH = window.innerHeight
+    const desiredWidth = Math.min(Math.max(rect.width, 190), viewportW - 16)
+    const clampedLeft = Math.max(8, Math.min(rect.left, viewportW - desiredWidth - 8))
+    const spaceBelow = viewportH - rect.bottom
+    const openUpward = spaceBelow < 180 && rect.top > spaceBelow
+    setMenuPos({
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      left: clampedLeft,
+      width: desiredWidth,
+      openUpward,
+    })
+  }, [])
 
   useEffect(() => {
     if (!libraryId) return
@@ -48,16 +75,30 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
     }
   }, [libraryId, libRepo])
 
-  // Close dropdown on click outside
+  // Position floating dropdown and close on click outside
   useEffect(() => {
+    if (!isOpen) return
+    updateMenuPosition()
+
     const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      const insideTrigger = containerRef.current?.contains(target)
+      const insideMenu = menuRef.current?.contains(target)
+      if (!insideTrigger && !insideMenu) {
         setIsOpen(false)
       }
     }
+    const handleReposition = () => updateMenuPosition()
+
     document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [])
+    window.addEventListener('resize', handleReposition)
+    window.addEventListener('scroll', handleReposition, true)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('resize', handleReposition)
+      window.removeEventListener('scroll', handleReposition, true)
+    }
+  }, [isOpen, updateMenuPosition])
 
   const itemById = new Map(items.map((i) => [i.id, i]))
   const itemByNameLower = new Map(items.map((i) => [i.name.toLowerCase(), i]))
@@ -139,7 +180,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                 key={itemId}
                 className="inline-flex items-center space-x-1 py-1 px-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] text-xs font-semibold shadow-xs max-w-full"
               >
-                <span className="truncate">{resolvedName}</span>
+                <span className="break-words">{resolvedName}</span>
                 <button
                   type="button"
                   data-icon-id="tag_remove"
@@ -162,6 +203,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
       {/* Input container with dropdown trigger */}
       <div className="relative min-w-0">
         <div
+          ref={triggerRef}
           onClick={() => !disabled && setIsOpen(true)}
           className="flex items-center gap-1.5 border-2 border-[var(--color-line)] rounded-[var(--radius-pill)] bg-[var(--color-bg)] px-2.5 py-1.5 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0"
         >
@@ -191,44 +233,67 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
           <ChevronDown size={14} className="text-[var(--color-ink-soft)] shrink-0" />
         </div>
 
-        {/* Floating Dropdown Menu */}
-        {isOpen && (
-          <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-m)] shadow-xl max-h-48 overflow-y-auto divide-y divide-[var(--color-line)]">
-            {isCreatable && search.trim() && !exactMatchExists && (
-              <button
-                type="button"
-                onClick={handleCreate}
-                className="w-full text-left p-2.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-bg)] flex items-center space-x-1.5"
+        {/* Portaled Floating Dropdown Menu (escapes card overflow/carousel clipping) */}
+        {isOpen &&
+          (() => {
+            const dropdownBody = (
+              <div
+                ref={menuRef}
+                style={
+                  menuPos
+                    ? {
+                        position: 'fixed',
+                        top: menuPos.top,
+                        left: menuPos.left,
+                        width: menuPos.width,
+                        transform: menuPos.openUpward ? 'translateY(-100%)' : undefined,
+                      }
+                    : undefined
+                }
+                className={`${
+                  menuPos ? 'z-[80]' : 'absolute left-0 right-0 top-full mt-1 z-[80]'
+                } bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-m)] shadow-xl max-h-48 overflow-y-auto divide-y divide-[var(--color-line)]`}
               >
-                <Plus size={14} />
-                <span>Create "{search.trim()}"</span>
-              </button>
-            )}
+                {isCreatable && search.trim() && !exactMatchExists && (
+                  <button
+                    type="button"
+                    onClick={handleCreate}
+                    className="w-full text-left p-2.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-bg)] flex items-center space-x-1.5"
+                  >
+                    <Plus size={14} />
+                    <span className="break-words">Create &ldquo;{search.trim()}&rdquo;</span>
+                  </button>
+                )}
 
-            {filteredItems.map((item) => {
-              const isSelected = selectedIds.includes(item.id)
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => toggleItem(item.id)}
-                  className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between gap-2 hover:bg-[var(--color-bg)] transition-colors ${
-                    isSelected ? 'font-bold text-[var(--color-accent)]' : 'text-[var(--color-ink)]'
-                  }`}
-                >
-                  <span className="truncate min-w-0">{item.name}</span>
-                  {isSelected && <Check size={14} className="shrink-0" />}
-                </button>
-              )
-            })}
+                {filteredItems.map((item) => {
+                  const isSelected = selectedIds.includes(item.id)
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleItem(item.id)}
+                      className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between gap-2 hover:bg-[var(--color-bg)] transition-colors ${
+                        isSelected ? 'font-bold text-[var(--color-accent)]' : 'text-[var(--color-ink)]'
+                      }`}
+                    >
+                      <span className="break-words min-w-0">{item.name}</span>
+                      {isSelected && <Check size={14} className="shrink-0" />}
+                    </button>
+                  )
+                })}
 
-            {filteredItems.length === 0 && (!isCreatable || !search.trim()) && (
-              <div className="p-3 text-xs text-[var(--color-ink-soft)] text-center italic">
-                No items found. Type to add one.
+                {filteredItems.length === 0 && (!isCreatable || !search.trim()) && (
+                  <div className="p-3 text-xs text-[var(--color-ink-soft)] text-center italic">
+                    No items found. Type to add one.
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
+            )
+
+            return typeof document !== 'undefined'
+              ? createPortal(dropdownBody, document.body)
+              : dropdownBody
+          })()}
       </div>
     </div>
   )

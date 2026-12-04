@@ -506,9 +506,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       )}
       {/* Compact Header: Search + Starred toggle + Multi-select chart type chips */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-[var(--color-ink)] truncate">
+        <div className="flex items-start justify-between gap-2 px-0.5">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-extrabold text-[var(--color-ink)] break-words leading-snug">
               {openChapter?.title || 'Current Chapter'}
             </h2>
             <p className="text-[11px] text-[var(--color-ink-soft)]">

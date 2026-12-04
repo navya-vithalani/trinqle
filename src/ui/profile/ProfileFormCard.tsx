@@ -98,17 +98,17 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
                         setIsBrowseModalOpen(false)
                         onInspectDate?.(d.date)
                       }}
-                      className="w-full p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-center justify-between text-left hover:border-[var(--color-accent)] active:scale-95 transition-all"
+                      className="w-full p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-center justify-between gap-2 text-left hover:border-[var(--color-accent)] active:scale-95 transition-all"
                     >
-                      <div>
-                        <span className="font-bold text-xs text-[var(--color-ink)] block">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-xs text-[var(--color-ink)] block break-words">
                           {formatDateForUser(d.date)}
                         </span>
-                        <span className="text-[11px] text-[var(--color-ink-soft)] truncate block max-w-[200px]">
+                        <span className="text-[11px] text-[var(--color-ink-soft)] block break-words">
                           {d.title || d.highlights || 'No headline recorded'}
                         </span>
                       </div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2 shrink-0">
                         {d.editedAt && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--color-accent2)]/20 text-[var(--color-accent2)] font-bold">
                             Edited

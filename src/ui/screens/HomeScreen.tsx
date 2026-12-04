@@ -108,7 +108,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const [activeChapter, setActiveChapter] = useState<Chapter | null>(null)
   const [allChapters, setAllChapters] = useState<Chapter[]>([])
-  const [allChaptersCount, setAllChaptersCount] = useState(1)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [todayDay, setTodayDay] = useState<Day | null>(null)
   const [yesterdayDay, setYesterdayDay] = useState<Day | null>(null)
@@ -206,25 +205,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       let chapter = await chapterRepo.getOpenChapter()
 
       if (!chapter && (settings.onboardingDone || fetchedChapters.length > 0)) {
-        const nextNum = fetchedChapters.length + 1
         chapter = await chapterRepo.createChapter({
           startDate: todayStr,
-          title: `Chapter ${nextNum}`,
+          title: 'New Chapter',
         })
         fetchedChapters.push(chapter)
       }
 
       if (!chapter) {
         setAllChapters(fetchedChapters)
-        setAllChaptersCount(0)
         setActiveChapter(null)
         return
       }
 
-      const currentChapterIdx =
-        fetchedChapters.findIndex((c) => c.id === chapter?.id) + 1 || fetchedChapters.length || 1
       setAllChapters(fetchedChapters)
-      setAllChaptersCount(currentChapterIdx)
       setActiveChapter(chapter)
       void syncChapterCeremonySchedule({
         plannedEndDate: chapter.plannedEndDate,
@@ -570,7 +564,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {activeChapter && (
         <HomeBannerCarousel
           activeChapter={activeChapter}
-          allChaptersCount={allChaptersCount}
           todayLogicalDate={todayStr}
           ceremonyTimeLabel={formatTimeByPreference(effectiveSettings.ceremonyTime, timeFormat)}
           previewsRemaining={Math.max(0, 3 - (activeChapter.previewCount ?? 0))}
@@ -713,6 +706,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         wordNameMap={wordNameMap}
         refreshToken={refreshToken}
         onOpenReadingView={handleOpenReadingView}
+        onPartsChanged={() => void loadState()}
       />
 
       {/* 7. Prominent Backup Warning (shown only when >2 weeks without backup) */}
@@ -758,7 +752,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <ChapterDetailsModal
           isOpen={isChapterDetailsOpen}
           chapter={activeChapter}
-          chapterIndex={allChaptersCount}
           daysRemaining={progress.daysRemaining}
           todayLogicalDate={todayStr}
           isDevMode={isDevToolsEnabled()}

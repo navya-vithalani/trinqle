@@ -204,8 +204,8 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
         {/* Top Bar with Import / Export */}
         <header className="bg-[var(--color-surface)] border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <h1 className="text-base font-bold text-[var(--color-ink)] truncate">Edit form</h1>
-            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+            <h1 className="text-base font-bold text-[var(--color-ink)] break-words">Edit form</h1>
+            <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
               Changes apply from {formatDateForUser(editor.effectiveDate)}
             </p>
           </div>

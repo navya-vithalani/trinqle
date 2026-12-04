@@ -115,6 +115,25 @@ describe('Features 8 & 11: Month Calendar Layers, Heatmap Quantiles & Added-Late
       'part:p_water',
     ])
     expect(onAll.some((l) => l.id === 'part:p_mood')).toBe(false)
+
+    const retiredPart: Part = {
+      ...pWater,
+      id: 'p_old_water',
+      label: 'Old Water',
+      validFrom: '2026-01-01',
+      validTo: '2026-02-01',
+    }
+    const withRetired = listCalendarLayers({
+      dayIdentifiers: { sticker: false, word: false, colour: false },
+      cycleEnabled: false,
+      parts: [pYesNo, retiredPart],
+      questions: [q1],
+      referenceDate: '2026-02-15',
+    })
+    const activeEntry = withRetired.find((l) => l.id === 'part:p_gate')
+    const retiredEntry = withRetired.find((l) => l.id === 'part:p_old_water')
+    expect(activeEntry?.retired).toBe(false)
+    expect(retiredEntry?.retired).toBe(true)
   })
 
   it('computes global quantile buckets across all user data, cycle phases, and chapter edges across months', () => {

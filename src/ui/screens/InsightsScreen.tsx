@@ -487,10 +487,10 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           <div className="flex items-center space-x-2 min-w-0">
             <Sparkles size={20} className="text-[var(--color-accent)] shrink-0" />
             <div className="min-w-0">
-              <h2 className="font-bold text-sm text-[var(--color-ink)] truncate">
+              <h2 className="font-bold text-sm text-[var(--color-ink)] break-words">
                 Insights
               </h2>
-              <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
                 All history · Numbers, Writing &amp; Targets
               </p>
             </div>
@@ -808,10 +808,10 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                             onClick={() => onNavigateToProfileBrowse?.(ed.date)}
                             className="cursor-pointer hover:bg-[var(--color-bg)] p-1 rounded transition-colors"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-[var(--color-accent)]">{formatDateForUser(ed.date)}</span>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-bold text-[var(--color-accent)] shrink-0">{formatDateForUser(ed.date)}</span>
                               {ed.title && (
-                                <span className="text-[11px] font-semibold text-[var(--color-ink)] truncate max-w-[180px]">
+                                <span className="text-[11px] font-semibold text-[var(--color-ink)] break-words text-right min-w-0">
                                   {ed.title}
                                 </span>
                               )}

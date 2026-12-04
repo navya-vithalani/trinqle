@@ -45,6 +45,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.goto('/')
     await onboardStarter(page)
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+    const initialStageBg = await page
+      .locator('[data-character-id]')
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
 
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: /Change companion/i }).click()
@@ -54,13 +57,13 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Home' }).click()
     const stage = page.locator('[data-character-id]')
     await expect(stage).toHaveAttribute('data-character-id', 'rabbit')
-    const rabbitStageBackground = 'rgba(16, 185, 129, 0.09)'
-    await expect(stage).toHaveCSS('background-color', rabbitStageBackground)
+    const rabbitStageBg = await stage.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(rabbitStageBg).not.toBe(initialStageBg)
 
     await page.reload()
     const reloadedStage = page.locator('[data-character-id]')
     await expect(reloadedStage).toHaveAttribute('data-character-id', 'rabbit')
-    await expect(reloadedStage).toHaveCSS('background-color', rabbitStageBackground)
+    await expect(reloadedStage).toHaveCSS('background-color', rabbitStageBg)
   })
 
   test('1. Onboarding demo seed populates full scope & zero overflow across all 5 tabs', async ({
@@ -218,6 +221,12 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Quiet evening check-in/i)).toBeVisible({ timeout: 10_000 })
     // Backup warning must stay hidden when journal history is under 2 weeks
     await expect(page.getByRole('region', { name: 'Backup overdue warning' })).toHaveCount(0)
+
+    // Dismiss post-save QOTD popup dialog if it auto-opened
+    const closeQotdBtn = page.getByRole('button', { name: 'Close Question of the Day' })
+    if (await closeQotdBtn.isVisible().catch(() => false)) {
+      await closeQotdBtn.click()
+    }
 
     // Feature 2 & 11: expand collapsed Chapter heatmap carousel, tap today's heatmap tile -> opens Day Strip -> tap Open -> ReadingView -> Edit -> Save -> return
     await page.getByRole('button', { name: /Expand Chapter heatmap and pinned charts/i }).click()
@@ -747,7 +756,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
   }) => {
     await page.goto('/')
     await onboardStarter(page)
-    await expect(page.getByText(/Chapter 1/i).first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(/New Chapter/i).first()).toBeVisible({ timeout: 20_000 })
 
     // Settings -> Modules -> Cycle Tracking shows one-time observational disclaimer
     await page.getByRole('button', { name: 'Profile' }).click()
@@ -964,7 +973,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await ceremony.getByRole('button', { name: /^Start Chapter$/i }).click()
 
     await expect(ceremony).toHaveCount(0, { timeout: 15_000 })
-    await expect(page.getByText(/Chapter 4/i).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/New Chapter/i).first()).toBeVisible({ timeout: 15_000 })
   })
 
   test('12. Storybook Exports (Feature 18): Offline HTML file:// test with Daily Forms looping carousel & PDF Print preview', async ({

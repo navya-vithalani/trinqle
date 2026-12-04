@@ -335,4 +335,93 @@ describe('Feature 2: ReadingView', () => {
       container.remove()
     }
   })
+
+  it('renders safe Markdown formatting in highlights and text parts inside ReadingView', async () => {
+    const chapRepo = new ChapterRepository()
+    const formRepo = new FormRepository()
+    const dayRepo = new DayRepository()
+
+    const openCh = await chapRepo.createChapter({
+      startDate: '2026-11-01',
+      plannedEndDate: '2026-11-30',
+      title: 'Markdown Chapter',
+    })
+
+    const sec = await formRepo.createSection({ name: 'Notes', order: 0, validFrom: '2026-11-01' })
+    const q = await formRepo.createQuestion({
+      sectionId: sec.id,
+      label: 'Evening Thoughts',
+      order: 0,
+      validFrom: '2026-11-01',
+    })
+    const pText = await formRepo.createPart({
+      questionId: q.id,
+      kind: 'text',
+      label: 'Journal',
+      order: 0,
+      validFrom: '2026-11-01',
+    })
+
+    const now = Date.now()
+    await dayRepo.saveDay(
+      {
+        date: '2026-11-12',
+        chapterId: openCh.id,
+        title: 'Markdown Test Day',
+        highlights: 'Highlight with **bold** and *italic* and `code`',
+        backfilled: false,
+        filledAt: now,
+        updatedAt: now,
+        tz: 'UTC',
+      },
+      [
+        {
+          id: 'ans-md-1',
+          date: '2026-11-12',
+          questionId: q.id,
+          partId: pText.id,
+          instance: 0,
+          value: '# Heading\n> Quiet quote\n- Item one\n- [Safe](https://example.com) and [Bad](javascript:alert(1))',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      []
+    )
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <ReadingView
+            date="2026-11-12"
+            todayLogicalDate="2026-11-16"
+            lockedClosed={false}
+            timeFormat="24h"
+            dateFormat="dmy"
+            reloadTick={0}
+            onBack={() => {}}
+            onEdit={() => {}}
+          />
+        )
+      })
+      await waitForLoaded(container)
+
+      expect(container.querySelector('strong')?.textContent).toBe('bold')
+      expect(container.querySelector('em')?.textContent).toBe('italic')
+      expect(container.querySelector('code')?.textContent).toBe('code')
+      expect(container.querySelector('blockquote')?.textContent).toContain('Quiet quote')
+      expect(container.querySelector('ul li')?.textContent).toBe('Item one')
+      const links = Array.from(container.querySelectorAll('a'))
+      expect(links.length).toBe(1)
+      expect(links[0].getAttribute('href')).toBe('https://example.com')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })

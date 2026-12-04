@@ -615,7 +615,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   return (
     <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col justify-between gap-1.5 min-w-0">
       <div className="min-w-0 space-y-0.5">
-        <span className={`text-xs leading-tight block truncate ${labelClass}`}>{label}</span>
+        <span className={`text-xs leading-tight block break-words ${labelClass}`}>{label}</span>
         {hasValue && (
           <span className="text-[10px] font-bold text-[var(--color-accent)] block">
             {formatMinutesToHours(durationMinutes)}

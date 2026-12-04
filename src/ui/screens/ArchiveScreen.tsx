@@ -274,7 +274,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           </span>
         </div>
 
-        <h3 className="text-xs font-bold text-[var(--color-ink)] truncate">
+        <h3 className="text-xs font-bold text-[var(--color-ink)] break-words">
           {day.title || formatDateForUser(day.date)}
         </h3>
 
@@ -451,7 +451,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
                       {dayRes.date ? formatDateForUser(dayRes.date) : 'Chapter Reflection'}
                     </span>
                     {dayRes.dayTitle && (
-                      <span className="text-xs font-semibold text-[var(--color-ink)] truncate max-w-[200px]">
+                      <span className="text-xs font-semibold text-[var(--color-ink)] break-words text-right min-w-0">
                         {dayRes.dayTitle}
                       </span>
                     )}

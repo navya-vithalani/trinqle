@@ -14,6 +14,7 @@ import { formatTimeByPreference } from '../../core/settings'
 import { calculateMinutes } from '../../core/logicalDay'
 import { addAnswerToReflections } from '../../core/book'
 import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
+import { MarkdownText } from './MarkdownText'
 
 interface ReadingPartValueProps {
   part: Part
@@ -314,9 +315,7 @@ export const ReadingPartValue: React.FC<ReadingPartValueProps> = ({
           </button>
         )}
       </div>
-      <p className="text-[15px] leading-relaxed text-[var(--color-ink)] whitespace-pre-wrap break-words">
-        {textVal}
-      </p>
+      <MarkdownText text={textVal} />
       {chapterId && date && (
         <ReplaceBookPickModal
           isOpen={limitPromptOpen}

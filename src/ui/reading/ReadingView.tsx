@@ -62,7 +62,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
 
         <div className="text-center min-w-0">
           <span
-            className="text-sm font-bold text-[var(--color-ink)] block truncate"
+            className="text-sm font-bold text-[var(--color-ink)] block break-words"
             title={formattedDate}
           >
             {formattedDate}

@@ -23,6 +23,75 @@ interface OverviewPageData {
   tocEntries?: BookTocEntry[]
 }
 
+function formatInlineMarkdownHtml(escapedLine: string): string {
+  return escapedLine
+    .replace(/`([^`\n]+?)`/g, '<code style="padding:1px 4px;border-radius:4px;background:rgba(128,128,128,0.14);font-family:monospace;font-size:0.9em;">$1</code>')
+    .replace(/\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/g, (_, a: string, b: string) => `<strong>${a ?? b}</strong>`)
+    .replace(/~~([^~\n]+?)~~/g, '<del>$1</del>')
+    .replace(/\*([^*\n]+?)\*|_([^_\n]+?)_/g, (_, a: string, b: string) => `<em>${a ?? b}</em>`)
+    .replace(/\[([^\]]+?)\]\((https?:\/\/[^)\s]+?|mailto:[^)\s]+?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">$1</a>')
+}
+
+function renderMarkdownTextHtml(rawText: string): string {
+  const lines = String(rawText ?? '').replace(/\r\n/g, '\n').split('\n')
+  const parts: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (line.trim() === '') {
+      i++
+      continue
+    }
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(line)
+    if (hMatch) {
+      parts.push(`<div style="font-weight:700;margin-top:4px;">${formatInlineMarkdownHtml(escapeHtml(hMatch[2]))}</div>`)
+      i++
+      continue
+    }
+    if (/^>\s?/.test(line)) {
+      const qLines: string[] = []
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        qLines.push(`<p style="margin:0;">${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^>\s?/, '')))}</p>`)
+        i++
+      }
+      parts.push(`<blockquote style="margin:4px 0;padding-left:8px;border-left:2px solid currentColor;opacity:0.85;font-style:italic;">${qLines.join('')}</blockquote>`)
+      continue
+    }
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
+        items.push(`<li>${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^[-*]\s+/, '')))}</li>`)
+        i++
+      }
+      parts.push(`<ul style="margin:4px 0;padding-left:18px;">${items.join('')}</ul>`)
+      continue
+    }
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+        items.push(`<li>${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^\d+\.\s+/, '')))}</li>`)
+        i++
+      }
+      parts.push(`<ol style="margin:4px 0;padding-left:18px;">${items.join('')}</ol>`)
+      continue
+    }
+    const paraLines: string[] = []
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^(#{1,3})\s+/.test(lines[i]) &&
+      !/^>\s?/.test(lines[i]) &&
+      !/^[-*]\s+/.test(lines[i]) &&
+      !/^\d+\.\s+/.test(lines[i])
+    ) {
+      paraLines.push(formatInlineMarkdownHtml(escapeHtml(lines[i])))
+      i++
+    }
+    parts.push(`<p class="entry-text">${paraLines.join('<br />')}</p>`)
+  }
+  return parts.join('')
+}
+
 function renderChunksHtml(chunks: BookTextChunk[]): string {
   return chunks
     .map(
@@ -34,7 +103,7 @@ function renderChunksHtml(chunks: BookTextChunk[]): string {
               }${c.isContinuation ? ' (cont.)' : ''}</div>`
             : ''
         }
-        <p class="entry-text">${escapeHtml(c.text)}</p>
+        ${renderMarkdownTextHtml(c.text)}
       </div>`
     )
     .join('')

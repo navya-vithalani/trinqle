@@ -16,7 +16,6 @@ import { useScrollLock } from '../hooks/useScrollLock'
 interface ChapterDetailsModalProps {
   isOpen: boolean
   chapter: Chapter
-  chapterIndex: number
   daysRemaining: number
   todayLogicalDate?: string
   isDevMode?: boolean
@@ -32,7 +31,6 @@ interface ChapterDetailsModalProps {
 export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   isOpen,
   chapter,
-  chapterIndex,
   daysRemaining,
   todayLogicalDate,
   isDevMode = false,
@@ -46,7 +44,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
 }) => {
   useScrollLock(isOpen)
   const [workingTitle, setWorkingTitle] = useState<string>(
-    chapter.title || `Chapter ${chapterIndex}`
+    chapter.title || 'New Chapter'
   )
   const [workingSummary, setWorkingSummary] = useState<string>(chapter.summary || '')
   const [selectedDate, setSelectedDate] = useState<string>(chapter.plannedEndDate)
@@ -60,9 +58,9 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   }, [chapter.plannedEndDate, isOpen])
 
   useEffect(() => {
-    setWorkingTitle(chapter.title || `Chapter ${chapterIndex}`)
+    setWorkingTitle(chapter.title || 'New Chapter')
     setWorkingSummary(chapter.summary || '')
-  }, [chapter.title, chapter.summary, chapterIndex, isOpen])
+  }, [chapter.title, chapter.summary, isOpen])
 
   if (!isOpen) return null
 
@@ -80,7 +78,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
     const trimmedTitle = workingTitle.trim()
     const isNewTitle =
       trimmedTitle.length > 0 &&
-      trimmedTitle !== (chapter.title || `Chapter ${chapterIndex}`)
+      trimmedTitle !== (chapter.title || 'New Chapter')
     const isNewSummary = workingSummary.trim() !== (chapter.summary || '').trim()
 
     if (isNewDate && !isValidDate) {
@@ -118,7 +116,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
           <div className="flex items-center space-x-2">
             <Calendar size={18} className="text-[var(--color-accent)]" />
             <h3 className="font-bold text-sm text-[var(--color-ink)]">
-              Chapter {chapterIndex} Overview
+              Chapter Overview
             </h3>
           </div>
           <button

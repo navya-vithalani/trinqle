@@ -12,7 +12,6 @@ interface CycleBannerData {
 
 interface HomeBannerCarouselProps {
   activeChapter: Chapter
-  allChaptersCount: number
   todayLogicalDate: string
   ceremonyTimeLabel?: string
   previewsRemaining?: number
@@ -27,7 +26,6 @@ interface HomeBannerCarouselProps {
 
 export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   activeChapter,
-  allChaptersCount,
   todayLogicalDate,
   ceremonyTimeLabel = formatTimeByPreference('09:00', '12h'),
   previewsRemaining = 3,
@@ -44,7 +42,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
 
   const progress = getChapterProgress(activeChapter, todayLogicalDate)
   const isFinalTwoDays = progress.daysRemaining <= 2
-  const chapterWorkingName = activeChapter.title || `Chapter ${allChaptersCount}`
+  const chapterWorkingName = activeChapter.title || 'New Chapter'
 
   const renderCycleBannerCard = (standalone = false) => {
     if (!cycleBanner) return null
@@ -68,7 +66,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             <span>{cycleBanner.dayLabel}</span>
           </span>
 
-          <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 truncate">
+          <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words leading-snug">
             {cycleBanner.phaseLabel}
           </span>
 
@@ -190,13 +188,13 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
               : 'bg-[var(--color-surface)] border-[var(--color-line)]'
           }`}
         >
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1 shrink-0">
               {isFinalTwoDays && <ShieldAlert size={12} className="text-[var(--color-warn)]" />}
               Day {progress.currentDayNumber}/{progress.totalDays}
             </span>
 
-            <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 truncate">
+            <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words leading-snug">
               {chapterWorkingName}
             </span>
 

@@ -391,8 +391,8 @@ export const BookViewer: React.FC<BookViewerProps> = ({
           <span>Close</span>
         </button>
 
-        <div className="min-w-0 text-center">
-          <p className="text-xs font-bold truncate">{assembled?.title || 'Storybook'}</p>
+        <div className="min-w-0 flex-1 text-center">
+          <p className="text-xs font-bold break-words leading-snug">{assembled?.title || 'Storybook'}</p>
           <p className="text-[10px] text-[var(--color-ink-soft)]">
             {activeSlot?.label || 'Loading'} · {mode === 'print' ? 'Fixed print sheet' : isWideSpread ? '2-page spread' : '1-page view'}
           </p>

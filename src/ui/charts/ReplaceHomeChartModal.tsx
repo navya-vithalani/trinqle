@@ -82,8 +82,8 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
                 key={chart.id}
                 className="w-full p-3 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] flex items-center justify-between gap-3"
               >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[var(--color-ink)] truncate">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-[var(--color-ink)] break-words">
                     {chart.title || catLabel}
                   </div>
                   <div className="text-[10px] text-[var(--color-ink-soft)]">

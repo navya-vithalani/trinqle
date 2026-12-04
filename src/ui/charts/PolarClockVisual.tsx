@@ -228,7 +228,37 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
   onSelectDay,
 }) => {
   const [showAllDayLinesModal, setShowAllDayLinesModal] = useState(false)
+  const [hiddenPartIds, setHiddenPartIds] = useState<string[]>([])
+  const [modalHiddenPartIds, setModalHiddenPartIds] = useState<string[]>([])
   useScrollLock(showAllDayLinesModal)
+
+  const hiddenSet = new Set(hiddenPartIds)
+  const modalHiddenSet = new Set(modalHiddenPartIds)
+
+  const toggleVisibility = (
+    partId: string,
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    setter((prev) =>
+      prev.includes(partId) ? prev.filter((id) => id !== partId) : [...prev, partId]
+    )
+  }
+
+  const filterRowsByHidden = (
+    rows: CompiledDayClock[],
+    hidden: Set<string>
+  ): CompiledDayClock[] =>
+    hidden.size === 0
+      ? rows
+      : rows.map((row) => ({
+          ...row,
+          sessions: row.sessions.filter((s) => !hidden.has(s.partId)),
+        }))
+
+  const closeAllDayLinesModal = () => {
+    setShowAllDayLinesModal(false)
+    setModalHiddenPartIds([])
+  }
 
   const partColorMap = new Map<string, number>()
   blocks.forEach((b) => partColorMap.set(b.partId, b.colorIndex))
@@ -245,26 +275,36 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
   const boundaryTickLabel = minutesSinceBoundaryToClock(0, boundaryMinutes, timeFormat)
 
   if (mode === 'day_lines') {
-    const visibleRows = expanded ? dayClocks : dayClocks.slice(-7)
+    const visibleRows = filterRowsByHidden(expanded ? dayClocks : dayClocks.slice(-7), hiddenSet)
+    const modalVisibleRows = filterRowsByHidden(dayClocks, modalHiddenSet)
 
     return (
       <>
         <div className="space-y-3">
-          {/* Legend */}
+          {/* Interactive Temporary Legend */}
           <div className="flex flex-wrap gap-2">
             {blocks.map((b) => {
               const st = getSeriesStyle(b.colorIndex)
+              const isHidden = hiddenSet.has(b.partId)
               return (
-                <span
+                <button
                   key={b.partId}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-semibold text-[var(--color-ink)]"
+                  type="button"
+                  aria-pressed={!isHidden}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleVisibility(b.partId, setHiddenPartIds)
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-semibold transition-opacity ${
+                    isHidden ? 'opacity-45 line-through text-[var(--color-ink-soft)]' : 'text-[var(--color-ink)]'
+                  }`}
                 >
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: st.color }}
                   />
                   <span>{b.questionLabel}</span>
-                </span>
+                </button>
               )
             })}
           </div>
@@ -274,6 +314,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
             onClick={(e) => {
               if (!expanded && dayClocks.length > 0) {
                 e.stopPropagation()
+                setModalHiddenPartIds([])
                 setShowAllDayLinesModal(true)
               }
             }}
@@ -299,6 +340,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
+                    setModalHiddenPartIds([])
                     setShowAllDayLinesModal(true)
                   }}
                   className="font-bold text-[var(--color-accent)] hover:underline"
@@ -315,7 +357,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
           <div
             onClick={(e) => {
               e.stopPropagation()
-              setShowAllDayLinesModal(false)
+              closeAllDayLinesModal()
             }}
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
           >
@@ -338,7 +380,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
                 <button
                   type="button"
                   data-icon-id="modal_close"
-                  onClick={() => setShowAllDayLinesModal(false)}
+                  onClick={closeAllDayLinesModal}
                   aria-label="Close all day lines"
                   className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
                 >
@@ -349,24 +391,30 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {blocks.map((b) => {
                   const st = getSeriesStyle(b.colorIndex)
+                  const isHidden = modalHiddenSet.has(b.partId)
                   return (
-                    <span
+                    <button
                       key={b.partId}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-semibold text-[var(--color-ink)]"
+                      type="button"
+                      aria-pressed={!isHidden}
+                      onClick={() => toggleVisibility(b.partId, setModalHiddenPartIds)}
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-semibold transition-opacity ${
+                        isHidden ? 'opacity-45 line-through text-[var(--color-ink-soft)]' : 'text-[var(--color-ink)]'
+                      }`}
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: st.color }}
                       />
                       <span>{b.questionLabel}</span>
-                    </span>
+                    </button>
                   )
                 })}
               </div>
 
               <div className="flex-1 overflow-y-auto bg-[var(--color-bg)] rounded-2xl p-3 border border-[var(--color-line)]">
                 <DayLinesRows
-                  rows={dayClocks}
+                  rows={modalVisibleRows}
                   partColorMap={partColorMap}
                   boundaryMinutes={boundaryMinutes}
                   timeFormat={timeFormat}
@@ -378,7 +426,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShowAllDayLinesModal(false)}
+                onClick={closeAllDayLinesModal}
                 className="w-full py-2.5 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]"
               >
                 Close
@@ -459,10 +507,12 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
             )
           })}
 
-          {/* All part segments share the exact same single circle ring */}
-          {blocks.map((block) => {
-            const st = getSeriesStyle(block.colorIndex)
-            return block.typicalArcs.map((arc, aIdx) => {
+          {/* All visible part segments share the exact same single circle ring */}
+          {blocks
+            .filter((block) => !hiddenSet.has(block.partId))
+            .map((block) => {
+              const st = getSeriesStyle(block.colorIndex)
+              return block.typicalArcs.map((arc, aIdx) => {
               const d = arcWithMinVisibility(
                 cx,
                 cy,
@@ -508,10 +558,11 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
           </text>
         </svg>
 
-        {/* Legend with average windows */}
+        {/* Interactive Temporary Legend with average windows */}
         <div className="flex-1 min-w-0 space-y-1.5">
           {blocks.map((block) => {
             const st = getSeriesStyle(block.colorIndex)
+            const isHidden = hiddenSet.has(block.partId)
             const avgStart = minutesSinceBoundaryToClock(
               block.meanStartMinutes,
               boundaryMinutes,
@@ -523,18 +574,33 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
               timeFormat
             )
             return (
-              <div key={block.partId} className="space-y-0.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-ink)] truncate">
+              <button
+                key={block.partId}
+                type="button"
+                aria-pressed={!isHidden}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleVisibility(block.partId, setHiddenPartIds)
+                }}
+                className={`w-full text-left space-y-0.5 rounded-lg px-1 py-0.5 hover:bg-[var(--color-surface)] transition-opacity ${
+                  isHidden ? 'opacity-45' : ''
+                }`}
+              >
+                <div
+                  className={`flex items-start gap-1.5 text-[11px] font-bold ${
+                    isHidden ? 'line-through text-[var(--color-ink-soft)]' : 'text-[var(--color-ink)]'
+                  }`}
+                >
                   <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    className="w-2.5 h-2.5 rounded-full shrink-0 mt-1"
                     style={{ backgroundColor: st.color }}
                   />
-                  <span className="truncate">{block.questionLabel}</span>
+                  <span className="break-words min-w-0">{block.questionLabel}</span>
                 </div>
-                <div className="text-[10px] text-[var(--color-ink-soft)] pl-4 truncate">
+                <div className="text-[10px] text-[var(--color-ink-soft)] pl-4 break-words">
                   {avgStart} – {avgEnd}
                 </div>
-              </div>
+              </button>
             )
           })}
         </div>
@@ -568,7 +634,9 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
                   strokeWidth="12"
                   strokeOpacity="0.6"
                 />
-                {dc.sessions.map((s) => {
+                {dc.sessions
+                  .filter((s) => !hiddenSet.has(s.partId))
+                  .map((s) => {
                   const cIdx = partColorMap.get(s.partId) ?? 0
                   const st = getSeriesStyle(cIdx)
                   const arcs = clipIntervalToBoundaryDay(s.startMinutes, s.endMinutes)

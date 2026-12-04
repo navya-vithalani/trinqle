@@ -6,6 +6,7 @@ import type { Theme } from '../../themes/types'
 import { formatDateForUser } from '../../core/settings'
 import { getStickerById } from '../../core/stickers'
 import { getColorSwatch } from '../../core/colors'
+import { MarkdownText } from '../reading/MarkdownText'
 import {
   compileChartSpec,
   type ChartDatasetInput,
@@ -43,9 +44,10 @@ export const FlowingTextBody: React.FC<{
             )}
           </div>
         )}
-        <p className="text-[12.5px] leading-relaxed whitespace-pre-wrap break-words">
-          {c.text}
-        </p>
+        <MarkdownText
+          text={c.text}
+          className="text-[12.5px] leading-relaxed break-words space-y-1.5"
+        />
       </article>
     ))}
   </div>
