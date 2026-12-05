@@ -715,7 +715,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       .getByLabel('Question of the day answer')
       .fill('Watched the rain settle outside after finishing work.')
     await qotdDialog.getByRole('button', { name: /^Save$/i }).click()
-    await expect(qotdDialog.getByText('Saved')).toBeVisible()
+    await expect(qotdDialog.getByText('Saved', { exact: true })).toBeVisible()
     await qotdDialog.getByRole('button', { name: 'Close Question of the Day' }).click()
     await expect(qotdDialog).toHaveCount(0)
     await expect(qotdSection.getByRole('button', { name: /^Continue$/i })).toBeVisible()
@@ -1192,5 +1192,52 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Export my writing/i }).click()
     const mdDownload = await mdDownloadPromise
     expect(mdDownload.suggestedFilename()).toBe('trinqle_writing_markdown.zip')
+  })
+
+  test('15. Layer history Back navigation (Feature 4 + Feature 1): modal close, tab history, discard guard & PIN lock block', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await onboardStarter(page)
+    await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+
+    // Switch Home -> Profile -> Back returns to Home
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await expect(page.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+
+    // Open Form Editor from Profile -> edit section -> Back triggers "Discard unsaved changes?" -> Keep editing -> Discard
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /Form Editor/i }).click()
+    await expect(page.getByRole('heading', { name: /Edit form/i })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Add section' }).click()
+    await page.getByPlaceholder('Section name').fill('Back Guard Test')
+    await page.getByRole('button', { name: 'Create section' }).click()
+
+    await page.goBack()
+    await expect(page.getByText(/Discard unsaved changes\?/i)).toBeVisible()
+    await page.getByRole('button', { name: /Keep editing/i }).click()
+    await expect(page.getByRole('heading', { name: /Edit form/i })).toBeVisible()
+
+    // Press Back again -> Discard closes Form Editor cleanly
+    await page.goBack()
+    await expect(page.getByText(/Discard unsaved changes\?/i)).toBeVisible()
+    await page.getByRole('button', { name: /^Discard/i }).last().click()
+    await expect(page.getByRole('heading', { name: /Edit form/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+
+    // Enable PIN Lock -> reload -> Back does nothing on PIN lock screen
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    await page.getByRole('button', { name: /^Set PIN$/i }).click()
+    await page.getByLabel('New PIN', { exact: true }).fill('2468')
+    await page.getByLabel('Confirm new PIN', { exact: true }).fill('2468')
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText('PIN enabled')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Trinqle is locked')).toBeVisible({ timeout: 15_000 })
+    await page.goBack()
+    await expect(page.getByText('Trinqle is locked')).toBeVisible()
   })
 })

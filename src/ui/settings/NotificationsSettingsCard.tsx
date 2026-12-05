@@ -1,16 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { Bell, Send } from 'lucide-react'
 import {
-  isPushSupported,
-  getNotificationPermission,
+  disableDeviceReminders,
+  enableDeviceReminders,
+  getRemindersMode,
+  getRemindersStatus,
   loadNotificationPrefs,
   saveNotificationPrefs,
-  getCurrentPushSubscription,
-  subscribeDeviceToPush,
-  unsubscribeDeviceFromPush,
   syncDevicePrefs,
   sendTestNotification,
-  reconcilePushSubscription,
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
 import { formatTimeByPreference } from '../../core/settings'
@@ -25,7 +23,11 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
   showToast,
 }) => {
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
+  const [ceremonyTime] = useSetting('ceremonyTime')
+  const [formWindowEnd] = useSetting('formWindowEnd')
   const [timeFormat] = useSetting('timeFormat')
+  const remindersMode = getRemindersMode()
+  const isNativeReminders = remindersMode === 'native'
   const [pushSupported, setPushSupported] = useState(false)
   const [pushPermission, setPushPermission] = useState<NotificationPermission>('default')
   const [isPushSubscribed, setIsPushSubscribed] = useState(false)
@@ -44,24 +46,20 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
       }
     })
 
-    const supported = isPushSupported()
-    setPushSupported(supported)
-    setPushPermission(getNotificationPermission())
-    if (supported) {
-      getCurrentPushSubscription().then(async (sub) => {
-        if (!sub) {
-          setIsPushSubscribed(false)
-          return
-        }
-        const ok = await reconcilePushSubscription()
-        setIsPushSubscribed(ok || Boolean(await getCurrentPushSubscription()))
+    getRemindersStatus()
+      .then((status) => {
+        setPushSupported(status.supported)
+        setPushPermission(status.permission)
+        setIsPushSubscribed(status.enabled)
       })
-    }
+      .catch(() => {})
   }, [])
 
   const handleToggleMasterPush = async () => {
     if (!pushSupported) {
-      const msg = 'Push notifications are not supported in this browser'
+      const msg = isNativeReminders
+        ? 'Local reminders are not supported on this device'
+        : 'Push notifications are not supported in this browser'
       setPushError(msg)
       showToast(msg)
       return
@@ -70,23 +68,25 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
     setIsPushLoading(true)
     try {
       if (isPushSubscribed) {
-        await unsubscribeDeviceFromPush()
+        await disableDeviceReminders()
         setIsPushSubscribed(false)
         showToast('Notifications disabled')
       } else {
-        const res = await subscribeDeviceToPush(undefined, {
-          ...pushPrefs,
-          chapterPlannedEndDate,
-        })
+        const res = await enableDeviceReminders(
+          {
+            ...pushPrefs,
+            chapterPlannedEndDate,
+          },
+          { ceremonyTime, dayChangeTime: formWindowEnd }
+        )
+        setPushPermission(res.permission)
         if (res.success) {
           setIsPushSubscribed(true)
-          setPushPermission(getNotificationPermission())
           showToast('Daily reminders enabled')
         } else {
           const msg = res.error || 'Failed to enable notifications'
           setPushError(msg)
           showToast(msg)
-          setPushPermission(getNotificationPermission())
         }
       }
     } catch (err: unknown) {
@@ -108,7 +108,10 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
     setPushPrefs(updated)
     saveNotificationPrefs(updated)
     if (isPushSubscribed) {
-      const syncRes = await syncDevicePrefs(updated)
+      const syncRes = await syncDevicePrefs(updated, {
+        ceremonyTime,
+        dayChangeTime: formWindowEnd,
+      })
       if (!syncRes.success) {
         const msg = syncRes.error || 'Failed to sync reminder preferences'
         setPushError(msg)
@@ -167,7 +170,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
       </div>
 
       <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-        Daily gentle reminders at night, weekly insights notices, and chapter wraps. Payloads are strictly generic; zero journal content ever leaves your device.
+        {isNativeReminders
+          ? 'Daily gentle reminders at night, weekly insights notices, and chapter wraps scheduled directly on your phone. Works completely offline with zero servers.'
+          : 'Daily gentle reminders at night, weekly insights notices, and chapter wraps. Payloads are strictly generic; zero journal content ever leaves your device.'}
       </p>
 
       {pushError && (
@@ -194,7 +199,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
       <div className="flex items-center justify-between pt-1">
         <div className="space-y-0.5">
           <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Enable Push Notifications
+            {isNativeReminders ? 'Enable Local Reminders' : 'Enable Push Notifications'}
           </span>
           <span className="text-[10px] text-[var(--color-ink-soft)] block">
             {isPushSubscribed

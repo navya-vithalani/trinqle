@@ -15,7 +15,7 @@ import {
   polarPoint,
 } from './palette'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface PolarClockVisualProps {
   mode: 'polar_clock' | 'day_lines'
@@ -230,7 +230,9 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
   const [showAllDayLinesModal, setShowAllDayLinesModal] = useState(false)
   const [hiddenPartIds, setHiddenPartIds] = useState<string[]>([])
   const [modalHiddenPartIds, setModalHiddenPartIds] = useState<string[]>([])
-  useScrollLock(showAllDayLinesModal)
+  useBackLayer(showAllDayLinesModal, () => setShowAllDayLinesModal(false), {
+    scrollLock: true,
+  })
 
   const hiddenSet = new Set(hiddenPartIds)
   const modalHiddenSet = new Set(modalHiddenPartIds)

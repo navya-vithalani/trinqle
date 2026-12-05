@@ -323,7 +323,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       )}
 
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 flex items-center justify-between">
+      <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between">
         <button
           type="button"
           onClick={onBack}

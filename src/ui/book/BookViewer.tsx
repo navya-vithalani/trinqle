@@ -29,7 +29,7 @@ import {
 import type { ChartDatasetInput } from '../../core/charts/compiler'
 import { getDayBoundaryMinutes } from '../../core/sessions'
 import { loadAppSettings } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { BookExportActions } from './BookExportActions'
 import { BookPageContent } from './BookPageContent'
 
@@ -64,7 +64,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
 }) => {
   const stageRef = useRef<HTMLDivElement>(null)
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
-  useScrollLock(true)
+  useBackLayer(true, onClose, { scrollLock: true })
 
   const [loading, setLoading] = useState(true)
   const [mode, setMode] = useState<'web' | 'print'>(initialMode)
@@ -380,7 +380,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       className="fixed inset-0 z-50 flex flex-col text-[var(--color-ink)] bg-[var(--color-bg)] select-none overflow-hidden"
     >
       {/* Top Bar */}
-      <header className="px-3 py-2.5 bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">
+      <header className="px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={onClose}

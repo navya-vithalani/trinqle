@@ -23,7 +23,7 @@ import type {
   SavedChart,
   SavedChartSpec,
 } from '../../data/types'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 export type StorybookPickerKind =
   | 'highlights'
@@ -74,7 +74,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
   onClose,
 }) => {
   const [query, setQuery] = useState('')
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 

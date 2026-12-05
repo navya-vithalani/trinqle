@@ -6,16 +6,27 @@
   "scripts": {
     "predev": "npm run generate-pwa-assets",
     "dev": "vite",
-    "prebuild": "npm run generate-pwa-assets",
+    "prebuild": "npm run generate-pwa-assets && npm run generate-android-assets",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "cap:sync": "npm run build && npx cap sync android",
+    "android:build": "npm run cap:sync",
+    "generate-android-assets": "node scripts/generate-android-assets.mjs && npx capacitor-assets generate --android && node -e \"require('fs').rmSync('assets', { recursive: true, force: true })\"",
     "generate-pwa-assets": "pwa-assets-generator && node -e \"const fs=require('fs'); ['pwa-64x64.png','pwa-192x192.png','pwa-512x512.png','maskable-icon-512x512.png','apple-touch-icon-180x180.png','favicon.ico'].forEach(f => { if(fs.existsSync('public/icons/'+f)) fs.copyFileSync('public/icons/'+f, 'public/'+f); });\" && node -e \"import('sharp').then(({default:s}) => s('public/icons/badge.svg').resize(96,96).png().toFile('public/badge-96x96.png'))\""
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -34,6 +45,8 @@
     "tailwind-merge": "^3.0.2"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.0.9",

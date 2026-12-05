@@ -5,6 +5,16 @@ import type {
 import { DEFAULT_NOTIFICATION_PREFS } from './types.js'
 import { urlBase64ToUint8Array } from './validation.js'
 import { getCeremonyMoment } from '../chapters.js'
+import { isNativePlatform } from '../native/platform.js'
+import {
+  cancelAllManagedNativeNotifications,
+  getNativeNotificationPermission,
+  loadNativeNotificationsEnabled,
+  requestNativeNotificationPermission,
+  saveNativeNotificationsEnabled,
+  sendNativeTestNotification,
+  syncNativeLocalNotifications,
+} from '../native/notifications.js'
 
 const PREFS_STORAGE_KEY = 'trinqle_notification_prefs'
 const MANAGE_TOKEN_STORAGE_KEY = 'trinqle_push_manage_token'
@@ -23,6 +33,7 @@ export function getVapidPublicKey(): string {
 }
 
 export function isPushSupported(): boolean {
+  if (isNativePlatform()) return false
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&
@@ -31,11 +42,56 @@ export function isPushSupported(): boolean {
   )
 }
 
+export function isRemindersSupported(): boolean {
+  return isNativePlatform() || isPushSupported()
+}
+
+export function getRemindersMode(): 'native' | 'web_push' {
+  return isNativePlatform() ? 'native' : 'web_push'
+}
+
 export function getNotificationPermission(): NotificationPermission {
+  if (isNativePlatform()) {
+    return 'default'
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'denied'
   }
   return Notification.permission
+}
+
+export async function getRemindersStatus(): Promise<{
+  mode: 'native' | 'web_push'
+  supported: boolean
+  permission: NotificationPermission
+  enabled: boolean
+}> {
+  if (isNativePlatform()) {
+    const permission = await getNativeNotificationPermission()
+    const enabled = loadNativeNotificationsEnabled() && permission === 'granted'
+    return {
+      mode: 'native',
+      supported: true,
+      permission,
+      enabled,
+    }
+  }
+  const supported = isPushSupported()
+  const permission = getNotificationPermission()
+  if (!supported) {
+    return { mode: 'web_push', supported: false, permission, enabled: false }
+  }
+  const sub = await getCurrentPushSubscription()
+  if (!sub) {
+    return { mode: 'web_push', supported: true, permission, enabled: false }
+  }
+  const ok = await reconcilePushSubscription()
+  return {
+    mode: 'web_push',
+    supported: true,
+    permission,
+    enabled: ok || Boolean(await getCurrentPushSubscription()),
+  }
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
@@ -300,6 +356,11 @@ export async function syncRotatedPushSubscription(
  * Unsubscribes the current device from Web Push and removes from /api/unsubscribe.
  */
 export async function unsubscribeDeviceFromPush(): Promise<{ success: boolean; error?: string }> {
+  if (isNativePlatform()) {
+    saveNativeNotificationsEnabled(false)
+    await cancelAllManagedNativeNotifications()
+    return { success: true }
+  }
   if (!isPushSupported()) return { success: true }
 
   try {
@@ -333,13 +394,65 @@ export async function unsubscribeDeviceFromPush(): Promise<{ success: boolean; e
   }
 }
 
+export async function enableDeviceReminders(
+  prefs: NotificationPrefs = loadNotificationPrefs(),
+  options?: { ceremonyTime?: string; dayChangeTime?: string }
+): Promise<{ success: boolean; permission: NotificationPermission; error?: string }> {
+  if (isNativePlatform()) {
+    const permission = await requestNativeNotificationPermission()
+    if (permission !== 'granted') {
+      saveNativeNotificationsEnabled(false)
+      return {
+        success: false,
+        permission,
+        error: 'Notification permission was not granted on this device',
+      }
+    }
+    saveNativeNotificationsEnabled(true)
+    saveNotificationPrefs(prefs)
+    const syncRes = await syncNativeLocalNotifications(prefs, {
+      ceremonyTime: options?.ceremonyTime || prefs.ceremonyTime,
+      formWindowEnd: options?.dayChangeTime,
+      enabledOverride: true,
+    })
+    return {
+      success: syncRes.success,
+      permission,
+      error: syncRes.error,
+    }
+  }
+
+  const res = await subscribeDeviceToPush(undefined, prefs)
+  return {
+    success: res.success,
+    permission: getNotificationPermission(),
+    error: res.error,
+  }
+}
+
+export async function disableDeviceReminders(): Promise<{ success: boolean; error?: string }> {
+  return unsubscribeDeviceFromPush()
+}
+
 /**
- * Syncs updated notification preferences to /api/prefs.
+ * Syncs updated notification preferences to /api/prefs or native LocalNotifications.
  */
 export async function syncDevicePrefs(
-  prefs: NotificationPrefs
+  prefs: NotificationPrefs,
+  options?: { ceremonyTime?: string; dayChangeTime?: string }
 ): Promise<{ success: boolean; error?: string }> {
   saveNotificationPrefs(prefs)
+
+  if (isNativePlatform()) {
+    if (!loadNativeNotificationsEnabled()) {
+      return { success: true }
+    }
+    const res = await syncNativeLocalNotifications(prefs, {
+      ceremonyTime: options?.ceremonyTime || prefs.ceremonyTime,
+      formWindowEnd: options?.dayChangeTime,
+    })
+    return { success: res.success, error: res.error }
+  }
 
   const sub = await getCurrentPushSubscription()
   if (!sub) return { success: true }
@@ -398,6 +511,13 @@ export async function syncChapterPlannedEndDate(plannedEndDate?: string): Promis
   }
   saveNotificationPrefs(updated)
 
+  if (isNativePlatform()) {
+    if (loadNativeNotificationsEnabled()) {
+      await syncNativeLocalNotifications(updated).catch(() => {})
+    }
+    return
+  }
+
   const sub = await getCurrentPushSubscription()
   if (sub && loadManageToken()) {
     await syncDevicePrefs(updated).catch(() => {})
@@ -446,6 +566,16 @@ export async function syncChapterCeremonySchedule(params: {
   }
   saveNotificationPrefs(updated)
 
+  if (isNativePlatform()) {
+    if (loadNativeNotificationsEnabled()) {
+      await syncNativeLocalNotifications(updated, {
+        ceremonyTime: nextCeremonyTime,
+        formWindowEnd: params.dayChangeTime,
+      }).catch(() => {})
+    }
+    return
+  }
+
   const sub = await getCurrentPushSubscription()
   if (sub && loadManageToken()) {
     await syncDevicePrefs(updated).catch(() => {})
@@ -453,9 +583,13 @@ export async function syncChapterCeremonySchedule(params: {
 }
 
 /**
- * Sends a test push notification to this device via /api/send.
+ * Sends a test push notification (web) or local notification (native).
  */
 export async function sendTestNotification(): Promise<{ success: boolean; error?: string }> {
+  if (isNativePlatform()) {
+    return sendNativeTestNotification()
+  }
+
   const sub = await getCurrentPushSubscription()
   if (!sub) {
     return { success: false, error: 'No active push subscription on this device' }

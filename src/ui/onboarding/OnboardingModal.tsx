@@ -19,6 +19,7 @@ import { CHARACTERS, getCharacter } from '../../characters/registry'
 import { themeRegistry, getAllThemes, applyThemeById } from '../../themes/registry'
 import { DEFAULT_CHAPTER_DAYS, getPlannedEndBounds } from '../../core/chapters'
 import { addDays, logicalDate } from '../../core/logicalDay'
+import { isNativePlatform } from '../../core/native/platform'
 import { LIMITS } from '../../core/limits'
 import {
   formatDateForUser,
@@ -33,7 +34,7 @@ import { ChapterRepository, DayRepository } from '../../data/repositories'
 import type { FormPack } from '../../data/types'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { CharacterStage } from '../components/CharacterStage'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface OnboardingModalProps {
   isOpen: boolean
@@ -108,7 +109,7 @@ const SLIDES: CarouselSlide[] = [
 ]
 
 function detectInstallHint(): { show: boolean; isIos: boolean; message: string } {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+  if (isNativePlatform() || typeof window === 'undefined' || typeof navigator === 'undefined') {
     return { show: false, isIos: false, message: '' }
   }
   const nav = navigator as Navigator & { standalone?: boolean }
@@ -146,7 +147,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onOpenTermsPrivacy,
 }) => {
   const [stage, setStage] = useState<'carousel' | 'setup'>('carousel')
-  useScrollLock(isOpen)
+  useBackLayer(
+    isOpen,
+    () => {
+      if (guideOnly) {
+        onCloseGuide?.()
+      } else if (sandboxMode) {
+        onSandboxClose?.()
+      }
+    },
+    { blockBack: !guideOnly && !sandboxMode, scrollLock: true }
+  )
   const [slideIdx, setSlideIdx] = useState(0)
   const [setupStep, setSetupStep] = useState<1 | 2 | 3 | 4 | 5>(1)
 

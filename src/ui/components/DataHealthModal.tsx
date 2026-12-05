@@ -16,7 +16,7 @@ import {
   type DataHealthReport,
 } from '../../core/healthCheck'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface DataHealthModalProps {
   isOpen: boolean
@@ -41,7 +41,7 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
   const [report, setReport] = useState<DataHealthReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [fixing, setFixing] = useState(false)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const scan = async () => {
     setLoading(true)

@@ -1,7 +1,10 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FolderArchive } from 'lucide-react'
 import { isDevToolsEnabled } from '../../core/devFlag'
+import { isNativePlatform } from '../../core/native/platform'
 import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
+import { useBackLayer } from '../hooks/useBackLayer'
+import { AutoBackupRestoreModal } from '../profile/AutoBackupRestoreModal'
 import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
@@ -34,6 +37,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [isGuideOpen, setIsGuideOpen] = useState(false)
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
+  const [isAutoRestoreOpen, setIsAutoRestoreOpen] = useState(false)
+
+  useBackLayer(true, onBack)
 
   useEffect(() => {
     void loadAppSettings().then(setSettingsSnapshot).catch(() => {})
@@ -77,6 +83,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
+          {isNativePlatform() && (
+            <div className="sticker-card p-4 space-y-2.5">
+              <div className="flex items-center space-x-2 pb-1 border-b border-[var(--color-line)]">
+                <FolderArchive size={16} className="text-[var(--color-accent)]" />
+                <h2 className="text-sm font-bold text-[var(--color-ink)]">Automatic Backups</h2>
+              </div>
+              <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+                Daily and weekly full backups are saved automatically in Documents/Trinqle/.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsAutoRestoreOpen(true)}
+                className="w-full py-2 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95"
+              >
+                Restore from automatic backup
+              </button>
+            </div>
+          )}
           <PrivacySettingsCard showToast={showToast} />
           <AboutPrivacyCard
             onOpenGuide={() => setIsGuideOpen(true)}
@@ -122,6 +146,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onOpenIconGuide={() => {
           setIsTermsOpen(false)
           setIsIconGuideOpen(true)
+        }}
+      />
+
+      <AutoBackupRestoreModal
+        isOpen={isAutoRestoreOpen}
+        onClose={() => setIsAutoRestoreOpen(false)}
+        onRestored={(msg) => {
+          showToast(msg)
+          onSettingsChanged?.()
         }}
       />
     </div>

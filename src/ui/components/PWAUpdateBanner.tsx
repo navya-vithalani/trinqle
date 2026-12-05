@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react'
 import { RefreshCw, Sparkles } from 'lucide-react'
+import { isNativePlatform } from '../../core/native/platform'
 
 export const PWAUpdateBanner: React.FC = () => {
   const [needRefresh, setNeedRefresh] = useState(false)
   const [updateFunction, setUpdateFunction] = useState<(() => Promise<void>) | null>(null)
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    if (isNativePlatform() || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
       return
     }
 

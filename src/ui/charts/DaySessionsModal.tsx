@@ -5,7 +5,7 @@ import { formatDurationMinutes, type SessionRecord } from '../../core/sessions'
 import { formatDateForUser, formatTimeByPreference } from '../../core/settings'
 import { SingleDayPolarClock } from './PolarClockVisual'
 import { getSeriesStyle } from './palette'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface DaySessionsModalProps {
   date: string
@@ -32,7 +32,7 @@ export const DaySessionsModal: React.FC<DaySessionsModalProps> = ({
 }) => {
   const itemMap = new Map(items.map((it) => [it.id, it.name]))
   const totalMins = sessions.reduce((acc, s) => acc + s.durationMinutes, 0)
-  useScrollLock(true)
+  useBackLayer(true, onClose, { scrollLock: true })
 
   return (
     <div

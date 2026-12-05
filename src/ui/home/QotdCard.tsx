@@ -4,7 +4,7 @@ import type { QotdEntry } from '../../data/types'
 import { BookPickRepository, QotdRepository } from '../../data/repositories'
 import { formatQotdThemeLabel, pickPromptForDate } from '../../core/qotd'
 import { generateUUIDv7 } from '../../core/ids'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface QotdCardProps {
   enabled: boolean
@@ -38,7 +38,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
   const [isInBook, setIsInBook] = useState<boolean>(false)
   const [bookPickId, setBookPickId] = useState<string | null>(null)
 
-  useScrollLock(enabled && isModalOpen)
+  useBackLayer(enabled && isModalOpen, () => setIsModalOpen(false), { scrollLock: true })
 
   const themesKey = selectedThemes.join('|')
 

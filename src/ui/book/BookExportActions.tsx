@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Download, FileArchive, Globe, Printer, ShieldAlert } from 'lucide-react'
 import { exportChapterHtml } from '../../core/bookHtmlExport'
 import { downloadOrShareFile, exportChapterZip } from '../../core/export'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { BookPrintModal, type PrintDocMode } from './BookPrintModal'
 
 interface BookExportActionsProps {
@@ -20,7 +20,7 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
   const [htmlNoticeOpen, setHtmlNoticeOpen] = useState(false)
   const [printMode, setPrintMode] = useState<PrintDocMode | null>(null)
   const [localStatus, setLocalStatus] = useState<string | null>(null)
-  useScrollLock(htmlNoticeOpen)
+  useBackLayer(htmlNoticeOpen, () => setHtmlNoticeOpen(false), { scrollLock: true })
 
   const report = (msg: string) => {
     setLocalStatus(msg)

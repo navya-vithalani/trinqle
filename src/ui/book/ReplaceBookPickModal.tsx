@@ -14,7 +14,7 @@ import {
   QotdRepository,
 } from '../../data/repositories'
 import type { BookPickType, SavedChartSpec } from '../../data/types'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 export interface ReplaceableBookItem {
   id: string
@@ -53,7 +53,7 @@ export const ReplaceBookPickModal: React.FC<ReplaceBookPickModalProps> = ({
   const [items, setItems] = useState<ReplaceableBookItem[]>([])
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const max = BOOK_PICK_MAX[pickType]
   const loadExisting = useCallback(async () => {

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { X, Check, ChevronLeft, ChevronRight, Pencil, Droplets } from 'lucide-react'
 import { getStickerById } from '../../core/stickers'
 import { useSetting } from '../hooks/useSetting'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
 import { CyclePopupModal } from '../cycle/CyclePopupModal'
 import { useNightlyForm } from './useNightlyForm'
@@ -41,10 +41,10 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
 }) => {
   const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
+  const [discardPromptOpen, setDiscardPromptOpen] = useState(false)
   const [dayIdentifiers] = useSetting('dayIdentifiers')
   const [modules] = useSetting('modules')
   const [cyclePredictions] = useSetting('cyclePredictions')
-  useScrollLock(isOpen)
 
   const form = useNightlyForm({
     isOpen,
@@ -57,6 +57,19 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
     onSaved,
     onClose,
   })
+
+  useBackLayer(
+    isOpen,
+    () => {
+      if (form.hasUnsavedChanges) {
+        setDiscardPromptOpen(true)
+      } else {
+        onClose()
+      }
+    },
+    { scrollLock: true }
+  )
+  useBackLayer(discardPromptOpen, () => setDiscardPromptOpen(false), { scrollLock: true })
 
   if (!isOpen) return null
 
@@ -325,6 +338,41 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
           onOpenCyclePage?.()
         }}
       />
+
+      {discardPromptOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Discard changes?"
+        >
+          <div className="w-full max-w-xs bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Discard changes?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              You have unsaved changes in this entry. Leaving now will discard them.
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDiscardPromptOpen(false)}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscardPromptOpen(false)
+                  onClose()
+                }}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

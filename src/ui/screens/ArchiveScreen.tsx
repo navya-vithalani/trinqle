@@ -42,7 +42,7 @@ import {
 import { getTheme } from '../../themes/registry'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ImportDialog } from '../dialogs/ImportDialog'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 const BookViewer = lazy(() =>
   import('../book/BookViewer').then((m) => ({ default: m.BookViewer }))
@@ -82,7 +82,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
   // Active modals
   const [viewerChapterId, setViewerChapterId] = useState<string | null>(null)
   const [seeAllMode, setSeeAllMode] = useState<'great' | 'awful' | null>(null)
-  useScrollLock(seeAllMode !== null)
+  useBackLayer(seeAllMode !== null, () => setSeeAllMode(null), { scrollLock: true })
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [pendingZipFile, setPendingZipFile] = useState<File | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)

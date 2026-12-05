@@ -9,7 +9,7 @@ import {
   importFormPackInEditor,
   type EditorPackImportPreview,
 } from '../../data/formPack/importer'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface FormImportExportControlsProps {
   effectiveDate: string
@@ -28,7 +28,14 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
   const [preview, setPreview] = useState<EditorPackImportPreview | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isApplying, setIsApplying] = useState(false)
-  useScrollLock(Boolean(preview))
+  useBackLayer(
+    Boolean(preview),
+    () => {
+      setPreview(null)
+      setLoadedPack(null)
+    },
+    { scrollLock: true }
+  )
 
   const handleExport = async () => {
     try {

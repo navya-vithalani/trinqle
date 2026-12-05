@@ -4,7 +4,7 @@ import type { DayRating, Item } from '../../data/types'
 import { COLOR_SWATCHES, getColorSwatch, type ColorKey } from '../../core/colors'
 import { RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 import { LIMITS } from '../../core/limits'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface DayHeaderStepProps {
   isReadOnly: boolean
@@ -54,7 +54,8 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
   const [wordModalOpen, setWordModalOpen] = useState(false)
   const [colourModalOpen, setColourModalOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
-  useScrollLock(wordModalOpen || colourModalOpen)
+  useBackLayer(wordModalOpen, () => setWordModalOpen(false), { scrollLock: true })
+  useBackLayer(colourModalOpen, () => setColourModalOpen(false), { scrollLock: true })
 
   useEffect(() => {
     if (!wordModalOpen && !colourModalOpen) return

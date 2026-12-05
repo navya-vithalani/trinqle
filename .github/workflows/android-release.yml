@@ -1,0 +1,107 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build web bundle and sync Capacitor Android
+        run: npm run cap:sync
+
+      - name: Compute Android versionCode and versionName from tag
+        id: version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG_NAME || "";
+            const match = tag.match(/^v(\d+)\.(\d+)\.(\d+)(?:[-.]?(\d+))?$/);
+            if (!match) {
+              console.error("Tag must follow vMAJOR.MINOR.PATCH (e.g. v2.1.0), got:", tag);
+              process.exit(1);
+            }
+            const major = Number(match[1]);
+            const minor = Number(match[2]);
+            const patch = Number(match[3]);
+            const suffix = Number(match[4] || 0);
+            const versionCode = major * 100000 + minor * 1000 + patch * 10 + suffix;
+            const versionName = tag.replace(/^v/, "");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `code=${versionCode}\nname=${versionName}\n`);
+          '
+
+      - name: Prepare release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Missing Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/trinqle-release.keystore"
+          echo "TRINQLE_KEYSTORE_PATH=${RUNNER_TEMP}/trinqle-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          TRINQLE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TRINQLE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TRINQLE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PtrinqleVersionCode=${{ steps.version.outputs.code }} \
+            -PtrinqleVersionName=${{ steps.version.outputs.name }}
+
+      - name: Rename signed APK for release
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Signed APK not found at $APK_PATH"
+            exit 1
+          fi
+          cp "$APK_PATH" "Trinqle-${TAG_NAME}.apk"
+
+      - name: Publish GitHub Release (tag only)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Trinqle-${{ github.ref_name }}.apk
+          generate_release_notes: true

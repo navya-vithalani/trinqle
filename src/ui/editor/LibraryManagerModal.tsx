@@ -3,7 +3,7 @@ import { X, Plus, Edit2, Trash2, GitMerge, BookOpen, Check } from 'lucide-react'
 import type { Library, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface LibraryManagerModalProps {
   isOpen: boolean
@@ -31,7 +31,7 @@ export const LibraryManagerModal: React.FC<LibraryManagerModalProps> = ({
 
   const [mergingSourceItem, setMergingSourceItem] = useState<Item | null>(null)
   const [mergeTargetItemId, setMergeTargetItemId] = useState<string>('')
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const libRepo = useMemo(() => new LibraryRepository(), [])
 

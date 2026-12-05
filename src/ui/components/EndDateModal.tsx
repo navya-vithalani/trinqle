@@ -10,7 +10,7 @@ import {
 import { formatDate } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import type { Chapter } from '../../data/types'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface EndDateModalProps {
   isOpen: boolean
@@ -30,7 +30,7 @@ export const EndDateModal: React.FC<EndDateModalProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(chapter.plannedEndDate)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   if (!isOpen) return null
 

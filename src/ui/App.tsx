@@ -1,4 +1,6 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { LocalNotifications } from '@capacitor/local-notifications'
 import type { TabId } from './types'
 import { Navbar } from './components/Navbar'
 import { PWAUpdateBanner } from './components/PWAUpdateBanner'
@@ -8,6 +10,11 @@ import { CyclePopupModal } from './cycle/CyclePopupModal'
 import { PinLockScreen } from './security/PinLockScreen'
 import { IconGuideModal } from './settings/IconGuideModal'
 import { TermsPrivacyModal } from './settings/TermsPrivacyModal'
+import { useBackLayer } from './hooks/useBackLayer'
+import { ensureNativeBackButtonListener, registerRootBackHandler } from './hooks/backStack'
+import { isNativePlatform } from '../core/native/platform'
+import { hideNativeSplash } from '../core/native/chrome'
+import { runNativeAutoBackup } from '../core/native/autoBackup'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -168,6 +175,32 @@ export const App: React.FC = () => {
     )
   )
   const bootLockResolved = useRef(false)
+  const tabHistoryRef = useRef<TabId[]>([])
+  const lastRootBackAtRef = useRef<number>(0)
+  const [exitToastVisible, setExitToastVisible] = useState(false)
+
+  const handleSelectTab = useCallback((nextTab: TabId) => {
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev
+      if (nextTab === 'home') {
+        tabHistoryRef.current = []
+      } else {
+        tabHistoryRef.current = [...tabHistoryRef.current.slice(-10), prev]
+      }
+      return nextTab
+    })
+  }, [])
+
+  const handleTabBack = useCallback(() => {
+    const history = tabHistoryRef.current
+    if (history.length > 0) {
+      const prevTab = history[history.length - 1]
+      tabHistoryRef.current = history.slice(0, -1)
+      setActiveTab(prevTab)
+    } else {
+      setActiveTab('home')
+    }
+  }, [])
 
   const refreshSettings = useCallback(async () => {
     try {
@@ -222,7 +255,7 @@ export const App: React.FC = () => {
   }, [refreshSettings])
 
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+    if (isNativePlatform() || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
     const onSwMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; subscription?: unknown } | null
       if (data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
@@ -338,6 +371,97 @@ export const App: React.FC = () => {
     setEditTarget(null)
   }, [])
 
+  useEffect(() => {
+    if (!settingsLoaded) return
+    void hideNativeSplash()
+  }, [settingsLoaded])
+
+  useEffect(() => {
+    if (!settingsLoaded || isLocked || needsOnboarding || !isNativePlatform()) return
+    void runNativeAutoBackup('app_open')
+    const listenerPromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) {
+        void runNativeAutoBackup('app_open')
+      }
+    })
+    return () => {
+      void listenerPromise.then((h) => h.remove()).catch(() => {})
+    }
+  }, [settingsLoaded, isLocked, needsOnboarding])
+
+  useEffect(() => {
+    if (!isNativePlatform()) return
+    const listenerPromise = LocalNotifications.addListener(
+      'localNotificationActionPerformed',
+      (action) => {
+        const rawUrl = (action.notification.extra as { url?: string } | undefined)?.url
+        if (!rawUrl || typeof rawUrl !== 'string') return
+        try {
+          const parsed = new URL(rawUrl, 'https://localhost')
+          const tab = parsed.searchParams.get('tab') as TabId | null
+          if (tab && VALID_TABS.includes(tab)) {
+            handleSelectTab(tab)
+          }
+          if (parsed.searchParams.get('action') === 'period') {
+            setPendingPeriodAction(true)
+          }
+        } catch {
+          // Ignore malformed notification URL
+        }
+      }
+    )
+    return () => {
+      void listenerPromise.then((h) => h.remove()).catch(() => {})
+    }
+  }, [handleSelectTab])
+
+  useEffect(() => {
+    if (!isNativePlatform()) return
+    registerRootBackHandler(() => {
+      const now = Date.now()
+      if (now - lastRootBackAtRef.current < 2000) {
+        void CapacitorApp.exitApp()
+        return
+      }
+      lastRootBackAtRef.current = now
+      setExitToastVisible(true)
+      window.setTimeout(() => {
+        setExitToastVisible((curr) => (Date.now() - lastRootBackAtRef.current >= 1950 ? false : curr))
+      }, 2000)
+    })
+    const cleanup = ensureNativeBackButtonListener()
+    return () => {
+      registerRootBackHandler(null)
+      cleanup()
+    }
+  }, [])
+
+  // Layer-history Back navigation for App-owned screens, modals, tabs & lock screens
+  useBackLayer(isLocked && Boolean(appSettings.pinHash), () => {}, { blockBack: true })
+  useBackLayer(Boolean(ceremonyLockChapter), () => {}, { blockBack: true })
+  useBackLayer(
+    Boolean(needsOnboarding && !isLocked && !ceremonyLockChapter),
+    () => {},
+    { blockBack: true }
+  )
+  useBackLayer(
+    activeTab !== 'home' &&
+      !isLocked &&
+      !ceremonyLockChapter &&
+      !readingTarget &&
+      !isSettingsOpen &&
+      !isCyclePageOpen &&
+      !exploreState,
+    handleTabBack
+  )
+  useBackLayer(Boolean(readingTarget && !editTarget), () => {
+    syncUrlDateParam(null)
+    setReadingTarget(null)
+    setEditTarget(null)
+  })
+  useBackLayer(Boolean(exploreState), () => setExploreState(null))
+  useBackLayer(isCyclePageOpen, () => setIsCyclePageOpen(false))
+
   // Live logical date synchronized with day-change boundary and foreground visibility
   useEffect(() => {
     let timerId: number | undefined
@@ -391,6 +515,14 @@ export const App: React.FC = () => {
       {/* Mobile container constraint: phone-only (max 440px wide) */}
       <div className="w-full max-w-[440px] min-h-screen bg-[var(--color-bg)] flex flex-col relative">
         <PWAUpdateBanner />
+        {exitToastVisible && (
+          <div
+            role="status"
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[90] px-4 py-1.5 rounded-full bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-semibold shadow-lg"
+          >
+            Press back again to exit
+          </div>
+        )}
 
         {readingTarget ? (
           <ErrorBoundary compact fallbackLabel="Unable to open reading view">
@@ -519,7 +651,7 @@ export const App: React.FC = () => {
                       key={`home-${refreshTick}`}
                       appSettings={appSettings}
                       onNavigateToDay={handleInspectDay}
-                      onNavigateToInsights={() => setActiveTab('insights')}
+                      onNavigateToInsights={() => handleSelectTab('insights')}
                       onOpenCyclePopup={() => {
                         if (appSettings.modules.cycle) {
                           setIsCyclePopupOpen(true)
@@ -579,7 +711,7 @@ export const App: React.FC = () => {
             </main>
 
             {/* Bottom Navigation Bar */}
-            <Navbar activeTab={activeTab} onSelectTab={setActiveTab} />
+            <Navbar activeTab={activeTab} onSelectTab={handleSelectTab} />
           </>
         )}
 

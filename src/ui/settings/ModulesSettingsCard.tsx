@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { Droplets, HelpCircle } from 'lucide-react'
 import { useSetting } from '../hooks/useSetting'
 import { formatTimeByPreference } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { listQotdThemes } from '../../core/qotd'
 import {
   getCurrentPushSubscription,
@@ -27,7 +27,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
   const [timeFormat] = useSetting('timeFormat')
   const [showDisclaimerModal, setShowDisclaimerModal] = useState(false)
-  useScrollLock(showDisclaimerModal)
+  useBackLayer(showDisclaimerModal, () => setShowDisclaimerModal(false), { scrollLock: true })
 
   const availableThemes = useMemo(() => listQotdThemes(), [])
   const activeValidThemes = useMemo(() => {

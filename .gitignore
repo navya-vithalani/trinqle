@@ -19,3 +19,20 @@ public/icons/favicon.ico
 # Agent instructions
 AGENTS.md
 .settings
+
+# Capacitor / Android build artifacts & release signing secrets
+assets/
+android/keystore.properties
+*.keystore
+*.jks
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/app/src/main/assets/public/
+android/app/src/main/res/mipmap-*/
+android/app/src/main/res/drawable/splash.png
+android/app/src/main/res/drawable-night/splash.png
+android/app/src/main/res/drawable-land-*/
+android/app/src/main/res/drawable-port-*/
+android/app/src/main/res/drawable-*/ic_stat_trinqle.png

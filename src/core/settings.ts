@@ -174,6 +174,11 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'pinRecoveryQuestion',
   'pinRecoveryHash',
   'pinRecoverySalt',
+  'native_auto_backup_enabled',
+  'native_auto_backup_last_at',
+  'native_auto_backup_last_date',
+  'native_auto_backup_last_file',
+  'native_auto_backup_error',
 ])
 
 const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|^pin[_A-Z])/i

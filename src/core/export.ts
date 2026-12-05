@@ -17,6 +17,8 @@ import { createZipArchive, readZipArchiveAsync, type ZipFileInput } from './zip'
 import { buildDailyMetricsTable, calculateTimeRangeMinutes } from './metrics'
 import { sanitizeSvg } from '../characters/sanitizer'
 import { formatDateForUser } from './settings'
+import { isNativePlatform } from './native/platform'
+import { nativeShareFile } from './native/share'
 
 export const CHAPTER_ZIP_FORMAT_VERSION = 3
 
@@ -303,6 +305,13 @@ export async function downloadOrShareFile(
   filename: string,
   blob: Blob
 ): Promise<DownloadOrShareOutcome> {
+  if (isNativePlatform()) {
+    const outcome = await nativeShareFile(filename, blob, 'Trinqle Export')
+    if (outcome !== 'unsupported') {
+      return outcome
+    }
+  }
+
   const file = new File([blob], filename, { type: blob.type })
 
   if (

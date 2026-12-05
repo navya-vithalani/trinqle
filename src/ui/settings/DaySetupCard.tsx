@@ -10,7 +10,7 @@ import { LibraryRepository } from '../../data/repositories'
 import { WORDS_LIBRARY_ID, type Item } from '../../data/types'
 import { type HeatmapMarkerMode } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface DaySetupCardProps {
   onSettingsChanged?: () => void
@@ -24,7 +24,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
   const [dayIdentifiers, setDayIdentifiers] = useSetting('dayIdentifiers')
   const [heatmapMarker, setHeatmapMarker] = useSetting('heatmapMarker')
   const [previewKind, setPreviewKind] = useState<'sticker' | 'word' | 'colour' | null>(null)
-  useScrollLock(previewKind !== null)
+  useBackLayer(previewKind !== null, () => setPreviewKind(null), { scrollLock: true })
   const [stickerItems, setStickerItems] = useState<StickerItem[]>(BUILTIN_STICKERS)
   const [words, setWords] = useState<Item[]>([])
 

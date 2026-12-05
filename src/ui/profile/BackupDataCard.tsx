@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Trash2,
   BookText,
+  FolderArchive,
 } from 'lucide-react'
 import { exportCSVData, downloadOrShareFile, requestPersistentStorage } from '../../core/export'
 import {
@@ -21,6 +22,13 @@ import {
   type BackupSchedule,
 } from '../../core/settings'
 import { exportFullBackupZip, getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
+import {
+  getNativeAutoBackupStatus,
+  runNativeAutoBackup,
+  setNativeAutoBackupEnabled,
+  type NativeAutoBackupStatus,
+} from '../../core/native/autoBackup'
+import { isNativePlatform } from '../../core/native/platform'
 import { exportWritingMarkdownZip } from '../../core/markdownExport'
 import { listSafetySnapshots, type SafetySnapshotSummary } from '../../core/snapshots'
 import { deleteAllData } from '../../data/reset'
@@ -28,7 +36,8 @@ import { SettingsRepository } from '../../data/repositories'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { RecoveryModal } from '../components/RecoveryModal'
 import { DataHealthModal } from '../components/DataHealthModal'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { AutoBackupRestoreModal } from './AutoBackupRestoreModal'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface BackupDataCardProps {
   backupStatus: BackupStatusInfo | null
@@ -54,15 +63,24 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false)
   const [isHealthCheckOpen, setIsHealthCheckOpen] = useState(false)
+  const [isAutoRestoreOpen, setIsAutoRestoreOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
-  useScrollLock(isDeleteModalOpen)
+  useBackLayer(isDeleteModalOpen, () => {
+    setIsDeleteModalOpen(false)
+    setDeleteConfirmation('')
+  }, { scrollLock: true })
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [weeklySnaps, setWeeklySnaps] = useState<SafetySnapshotSummary[]>([])
+  const [nativeAutoStatus, setNativeAutoStatus] = useState<NativeAutoBackupStatus | null>(null)
+  const [isAutoBackingUp, setIsAutoBackingUp] = useState(false)
 
   useEffect(() => {
     listSafetySnapshots()
       .then((all) => setWeeklySnaps(all.filter((s) => s.reason === 'weekly_auto')))
       .catch(() => setWeeklySnaps([]))
+    getNativeAutoBackupStatus()
+      .then(setNativeAutoStatus)
+      .catch(() => setNativeAutoStatus(null))
   }, [backupStatus])
 
   const handleScheduleChange = async (next: BackupSchedule) => {
@@ -111,6 +129,18 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   const handleExportCSV = async () => {
     try {
       const { wideCSV, sessionsCSV } = await exportCSVData()
+      if (isNativePlatform()) {
+        await downloadOrShareFile(
+          'trinqle-daily-table.csv',
+          new Blob([wideCSV], { type: 'text/csv' })
+        )
+        await downloadOrShareFile(
+          'trinqle-sessions.csv',
+          new Blob([sessionsCSV], { type: 'text/csv' })
+        )
+        showToast('Shared daily & session CSV tables')
+        return
+      }
       const downloadCsv = (content: string, name: string) => {
         const blob = new Blob([content], { type: 'text/csv' })
         const a = document.createElement('a')
@@ -124,6 +154,30 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
       showToast('Exported daily & session CSV tables')
     } catch {
       showToast('Failed to export CSV')
+    }
+  }
+
+  const handleToggleNativeAutoBackup = async () => {
+    if (!nativeAutoStatus) return
+    const next = !nativeAutoStatus.enabled
+    await setNativeAutoBackupEnabled(next)
+    setNativeAutoStatus(await getNativeAutoBackupStatus())
+    showToast(next ? 'Automatic device backups enabled' : 'Automatic device backups paused')
+  }
+
+  const handleRunNativeAutoBackupNow = async () => {
+    setIsAutoBackingUp(true)
+    try {
+      const res = await runNativeAutoBackup('manual')
+      setNativeAutoStatus(await getNativeAutoBackupStatus())
+      setBackupStatus(await getBackupStatus())
+      if (res.ran) {
+        showToast(`Saved automatic backup to ${nativeAutoStatus?.folderLabel || 'Documents/Trinqle/'}`)
+      } else if (res.error) {
+        showToast(res.error)
+      }
+    } finally {
+      setIsAutoBackingUp(false)
     }
   }
 
@@ -262,6 +316,68 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
             <span>Health check</span>
           </button>
         </div>
+
+        {/* Native Automatic Backups to Documents/Trinqle/ */}
+        {nativeAutoStatus?.supported && (
+          <div className="p-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
+                  <FolderArchive size={14} className="text-[var(--color-accent)] shrink-0" />
+                  <span>Automatic backups ({nativeAutoStatus.folderLabel})</span>
+                </div>
+                <span className="text-[10px] text-[var(--color-ink-soft)] block mt-0.5">
+                  {nativeAutoStatus.lastAutoBackupAt
+                    ? `Last saved: ${formatDateTimeForUser(nativeAutoStatus.lastAutoBackupAt)}`
+                    : 'Not saved yet · keeps 7 daily & 4 weekly ZIPs'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={nativeAutoStatus.enabled}
+                aria-label="Automatic device backups"
+                onClick={() => void handleToggleNativeAutoBackup()}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  nativeAutoStatus.enabled ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
+                    nativeAutoStatus.enabled ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {nativeAutoStatus.lastError && (
+              <div
+                role="alert"
+                className="p-2 rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/10 text-[11px] text-[var(--color-danger)]"
+              >
+                Last automatic backup failed: {nativeAutoStatus.lastError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isAutoBackingUp}
+                onClick={() => void handleRunNativeAutoBackupNow()}
+                className="py-1.5 px-2.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-50"
+              >
+                {isAutoBackingUp ? 'Saving...' : 'Run auto backup'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAutoRestoreOpen(true)}
+                className="py-1.5 px-2.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)]"
+              >
+                Restore from auto
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Rolling Weekly Snapshot Status */}
         <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs">
@@ -404,6 +520,15 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         onClose={() => setIsHealthCheckOpen(false)}
         onOpenMissingDay={(date) => onInspectDate?.(date)}
         onFixed={(msg) => {
+          showToast(msg)
+          onDataMutated()
+        }}
+      />
+
+      <AutoBackupRestoreModal
+        isOpen={isAutoRestoreOpen}
+        onClose={() => setIsAutoRestoreOpen(false)}
+        onRestored={(msg) => {
           showToast(msg)
           onDataMutated()
         }}

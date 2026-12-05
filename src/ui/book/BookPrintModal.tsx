@@ -4,7 +4,8 @@ import { BookOpen, FileText, Printer, X } from 'lucide-react'
 import { loadChapterExportPayload, type ChapterExportPayload } from '../../core/bookChapterData'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { triggerPrintDocument } from '../../core/native/platform'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { BookPageContent } from './BookPageContent'
 
 export type PrintDocMode = 'book' | 'daily_forms'
@@ -26,7 +27,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<ChapterExportPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   useEffect(() => {
     if (!isOpen) return
@@ -67,7 +68,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
       aria-label="PDF print preview"
     >
       {/* Toolbar hidden during actual print */}
-      <header className="trinqle-print-hide px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <header className="trinqle-print-hide px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] border-b border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <Printer size={16} className="text-[var(--color-accent)] shrink-0" />
           <div>
@@ -117,7 +118,7 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
           <button
             type="button"
             disabled={loading || !payload}
-            onClick={() => window.print()}
+            onClick={() => triggerPrintDocument('Trinqle Storybook')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-extrabold active:scale-95 disabled:opacity-45"
           >
             <Printer size={13} />

@@ -3,7 +3,7 @@ import { X, AlertCircle, Trash2, Home } from 'lucide-react'
 import type { SavedChart } from '../../data/types'
 import { MAX_HOME_CHARTS } from '../../core/limits'
 import { getSpecCategory, DASHBOARD_CATEGORIES } from '../../core/charts/spec'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ReplaceHomeChartModalProps {
   isOpen: boolean
@@ -22,7 +22,7 @@ export const ReplaceHomeChartModal: React.FC<ReplaceHomeChartModalProps> = ({
   onPinIncoming,
   onCancel,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onCancel, { scrollLock: true })
   if (!isOpen) return null
 
   const hasRoom = currentHomeCharts.length < MAX_HOME_CHARTS

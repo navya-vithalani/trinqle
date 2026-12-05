@@ -8,7 +8,7 @@ import {
   type SafetySnapshotSummary,
   type SnapshotReason,
 } from '../../core/snapshots'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface RecoveryModalProps {
   isOpen: boolean
@@ -36,7 +36,7 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const refresh = async () => {
     setLoading(true)

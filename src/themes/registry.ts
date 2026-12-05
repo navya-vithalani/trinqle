@@ -5,6 +5,7 @@ import { royalTheme } from './royal'
 import { newspaperTheme } from './newspaper'
 import { cyberpunkTheme } from './cyberpunk'
 import type { Theme, ThemeTokens } from './types'
+import { syncNativeChrome } from '../core/native/chrome'
 
 export const DEFAULT_THEME_ID = 'cutesy-light'
 
@@ -127,6 +128,7 @@ export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
   root.style.setProperty('--tab-home-inactive-color', 'var(--color-ink-soft)')
   root.removeAttribute('data-archive')
   root.setAttribute('data-theme', theme.id)
+  void syncNativeChrome(theme.tokens.color.bg, theme.isDark)
 
   // Theme-specific tab variations
   if (theme.id === 'clay-light' || theme.id === 'clay-dark') {

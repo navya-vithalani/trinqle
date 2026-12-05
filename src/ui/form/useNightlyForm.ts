@@ -33,6 +33,7 @@ import { generateUUIDv7 } from '../../core/ids'
 import { getLocalTimeZone } from '../../core/logicalDay'
 import { loadAppSettings, triggerHapticTick } from '../../core/settings'
 import { getDayBoundaryMinutes } from '../../core/sessions'
+import { runNativeAutoBackup } from '../../core/native/autoBackup'
 
 export interface UseNightlyFormParams {
   isOpen: boolean
@@ -704,6 +705,7 @@ export function useNightlyForm({
     })
     triggerHapticTick(hapticsEnabled, 14)
     localStorage.removeItem(`trinqle_draft_${date}`)
+    void runNativeAutoBackup('day_saved')
     onSaved()
     onClose()
   }, [
@@ -730,6 +732,46 @@ export function useNightlyForm({
     onClose,
   ])
 
+  const hasUnsavedChanges = useMemo(() => {
+    if (isLoading || isReadOnly) return false
+    if (existingDayRecord) {
+      const currentSnap = buildDayEditSnapshot({
+        answers: answersMap,
+        title,
+        highlights,
+        stickerId,
+        dayRating,
+        wordItemId,
+        colorKey,
+      })
+      return Boolean(initialSnapshotJson) && currentSnap !== initialSnapshotJson
+    }
+    const hasAnyAnswer = Object.values(answersMap).some((instMap) =>
+      Object.values(instMap || {}).some((v) => v !== null && v !== undefined)
+    )
+    return Boolean(
+      title.trim() ||
+        highlights.trim() ||
+        stickerId ||
+        dayRating !== undefined ||
+        wordItemId ||
+        colorKey ||
+        hasAnyAnswer
+    )
+  }, [
+    isLoading,
+    isReadOnly,
+    existingDayRecord,
+    initialSnapshotJson,
+    answersMap,
+    title,
+    highlights,
+    stickerId,
+    dayRating,
+    wordItemId,
+    colorKey,
+  ])
+
   return {
     step,
     setStep,
@@ -738,6 +780,7 @@ export function useNightlyForm({
     setIsReadOnly,
     isBackfill,
     existingDayRecord,
+    hasUnsavedChanges,
     title,
     setTitle,
     highlights,

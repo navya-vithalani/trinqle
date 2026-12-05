@@ -41,7 +41,7 @@ import { addDays, formatDate } from '../../core/logicalDay'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
 import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/settings'
 import { createSafetySnapshot } from '../../core/snapshots'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import {
   BookPickRepository,
   ChapterRepository,
@@ -118,7 +118,15 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   onChapterClosed,
 }) => {
   const [step, setStep] = useState<CeremonyStep>('intro')
-  useScrollLock(isOpen)
+  useBackLayer(
+    isOpen,
+    () => {
+      if (sandboxMode) {
+        onSandboxClose?.()
+      }
+    },
+    { blockBack: !sandboxMode, scrollLock: true }
+  )
   const [chapter, setChapter] = useState<Chapter>(initialChapter)
   const [days, setDays] = useState<Day[]>([])
   const [qotdEntries, setQotdEntries] = useState<QotdEntry[]>([])

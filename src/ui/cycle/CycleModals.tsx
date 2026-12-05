@@ -3,7 +3,7 @@ import { Trash2, X } from 'lucide-react'
 import type { Part } from '../../data/types'
 import type { CycleRowSummary } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface CycleEditDatesModalProps {
   isOpen: boolean
@@ -26,7 +26,7 @@ export const CycleEditDatesModal: React.FC<CycleEditDatesModalProps> = ({
   onClose,
   onSave,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
   return (
     <div
@@ -108,7 +108,7 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
   onClose,
   onDeleteCycle,
 }) => {
-  useScrollLock(Boolean(detailRow))
+  useBackLayer(Boolean(detailRow), onClose, { scrollLock: true })
   if (!detailRow) return null
   return (
     <div

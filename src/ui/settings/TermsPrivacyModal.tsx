@@ -1,7 +1,7 @@
 import React from 'react'
 import { ShieldCheck, Lock, CloudOff, Bell, FileWarning, HeartHandshake, X, Compass } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface TermsPrivacyModalProps {
   isOpen: boolean
@@ -14,7 +14,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
   onClose,
   onOpenIconGuide,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
 
   return (

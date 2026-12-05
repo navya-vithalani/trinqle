@@ -45,7 +45,7 @@ import {
   getIconRegistryList,
   type IconSymbolName,
 } from '../../core/iconRegistry'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface IconGuideModalProps {
   isOpen: boolean
@@ -100,7 +100,7 @@ export const IconGuideModal: React.FC<IconGuideModalProps> = ({
 }) => {
   const [query, setQuery] = useState('')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const allEntries = useMemo(() => getIconRegistryList(), [])
 

@@ -11,7 +11,7 @@ import { formatDate } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import { LIMITS } from '../../core/limits'
 import type { Chapter } from '../../data/types'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ChapterDetailsModalProps {
   isOpen: boolean
@@ -42,7 +42,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   onOpenStorybookPreview,
   onCloseChapterDev,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [workingTitle, setWorkingTitle] = useState<string>(
     chapter.title || 'New Chapter'
   )

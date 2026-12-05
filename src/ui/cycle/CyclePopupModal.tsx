@@ -10,7 +10,7 @@ import {
   isForgottenEnd,
 } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface CyclePopupModalProps {
   isOpen: boolean
@@ -45,7 +45,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
   const [confirmEarlyStartDays, setConfirmEarlyStartDays] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
 
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const reload = async () => {
     const all = await cycleRepo.getAllCycles()

@@ -6,7 +6,7 @@ import {
   saveCustomStickerFromFile,
   type StickerItem,
 } from '../../core/stickers'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface StickerPickerModalProps {
   isOpen: boolean
@@ -30,7 +30,7 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
     }
   }, [isOpen])
 
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
 
   const allStickers = [...BUILTIN_STICKERS, ...customStickers]

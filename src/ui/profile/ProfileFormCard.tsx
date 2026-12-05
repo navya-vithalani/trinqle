@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { FileText, Sliders, Eye, X, ChevronRight } from 'lucide-react'
 import type { Day } from '../../data/types'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ProfileFormCardProps {
   openChapterDays: Day[]
@@ -16,7 +16,7 @@ export const ProfileFormCard: React.FC<ProfileFormCardProps> = ({
   onInspectDate,
 }) => {
   const [isBrowseModalOpen, setIsBrowseModalOpen] = useState(false)
-  useScrollLock(isBrowseModalOpen)
+  useBackLayer(isBrowseModalOpen, () => setIsBrowseModalOpen(false), { scrollLock: true })
 
   return (
     <>

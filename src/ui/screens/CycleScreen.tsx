@@ -20,7 +20,7 @@ import {
   isEarlyPeriodStart,
   type CycleRowSummary,
 } from '../../core/cycle'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
 import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
 import { logicalDate } from '../../core/logicalDay'
@@ -73,7 +73,10 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   const [detailRow, setDetailRow] = useState<CycleRowSummary | null>(null)
   const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false)
   const [confirmEarlyStartDays, setConfirmEarlyStartDays] = useState<number | null>(null)
-  useScrollLock(confirmEarlyStartDays !== null)
+  useBackLayer(confirmEarlyStartDays !== null, () => setConfirmEarlyStartDays(null), {
+    scrollLock: true,
+  })
+  useBackLayer(confirmEarlyEnd, () => setConfirmEarlyEnd(false), { scrollLock: true })
   const [isEditCurrentCycleOpen, setIsEditCurrentCycleOpen] = useState(false)
   const [editedStartDate, setEditedStartDate] = useState('')
   const [editedEndDate, setEditedEndDate] = useState('')
@@ -331,7 +334,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-ink)] pb-16">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] px-4 py-3 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
             type="button"

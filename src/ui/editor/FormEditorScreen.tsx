@@ -16,7 +16,7 @@ import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinat
 import { Plus, Check, X, GripVertical, Undo2, Redo2 } from 'lucide-react'
 import { formatDateForUser } from '../../core/settings'
 import type { Part } from '../../data/types'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { useFormEditorDraft } from './useFormEditorDraft'
 import { SectionTabBar } from './SectionTabBar'
 import { EditorQuestionBox } from './EditorQuestionBox'
@@ -38,8 +38,17 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
   onSaved,
 }) => {
   const editor = useFormEditorDraft(isOpen, onClose, onSaved)
-  useScrollLock(isOpen)
   const [libraryManagerOpen, setLibraryManagerOpen] = useState(false)
+  useBackLayer(isOpen, editor.handleRequestExit, { scrollLock: true })
+  useBackLayer(Boolean(editor.editingPartId), () => editor.setEditingPartId(null))
+  useBackLayer(Boolean(editor.editingQuestionId), () => editor.setEditingQuestionId(null))
+  useBackLayer(libraryManagerOpen, () => {
+    setLibraryManagerOpen(false)
+    editor.reloadLibraries()
+  }, { scrollLock: true })
+  useBackLayer(Boolean(editor.pendingSubConfirm), () => editor.setPendingSubConfirm(null), {
+    scrollLock: true,
+  })
   const [activeDragInfo, setActiveDragInfo] = useState<{
     type: 'section-tab' | 'question' | 'part'
     label: string

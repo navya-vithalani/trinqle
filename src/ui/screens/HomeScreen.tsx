@@ -1,10 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { Sparkles, X, BellRing } from 'lucide-react'
 import {
-  isPushSupported,
-  getNotificationPermission,
+  enableDeviceReminders,
+  getRemindersStatus,
+  isRemindersSupported,
   loadNotificationPrefs,
-  subscribeDeviceToPush,
   syncChapterCeremonySchedule,
 } from '../../core/notifications/client'
 import { ImportDialog } from '../dialogs/ImportDialog'
@@ -50,7 +50,7 @@ import { QotdCard } from '../home/QotdCard'
 import { HomeCarousel } from '../home/HomeCarousel'
 import { MonthCalendarCard } from '../home/MonthCalendarCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 const NightlyFormModal = lazy(() =>
   import('../form/NightlyFormModal').then((m) => ({ default: m.NightlyFormModal }))
@@ -132,7 +132,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPreCloseDismissed, setIsPreCloseDismissed] = useState(false)
   const [isSundayPromptDismissed, setIsSundayPromptDismissed] = useState(false)
   const [showFirstNightPrompt, setShowFirstNightPrompt] = useState(false)
-  useScrollLock(showFirstNightPrompt)
+  useBackLayer(showFirstNightPrompt, () => setShowFirstNightPrompt(false), { scrollLock: true })
   const [qotdAutoExpandTick, setQotdAutoExpandTick] = useState(0)
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [isBackupNudgeDismissed, setIsBackupNudgeDismissed] = useState(false)
@@ -189,7 +189,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       const settings = await loadAppSettings()
       if (settings.firstNightPromptShown) return
-      if (!isPushSupported() || getNotificationPermission() !== 'default') return
+      if (!isRemindersSupported()) return
+      const status = await getRemindersStatus()
+      if (status.enabled || status.permission === 'denied' || status.permission === 'granted') return
       setShowFirstNightPrompt(true)
     } catch {
       // Ignore storage errors
@@ -865,10 +867,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={async () => {
                   saveAppSetting('firstNightPromptShown', true).catch(() => {})
                   setShowFirstNightPrompt(false)
-                  const res = await subscribeDeviceToPush(undefined, {
-                    ...loadNotificationPrefs(),
-                    chapterPlannedEndDate: activeChapter?.plannedEndDate,
-                  })
+                  const res = await enableDeviceReminders(
+                    {
+                      ...loadNotificationPrefs(),
+                      chapterPlannedEndDate: activeChapter?.plannedEndDate,
+                    },
+                    {
+                      ceremonyTime: effectiveSettings.ceremonyTime,
+                      dayChangeTime: windowEndStr,
+                    }
+                  )
                   if (res.success) {
                     showToast(
                       `Daily reminder set for ${formatTimeByPreference(windowStartStr, timeFormat)}`

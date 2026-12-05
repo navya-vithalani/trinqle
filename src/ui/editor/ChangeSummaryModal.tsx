@@ -2,7 +2,7 @@ import React from 'react'
 import { formatDateForUser } from '../../core/settings'
 import { Check, AlertTriangle, X } from 'lucide-react'
 import type { DraftDiffResult } from './draftEngine'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ChangeSummaryModalProps {
   isOpen: boolean
@@ -19,7 +19,7 @@ export const ChangeSummaryModal: React.FC<ChangeSummaryModalProps> = ({
   onConfirmSave,
   onCancel,
 }) => {
-  useScrollLock(Boolean(isOpen && diff))
+  useBackLayer(Boolean(isOpen && diff), onCancel, { scrollLock: true })
   if (!isOpen || !diff) return null
 
   return (
@@ -108,7 +108,7 @@ export const UnsavedExitModal: React.FC<UnsavedExitModalProps> = ({
   onDiscardExit,
   onKeepEditing,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onKeepEditing, { scrollLock: true })
   if (!isOpen) return null
 
   return (

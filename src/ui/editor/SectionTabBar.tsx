@@ -4,7 +4,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
 import type { Section } from '../../data/types'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface SortableTabProps {
   section: Section
@@ -80,7 +80,7 @@ export const SectionTabBar: React.FC<SectionTabBarProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
   const [newSectionName, setNewSectionName] = useState('')
-  useScrollLock(sectionSheetOpen)
+  useBackLayer(sectionSheetOpen, () => setSectionSheetOpen(false), { scrollLock: true })
 
   const activeSection = sections.find((s) => s.id === activeSectionId) || null
 

@@ -38,7 +38,7 @@ import {
 import { toggleBookPick } from '../../core/book'
 import { ChartRenderer } from '../charts/ChartRenderer'
 import { ReplaceBookPickModal } from '../book/ReplaceBookPickModal'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 import type {
   Run,
   Insight,
@@ -136,7 +136,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     spec: SavedChartSpec
     saved?: boolean
   } | null>(null)
-  useScrollLock(chartSheetState !== null)
+  useBackLayer(chartSheetState !== null, () => setChartSheetState(null), { scrollLock: true })
 
   const insightRepo = useMemo(() => new InsightRepository(), [])
   const dayRepo = useMemo(() => new DayRepository(), [])

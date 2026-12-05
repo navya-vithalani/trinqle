@@ -77,7 +77,7 @@ import {
   type SavedChartSpec,
 } from '../../data/types'
 import { StorybookPickModal, type StorybookPickerKind } from './StorybookPickModal'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface StorybookBuilderModalProps {
   isOpen: boolean
@@ -241,7 +241,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   onClose,
 }) => {
   const [step, setStep] = useState<1 | 2>(initialStep)
-  useScrollLock(isOpen)
+  const [discardPromptOpen, setDiscardPromptOpen] = useState(false)
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [days, setDays] = useState<Day[]>([])
   const [qotdEntries, setQotdEntries] = useState<QotdEntry[]>([])
@@ -261,6 +261,23 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const [newReflTitle, setNewReflTitle] = useState('')
   const [newReflText, setNewReflText] = useState('')
   const [activeDragSection, setActiveDragSection] = useState<BookSectionKind | null>(null)
+
+  const hasUnsubmittedReflection = Boolean(newReflTitle.trim() || newReflText.trim())
+  useBackLayer(
+    isOpen,
+    () => {
+      if (hasUnsubmittedReflection) {
+        setDiscardPromptOpen(true)
+      } else {
+        onClose()
+      }
+    },
+    { scrollLock: true }
+  )
+  useBackLayer(pickerKind !== null, () => setPickerKind(null), { scrollLock: true })
+  useBackLayer(themePickerOpen, () => setThemePickerOpen(false), { scrollLock: true })
+  useBackLayer(charPickerOpen, () => setCharPickerOpen(false), { scrollLock: true })
+  useBackLayer(discardPromptOpen, () => setDiscardPromptOpen(false), { scrollLock: true })
 
   const allThemes = useMemo(() => getAllThemes(), [])
   const allCharacters = useMemo(() => getAllCharacters(), [])
@@ -1385,6 +1402,42 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               >
                 <Check size={14} />
                 <span>Save</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {discardPromptOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Discard changes?"
+        >
+          <div className="w-full max-w-xs bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Discard changes?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              You have an unadded reflection note. Leaving now will discard that text.
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDiscardPromptOpen(false)}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscardPromptOpen(false)
+                  setNewReflTitle('')
+                  setNewReflText('')
+                  onClose()
+                }}
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+              >
+                Discard
               </button>
             </div>
           </div>

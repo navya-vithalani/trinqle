@@ -24,7 +24,7 @@ import {
 import { createSafetySnapshot } from '../../core/snapshots'
 import { readZipArchiveAsync } from '../../core/zip'
 import { ChapterRepository, DayRepository } from '../../data/repositories'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ImportDialogProps {
   isOpen: boolean
@@ -44,7 +44,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
   const [fullBackupPreview, setFullBackupPreview] = useState<FullBackupPreview | null>(null)
   const [zipBytes, setZipBytes] = useState<Uint8Array | null>(null)
   const [zipConflictExists, setZipConflictExists] = useState(false)
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [zipConflictMode, setZipConflictMode] = useState<'replace' | 'skip'>('replace')
   const [fullBackupMode, setFullBackupMode] = useState<'replace' | 'merge'>('replace')
   const [errors, setErrors] = useState<string[]>([])

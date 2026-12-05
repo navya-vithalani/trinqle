@@ -3,7 +3,7 @@ import { X, Calendar, Tag, ExternalLink } from 'lucide-react'
 import type { ItemDayAppearance } from '../../core/metrics/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ItemHistoryModalProps {
   isOpen: boolean
@@ -28,7 +28,7 @@ export const ItemHistoryModal: React.FC<ItemHistoryModalProps> = ({
   onClose,
   onNavigateToDay,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
 
   return (

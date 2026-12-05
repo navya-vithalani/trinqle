@@ -9,7 +9,7 @@ import {
   getCharacter,
   getCharacterOfTheMonth,
 } from '../../characters/registry'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface AppearanceCardProps {
   selectedThemeId: string
@@ -28,7 +28,8 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
   const [draftThemeId, setDraftThemeId] = useState(selectedThemeId)
   const [charModalOpen, setCharModalOpen] = useState(false)
   const [draftCharId, setDraftCharId] = useState(selectedCharacterId)
-  useScrollLock(themeModalOpen || charModalOpen)
+  useBackLayer(themeModalOpen, () => setThemeModalOpen(false), { scrollLock: true })
+  useBackLayer(charModalOpen, () => setCharModalOpen(false), { scrollLock: true })
 
   const activeTheme = getTheme(selectedThemeId)
   const activeChar = getCharacter(selectedCharacterId)

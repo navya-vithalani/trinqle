@@ -2,7 +2,7 @@ import React from 'react'
 import { Layers, Plus, Check, X } from 'lucide-react'
 import type { Part, Question } from '../../data/types'
 import { isActiveOnDate } from '../../core/effectiveDating'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface CalendarLayersModalProps {
   isOpen: boolean
@@ -31,7 +31,7 @@ export const CalendarLayersModal: React.FC<CalendarLayersModalProps> = ({
   onTogglePart,
   onClose,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
 
   const qMap = new Map(questions.map((q) => [q.id, q]))

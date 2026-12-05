@@ -7,7 +7,7 @@ import {
   calculateTimeRangeDuration,
   formatMinutesToHours,
 } from '../../core/timeRange'
-import { useScrollLock } from '../hooks/useScrollLock'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface TimeRangeWidgetProps {
   label: string
@@ -58,7 +58,7 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
   onConfirm,
   onClose,
 }) => {
-  useScrollLock(isOpen)
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [start, setStart] = useState(initialStart)
   const [end, setEnd] = useState(initialEnd)
   const [startOffset, setStartOffset] = useState(initialOffset) // 0 or -1
