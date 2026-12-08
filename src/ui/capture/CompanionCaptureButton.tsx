@@ -8,8 +8,12 @@ import {
   COMPANION_BUBBLE_INITIAL_DELAY_MS,
   COMPANION_BUTTON_SIZE_PX,
   COMPANION_DOUBLE_TAP_WINDOW_MS,
+  COMPANION_DRAG_THRESHOLD_PX,
   COMPANION_NAVBAR_HEIGHT_PX,
   COMPANION_TRANSITION_MS,
+  clampCompanionPoint,
+  companionPositionToPoint,
+  computeCompanionDragBounds,
   computeCompanionSafeBounds,
   computeGreetingBubbleDurationMs,
   deriveCompanionMotionPhase,
@@ -18,9 +22,10 @@ import {
   pickGreetingBubbleIntervalMs,
   pickNextWaypoint,
   pickPauseDurationMs,
+  pointToCompanionPosition,
   type CompanionPoint,
 } from '../../core/capture'
-import { triggerHapticIfEnabled, type CompanionMode } from '../../core/settings'
+import { triggerHapticIfEnabled, type CompanionMode, type CompanionPosition } from '../../core/settings'
 
 const DOUBLE_TAP_ANIMATIONS: readonly AnimationClip[] = [
   'dance',
@@ -34,6 +39,8 @@ const DOUBLE_TAP_ANIMATIONS: readonly AnimationClip[] = [
 export interface CompanionCaptureButtonProps {
   characterId: string
   mode: CompanionMode
+  savedPosition?: CompanionPosition | null
+  onSavePosition?: (pos: CompanionPosition | null) => void
   greetingText?: string
   hidden?: boolean
   menuOpen: boolean
@@ -68,6 +75,8 @@ function getViewportSize(): { width: number; height: number } {
 export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   characterId,
   mode,
+  savedPosition = null,
+  onSavePosition,
   greetingText,
   hidden = false,
   menuOpen,
@@ -82,7 +91,19 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   const animatorRef = useRef<AnimatorControls | null>(null)
   const singleTapTimerRef = useRef<number | null>(null)
   const funClipIndexRef = useRef(0)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  const dragStateRef = useRef<{
+    pointerId: number
+    dragging: boolean
+    startX: number
+    startY: number
+    originX: number
+    originY: number
+    currentPt: CompanionPoint
+  } | null>(null)
+  const suppressClickAfterDragRef = useRef(false)
 
+  const [isDraggingUi, setIsDraggingUi] = useState(false)
   const [bubbleVisible, setBubbleVisible] = useState(false)
 
   const [touchFrozen, setTouchFrozen] = useState(false)
@@ -109,9 +130,21 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       ),
     [viewport.width, viewport.height]
   )
+  const dragBounds = useMemo(
+    () =>
+      computeCompanionDragBounds(
+        viewport.width,
+        viewport.height,
+        COMPANION_BUTTON_SIZE_PX,
+        COMPANION_NAVBAR_HEIGHT_PX
+      ),
+    [viewport.width, viewport.height]
+  )
 
   const [position, setPosition] = useState<CompanionPoint>(() =>
-    getRestingCompanionPosition(bounds)
+    savedPosition
+      ? companionPositionToPoint(savedPosition, dragBounds)
+      : getRestingCompanionPosition(bounds)
   )
 
   const character = getCharacter(characterId)
@@ -228,8 +261,13 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     }
   }, [isVisible, mode, svgContent, character.id, pageHidden])
 
-  // Clamp or anchor position cleanly when mode switches or viewport resizes
+  // Anchor to dragged position if set, otherwise default corner / clamped roaming band
   useEffect(() => {
+    if (dragStateRef.current?.dragging) return
+    if (savedPosition) {
+      setPosition(companionPositionToPoint(savedPosition, dragBounds))
+      return
+    }
     const resting = getRestingCompanionPosition(bounds)
     if (motion.effectiveMode !== 'roaming') {
       setPosition(resting)
@@ -239,11 +277,11 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       x: Math.min(bounds.maxX, Math.max(bounds.minX, prev.x)),
       y: Math.min(bounds.maxY, Math.max(bounds.minY, prev.y)),
     }))
-  }, [motion.effectiveMode, bounds])
+  }, [motion.effectiveMode, savedPosition, bounds, dragBounds])
 
-  // Gentle waypoint schedule in opt-in Roaming mode (no teleporting or RAF loops)
+  // Gentle waypoint schedule in opt-in Roaming mode only when not user-pinned by dragging
   useEffect(() => {
-    if (!isVisible || !motion.canScheduleNextMove) {
+    if (!isVisible || !motion.canScheduleNextMove || savedPosition !== null || isDraggingUi) {
       return
     }
 
@@ -255,7 +293,14 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [isVisible, motion.canScheduleNextMove, position.x, position.y, bounds, rng])
+  }, [isVisible, motion.canScheduleNextMove, savedPosition, isDraggingUi, position.x, position.y, bounds, rng])
+
+  const clearDragListeners = useCallback(() => {
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = null
+  }, [])
+
+  useEffect(() => clearDragListeners, [clearDragListeners])
 
   const clearPendingSingleTap = useCallback(() => {
     if (singleTapTimerRef.current !== null) {
@@ -326,6 +371,10 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
 
   const handleTapClick = () => {
     setTouchFrozen(false)
+    if (suppressClickAfterDragRef.current) {
+      suppressClickAfterDragRef.current = false
+      return
+    }
     if (singleTapTimerRef.current !== null) {
       triggerDoubleTapAnimation()
       return
@@ -336,10 +385,78 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     }, COMPANION_DOUBLE_TAP_WINDOW_MS)
   }
 
-  const shouldAnimateTransform = motion.phase === 'roaming' && !prefersReducedMotion
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    setTouchFrozen(true)
+    clearDragListeners()
+
+    const origin = position
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      dragging: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: origin.x,
+      originY: origin.y,
+      currentPt: origin,
+    }
+
+    const onWindowMove = (ev: PointerEvent) => {
+      const d = dragStateRef.current
+      if (!d || ev.pointerId !== d.pointerId) return
+      const dx = ev.clientX - d.startX
+      const dy = ev.clientY - d.startY
+      if (!d.dragging && Math.hypot(dx, dy) >= COMPANION_DRAG_THRESHOLD_PX) {
+        d.dragging = true
+        setIsDraggingUi(true)
+        clearPendingSingleTap()
+        setBubbleVisible(false)
+      }
+      if (d.dragging) {
+        const nextPt = clampCompanionPoint(
+          { x: d.originX + dx, y: d.originY + dy },
+          dragBounds
+        )
+        d.currentPt = nextPt
+        setPosition(nextPt)
+      }
+    }
+
+    const onWindowEnd = (ev: PointerEvent) => {
+      const d = dragStateRef.current
+      if (!d || (ev.type !== 'pointercancel' && ev.pointerId !== d.pointerId)) return
+      clearDragListeners()
+      dragStateRef.current = null
+      setTouchFrozen(false)
+      if (d.dragging) {
+        setIsDraggingUi(false)
+        suppressClickAfterDragRef.current = true
+        window.setTimeout(() => {
+          suppressClickAfterDragRef.current = false
+        }, 60)
+        onSavePosition?.(pointToCompanionPosition(d.currentPt, dragBounds))
+      }
+    }
+
+    window.addEventListener('pointermove', onWindowMove)
+    window.addEventListener('pointerup', onWindowEnd)
+    window.addEventListener('pointercancel', onWindowEnd)
+    dragCleanupRef.current = () => {
+      window.removeEventListener('pointermove', onWindowMove)
+      window.removeEventListener('pointerup', onWindowEnd)
+      window.removeEventListener('pointercancel', onWindowEnd)
+    }
+  }
+
+  const shouldAnimateTransform =
+    !isDraggingUi &&
+    savedPosition === null &&
+    motion.phase === 'roaming' &&
+    !prefersReducedMotion
   const stageBg = `color-mix(in srgb, ${character.stageTheme.bgColor} 28%, var(--color-surface))`
   const stageBorder = `color-mix(in srgb, ${character.stageTheme.borderColor} 65%, var(--color-line))`
   const alignBubbleLeft = position.x < viewport.width / 2
+  const placeBubbleBelow = position.y < 140
 
   return (
     <div
@@ -361,7 +478,9 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
           aria-live="polite"
           data-testid="companion-greeting-bubble"
           onClick={() => setBubbleVisible(false)}
-          className={`pointer-events-auto absolute bottom-[calc(100%+10px)] ${
+          className={`pointer-events-auto absolute ${
+            placeBubbleBelow ? 'top-[calc(100%+10px)]' : 'bottom-[calc(100%+10px)]'
+          } ${
             alignBubbleLeft ? 'left-0' : 'right-0'
           } w-max max-w-[230px] rounded-[var(--radius-m)] border-2 border-[var(--color-accent)]/60 bg-[var(--color-surface)] px-3 py-2 shadow-lg cursor-pointer`}
         >
@@ -370,9 +489,13 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
           </p>
           <span
             aria-hidden="true"
-            className={`absolute -bottom-1.5 ${
+            className={`absolute ${
+              placeBubbleBelow
+                ? '-top-1.5 border-l-2 border-t-2'
+                : '-bottom-1.5 border-r-2 border-b-2'
+            } ${
               alignBubbleLeft ? 'left-5' : 'right-5'
-            } h-2.5 w-2.5 rotate-45 border-r-2 border-b-2 border-[var(--color-accent)]/60 bg-[var(--color-surface)]`}
+            } h-2.5 w-2.5 rotate-45 border-[var(--color-accent)]/60 bg-[var(--color-surface)]`}
           />
         </div>
       )}
@@ -387,13 +510,12 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
         aria-label="Quick capture"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        onPointerDown={() => setTouchFrozen(true)}
-        onPointerUp={() => setTouchFrozen(false)}
-        onPointerCancel={() => setTouchFrozen(false)}
+        onPointerDown={handlePointerDown}
         onFocus={() => setFocusFrozen(true)}
         onBlur={() => setFocusFrozen(false)}
         onClick={handleTapClick}
         style={{
+          touchAction: 'none',
           width: `${COMPANION_BUTTON_SIZE_PX}px`,
           height: `${COMPANION_BUTTON_SIZE_PX}px`,
           ...(motion.effectiveMode === 'plain'
@@ -403,7 +525,9 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
                 borderColor: stageBorder,
               }),
         }}
-        className={`pointer-events-auto relative rounded-full border-2 shadow-lg flex items-center justify-center select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] overflow-visible ${
+        className={`pointer-events-auto relative rounded-full border-2 shadow-lg flex items-center justify-center select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] overflow-visible ${
+          isDraggingUi ? 'cursor-grabbing scale-105' : 'cursor-grab'
+        } ${
           motion.effectiveMode === 'plain'
             ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
             : 'text-[var(--color-ink)] hover:border-[var(--color-accent)]'

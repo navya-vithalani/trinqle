@@ -12,6 +12,7 @@ import {
   COMPANION_MAX_PAUSE_MS,
   COMPANION_MIN_PAUSE_MS,
   COMPANION_NAVBAR_HEIGHT_PX,
+  computeCompanionDragBounds,
   computeCompanionSafeBounds,
   computeGreetingBubbleDurationMs,
   deriveCompanionMotionPhase,
@@ -295,6 +296,77 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
       expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).not.toBeNull()
     } finally {
       vi.useRealTimers()
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('can be dragged anywhere inside screen drag bounds and stays pinned at saved position', async () => {
+    const dragBounds = computeCompanionDragBounds(390, 844)
+    expect(dragBounds.minY).toBe(64)
+    expect(dragBounds.maxY).toBeGreaterThan(600)
+
+    const onSavePosition = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <CompanionCaptureButton
+            characterId="white-cat"
+            mode="resting"
+            menuOpen={false}
+            savedPosition={null}
+            onSavePosition={onSavePosition}
+            onOpenMenu={vi.fn()}
+          />
+        )
+      })
+      await flushUi()
+
+      const btn = container.querySelector('button[aria-label="Quick capture"]') as HTMLButtonElement
+      const wrap = btn.parentElement as HTMLDivElement
+      const initialTransform = wrap.style.transform
+
+      await act(async () => {
+        btn.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: 'mouse',
+            button: 0,
+            clientX: 330,
+            clientY: 730,
+          })
+        )
+        window.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: 1,
+            pointerType: 'mouse',
+            clientX: 130,
+            clientY: 230,
+          })
+        )
+        window.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerId: 1,
+            pointerType: 'mouse',
+            clientX: 130,
+            clientY: 230,
+          })
+        )
+      })
+      await flushUi()
+
+      expect(wrap.style.transform).not.toBe(initialTransform)
+      expect(onSavePosition).toHaveBeenCalledTimes(1)
+      const saved = onSavePosition.mock.calls[0][0]
+      expect(saved.xRatio).toBeLessThan(0.5)
+      expect(saved.yRatio).toBeLessThan(0.5)
+    } finally {
       act(() => {
         root.unmount()
       })

@@ -872,6 +872,10 @@ export const App: React.FC = () => {
         <CompanionCaptureButton
           characterId={appSettings.characterId}
           mode={appSettings.companionMode}
+          savedPosition={appSettings.companionPosition}
+          onSavePosition={(pos) => {
+            void saveAppSetting('companionPosition', pos)
+          }}
           greetingText={companionGreetingText}
           buttonRef={companionBtnRef}
           menuOpen={quickCaptureOpen}

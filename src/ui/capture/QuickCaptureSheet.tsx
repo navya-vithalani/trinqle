@@ -3,10 +3,7 @@ import { Camera, Copy, FileText, Mic, Square, Trash2, X } from 'lucide-react'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startDeviceSpeechListening,
-  startVoiceRecording,
-  transcribeWithDeviceVoice,
   type DeviceSpeechSession,
-  type RecorderSession,
 } from '../../core/voice'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -34,13 +31,11 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   returnFocusToRef,
 }) => {
   const [voiceMode] = useSetting('voiceMode')
-  const [localProvider] = useSetting('voiceLocalProvider')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
   const [textDraft, setTextDraft] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const voiceSessionRef = useRef<RecorderSession | null>(null)
   const deviceSpeechRef = useRef<DeviceSpeechSession | null>(null)
   const firstMenuItemRef = useRef<HTMLButtonElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -48,8 +43,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   const cleanupMedia = useCallback(() => {
     deviceSpeechRef.current?.cancel()
     deviceSpeechRef.current = null
-    voiceSessionRef.current?.cancel()
-    voiceSessionRef.current = null
   }, [])
 
   useBackLayer(isOpen && !cameraOpen, () => {
@@ -95,20 +88,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     setFlow({ kind: 'menu' })
   }
 
-  const finishVoice = async (blob: Blob) => {
-    setFlow({ kind: 'voice_transcribing' })
-    const res = await transcribeWithDeviceVoice(blob)
-    if (res.ok) {
-      setFlow({ kind: 'voice_result', text: res.text, engine: res.engine })
-    } else if (res.reason === 'voice_off') {
-      if (onOpenVoiceSettings) onOpenVoiceSettings()
-      else window.dispatchEvent(new CustomEvent('trinqle:open-voice-settings'))
-      onClose()
-    } else {
-      setFlow({ kind: 'error', message: res.message })
-    }
-  }
-
   const startDeviceSpeechQuickCapture = async () => {
     const session = startDeviceSpeechListening({ preferOffline: true })
     deviceSpeechRef.current = session
@@ -135,58 +114,21 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       onClose()
       return
     }
-    if (voiceMode === 'offline' && localProvider === 'device') {
-      await startDeviceSpeechQuickCapture()
-      return
-    }
-    try {
-      const session = await startVoiceRecording({
-        onMaxLimitReached: (rec) => {
-          voiceSessionRef.current = null
-          void finishVoice(rec.blob)
-        },
-        onError: (err) => {
-          voiceSessionRef.current = null
-          setFlow({ kind: 'error', message: err.message })
-        },
-      })
-      voiceSessionRef.current = session
-      setFlow({ kind: 'voice_recording' })
-    } catch (err: unknown) {
-      setFlow({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to start voice recording.',
-      })
-    }
+    await startDeviceSpeechQuickCapture()
   }
 
   const handleStopVoice = async () => {
     const activeDevice = deviceSpeechRef.current
-    if (activeDevice) {
-      deviceSpeechRef.current = null
-      setFlow({ kind: 'voice_transcribing' })
-      try {
-        const text = await activeDevice.stop()
-        setFlow({ kind: 'voice_result', text, engine: 'device' })
-      } catch (err: unknown) {
-        setFlow({
-          kind: 'error',
-          message: err instanceof Error ? err.message : 'Device speech failed.',
-        })
-      }
-      return
-    }
-
-    const active = voiceSessionRef.current
-    if (!active) return
-    voiceSessionRef.current = null
+    if (!activeDevice) return
+    deviceSpeechRef.current = null
+    setFlow({ kind: 'voice_transcribing' })
     try {
-      const rec = await active.stop()
-      await finishVoice(rec.blob)
+      const text = await activeDevice.stop()
+      setFlow({ kind: 'voice_result', text, engine: 'device' })
     } catch (err: unknown) {
       setFlow({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Recording failed.',
+        message: err instanceof Error ? err.message : 'Device speech failed.',
       })
     }
   }

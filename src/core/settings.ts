@@ -5,7 +5,7 @@ import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
 import { DEFAULT_WINDOW } from './logicalDay'
 import { triggerNativeOrWebHaptic, type HapticFeedbackKind } from './native/haptics'
-import type { VoiceCloudProvider, VoiceLocalProvider, VoiceMode } from './voice/types'
+import type { VoiceMode } from './voice/types'
 import {
   DEFAULT_GREETING_SETTINGS,
   sanitizeGreetingSettings,
@@ -18,6 +18,11 @@ export type HeatmapMarkerMode = 'face' | 'sticker' | 'swatch'
 export type CalendarLayerMode = 'completion' | 'rating' | 'cycle' | 'custom'
 export type BackupSchedulePreset = 'daily' | 'weekly' | 'monthly' | 'off'
 export type CompanionMode = 'roaming' | 'resting' | 'plain'
+
+export interface CompanionPosition {
+  xRatio: number
+  yRatio: number
+}
 
 export interface DayIdentifierToggles {
   sticker: boolean
@@ -64,14 +69,10 @@ export interface AppSettings {
   lastBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
-  // Voice dictation, companion capture & greeting settings (v2.2; API keys are strictly device-local)
+  // Voice dictation, companion capture & greeting settings (v2.2)
   voiceMode: VoiceMode
-  voiceOnlineEnabled: boolean
-  voiceCloudProvider: VoiceCloudProvider
-  voiceLocalProvider: VoiceLocalProvider
-  voiceDeepgramApiKey: string | null
-  voiceGroqApiKey: string | null
   companionMode: CompanionMode
+  companionPosition: CompanionPosition | null
   widgetEnabled: boolean
   greetingSettings: GreetingSettings
   // Device-local PIN & lock keys (Feature 21; never exported in backups)
@@ -129,12 +130,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   onboardingDone: false,
   firstNightPromptShown: false,
   voiceMode: 'off',
-  voiceOnlineEnabled: false,
-  voiceCloudProvider: 'deepgram',
-  voiceLocalProvider: 'device',
-  voiceDeepgramApiKey: null,
-  voiceGroqApiKey: null,
   companionMode: 'resting',
+  companionPosition: null,
   widgetEnabled: true,
   greetingSettings: {
     ...DEFAULT_GREETING_SETTINGS,
@@ -184,12 +181,8 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   onboardingDone: 'onboardingDone',
   firstNightPromptShown: 'firstNightPromptShown',
   voiceMode: 'voiceMode',
-  voiceOnlineEnabled: 'voiceOnlineEnabled',
-  voiceCloudProvider: 'voiceCloudProvider',
-  voiceLocalProvider: 'voiceLocalProvider',
-  voiceDeepgramApiKey: 'voiceDeepgramApiKey',
-  voiceGroqApiKey: 'voiceGroqApiKey',
   companionMode: 'companionMode',
+  companionPosition: 'companionPosition',
   widgetEnabled: 'widgetEnabled',
   greetingSettings: 'greetingSettings',
   pinHash: 'pinHash',
@@ -219,8 +212,6 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'native_auto_backup_last_date',
   'native_auto_backup_last_file',
   'native_auto_backup_error',
-  'voiceDeepgramApiKey',
-  'voiceGroqApiKey',
 ])
 
 const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|apikey|^pin[_A-Z])/i
@@ -609,19 +600,30 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
 
   const rawVoiceMode = map.get('voiceMode')
   const voiceMode: VoiceMode =
-    rawVoiceMode === 'offline' || rawVoiceMode === 'online_first' ? rawVoiceMode : 'off'
-  const rawCloudProvider = map.get('voiceCloudProvider')
-  const voiceCloudProvider: VoiceCloudProvider =
-    rawCloudProvider === 'groq' ? 'groq' : 'deepgram'
-  const rawLocalProvider = map.get('voiceLocalProvider')
-  const voiceLocalProvider: VoiceLocalProvider =
-    rawLocalProvider === 'whisper' ? 'whisper' : 'device'
-  const rawDeepgramKey = asNullableString(map.get('voiceDeepgramApiKey'), null)
-  const rawGroqKey = asNullableString(map.get('voiceGroqApiKey'), null)
+    rawVoiceMode === 'on' || rawVoiceMode === 'offline' || rawVoiceMode === 'online_first'
+      ? 'on'
+      : 'off'
 
   const rawCompanionMode = map.get('companionMode')
   const companionMode: CompanionMode =
     rawCompanionMode === 'roaming' || rawCompanionMode === 'plain' ? rawCompanionMode : 'resting'
+
+  const rawCompanionPos = map.get('companionPosition')
+  let companionPosition: CompanionPosition | null = null
+  if (rawCompanionPos && typeof rawCompanionPos === 'object') {
+    const posObj = rawCompanionPos as Partial<CompanionPosition>
+    if (
+      typeof posObj.xRatio === 'number' &&
+      Number.isFinite(posObj.xRatio) &&
+      typeof posObj.yRatio === 'number' &&
+      Number.isFinite(posObj.yRatio)
+    ) {
+      companionPosition = {
+        xRatio: Math.min(1, Math.max(0, posObj.xRatio)),
+        yRatio: Math.min(1, Math.max(0, posObj.yRatio)),
+      }
+    }
+  }
 
   const greetingSettings = sanitizeGreetingSettings(map.get('greetingSettings'))
 
@@ -671,15 +673,8 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       DEFAULT_APP_SETTINGS.firstNightPromptShown
     ),
     voiceMode,
-    voiceOnlineEnabled: asBoolean(
-      map.get('voiceOnlineEnabled'),
-      DEFAULT_APP_SETTINGS.voiceOnlineEnabled
-    ),
-    voiceCloudProvider,
-    voiceLocalProvider,
-    voiceDeepgramApiKey: rawDeepgramKey && rawDeepgramKey.trim() ? rawDeepgramKey.trim() : null,
-    voiceGroqApiKey: rawGroqKey && rawGroqKey.trim() ? rawGroqKey.trim() : null,
     companionMode,
+    companionPosition,
     widgetEnabled: asBoolean(map.get('widgetEnabled'), DEFAULT_APP_SETTINGS.widgetEnabled),
     greetingSettings,
     pinHash: asNullableString(map.get('pinHash'), null),

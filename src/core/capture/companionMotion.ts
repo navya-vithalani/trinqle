@@ -7,6 +7,7 @@ export const COMPANION_MIN_PAUSE_MS = 4_000
 export const COMPANION_MAX_PAUSE_MS = 10_000
 export const COMPANION_TRANSITION_MS = 5_500
 export const COMPANION_DOUBLE_TAP_WINDOW_MS = 250
+export const COMPANION_DRAG_THRESHOLD_PX = 8
 export const COMPANION_BUBBLE_INITIAL_DELAY_MS = 1_200
 export const COMPANION_BUBBLE_MIN_INTERVAL_MS = 10_000
 export const COMPANION_BUBBLE_MAX_INTERVAL_MS = 15_000
@@ -118,6 +119,71 @@ export function getRestingCompanionPosition(bounds: CompanionSafeBounds): Compan
   return {
     x: bounds.maxX,
     y: bounds.maxY,
+  }
+}
+
+/**
+ * Full-screen draggable bounds inside the mobile shell (between top header clearance
+ * and bottom navigation bar) so the user can place the button anywhere on screen.
+ */
+export function computeCompanionDragBounds(
+  viewportWidth: number,
+  viewportHeight: number,
+  buttonSize = COMPANION_BUTTON_SIZE_PX,
+  navBarHeight = COMPANION_NAVBAR_HEIGHT_PX,
+  bottomInset = 0
+): CompanionSafeBounds {
+  const safeWidth = Math.max(buttonSize + 24, viewportWidth)
+  const safeHeight = Math.max(navBarHeight + buttonSize + 80, viewportHeight)
+  const shellWidth = Math.min(safeWidth, COMPANION_SHELL_MAX_WIDTH_PX)
+  const shellLeft = (safeWidth - shellWidth) / 2
+  const edgePad = 12
+
+  const minX = Math.round(shellLeft + edgePad)
+  const maxX = Math.max(minX, Math.round(shellLeft + shellWidth - buttonSize - edgePad))
+
+  const minY = 64
+  const clearBottomGap = 12
+  const maxY = Math.max(
+    minY,
+    Math.round(safeHeight - navBarHeight - bottomInset - clearBottomGap - buttonSize)
+  )
+
+  return { minX, maxX, minY, maxY }
+}
+
+export function clampCompanionPoint(
+  point: CompanionPoint,
+  bounds: CompanionSafeBounds
+): CompanionPoint {
+  return {
+    x: Math.round(Math.min(bounds.maxX, Math.max(bounds.minX, point.x))),
+    y: Math.round(Math.min(bounds.maxY, Math.max(bounds.minY, point.y))),
+  }
+}
+
+export function pointToCompanionPosition(
+  point: CompanionPoint,
+  bounds: CompanionSafeBounds
+): { xRatio: number; yRatio: number } {
+  const clamped = clampCompanionPoint(point, bounds)
+  const spanX = Math.max(1, bounds.maxX - bounds.minX)
+  const spanY = Math.max(1, bounds.maxY - bounds.minY)
+  return {
+    xRatio: Math.min(1, Math.max(0, (clamped.x - bounds.minX) / spanX)),
+    yRatio: Math.min(1, Math.max(0, (clamped.y - bounds.minY) / spanY)),
+  }
+}
+
+export function companionPositionToPoint(
+  pos: { xRatio: number; yRatio: number },
+  bounds: CompanionSafeBounds
+): CompanionPoint {
+  const rx = Math.min(1, Math.max(0, pos.xRatio))
+  const ry = Math.min(1, Math.max(0, pos.yRatio))
+  return {
+    x: Math.round(bounds.minX + rx * (bounds.maxX - bounds.minX)),
+    y: Math.round(bounds.minY + ry * (bounds.maxY - bounds.minY)),
   }
 }
 

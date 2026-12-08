@@ -1,30 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Mic, Square, X, RotateCcw, Download, ArrowLeftRight } from 'lucide-react'
+import { Mic, RotateCcw, Settings, Square, X } from 'lucide-react'
 import {
-  MicPermissionError,
-  downloadOfflineModel,
   insertTranscriptIntoText,
   startDeviceSpeechListening,
-  startVoiceRecording,
-  transcribeWithDeviceVoice,
   type DeviceSpeechSession,
-  type OfflineModelProgress,
-  type RecorderSession,
   type StartDeviceSpeechOptions,
-  type StartRecordingOptions,
-  type TranscribeVoiceOptions,
-  type VoiceEngineId,
-  type VoiceLocalProvider,
   type VoiceMode,
-  type VoiceRecordingResult,
-  type VoiceTranscriptionOutcome,
 } from '../../core/voice'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useSetting } from '../hooks/useSetting'
 
 export type DictationUiState =
   | 'idle'
-  | 'asking'
   | 'recording'
   | 'transcribing'
   | 'done'
@@ -38,16 +25,8 @@ export interface DictationButtonProps {
   disabled?: boolean
   onInsertText: (nextValue: string) => void
   onOpenVoiceSettings?: () => void
-  // Optional overrides for deterministic unit/component testing
   voiceModeOverride?: VoiceMode
-  localProviderOverride?: VoiceLocalProvider
-  startRecorderImpl?: (opts: StartRecordingOptions) => Promise<RecorderSession>
   startDeviceSpeechImpl?: (opts: StartDeviceSpeechOptions) => DeviceSpeechSession
-  transcribeImpl?: (
-    blob: Blob,
-    opts?: TranscribeVoiceOptions
-  ) => Promise<VoiceTranscriptionOutcome>
-  downloadModelImpl?: (onProgress?: (p: OfflineModelProgress) => void) => Promise<void>
 }
 
 function openVoiceCaptureSettings(): void {
@@ -77,61 +56,39 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
   onInsertText,
   onOpenVoiceSettings,
   voiceModeOverride,
-  localProviderOverride,
-  startRecorderImpl = startVoiceRecording,
   startDeviceSpeechImpl = startDeviceSpeechListening,
-  transcribeImpl = transcribeWithDeviceVoice,
-  downloadModelImpl = downloadOfflineModel,
 }) => {
   const [storedVoiceMode] = useSetting('voiceMode')
-  const [onlineEnabled] = useSetting('voiceOnlineEnabled')
-  const [cloudProvider] = useSetting('voiceCloudProvider')
-  const [localProvider] = useSetting('voiceLocalProvider')
-  const [deepgramApiKey] = useSetting('voiceDeepgramApiKey')
-  const [groqApiKey] = useSetting('voiceGroqApiKey')
   const effectiveMode = voiceModeOverride ?? storedVoiceMode
-  const effectiveLocalProvider = localProviderOverride ?? localProvider
 
   const [uiState, setUiState] = useState<DictationUiState>('idle')
   const [elapsedMs, setElapsedMs] = useState(0)
-  const [nearLimitWarn, setNearLimitWarn] = useState(false)
-  const [activeEngineLabel, setActiveEngineLabel] = useState('speech')
   const [problemMessage, setProblemMessage] = useState('')
-  const [canOfferDownload, setCanOfferDownload] = useState(false)
-  const [canSwitchEngine, setCanSwitchEngine] = useState(false)
-  const [canSpeakDeviceOffline, setCanSpeakDeviceOffline] = useState(false)
   const [livePartialPreview, setLivePartialPreview] = useState('')
-  const [isDownloadingModel, setIsDownloadingModel] = useState(false)
-  const [downloadPct, setDownloadPct] = useState(0)
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
-  const [lastEngineTried, setLastEngineTried] = useState<VoiceEngineId | undefined>(undefined)
 
-  const sessionRef = useRef<RecorderSession | null>(null)
   const deviceSpeechRef = useRef<DeviceSpeechSession | null>(null)
-  const deviceTickTimerRef = useRef<number | null>(null)
-  const audioBlobRef = useRef<Blob | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const tickTimerRef = useRef<number | null>(null)
   const selectionRef = useRef<{ start: number | null; end: number | null }>({
     start: null,
     end: null,
   })
   const mountedRef = useRef(true)
 
+  const clearTickTimer = () => {
+    if (tickTimerRef.current !== null) {
+      window.clearInterval(tickTimerRef.current)
+      tickTimerRef.current = null
+    }
+  }
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      if (deviceTickTimerRef.current !== null) {
-        window.clearInterval(deviceTickTimerRef.current)
-        deviceTickTimerRef.current = null
-      }
+      clearTickTimer()
       deviceSpeechRef.current?.cancel()
       deviceSpeechRef.current = null
-      sessionRef.current?.cancel()
-      sessionRef.current = null
-      abortRef.current?.abort()
-      abortRef.current = null
-      audioBlobRef.current = null
     }
   }, [])
 
@@ -152,13 +109,9 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
     setLiveAnnouncement(msg)
   }
 
-  const clearAudioAndReset = () => {
-    audioBlobRef.current = null
+  const resetUi = () => {
     setProblemMessage('')
     setLivePartialPreview('')
-    setCanOfferDownload(false)
-    setCanSwitchEngine(false)
-    setCanSpeakDeviceOffline(false)
     setUiState('idle')
   }
 
@@ -171,7 +124,6 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
       selectionEnd: selectionRef.current.end,
       maxLength,
     })
-    audioBlobRef.current = null
     setLivePartialPreview('')
     onInsertText(inserted.nextValue)
     if (targetRef?.current && typeof requestAnimationFrame === 'function') {
@@ -193,98 +145,24 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
     }, 1200)
   }
 
-  const runTranscription = async (blob: Blob, forceEngine?: VoiceEngineId) => {
-    if (!mountedRef.current) return
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-
-    const activeCloudKey = cloudProvider === 'deepgram' ? deepgramApiKey : groqApiKey
-    const engineForLabel: VoiceEngineId =
-      forceEngine ??
-      (effectiveMode === 'online_first' && onlineEnabled && Boolean(activeCloudKey)
-        ? cloudProvider
-        : 'local')
-
-    const engineLabel =
-      engineForLabel === 'deepgram'
-        ? 'Deepgram Nova-3'
-        : engineForLabel === 'groq'
-          ? 'Groq'
-          : 'offline Whisper'
-
-    setActiveEngineLabel(engineLabel)
-    setUiState('transcribing')
-    setProblemMessage('')
-    announce(`Transcribing with ${engineLabel}`)
-
-    try {
-      const outcome = await transcribeImpl(blob, {
-        signal: controller.signal,
-        forceEngine,
-      })
-      if (!mountedRef.current || controller.signal.aborted) return
-
-      if (outcome.ok) {
-        commitTranscript(outcome.text)
-        return
-      }
-
-      if (outcome.reason === 'voice_off') {
-        audioBlobRef.current = null
-        setUiState('idle')
-        if (onOpenVoiceSettings) onOpenVoiceSettings()
-        else openVoiceCaptureSettings()
-        return
-      }
-
-      if (outcome.reason === 'cancelled') {
-        clearAudioAndReset()
-        return
-      }
-
-      if (outcome.reason === 'empty_audio') {
-        audioBlobRef.current = null
-      }
-
-      setLastEngineTried(outcome.lastEngineTried)
-      setProblemMessage(outcome.message)
-      setCanOfferDownload(Boolean(outcome.canOfferDownload))
-      setCanSwitchEngine(Boolean(outcome.canSwitchEngine) || Boolean(audioBlobRef.current))
-      setCanSpeakDeviceOffline(Boolean(outcome.canUseDeviceSpeech))
-      setUiState('problem')
-      announce(outcome.message)
-    } catch (err: unknown) {
-      if (!mountedRef.current) return
-      const msg = err instanceof Error && err.message ? err.message : 'Transcription failed.'
-      setProblemMessage(msg)
-      setCanOfferDownload(false)
-      setCanSpeakDeviceOffline(false)
-      setCanSwitchEngine(Boolean(audioBlobRef.current))
-      setUiState('problem')
-      announce(msg)
-    }
-  }
-
-  const beginDeviceSpeechListening = async () => {
+  const beginRecording = async () => {
     if (disabled) return
+    if (effectiveMode === 'off') {
+      if (onOpenVoiceSettings) onOpenVoiceSettings()
+      else openVoiceCaptureSettings()
+      return
+    }
+
     captureSelection()
-    audioBlobRef.current = null
     setProblemMessage('')
     setLivePartialPreview('')
-    setCanOfferDownload(false)
-    setCanSwitchEngine(false)
-    setCanSpeakDeviceOffline(false)
     setElapsedMs(0)
-    setNearLimitWarn(false)
     setUiState('recording')
     announce('Listening with device speech')
 
     const startedAt = Date.now()
-    if (deviceTickTimerRef.current !== null) {
-      window.clearInterval(deviceTickTimerRef.current)
-    }
-    deviceTickTimerRef.current = window.setInterval(() => {
+    clearTickTimer()
+    tickTimerRef.current = window.setInterval(() => {
       if (mountedRef.current) {
         setElapsedMs(Date.now() - startedAt)
       }
@@ -302,10 +180,41 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
       const text = await session.promise
       if (!mountedRef.current || deviceSpeechRef.current !== session) return
       deviceSpeechRef.current = null
-      if (deviceTickTimerRef.current !== null) {
-        window.clearInterval(deviceTickTimerRef.current)
-        deviceTickTimerRef.current = null
+      clearTickTimer()
+      if (!text.trim()) {
+        setProblemMessage('No speech detected. Try speaking closer to the mic.')
+        setUiState('problem')
+        announce('No speech detected')
+        return
       }
+      commitTranscript(text)
+    } catch (err: unknown) {
+      if (!mountedRef.current) return
+      const wasActive = deviceSpeechRef.current === session
+      deviceSpeechRef.current = null
+      clearTickTimer()
+      if (!wasActive) return
+      const msg = err instanceof Error && err.message ? err.message : 'Device speech failed.'
+      if (msg.toLowerCase().includes('cancel')) {
+        resetUi()
+        return
+      }
+      setProblemMessage(msg)
+      setUiState('problem')
+      announce(msg)
+    }
+  }
+
+  const handleStopRecording = async () => {
+    const active = deviceSpeechRef.current
+    if (!active) return
+    deviceSpeechRef.current = null
+    clearTickTimer()
+    setUiState('transcribing')
+    announce('Finishing transcription')
+    try {
+      const text = await active.stop()
+      if (!mountedRef.current) return
       if (!text.trim()) {
         setProblemMessage('No speech detected. Try speaking closer to the mic.')
         setUiState('problem')
@@ -314,200 +223,18 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
       commitTranscript(text)
     } catch (err: unknown) {
       if (!mountedRef.current) return
-      const wasActive = deviceSpeechRef.current === session
-      deviceSpeechRef.current = null
-      if (deviceTickTimerRef.current !== null) {
-        window.clearInterval(deviceTickTimerRef.current)
-        deviceTickTimerRef.current = null
-      }
-      if (!wasActive) return
-      const msg = err instanceof Error && err.message ? err.message : 'Device speech failed.'
-      if (msg.toLowerCase().includes('cancel')) {
-        clearAudioAndReset()
-        return
-      }
-      setProblemMessage(msg)
-      setCanSwitchEngine(true)
-      setUiState('problem')
-      announce(msg)
-    }
-  }
-
-  const beginRecording = async () => {
-    if (disabled) return
-    if (effectiveMode === 'off') {
-      if (onOpenVoiceSettings) onOpenVoiceSettings()
-      else openVoiceCaptureSettings()
-      return
-    }
-
-    if (effectiveMode === 'offline' && effectiveLocalProvider === 'device') {
-      await beginDeviceSpeechListening()
-      return
-    }
-
-    captureSelection()
-    audioBlobRef.current = null
-    setProblemMessage('')
-    setLivePartialPreview('')
-    setCanOfferDownload(false)
-    setCanSwitchEngine(false)
-    setCanSpeakDeviceOffline(false)
-    setElapsedMs(0)
-    setNearLimitWarn(false)
-    setUiState('asking')
-    announce('Asking for microphone permission')
-
-    try {
-      const session = await startRecorderImpl({
-        onTick: (ms) => {
-          if (mountedRef.current) setElapsedMs(ms)
-        },
-        onWarning: () => {
-          if (mountedRef.current) {
-            setNearLimitWarn(true)
-            announce('Recording limit in 30 seconds')
-          }
-        },
-        onMaxLimitReached: (result: VoiceRecordingResult) => {
-          if (!mountedRef.current) return
-          sessionRef.current = null
-          audioBlobRef.current = result.blob
-          void runTranscription(result.blob)
-        },
-        onError: (err) => {
-          if (!mountedRef.current) return
-          sessionRef.current = null
-          setProblemMessage(err.message)
-          setUiState('problem')
-          announce(err.message)
-        },
-      })
-      if (!mountedRef.current) {
-        session.cancel()
-        return
-      }
-      sessionRef.current = session
-      setUiState('recording')
-      announce('Recording started')
-    } catch (err: unknown) {
-      if (!mountedRef.current) return
-      const msg =
-        err instanceof MicPermissionError
-          ? err.message
-          : err instanceof Error && err.message
-            ? err.message
-            : 'Unable to start recording.'
-      setProblemMessage(msg)
-      setCanOfferDownload(false)
-      setCanSwitchEngine(false)
-      setUiState('problem')
-      announce(msg)
-    }
-  }
-
-  const handleStopRecording = async () => {
-    const activeDeviceSpeech = deviceSpeechRef.current
-    if (activeDeviceSpeech) {
-      deviceSpeechRef.current = null
-      if (deviceTickTimerRef.current !== null) {
-        window.clearInterval(deviceTickTimerRef.current)
-        deviceTickTimerRef.current = null
-      }
-      setActiveEngineLabel('device speech')
-      setUiState('transcribing')
-      try {
-        const text = await activeDeviceSpeech.stop()
-        if (!mountedRef.current) return
-        if (!text.trim()) {
-          setProblemMessage('No speech detected. Try speaking closer to the mic.')
-          setUiState('problem')
-          return
-        }
-        commitTranscript(text)
-      } catch (err: unknown) {
-        if (!mountedRef.current) return
-        const msg = err instanceof Error && err.message ? err.message : 'Device speech stopped.'
-        setProblemMessage(msg)
-        setUiState('problem')
-      }
-      return
-    }
-
-    const active = sessionRef.current
-    if (!active) return
-    sessionRef.current = null
-    try {
-      const result = await active.stop()
-      if (!mountedRef.current) return
-      audioBlobRef.current = result.blob
-      await runTranscription(result.blob)
-    } catch (err: unknown) {
-      if (!mountedRef.current) return
-      const msg = err instanceof Error && err.message ? err.message : 'Recording stopped.'
+      const msg = err instanceof Error && err.message ? err.message : 'Device speech stopped.'
       setProblemMessage(msg)
       setUiState('problem')
-      announce(msg)
     }
   }
 
   const handleCancelRecording = () => {
-    if (deviceTickTimerRef.current !== null) {
-      window.clearInterval(deviceTickTimerRef.current)
-      deviceTickTimerRef.current = null
-    }
+    clearTickTimer()
     deviceSpeechRef.current?.cancel()
     deviceSpeechRef.current = null
-    sessionRef.current?.cancel()
-    sessionRef.current = null
-    abortRef.current?.abort()
-    clearAudioAndReset()
+    resetUi()
     announce('Recording cancelled')
-  }
-
-  const handleDownloadOfflineModel = async () => {
-    if (isDownloadingModel) return
-    setIsDownloadingModel(true)
-    setDownloadPct(0)
-    announce('Downloading offline speech model')
-    try {
-      await downloadModelImpl((p) => {
-        if (mountedRef.current) setDownloadPct(p.progressPct)
-      })
-      if (!mountedRef.current) return
-      setIsDownloadingModel(false)
-      setCanOfferDownload(false)
-      if (audioBlobRef.current) {
-        await runTranscription(audioBlobRef.current, 'local')
-      } else {
-        setUiState('idle')
-      }
-    } catch (err: unknown) {
-      if (!mountedRef.current) return
-      setIsDownloadingModel(false)
-      setProblemMessage(
-        err instanceof Error && err.message ? err.message : 'Model download failed.'
-      )
-    }
-  }
-
-  const handleTryAgain = () => {
-    if (audioBlobRef.current) {
-      void runTranscription(audioBlobRef.current)
-    } else {
-      void beginRecording()
-    }
-  }
-
-  const handleSwitchEngine = () => {
-    if (!audioBlobRef.current) {
-      if (onOpenVoiceSettings) onOpenVoiceSettings()
-      else openVoiceCaptureSettings()
-      return
-    }
-    const nextEngine: VoiceEngineId =
-      lastEngineTried === 'deepgram' || lastEngineTried === 'groq' ? 'local' : cloudProvider
-    void runTranscription(audioBlobRef.current, nextEngine)
   }
 
   const reduceMotion = prefersReducedMotion()
@@ -538,12 +265,6 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
         </div>
       )}
 
-      {uiState === 'asking' && (
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
-          Asking for mic...
-        </span>
-      )}
-
       {uiState === 'recording' && (
         <div className="inline-flex flex-col items-end gap-1">
           <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/40">
@@ -556,11 +277,6 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
             <span className="text-[10px] font-bold text-[var(--color-ink)] tabular-nums">
               {formatElapsedMmSs(elapsedMs)}
             </span>
-            {nearLimitWarn && (
-              <span className="text-[10px] font-semibold text-[var(--color-warn)]">
-                5m cap soon
-              </span>
-            )}
             <button
               type="button"
               onClick={() => void handleStopRecording()}
@@ -589,7 +305,7 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
       {uiState === 'transcribing' && (
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
           <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-            Transcribing ({activeEngineLabel})...
+            Finishing speech...
           </span>
         </div>
       )}
@@ -603,58 +319,32 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
             {problemMessage}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
-            {canSpeakDeviceOffline && (
-              <button
-                type="button"
-                onClick={() => void beginDeviceSpeechListening()}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[10px] font-bold"
-              >
-                <Mic size={10} />
-                <span>Speak offline</span>
-              </button>
-            )}
-            {canOfferDownload && (
-              <button
-                type="button"
-                disabled={isDownloadingModel}
-                onClick={() => void handleDownloadOfflineModel()}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[10px] font-bold disabled:opacity-50"
-              >
-                <Download size={10} />
-                <span>
-                  {isDownloadingModel
-                    ? `Downloading ${downloadPct}%`
-                    : 'Download offline model'}
-                </span>
-              </button>
-            )}
             <button
               type="button"
-              onClick={handleTryAgain}
+              onClick={() => void beginRecording()}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[10px] font-bold text-[var(--color-ink)]"
             >
               <RotateCcw size={10} />
               <span>Try again</span>
             </button>
-            {canSwitchEngine && (
-              <button
-                type="button"
-                onClick={handleSwitchEngine}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[10px] font-bold text-[var(--color-ink)]"
-              >
-                <ArrowLeftRight size={10} />
-                <span>Use another engine</span>
-              </button>
-            )}
-            {audioBlobRef.current && (
-              <button
-                type="button"
-                onClick={clearAudioAndReset}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
-              >
-                <span>Discard</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenVoiceSettings) onOpenVoiceSettings()
+                else openVoiceCaptureSettings()
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[10px] font-bold text-[var(--color-ink)]"
+            >
+              <Settings size={10} />
+              <span>Voice settings</span>
+            </button>
+            <button
+              type="button"
+              onClick={resetUi}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
+            >
+              <span>Dismiss</span>
+            </button>
           </div>
         </div>
       )}

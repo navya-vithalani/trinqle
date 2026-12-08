@@ -29,13 +29,8 @@ import {
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startDeviceSpeechListening,
-  startVoiceRecording,
-  transcribeWithDeviceVoice,
   type DeviceSpeechSession,
-  type RecorderSession,
-  type VoiceEngineId,
 } from '../../core/voice'
-import { useSetting } from '../hooks/useSetting'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 
@@ -65,12 +60,7 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
   const [cameraModalOpen, setCameraModalOpen] = useState(false)
   useBackLayer(isOpen && !cameraModalOpen, onClose, { scrollLock: true })
 
-  const [voiceMode] = useSetting('voiceMode')
-  const [localProvider] = useSetting('voiceLocalProvider')
   const [perms, setPerms] = useState<CapturePermissionsReport | null>(null)
-  const [voiceForceEngine, setVoiceForceEngine] = useState<
-    'auto' | 'deepgram' | 'groq' | 'local' | 'device'
-  >('auto')
   const [voiceRecording, setVoiceRecording] = useState(false)
   const [voiceBusy, setVoiceBusy] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -112,7 +102,6 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
 
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
 
-  const voiceSessionRef = useRef<RecorderSession | null>(null)
   const deviceSpeechSessionRef = useRef<DeviceSpeechSession | null>(null)
   const videoSessionRef = useRef<VideoRecordingSession | null>(null)
   const liveVideoPreviewRef = useRef<HTMLVideoElement | null>(null)
@@ -131,8 +120,6 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
   const cleanupAllMedia = useCallback(() => {
     deviceSpeechSessionRef.current?.cancel()
     deviceSpeechSessionRef.current = null
-    voiceSessionRef.current?.cancel()
-    voiceSessionRef.current = null
     videoSessionRef.current?.cancel()
     if (videoSessionRef.current?.stream) {
       stopMediaStream(videoSessionRef.current.stream)
@@ -171,152 +158,67 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
 
   const handleStartVoiceTest = async () => {
     setVoiceTranscript('')
-    const useDeviceSpeech =
-      voiceForceEngine === 'device' ||
-      (voiceForceEngine === 'auto' && voiceMode === 'offline' && localProvider === 'device')
-
-    if (useDeviceSpeech) {
-      const startedAt = Date.now()
-      const session = startDeviceSpeechListening({
-        preferOffline: true,
-        onPartial: (partial) => setVoiceTranscript(partial),
-      })
-      deviceSpeechSessionRef.current = session
-      setVoiceRecording(true)
-      setVoiceLine({ status: 'idle', summary: 'Listening via Device Speech... tap Stop when done.' })
-      void refreshPermissions()
-      try {
-        const text = await session.promise
-        if (deviceSpeechSessionRef.current !== session) return
-        deviceSpeechSessionRef.current = null
-        setVoiceRecording(false)
-        const elapsedMs = Date.now() - startedAt
-        setVoiceTranscript(text)
-        setVoiceLine({
-          status: text.trim() ? 'pass' : 'fail',
-          summary: text.trim()
-            ? `Engine: device speech · ${elapsedMs}ms`
-            : `No speech detected (${elapsedMs}ms).`,
-          elapsedMs,
-        })
-      } catch (err: unknown) {
-        if (deviceSpeechSessionRef.current !== session) return
-        deviceSpeechSessionRef.current = null
-        setVoiceRecording(false)
-        setVoiceLine({
-          status: 'fail',
-          summary: err instanceof Error ? err.message : 'Device speech failed.',
-        })
-      }
-      return
-    }
-
-    try {
-      const session = await startVoiceRecording({
-        onMaxLimitReached: async (rec) => {
-          voiceSessionRef.current = null
-          setVoiceRecording(false)
-          await finishVoiceTranscription(rec.blob, rec.durationMs)
-        },
-        onError: (err) => {
-          voiceSessionRef.current = null
-          setVoiceRecording(false)
-          setVoiceLine({ status: 'fail', summary: err.message })
-        },
-      })
-      voiceSessionRef.current = session
-      setVoiceRecording(true)
-      setVoiceLine({ status: 'idle', summary: 'Recording... tap Stop when ready.' })
-    } catch (err: unknown) {
-      setVoiceLine({
-        status: 'fail',
-        summary: err instanceof Error ? err.message : 'Unable to start microphone.',
-      })
-    } finally {
-      void refreshPermissions()
-    }
-  }
-
-  const finishVoiceTranscription = async (blob: Blob, audioDurationMs: number) => {
-    setVoiceBusy(true)
     const startedAt = Date.now()
-    const forceEngine: VoiceEngineId | undefined =
-      voiceForceEngine === 'auto' || voiceForceEngine === 'device' ? undefined : voiceForceEngine
+    const session = startDeviceSpeechListening({
+      preferOffline: true,
+      onPartial: (partial) => setVoiceTranscript(partial),
+    })
+    deviceSpeechSessionRef.current = session
+    setVoiceRecording(true)
+    setVoiceLine({ status: 'idle', summary: 'Listening via Device Speech... tap Stop when done.' })
+    void refreshPermissions()
     try {
-      const outcome = await transcribeWithDeviceVoice(blob, {
-        forceEngine,
-        forceLocalProvider: voiceForceEngine === 'local' ? 'whisper' : undefined,
-      })
+      const text = await session.promise
+      if (deviceSpeechSessionRef.current !== session) return
+      deviceSpeechSessionRef.current = null
+      setVoiceRecording(false)
       const elapsedMs = Date.now() - startedAt
-      if (outcome.ok) {
-        setVoiceTranscript(outcome.text)
-        setVoiceLine({
-          status: 'pass',
-          summary: `Engine: ${outcome.engine} · audio ${(audioDurationMs / 1000).toFixed(1)}s · ${elapsedMs}ms · ${formatBytes(blob.size)}`,
-          elapsedMs,
-          sizeBytes: blob.size,
-        })
-      } else {
-        setVoiceLine({
-          status: 'fail',
-          summary: `${outcome.message} (audio ${(audioDurationMs / 1000).toFixed(1)}s, ${elapsedMs}ms)`,
-          elapsedMs,
-          sizeBytes: blob.size,
-        })
-      }
+      setVoiceTranscript(text)
+      setVoiceLine({
+        status: text.trim() ? 'pass' : 'fail',
+        summary: text.trim()
+          ? `Engine: device speech · ${elapsedMs}ms`
+          : `No speech detected (${elapsedMs}ms).`,
+        elapsedMs,
+      })
     } catch (err: unknown) {
+      if (deviceSpeechSessionRef.current !== session) return
+      deviceSpeechSessionRef.current = null
+      setVoiceRecording(false)
       setVoiceLine({
         status: 'fail',
-        summary: err instanceof Error ? err.message : 'Transcription error.',
+        summary: err instanceof Error ? err.message : 'Device speech failed.',
       })
-    } finally {
-      setVoiceBusy(false)
     }
   }
 
   const handleStopVoiceTest = async () => {
     const activeDevice = deviceSpeechSessionRef.current
-    if (activeDevice) {
-      setVoiceBusy(true)
-      const startedAt = Date.now()
-      try {
-        const text = await activeDevice.stop()
-        deviceSpeechSessionRef.current = null
-        setVoiceRecording(false)
-        const elapsedMs = Date.now() - startedAt
-        setVoiceTranscript(text)
-        setVoiceLine({
-          status: text.trim() ? 'pass' : 'fail',
-          summary: text.trim()
-            ? `Engine: device speech · ${elapsedMs}ms`
-            : `No speech detected (${elapsedMs}ms).`,
-          elapsedMs,
-        })
-      } catch (err: unknown) {
-        deviceSpeechSessionRef.current = null
-        setVoiceRecording(false)
-        setVoiceLine({
-          status: 'fail',
-          summary: err instanceof Error ? err.message : 'Device speech failed.',
-        })
-      } finally {
-        setVoiceBusy(false)
-      }
-      return
-    }
-
-    const active = voiceSessionRef.current
-    if (!active) return
-    voiceSessionRef.current = null
-    setVoiceRecording(false)
+    if (!activeDevice) return
+    setVoiceBusy(true)
+    const startedAt = Date.now()
     try {
-      const rec = await active.stop()
-      await finishVoiceTranscription(rec.blob, rec.durationMs)
+      const text = await activeDevice.stop()
+      deviceSpeechSessionRef.current = null
+      setVoiceRecording(false)
+      const elapsedMs = Date.now() - startedAt
+      setVoiceTranscript(text)
+      setVoiceLine({
+        status: text.trim() ? 'pass' : 'fail',
+        summary: text.trim()
+          ? `Engine: device speech · ${elapsedMs}ms`
+          : `No speech detected (${elapsedMs}ms).`,
+        elapsedMs,
+      })
     } catch (err: unknown) {
+      deviceSpeechSessionRef.current = null
+      setVoiceRecording(false)
       setVoiceLine({
         status: 'fail',
-        summary: err instanceof Error ? err.message : 'Failed to stop voice recording.',
+        summary: err instanceof Error ? err.message : 'Device speech failed.',
       })
+    } finally {
+      setVoiceBusy(false)
     }
   }
 
@@ -484,7 +386,7 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
       'Trinqle Voice & Capture Diagnostics',
       `Timestamp: ${new Date().toISOString()}`,
       `Permissions: mic=${perms?.microphone ?? 'unknown'}, camera=${perms?.camera ?? 'unknown'}, network=${perms?.online ? 'online' : 'offline'}`,
-      `Voice (${voiceForceEngine}): [${voiceLine.status.toUpperCase()}] ${voiceLine.summary}${voiceTranscript ? ` | text="${voiceTranscript}"` : ''}`,
+      `Voice (device speech): [${voiceLine.status.toUpperCase()}] ${voiceLine.summary}${voiceTranscript ? ` | text="${voiceTranscript}"` : ''}`,
       `Photo (Camera): [${cameraLine.status.toUpperCase()}] ${cameraLine.summary}`,
       `Photo (Gallery): [${galleryLine.status.toUpperCase()}] ${galleryLine.summary}`,
       `Video: [${videoLine.status.toUpperCase()}] ${videoLine.summary}`,
@@ -578,33 +480,9 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
 
           {/* Voice Test */}
           <div className="p-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)]/60 space-y-2">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
-                <Mic size={14} className="text-[var(--color-accent)]" />
-                <span>Voice dictation</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {([
-                  { id: 'auto', label: 'Auto' },
-                  { id: 'deepgram', label: 'Deepgram' },
-                  { id: 'groq', label: 'Groq' },
-                  { id: 'device', label: 'Device Speech' },
-                  { id: 'local', label: 'Whisper' },
-                ] as const).map((eng) => (
-                  <button
-                    key={eng.id}
-                    type="button"
-                    onClick={() => setVoiceForceEngine(eng.id)}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                      voiceForceEngine === eng.id
-                        ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                        : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >
-                    {eng.label}
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
+              <Mic size={14} className="text-[var(--color-accent)]" />
+              <span>Voice dictation (Device speech)</span>
             </div>
             {renderStatusLine(voiceLine)}
             {voiceTranscript && (

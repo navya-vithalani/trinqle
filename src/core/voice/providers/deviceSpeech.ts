@@ -149,8 +149,8 @@ export function startDeviceSpeechListening(
   if (!Ctor) {
     const failed = Promise.reject(
       new VoiceProviderError(
-        'model_missing',
-        'Device speech is not supported in this browser. Switch to Offline Whisper or Cloud in Settings.'
+        'unsupported',
+        'Device speech is unavailable in this browser. It works best in the Android app.'
       )
     )
     return {
@@ -213,7 +213,7 @@ export function startDeviceSpeechListening(
       code === 'not-allowed' || code === 'service-not-allowed'
         ? 'Microphone permission was denied for speech dictation.'
         : code === 'network'
-          ? 'Browser device speech needs network access on desktop or switch to Offline Whisper.'
+          ? 'This browser speech service needs network access; Android supports offline device speech.'
           : event?.message || `Device speech error (${code}).`
     settled = true
     rejectRun(new VoiceProviderError(code === 'network' ? 'network' : 'unknown', friendly))
