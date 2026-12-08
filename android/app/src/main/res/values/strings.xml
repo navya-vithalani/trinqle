@@ -4,4 +4,6 @@
     <string name="title_activity_main">Trinqle</string>
     <string name="package_name">com.sqeptix.trinqle</string>
     <string name="custom_url_scheme">com.sqeptix.trinqle</string>
+    <string name="widget_description">Companion greeting and quick capture shortcut for Trinqle.</string>
+    <string name="widget_capture_cta">Capture</string>
 </resources>

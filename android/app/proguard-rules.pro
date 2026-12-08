@@ -9,6 +9,9 @@
 -keep class com.sqeptix.trinqle.MainActivity$TrinqlePrintBridge {
     public *;
 }
+-keep class com.sqeptix.trinqle.widget.** {
+    *;
+}
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

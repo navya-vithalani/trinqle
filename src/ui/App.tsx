@@ -15,7 +15,10 @@ import { ensureNativeBackButtonListener, registerRootBackHandler } from './hooks
 import { isNativeAndroid, isNativePlatform } from '../core/native/platform'
 import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
+import { syncNativeWidget } from '../core/native/widget'
+import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
+import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -155,6 +158,8 @@ export const App: React.FC = () => {
   } | null>(null)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [voiceSettingsOverlayOpen, setVoiceSettingsOverlayOpen] = useState(false)
+  const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
   const [exploreState, setExploreState] = useState<{ initialSpec?: SavedChartSpec } | null>(null)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
@@ -442,6 +447,44 @@ export const App: React.FC = () => {
       window.removeEventListener('trinqle:open-voice-settings', onOpenVoiceSettings)
     }
   }, [])
+
+  // Keep Android home-screen widget synchronized with companion, name, and theme
+  useEffect(() => {
+    if (!settingsLoaded) return
+    void syncNativeWidget({
+      characterId: appSettings.characterId,
+      userName: appSettings.userName,
+      themeId: appSettings.themeId,
+    })
+  }, [settingsLoaded, appSettings.characterId, appSettings.userName, appSettings.themeId])
+
+  // Cold + warm start handling for trinqle://capture deep links
+  useEffect(() => {
+    if (!isNativePlatform()) return
+    const handleDeepUrl = (url: string | undefined) => {
+      const parsed = parseTrinqleDeepLink(url)
+      if (parsed?.route === 'capture') {
+        setPendingCaptureRoute(true)
+      }
+    }
+    void CapacitorApp.getLaunchUrl()
+      .then((res) => handleDeepUrl(res?.url))
+      .catch(() => {})
+    const listenerPromise = CapacitorApp.addListener('appUrlOpen', (event) => {
+      handleDeepUrl(event.url)
+    })
+    return () => {
+      void listenerPromise.then((h) => h.remove()).catch(() => {})
+    }
+  }, [])
+
+  // Release pending capture deep link only once PIN lock, onboarding, and ceremony gates clear
+  useEffect(() => {
+    if (!pendingCaptureRoute || !settingsLoaded) return
+    if (isLocked || needsOnboarding || Boolean(ceremonyLockChapter)) return
+    setPendingCaptureRoute(false)
+    setQuickCaptureOpen(true)
+  }, [pendingCaptureRoute, settingsLoaded, isLocked, needsOnboarding, ceremonyLockChapter])
 
   // Layer-history Back navigation for App-owned screens, modals, tabs & lock screens
   useBackLayer(isLocked && Boolean(appSettings.pinHash), () => {}, { blockBack: true })
@@ -779,6 +822,12 @@ export const App: React.FC = () => {
             setIsTermsOpen(false)
             setIsIconGuideOpen(true)
           }}
+        />
+
+        <QuickCaptureSheet
+          isOpen={quickCaptureOpen}
+          onClose={() => setQuickCaptureOpen(false)}
+          onOpenVoiceSettings={() => setVoiceSettingsOverlayOpen(true)}
         />
 
         {voiceSettingsOverlayOpen && (
