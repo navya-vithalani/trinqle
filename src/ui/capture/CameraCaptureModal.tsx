@@ -1,0 +1,524 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Camera,
+  RefreshCw,
+  Trash2,
+  Upload,
+  Video,
+  X,
+} from 'lucide-react'
+import {
+  CAMERA_SCREEN_VIDEO_MAX_SECONDS,
+  captureFrameFromVideo,
+  openCameraStream,
+  pickPhoto,
+  recordStreamVideo,
+  stopMediaStream,
+  type CapturedPhotoResult,
+  type RecordedVideoResult,
+  type VideoRecordingSession,
+} from '../../core/capture'
+import { getIconAriaLabel } from '../../core/iconRegistry'
+import { useBackLayer } from '../hooks/useBackLayer'
+
+const LONG_PRESS_MS = 360
+
+export interface CameraCaptureModalProps {
+  isOpen: boolean
+  onClose: () => void
+  initialFacingMode?: 'environment' | 'user'
+  maxVideoSeconds?: number
+  openStreamImpl?: (opts: { facingMode?: 'environment' | 'user'; audio?: boolean }) => Promise<MediaStream>
+  captureFrameImpl?: (videoEl: HTMLVideoElement, startedAtMs?: number) => Promise<CapturedPhotoResult>
+  startVideoImpl?: typeof recordStreamVideo
+  pickPhotoImpl?: typeof pickPhoto
+  onPhotoCaptured?: (res: CapturedPhotoResult) => void
+  onVideoCaptured?: (res: RecordedVideoResult) => void
+  onDiscardCapture?: (kind: 'photo' | 'video') => void
+}
+
+type CapturedPreview =
+  | { kind: 'photo'; url: string; result: CapturedPhotoResult }
+  | { kind: 'video'; url: string; result: RecordedVideoResult }
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
+  isOpen,
+  onClose,
+  initialFacingMode = 'environment',
+  maxVideoSeconds = CAMERA_SCREEN_VIDEO_MAX_SECONDS,
+  openStreamImpl = openCameraStream,
+  captureFrameImpl = captureFrameFromVideo,
+  startVideoImpl = recordStreamVideo,
+  pickPhotoImpl = pickPhoto,
+  onPhotoCaptured,
+  onVideoCaptured,
+  onDiscardCapture,
+}) => {
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>(initialFacingMode)
+  const [streamReady, setStreamReady] = useState(false)
+  const [streamError, setStreamError] = useState<string | null>(null)
+  const [recording, setRecording] = useState(false)
+  const [remainingSec, setRemainingSec] = useState(maxVideoSeconds)
+  const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<CapturedPreview | null>(null)
+
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const videoSessionRef = useRef<VideoRecordingSession | null>(null)
+  const previewUrlRef = useRef<string | null>(null)
+  const longPressTimerRef = useRef<number | null>(null)
+  const pressActiveRef = useRef(false)
+  const longPressTriggeredRef = useRef(false)
+  const lastPointerHandledAtRef = useRef(0)
+  const lastTapAtRef = useRef(0)
+  const lastFlipAtRef = useRef(0)
+
+  const revokePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current) {
+      try {
+        URL.revokeObjectURL(previewUrlRef.current)
+      } catch {
+        // Ignore URL cleanup errors
+      }
+      previewUrlRef.current = null
+    }
+  }, [])
+
+  const stopLiveHardware = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+    videoSessionRef.current?.cancel()
+    videoSessionRef.current = null
+    if (streamRef.current) {
+      stopMediaStream(streamRef.current)
+      streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setStreamReady(false)
+    setRecording(false)
+  }, [])
+
+  const handleClose = useCallback(() => {
+    stopLiveHardware()
+    revokePreviewUrl()
+    setPreview(null)
+    setStreamError(null)
+    onClose()
+  }, [stopLiveHardware, revokePreviewUrl, onClose])
+
+  useBackLayer(isOpen, handleClose, { scrollLock: true })
+
+  // Start / restart live viewfinder stream when modal is open without an active captured preview
+  useEffect(() => {
+    if (!isOpen || preview !== null) {
+      stopLiveHardware()
+      return
+    }
+
+    let cancelled = false
+    setStreamReady(false)
+    setStreamError(null)
+
+    const bootStream = async () => {
+      try {
+        let stream: MediaStream
+        try {
+          // Request video+audio upfront so long-press video starts with zero delay.
+          stream = await openStreamImpl({ facingMode, audio: true })
+        } catch {
+          // Fall back to video-only stream if microphone is denied/unavailable.
+          stream = await openStreamImpl({ facingMode, audio: false })
+        }
+        if (cancelled) {
+          stopMediaStream(stream)
+          return
+        }
+        streamRef.current = stream
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          await Promise.resolve(videoRef.current.play()).catch(() => {})
+        }
+        setStreamReady(true)
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setStreamError(
+            err instanceof Error ? err.message : 'Unable to access device camera.'
+          )
+        }
+      }
+    }
+
+    void bootStream()
+    return () => {
+      cancelled = true
+      stopLiveHardware()
+    }
+  }, [isOpen, preview, facingMode, openStreamImpl, stopLiveHardware])
+
+  // Cleanup everything on unmount
+  useEffect(() => {
+    return () => {
+      stopLiveHardware()
+      revokePreviewUrl()
+    }
+  }, [stopLiveHardware, revokePreviewUrl])
+
+  if (!isOpen) return null
+
+  const toggleFacingMode = () => {
+    if (recording || busy || preview !== null) return
+    const now = Date.now()
+    if (now - lastFlipAtRef.current < 160) return
+    lastFlipAtRef.current = now
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
+  }
+
+  const handleViewfinderTouchEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return
+    const now = Date.now()
+    if (now - lastTapAtRef.current < 320) {
+      lastTapAtRef.current = 0
+      toggleFacingMode()
+    } else {
+      lastTapAtRef.current = now
+    }
+  }
+
+  const showCapturedPhoto = (res: CapturedPhotoResult) => {
+    stopLiveHardware()
+    revokePreviewUrl()
+    const url = URL.createObjectURL(res.blob)
+    previewUrlRef.current = url
+    setPreview({ kind: 'photo', url, result: res })
+    onPhotoCaptured?.(res)
+  }
+
+  const showCapturedVideo = (res: RecordedVideoResult) => {
+    stopLiveHardware()
+    revokePreviewUrl()
+    const url = URL.createObjectURL(res.blob)
+    previewUrlRef.current = url
+    setPreview({ kind: 'video', url, result: res })
+    onVideoCaptured?.(res)
+  }
+
+  const capturePhotoNow = async () => {
+    if (busy || !videoRef.current || !streamRef.current) return
+    setBusy(true)
+    try {
+      const startedAt = Date.now()
+      const res = await captureFrameImpl(videoRef.current, startedAt)
+      showCapturedPhoto(res)
+    } catch (err: unknown) {
+      setStreamError(err instanceof Error ? err.message : 'Photo capture failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startLongPressVideo = () => {
+    if (busy || !streamRef.current || recording) return
+    try {
+      setRemainingSec(maxVideoSeconds)
+      const session = startVideoImpl(streamRef.current, {
+        maxSeconds: maxVideoSeconds,
+        stopStreamOnFinish: false,
+        onTick: (sec) => setRemainingSec(sec),
+        onAutoStop: (res) => {
+          videoSessionRef.current = null
+          setRecording(false)
+          showCapturedVideo(res)
+        },
+        onError: (err) => {
+          videoSessionRef.current = null
+          setRecording(false)
+          setStreamError(err.message)
+        },
+      })
+      videoSessionRef.current = session
+      setRecording(true)
+    } catch (err: unknown) {
+      setStreamError(err instanceof Error ? err.message : 'Video recording failed to start.')
+    }
+  }
+
+  const stopLongPressVideo = async () => {
+    const active = videoSessionRef.current
+    if (!active) return
+    videoSessionRef.current = null
+    setRecording(false)
+    setBusy(true)
+    try {
+      const res = await active.stop()
+      showCapturedVideo(res)
+    } catch (err: unknown) {
+      setStreamError(err instanceof Error ? err.message : 'Failed to stop video recording.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleShutterPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!streamReady || busy || preview !== null) return
+    pressActiveRef.current = true
+    longPressTriggeredRef.current = false
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+    }
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null
+      if (!pressActiveRef.current) return
+      longPressTriggeredRef.current = true
+      startLongPressVideo()
+    }, LONG_PRESS_MS)
+  }
+
+  const handleShutterPointerUp = () => {
+    if (!pressActiveRef.current) return
+    pressActiveRef.current = false
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+    lastPointerHandledAtRef.current = Date.now()
+    if (longPressTriggeredRef.current || videoSessionRef.current) {
+      longPressTriggeredRef.current = false
+      void stopLongPressVideo()
+    } else {
+      void capturePhotoNow()
+    }
+  }
+
+  const handleShutterPointerCancel = () => {
+    pressActiveRef.current = false
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
+    }
+    if (longPressTriggeredRef.current || videoSessionRef.current) {
+      longPressTriggeredRef.current = false
+      void stopLongPressVideo()
+    }
+  }
+
+  const handleShutterClickFallback = () => {
+    // Handles keyboard activation (Enter/Space) and synthetic click() in tests without double-firing after pointerUp.
+    if (Date.now() - lastPointerHandledAtRef.current < 400) return
+    if (!streamReady || busy || recording || preview !== null) return
+    void capturePhotoNow()
+  }
+
+  const handlePickPhotoFallback = async () => {
+    setBusy(true)
+    try {
+      const res = await pickPhotoImpl({ capture: facingMode })
+      showCapturedPhoto(res)
+    } catch (err: unknown) {
+      setStreamError(err instanceof Error ? err.message : 'Unable to select photo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDiscardTestCapture = () => {
+    const kind = preview?.kind ?? 'photo'
+    revokePreviewUrl()
+    setPreview(null)
+    onDiscardCapture?.(kind)
+    handleClose()
+  }
+
+  const reducedMotion = prefersReducedMotion()
+
+  return (
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center p-3 bg-black/75 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Camera screen"
+    >
+      <div className="w-full max-w-[440px] max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col overflow-hidden">
+        <header className="px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <Camera size={16} className="text-[var(--color-accent)]" />
+            <h2 className="text-sm font-extrabold text-[var(--color-ink)]">
+              {preview
+                ? preview.kind === 'photo'
+                  ? 'Captured photo'
+                  : 'Captured video'
+                : facingMode === 'user'
+                  ? 'Selfie camera'
+                  : 'Camera'}
+            </h2>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {!preview && (
+              <button
+                type="button"
+                data-icon-id="camera_flip"
+                disabled={recording || busy}
+                onClick={toggleFacingMode}
+                aria-label={getIconAriaLabel('camera_flip')}
+                className="min-w-[40px] min-h-[40px] p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-50 inline-flex items-center justify-center"
+              >
+                <RefreshCw size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              data-icon-id="modal_close"
+              onClick={handleClose}
+              aria-label={getIconAriaLabel('modal_close', { subject: 'Camera screen' })}
+              className="min-w-[40px] min-h-[40px] p-2 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface)] inline-flex items-center justify-center"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </header>
+
+        {!preview ? (
+          <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between overflow-y-auto">
+            <div
+              onDoubleClick={toggleFacingMode}
+              onPointerUp={handleViewfinderTouchEnd}
+              className="relative w-full aspect-[3/4] max-h-[55vh] rounded-[var(--radius-m)] border border-[var(--color-line)] bg-black overflow-hidden flex items-center justify-center select-none"
+            >
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                style={{ transform: facingMode === 'user' ? 'scaleX(-1)' : undefined }}
+                className="w-full h-full object-cover"
+              />
+
+              <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--color-surface)]/85 border border-[var(--color-line)] text-[10px] font-bold text-[var(--color-ink)]">
+                {facingMode === 'user' ? 'Selfie mode' : 'Back camera'}
+              </div>
+
+              {recording && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-extrabold tabular-nums"
+                >
+                  <Video size={12} />
+                  <span className={reducedMotion ? '' : 'animate-pulse'}>
+                    REC {remainingSec}s
+                  </span>
+                </div>
+              )}
+
+              {!streamReady && !streamError && (
+                <p className="px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-surface)]/90 border border-[var(--color-line)] text-center text-xs font-semibold text-[var(--color-ink)]">
+                  Opening camera preview...
+                </p>
+              )}
+
+              {streamError && (
+                <div className="absolute inset-0 p-4 bg-[var(--color-surface)]/95 flex flex-col items-center justify-center text-center gap-3">
+                  <p className="text-xs font-semibold text-[var(--color-danger)]">
+                    {streamError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handlePickPhotoFallback()}
+                    disabled={busy}
+                    className="min-h-[48px] px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Upload size={14} />
+                    <span>Open system camera / picker</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col items-center gap-2 pb-1">
+              <p className="text-[11px] text-[var(--color-ink-soft)] text-center">
+                {recording
+                  ? `Recording video (${remainingSec}s left of ${maxVideoSeconds}s) — release to finish`
+                  : `Tap to take photo · Hold up to ${maxVideoSeconds}s for video · Double-click for selfie`}
+              </p>
+
+              <button
+                type="button"
+                disabled={!streamReady || busy}
+                onPointerDown={handleShutterPointerDown}
+                onPointerUp={handleShutterPointerUp}
+                onPointerCancel={handleShutterPointerCancel}
+                onClick={handleShutterClickFallback}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-label={
+                  recording
+                    ? `Recording video, ${remainingSec} seconds remaining`
+                    : 'Capture photo or hold for video'
+                }
+                className={`w-[68px] h-[68px] rounded-full border-4 flex items-center justify-center transition-transform select-none touch-none disabled:opacity-40 ${
+                  recording
+                    ? 'border-[var(--color-danger)] bg-[var(--color-danger)]/20 scale-105'
+                    : 'border-[var(--color-accent)] bg-[var(--color-bg)] active:scale-95'
+                }`}
+              >
+                <span
+                  className={`block transition-all ${
+                    recording
+                      ? 'w-7 h-7 rounded-[var(--radius-s)] bg-[var(--color-danger)]'
+                      : 'w-12 h-12 rounded-full bg-[var(--color-accent)]'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 space-y-3 overflow-y-auto">
+            <p className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+              {preview.kind === 'photo'
+                ? `${preview.result.width}x${preview.result.height} · ${formatBytes(preview.result.rawBytes)} -> ${formatBytes(preview.result.compressedBytes)} · ${preview.result.elapsedMs}ms (not saved)`
+                : `${(preview.result.durationMs / 1000).toFixed(1)}s (${preview.result.mimeType}) · ${formatBytes(preview.result.sizeBytes)} (not saved)`}
+            </p>
+
+            {preview.kind === 'photo' ? (
+              <img
+                src={preview.url}
+                alt="Captured test preview"
+                className="w-full max-h-[55vh] object-contain rounded-[var(--radius-m)] border border-[var(--color-line)] bg-black"
+              />
+            ) : (
+              <video
+                src={preview.url}
+                controls
+                playsInline
+                className="w-full max-h-[55vh] rounded-[var(--radius-m)] border border-[var(--color-line)] bg-black"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={handleDiscardTestCapture}
+              className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 size={14} />
+              <span>Discard test capture</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

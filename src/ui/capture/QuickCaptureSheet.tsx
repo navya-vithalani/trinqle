@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Copy, Mic, Square, Stethoscope, Trash2, Video, X } from 'lucide-react'
 import {
   DEFAULT_VIDEO_MAX_SECONDS,
-  capturePhoto,
-  pickPhoto,
   recordVideo,
   stopMediaStream,
   type RecordedVideoResult,
   type VideoRecordingSession,
 } from '../../core/capture'
+import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startVoiceRecording,
   transcribeWithDeviceVoice,
@@ -43,6 +42,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   const [voiceMode] = useSetting('voiceMode')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const voiceSessionRef = useRef<RecorderSession | null>(null)
@@ -71,7 +71,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     objectUrlsRef.current.clear()
   }, [])
 
-  useBackLayer(isOpen && !diagnosticsOpen, () => {
+  useBackLayer(isOpen && !diagnosticsOpen && !cameraOpen, () => {
     cleanupMedia()
     setFlow({ kind: 'menu' })
     onClose()
@@ -82,6 +82,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       cleanupMedia()
       setFlow({ kind: 'menu' })
       setDiagnosticsOpen(false)
+      setCameraOpen(false)
       setCopied(false)
     }
     return () => {
@@ -160,22 +161,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     }
   }
 
-  const handlePhotoAction = async () => {
-    try {
-      let res
-      try {
-        res = await capturePhoto()
-      } catch {
-        res = await pickPhoto({ capture: 'environment' })
-      }
-      const url = trackUrl(res.blob)
-      setFlow({ kind: 'photo_result', url, width: res.width, height: res.height })
-    } catch (err: unknown) {
-      setFlow({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to capture photo.',
-      })
-    }
+  const handlePhotoAction = () => {
+    setCameraOpen(true)
   }
 
   const finishVideo = (res: RecordedVideoResult) => {
@@ -276,7 +263,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void handlePhotoAction()}
+                onClick={handlePhotoAction}
                 className="min-h-[48px] px-3 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
               >
                 <Camera size={15} className="text-[var(--color-accent)] shrink-0" />
@@ -454,6 +441,14 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       <CaptureDiagnosticsModal
         isOpen={diagnosticsOpen}
         onClose={() => setDiagnosticsOpen(false)}
+      />
+
+      <CameraCaptureModal
+        isOpen={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onDiscardCapture={() => {
+          setFlow({ kind: 'menu' })
+        }}
       />
     </>
   )

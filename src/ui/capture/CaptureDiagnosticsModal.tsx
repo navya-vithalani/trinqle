@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_VIDEO_MAX_SECONDS,
-  capturePhoto,
   getPermissionStates,
   pickPhoto,
   recordVideo,
@@ -27,6 +26,7 @@ import {
   type StorageDiagnosticResult,
   type VideoRecordingSession,
 } from '../../core/capture'
+import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startVoiceRecording,
   transcribeWithDeviceVoice,
@@ -59,7 +59,8 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
   isOpen,
   onClose,
 }) => {
-  useBackLayer(isOpen, onClose, { scrollLock: true })
+  const [cameraModalOpen, setCameraModalOpen] = useState(false)
+  useBackLayer(isOpen && !cameraModalOpen, onClose, { scrollLock: true })
 
   const [perms, setPerms] = useState<CapturePermissionsReport | null>(null)
   const [voiceForceEngine, setVoiceForceEngine] = useState<'auto' | VoiceEngineId>('auto')
@@ -73,7 +74,6 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
 
   const [cameraPhoto, setCameraPhoto] = useState<CapturedPhotoResult | null>(null)
   const [cameraPhotoUrl, setCameraPhotoUrl] = useState<string | null>(null)
-  const [cameraBusy, setCameraBusy] = useState(false)
   const [cameraLine, setCameraLine] = useState<CheckLine>({
     status: 'idle',
     summary: 'Not tested yet.',
@@ -237,33 +237,50 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
     }
   }
 
-  const handleCameraPhotoTest = async () => {
-    setCameraBusy(true)
-    try {
-      let res: CapturedPhotoResult
-      try {
-        res = await capturePhoto()
-      } catch {
-        // Fallback to system camera capture input if WebView getUserMedia camera is unavailable
-        res = await pickPhoto({ capture: 'environment' })
+  const handleCameraPhotoCaptured = (res: CapturedPhotoResult) => {
+    const nextUrl = registerObjectUrl(res.blob, cameraPhotoUrl)
+    setCameraPhoto(res)
+    setCameraPhotoUrl(nextUrl)
+    setCameraLine({
+      status: 'pass',
+      summary: `${res.width}x${res.height} · raw ${formatBytes(res.rawBytes)} -> ${formatBytes(res.compressedBytes)} · ${res.elapsedMs}ms`,
+      elapsedMs: res.elapsedMs,
+      sizeBytes: res.compressedBytes,
+    })
+    void refreshPermissions()
+  }
+
+  const handleCameraDiscardCapture = (kind: 'photo' | 'video') => {
+    if (kind === 'photo') {
+      if (cameraPhotoUrl) {
+        try {
+          URL.revokeObjectURL(cameraPhotoUrl)
+        } catch {
+          // Ignore URL cleanup errors
+        }
+        createdUrlsRef.current.delete(cameraPhotoUrl)
       }
-      const nextUrl = registerObjectUrl(res.blob, cameraPhotoUrl)
-      setCameraPhoto(res)
-      setCameraPhotoUrl(nextUrl)
+      setCameraPhoto(null)
+      setCameraPhotoUrl(null)
       setCameraLine({
-        status: 'pass',
-        summary: `${res.width}x${res.height} · raw ${formatBytes(res.rawBytes)} -> ${formatBytes(res.compressedBytes)} · ${res.elapsedMs}ms`,
-        elapsedMs: res.elapsedMs,
-        sizeBytes: res.compressedBytes,
+        status: 'idle',
+        summary: 'Test capture discarded (not saved).',
       })
-    } catch (err: unknown) {
-      setCameraLine({
-        status: 'fail',
-        summary: err instanceof Error ? err.message : 'Camera photo capture failed.',
+    } else {
+      if (videoUrl) {
+        try {
+          URL.revokeObjectURL(videoUrl)
+        } catch {
+          // Ignore URL cleanup errors
+        }
+        createdUrlsRef.current.delete(videoUrl)
+      }
+      setVideoResult(null)
+      setVideoUrl(null)
+      setVideoLine({
+        status: 'idle',
+        summary: 'Test capture discarded (not saved).',
       })
-    } finally {
-      setCameraBusy(false)
-      void refreshPermissions()
     }
   }
 
@@ -539,12 +556,11 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={cameraBusy}
-                onClick={() => void handleCameraPhotoTest()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] disabled:opacity-50"
+                onClick={() => setCameraModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)]"
               >
                 <Camera size={12} className="text-[var(--color-accent)]" />
-                <span>{cameraBusy ? 'Capturing...' : 'Test camera photo'}</span>
+                <span>Open camera screen</span>
               </button>
               <button
                 type="button"
@@ -669,6 +685,14 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
           </button>
         </footer>
       </div>
+
+      <CameraCaptureModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onPhotoCaptured={handleCameraPhotoCaptured}
+        onVideoCaptured={finishVideoResult}
+        onDiscardCapture={handleCameraDiscardCapture}
+      />
     </div>
   )
 }

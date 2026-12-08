@@ -254,6 +254,15 @@ export const ICON_REGISTRY = {
     where: 'Text fields, Day Highlights, and Question of the Day dialog',
     details: 'Uses your chosen offline Whisper model or opt-in Groq transcription in Settings.',
   },
+  camera_flip: {
+    id: 'camera_flip',
+    area: 'journaling',
+    iconName: 'RefreshCw',
+    label: 'Flip camera',
+    meaning: 'Switches between back camera and front selfie mode in the camera screen.',
+    where: 'Interactive camera screen top-right control (or double-tap viewfinder)',
+    details: 'Double-tapping the live preview or pressing this button toggles selfie mode.',
+  },
   form_manage_libraries: {
     id: 'form_manage_libraries',
     area: 'journaling',

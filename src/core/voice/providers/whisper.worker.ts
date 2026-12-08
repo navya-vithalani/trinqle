@@ -4,28 +4,23 @@ import {
   type AutomaticSpeechRecognitionPipeline,
   type ProgressInfo,
 } from '@huggingface/transformers'
+import { configureWhisperEnv, WHISPER_MODEL_ID } from './whisperEnv'
 
-export const WHISPER_MODEL_ID = 'onnx-community/whisper-base.en'
+export { WHISPER_MODEL_ID }
 
-const origin = typeof self !== 'undefined' && self.location ? self.location.origin : ''
-const wasmBase = origin ? `${origin}/wasm/ort/` : '/wasm/ort/'
-
-env.allowLocalModels = false
-env.allowRemoteModels = true
-env.useBrowserCache = true
-env.useWasmCache = true
-if (env.backends?.onnx?.wasm) {
-  env.backends.onnx.wasm.numThreads = 1
-  env.backends.onnx.wasm.proxy = false
-  env.backends.onnx.wasm.wasmPaths = {
-    mjs: `${wasmBase}ort-wasm-simd-threaded.mjs`,
-    wasm: `${wasmBase}ort-wasm-simd-threaded.wasm`,
-  }
-}
+const workerOrigin = typeof self !== 'undefined' && self.location ? self.location.origin : ''
+configureWhisperEnv(env, workerOrigin, false)
 
 let activeFetchController: AbortController | null = null
+let activeLocalOnly = false
 const nativeFetch = globalThis.fetch.bind(globalThis)
 env.fetch = (input: string | URL, init?: RequestInit) => {
+  const urlStr = typeof input === 'string' ? input : input.toString()
+  // During offline-only loads, cache misses for optional model files (e.g. chat_template.jinja)
+  // fall through to /models/...; short-circuit with 404 so SPA fallback HTML is never fetched.
+  if (activeLocalOnly && (urlStr.includes('/models/') || !urlStr.startsWith('http'))) {
+    return Promise.resolve(new Response(null, { status: 404, statusText: 'Not Found' }))
+  }
   if (!activeFetchController) {
     return nativeFetch(input, init)
   }
@@ -89,6 +84,8 @@ async function getOrLoadPipeline(
 
   fileProgressMap.clear()
   activeFetchController = new AbortController()
+  activeLocalOnly = localFilesOnly
+  configureWhisperEnv(env, workerOrigin, localFilesOnly)
 
   const loadPromise = pipeline('automatic-speech-recognition', WHISPER_MODEL_ID, {
     device: 'wasm',
@@ -106,6 +103,7 @@ async function getOrLoadPipeline(
     throw err
   } finally {
     activeFetchController = null
+    activeLocalOnly = false
   }
 }
 

@@ -49,9 +49,13 @@ async function inspectModelCache(): Promise<{
     let cachedBytes = 0
     let hasEncoder = false
     let hasDecoder = false
+    let hasConfig = false
+    let hasTokenizer = false
     for (const req of matching) {
       if (req.url.includes('encoder_model')) hasEncoder = true
       if (req.url.includes('decoder_model')) hasDecoder = true
+      if (req.url.endsWith('/config.json')) hasConfig = true
+      if (req.url.endsWith('/tokenizer.json')) hasTokenizer = true
       const resp = await cache.match(req)
       const lenHeader = resp?.headers.get('content-length')
       if (lenHeader && /^\d+$/.test(lenHeader)) {
@@ -62,7 +66,7 @@ async function inspectModelCache(): Promise<{
       }
     }
     return {
-      hasWeights: hasEncoder && hasDecoder,
+      hasWeights: hasEncoder && hasDecoder && hasConfig && hasTokenizer,
       cachedBytes,
     }
   } catch {
@@ -78,8 +82,8 @@ export async function getOfflineModelInfo(): Promise<{
   if (hasWeights && readReadyFlag()) {
     return { status: 'ready', cachedBytes }
   }
-  if (hasWeights && cachedBytes > 0) {
-    // Model weights are present in cache even if flag was cleared
+  if (hasWeights && cachedBytes > 50_000_000) {
+    // Full weights are present in cache even if localStorage flag was cleared
     writeReadyFlag(true)
     return { status: 'ready', cachedBytes }
   }

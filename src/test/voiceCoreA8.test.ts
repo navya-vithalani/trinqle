@@ -13,6 +13,7 @@ import {
   transcribeWithGroq,
   type VoiceChainProviders,
 } from '../core/voice'
+import { configureWhisperEnv } from '../core/voice/providers/whisperEnv'
 
 function makeSampleBlob(): Blob {
   return new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' })
@@ -228,5 +229,40 @@ describe('v2.2 Section A: Voice Provider Chain, Resampling, Groq & Settings Secu
     expect(restored.voiceOnlineEnabled).toBe(true)
     expect(restored.voiceGroqApiKey).toBeNull()
     expect(await restoredDb.settings.get('voiceGroqApiKey')).toBeUndefined()
+  })
+
+  it('configures Whisper env safely for online downloads and offline-only inference without blob WASM cache', () => {
+    const mockEnv = {
+      allowLocalModels: false,
+      allowRemoteModels: true,
+      useBrowserCache: true,
+      useWasmCache: true,
+      backends: {
+        onnx: {
+          wasm: {
+            numThreads: 4,
+            proxy: true,
+            wasmPaths: '' as string | { mjs?: string; wasm?: string },
+          },
+        },
+      },
+    }
+
+    configureWhisperEnv(mockEnv, 'https://trinqle.vercel.app', false)
+    expect(mockEnv.allowLocalModels).toBe(false)
+    expect(mockEnv.allowRemoteModels).toBe(true)
+    expect(mockEnv.useWasmCache).toBe(false)
+    expect(mockEnv.backends.onnx.wasm.numThreads).toBe(1)
+    expect(mockEnv.backends.onnx.wasm.proxy).toBe(false)
+    expect(mockEnv.backends.onnx.wasm.wasmPaths).toEqual({
+      mjs: 'https://trinqle.vercel.app/wasm/ort/ort-wasm-simd-threaded.mjs',
+      wasm: 'https://trinqle.vercel.app/wasm/ort/ort-wasm-simd-threaded.wasm',
+    })
+
+    // Offline inference must enable allowLocalModels and disable allowRemoteModels so local_files_only=true never throws
+    configureWhisperEnv(mockEnv, 'https://trinqle.vercel.app', true)
+    expect(mockEnv.allowLocalModels).toBe(true)
+    expect(mockEnv.allowRemoteModels).toBe(false)
+    expect(mockEnv.useWasmCache).toBe(false)
   })
 })

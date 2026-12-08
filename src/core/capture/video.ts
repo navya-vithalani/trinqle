@@ -2,6 +2,7 @@ import { openCameraStream, stopMediaStream } from './photo'
 import type { RecordedVideoResult } from './types'
 
 export const DEFAULT_VIDEO_MAX_SECONDS = 20
+export const CAMERA_SCREEN_VIDEO_MAX_SECONDS = 30
 
 const PREFERRED_VIDEO_MIMES = [
   'video/webm;codecs=vp9,opus',
@@ -40,23 +41,29 @@ export interface RecordVideoOptions {
   onError?: (err: Error) => void
 }
 
+export interface RecordStreamVideoOptions {
+  maxSeconds?: number
+  stopStreamOnFinish?: boolean
+  onTick?: (remainingSeconds: number, elapsedMs: number) => void
+  onAutoStop?: (result: RecordedVideoResult) => void
+  onError?: (err: Error) => void
+}
+
 /**
- * Starts transient video recording in memory using getUserMedia + MediaRecorder,
- * enforcing a strict maxSeconds auto-stop (default 20s) and releasing all tracks.
+ * Starts transient video recording in memory from an already-open MediaStream,
+ * enforcing a strict maxSeconds auto-stop and countdown ticks.
  */
-export async function recordVideo(
-  options: RecordVideoOptions = {}
-): Promise<VideoRecordingSession> {
+export function recordStreamVideo(
+  stream: MediaStream,
+  options: RecordStreamVideoOptions = {}
+): VideoRecordingSession {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video recording is not supported on this device or browser.')
   }
 
   const maxSeconds = Math.max(1, options.maxSeconds ?? DEFAULT_VIDEO_MAX_SECONDS)
   const maxMs = maxSeconds * 1000
-  const stream = await openCameraStream({
-    facingMode: options.facingMode ?? 'environment',
-    audio: true,
-  })
+  const shouldStopStream = options.stopStreamOnFinish !== false
 
   const mimeType = pickSupportedVideoMimeType()
   let recorder: MediaRecorder
@@ -79,6 +86,12 @@ export async function recordVideo(
     window.clearTimeout(autoStopTimer)
   }
 
+  const finishStream = () => {
+    if (shouldStopStream) {
+      stopMediaStream(stream)
+    }
+  }
+
   recorder.ondataavailable = (event: BlobEvent) => {
     if (event.data && event.data.size > 0) {
       chunks.push(event.data)
@@ -87,7 +100,7 @@ export async function recordVideo(
 
   recorder.onerror = () => {
     clearTimers()
-    stopMediaStream(stream)
+    finishStream()
     if (!settled) {
       settled = true
       const err = new Error('Video recording stopped unexpectedly.')
@@ -98,7 +111,7 @@ export async function recordVideo(
 
   recorder.onstop = () => {
     clearTimers()
-    stopMediaStream(stream)
+    finishStream()
     if (cancelled) return
     const elapsedMs = Math.max(0, Date.now() - startedAt)
     const finalMime = recorder.mimeType || mimeType || 'video/webm'
@@ -132,7 +145,7 @@ export async function recordVideo(
       try {
         recorder.stop()
       } catch {
-        stopMediaStream(stream)
+        finishStream()
       }
     }
   }, maxMs)
@@ -164,7 +177,7 @@ export async function recordVideo(
           recorder.stop()
         } catch (err) {
           clearTimers()
-          stopMediaStream(stream)
+          finishStream()
           reject(err instanceof Error ? err : new Error('Failed to stop video recording.', { cause: err }))
         }
       })
@@ -181,9 +194,38 @@ export async function recordVideo(
       } catch {
         // Ignore stop errors on cancel
       }
-      stopMediaStream(stream)
+      finishStream()
       chunks.length = 0
       rejectStop?.(new Error('Video recording cancelled.'))
     },
+  }
+}
+
+/**
+ * Opens a camera+mic MediaStream and starts transient video recording in memory,
+ * enforcing a strict maxSeconds auto-stop (default 20s) and releasing all tracks.
+ */
+export async function recordVideo(
+  options: RecordVideoOptions = {}
+): Promise<VideoRecordingSession> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Video recording is not supported on this device or browser.')
+  }
+
+  const stream = await openCameraStream({
+    facingMode: options.facingMode ?? 'environment',
+    audio: true,
+  })
+  try {
+    return recordStreamVideo(stream, {
+      maxSeconds: options.maxSeconds,
+      stopStreamOnFinish: true,
+      onTick: options.onTick,
+      onAutoStop: options.onAutoStop,
+      onError: options.onError,
+    })
+  } catch (err) {
+    stopMediaStream(stream)
+    throw err
   }
 }
