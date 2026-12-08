@@ -69,7 +69,6 @@ import { maybeCreateWeeklySnapshot } from '../core/snapshots'
 import { logicalDate, msUntilNextLogicalDayBoundary } from '../core/logicalDay'
 import { getCeremonyMoment } from '../core/chapters'
 import { getDayBoundaryMinutes } from '../core/sessions'
-import { syncRotatedPushSubscription } from '../core/notifications/client'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
 
@@ -253,24 +252,6 @@ export const App: React.FC = () => {
       void refreshSettings()
     })
   }, [refreshSettings])
-
-  useEffect(() => {
-    if (isNativePlatform() || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
-    const onSwMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; subscription?: unknown } | null
-      if (data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
-        void syncRotatedPushSubscription(
-          data.subscription as {
-            endpoint?: string
-            expirationTime?: number | null
-            keys?: { p256dh?: string; auth?: string }
-          } | null
-        )
-      }
-    }
-    navigator.serviceWorker.addEventListener('message', onSwMessage)
-    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage)
-  }, [])
 
   useEffect(() => {
     if (!settingsLoaded || !appSettings.pinHash) return

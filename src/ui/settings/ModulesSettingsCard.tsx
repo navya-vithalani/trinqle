@@ -5,7 +5,6 @@ import { formatTimeByPreference } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { listQotdThemes } from '../../core/qotd'
 import {
-  getCurrentPushSubscription,
   loadNotificationPrefs,
   saveNotificationPrefs,
   syncDevicePrefs,
@@ -43,10 +42,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
       qotdReminderTime: nextTime || current.qotdReminderTime || '20:00',
     }
     saveNotificationPrefs(updated)
-    const sub = await getCurrentPushSubscription()
-    if (sub) {
-      await syncDevicePrefs(updated)
-    }
+    await syncDevicePrefs(updated)
   }
 
   const toggleTheme = async (themeId: string) => {

@@ -3,7 +3,7 @@ import { db as defaultDb } from './db'
 import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
 import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
 import { createSafetySnapshot } from '../core/snapshots'
-import { unsubscribeDeviceFromPush } from '../core/notifications/client'
+import { disableDeviceReminders } from '../core/notifications/client'
 import { cancelAllManagedNativeNotifications } from '../core/native/notifications'
 
 function clearTrinqleLocalStorage(): void {
@@ -45,7 +45,7 @@ export async function deleteAllData(
   }
 
   if (db === defaultDb && typeof window !== 'undefined') {
-    await unsubscribeDeviceFromPush().catch(() => {})
+    await disableDeviceReminders().catch(() => {})
     await cancelAllManagedNativeNotifications().catch(() => {})
   }
 

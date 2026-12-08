@@ -3,7 +3,6 @@ import { Bell, Send } from 'lucide-react'
 import {
   disableDeviceReminders,
   enableDeviceReminders,
-  getRemindersMode,
   getRemindersStatus,
   loadNotificationPrefs,
   saveNotificationPrefs,
@@ -26,15 +25,13 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
   const [ceremonyTime] = useSetting('ceremonyTime')
   const [formWindowEnd] = useSetting('formWindowEnd')
   const [timeFormat] = useSetting('timeFormat')
-  const remindersMode = getRemindersMode()
-  const isNativeReminders = remindersMode === 'native'
-  const [pushSupported, setPushSupported] = useState(false)
-  const [pushPermission, setPushPermission] = useState<NotificationPermission>('default')
-  const [isPushSubscribed, setIsPushSubscribed] = useState(false)
-  const [pushPrefs, setPushPrefs] = useState<NotificationPrefs>(loadNotificationPrefs())
-  const [isPushLoading, setIsPushLoading] = useState(false)
-  const [isTestingPush, setIsTestingPush] = useState(false)
-  const [pushError, setPushError] = useState<string | null>(null)
+  const [remindersSupported, setRemindersSupported] = useState(false)
+  const [permission, setPermission] = useState<NotificationPermission>('default')
+  const [remindersEnabled, setRemindersEnabled] = useState(false)
+  const [prefs, setPrefs] = useState<NotificationPrefs>(loadNotificationPrefs())
+  const [isLoading, setIsLoading] = useState(false)
+  const [isTesting, setIsTesting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [chapterPlannedEndDate, setChapterPlannedEndDate] = useState<string | undefined>(undefined)
 
   useEffect(() => {
@@ -42,102 +39,100 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
     chapterRepo.getOpenChapter().then((ch) => {
       if (ch?.plannedEndDate) {
         setChapterPlannedEndDate(ch.plannedEndDate)
-        setPushPrefs((prev) => ({ ...prev, chapterPlannedEndDate: ch.plannedEndDate }))
+        setPrefs((prev) => ({ ...prev, chapterPlannedEndDate: ch.plannedEndDate }))
       }
     })
 
     getRemindersStatus()
       .then((status) => {
-        setPushSupported(status.supported)
-        setPushPermission(status.permission)
-        setIsPushSubscribed(status.enabled)
+        setRemindersSupported(status.supported)
+        setPermission(status.permission)
+        setRemindersEnabled(status.enabled)
       })
       .catch(() => {})
   }, [])
 
-  const handleToggleMasterPush = async () => {
-    if (!pushSupported) {
-      const msg = isNativeReminders
-        ? 'Local reminders are not supported on this device'
-        : 'Push notifications are not supported in this browser'
-      setPushError(msg)
+  const handleToggleMaster = async () => {
+    if (!remindersSupported) {
+      const msg = 'Reminders run locally in the Trinqle Android app'
+      setErrorMsg(msg)
       showToast(msg)
       return
     }
-    setPushError(null)
-    setIsPushLoading(true)
+    setErrorMsg(null)
+    setIsLoading(true)
     try {
-      if (isPushSubscribed) {
+      if (remindersEnabled) {
         await disableDeviceReminders()
-        setIsPushSubscribed(false)
+        setRemindersEnabled(false)
         showToast('Notifications disabled')
       } else {
         const res = await enableDeviceReminders(
           {
-            ...pushPrefs,
+            ...prefs,
             chapterPlannedEndDate,
           },
           { ceremonyTime, dayChangeTime: formWindowEnd }
         )
-        setPushPermission(res.permission)
+        setPermission(res.permission)
         if (res.success) {
-          setIsPushSubscribed(true)
+          setRemindersEnabled(true)
           showToast('Daily reminders enabled')
         } else {
           const msg = res.error || 'Failed to enable notifications'
-          setPushError(msg)
+          setErrorMsg(msg)
           showToast(msg)
         }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error updating notification settings'
-      setPushError(msg)
+      setErrorMsg(msg)
       showToast(msg)
     } finally {
-      setIsPushLoading(false)
+      setIsLoading(false)
     }
   }
 
   const handleUpdatePrefs = async (patch: Partial<NotificationPrefs>) => {
-    setPushError(null)
+    setErrorMsg(null)
     const updated: NotificationPrefs = {
-      ...pushPrefs,
+      ...prefs,
       ...patch,
-      chapterPlannedEndDate: chapterPlannedEndDate ?? pushPrefs.chapterPlannedEndDate,
+      chapterPlannedEndDate: chapterPlannedEndDate ?? prefs.chapterPlannedEndDate,
     }
-    setPushPrefs(updated)
+    setPrefs(updated)
     saveNotificationPrefs(updated)
-    if (isPushSubscribed) {
+    if (remindersEnabled) {
       const syncRes = await syncDevicePrefs(updated, {
         ceremonyTime,
         dayChangeTime: formWindowEnd,
       })
       if (!syncRes.success) {
         const msg = syncRes.error || 'Failed to sync reminder preferences'
-        setPushError(msg)
+        setErrorMsg(msg)
         showToast(msg)
       }
     }
   }
 
   const handleSendTest = async () => {
-    setPushError(null)
-    setIsTestingPush(true)
+    setErrorMsg(null)
+    setIsTesting(true)
     try {
       const res = await sendTestNotification()
       if (res.success) {
         showToast('Test notification sent!')
       } else {
         const msg = res.error || 'Failed to send test notification'
-        setPushError(msg)
+        setErrorMsg(msg)
         showToast(msg)
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error sending test notification'
-      setPushError(msg)
+      setErrorMsg(msg)
       showToast(msg)
     } finally {
-      setIsTestingPush(false)
+      setIsTesting(false)
     }
   }
 
@@ -150,44 +145,44 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         </div>
         <span
           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            !pushSupported
+            !remindersSupported
               ? 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-              : pushPermission === 'denied'
+              : permission === 'denied'
               ? 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
-              : isPushSubscribed
+              : remindersEnabled
               ? 'bg-[var(--color-success)]/15 text-[var(--color-success)]'
               : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
           }`}
         >
-          {!pushSupported
-            ? 'Not supported'
-            : pushPermission === 'denied'
+          {!remindersSupported
+            ? 'Android app only'
+            : permission === 'denied'
             ? 'Blocked'
-            : isPushSubscribed
+            : remindersEnabled
             ? 'Active'
             : 'Disabled'}
         </span>
       </div>
 
       <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-        {isNativeReminders
+        {remindersSupported
           ? 'Daily gentle reminders at night, weekly insights notices, and chapter wraps scheduled directly on your phone. Works completely offline with zero servers.'
-          : 'Daily gentle reminders at night, weekly insights notices, and chapter wraps. Payloads are strictly generic; zero journal content ever leaves your device.'}
+          : 'Local reminder notifications run strictly on-device in the Trinqle Android app (completely offline, with zero remote push servers).'}
       </p>
 
-      {pushError && (
+      {errorMsg && (
         <div
           role="alert"
           className="rounded-xl border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--color-danger)] break-words"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="font-bold block">Push notification error</span>
-              <span>{pushError}</span>
+              <span className="font-bold block">Notification error</span>
+              <span>{errorMsg}</span>
             </div>
             <button
               type="button"
-              onClick={() => setPushError(null)}
+              onClick={() => setErrorMsg(null)}
               className="text-[10px] font-bold uppercase tracking-wider opacity-80 hover:opacity-100 shrink-0"
             >
               Dismiss
@@ -196,37 +191,39 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         </div>
       )}
 
-      <div className="flex items-center justify-between pt-1">
-        <div className="space-y-0.5">
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            {isNativeReminders ? 'Enable Local Reminders' : 'Enable Push Notifications'}
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)] block">
-            {isPushSubscribed
-              ? 'Notifications are active on this device'
-              : 'Turn on to receive reminders and alerts'}
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isPushSubscribed}
-          disabled={!pushSupported || isPushLoading}
-          onClick={handleToggleMasterPush}
-          aria-label="Enable Push Notifications"
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:opacity-40 ${
-            isPushSubscribed ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
-          }`}
-        >
-          <span
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-              isPushSubscribed ? 'translate-x-5' : 'translate-x-0'
+      {remindersSupported && (
+        <div className="flex items-center justify-between pt-1">
+          <div className="space-y-0.5">
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Enable Local Reminders
+            </span>
+            <span className="text-[10px] text-[var(--color-ink-soft)] block">
+              {remindersEnabled
+                ? 'Notifications are active on this device'
+                : 'Turn on to receive reminders and alerts'}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={remindersEnabled}
+            disabled={isLoading}
+            onClick={handleToggleMaster}
+            aria-label="Enable Local Reminders"
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:opacity-40 ${
+              remindersEnabled ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
             }`}
-          />
-        </button>
-      </div>
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
+                remindersEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      )}
 
-      {isPushSubscribed && (
+      {remindersSupported && remindersEnabled && (
         <div className="space-y-3 pt-2 border-t border-[var(--color-line)]">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -235,35 +232,35 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
                   Daily Journal Reminder
                 </span>
                 <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  Nightly nudge when tonight's journal opens
+                  Nightly nudge when tonight&apos;s journal opens
                 </span>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={Boolean(pushPrefs.dailyReminder)}
+                aria-checked={Boolean(prefs.dailyReminder)}
                 aria-label="Daily Journal Reminder"
-                onClick={() => handleUpdatePrefs({ dailyReminder: !pushPrefs.dailyReminder })}
+                onClick={() => handleUpdatePrefs({ dailyReminder: !prefs.dailyReminder })}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  pushPrefs.dailyReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                  prefs.dailyReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
                 }`}
               >
                 <span
                   className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                    pushPrefs.dailyReminder ? 'translate-x-4' : 'translate-x-0'
+                    prefs.dailyReminder ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
               </button>
             </div>
 
-            {pushPrefs.dailyReminder && (
+            {prefs.dailyReminder && (
               <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
                 <span className="text-[11px] text-[var(--color-ink-soft)]">
-                  Reminder Time ({formatTimeByPreference(pushPrefs.dailyReminderTime || '21:00', timeFormat)})
+                  Reminder Time ({formatTimeByPreference(prefs.dailyReminderTime || '21:00', timeFormat)})
                 </span>
                 <input
                   type="time"
-                  value={pushPrefs.dailyReminderTime || '21:00'}
+                  value={prefs.dailyReminderTime || '21:00'}
                   onChange={(e) => handleUpdatePrefs({ dailyReminderTime: e.target.value })}
                   className="w-24 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
                 />
@@ -283,16 +280,16 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             <button
               type="button"
               role="switch"
-              aria-checked={Boolean(pushPrefs.mondayInsights)}
+              aria-checked={Boolean(prefs.mondayInsights)}
               aria-label="Monday Morning Insights"
-              onClick={() => handleUpdatePrefs({ mondayInsights: !pushPrefs.mondayInsights })}
+              onClick={() => handleUpdatePrefs({ mondayInsights: !prefs.mondayInsights })}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                pushPrefs.mondayInsights ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                prefs.mondayInsights ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
               }`}
             >
               <span
                 className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                  pushPrefs.mondayInsights ? 'translate-x-4' : 'translate-x-0'
+                  prefs.mondayInsights ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -310,16 +307,16 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             <button
               type="button"
               role="switch"
-              aria-checked={Boolean(pushPrefs.chapterEnding)}
+              aria-checked={Boolean(prefs.chapterEnding)}
               aria-label="Chapter Ending Alert"
-              onClick={() => handleUpdatePrefs({ chapterEnding: !pushPrefs.chapterEnding })}
+              onClick={() => handleUpdatePrefs({ chapterEnding: !prefs.chapterEnding })}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                pushPrefs.chapterEnding ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                prefs.chapterEnding ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
               }`}
             >
               <span
                 className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                  pushPrefs.chapterEnding ? 'translate-x-4' : 'translate-x-0'
+                  prefs.chapterEnding ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -338,34 +335,34 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
               <button
                 type="button"
                 role="switch"
-                aria-checked={Boolean(pushPrefs.qotdReminder)}
+                aria-checked={Boolean(prefs.qotdReminder)}
                 aria-label="Question of the Day Reminder"
                 onClick={async () => {
-                  const nextOn = !pushPrefs.qotdReminder
-                  const time = pushPrefs.qotdReminderTime || qotdReminderTime || '20:00'
+                  const nextOn = !prefs.qotdReminder
+                  const time = prefs.qotdReminderTime || qotdReminderTime || '20:00'
                   await setQotdReminderTime(nextOn ? time : null)
                   await handleUpdatePrefs({ qotdReminder: nextOn, qotdReminderTime: time })
                 }}
                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  pushPrefs.qotdReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                  prefs.qotdReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
                 }`}
               >
                 <span
                   className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                    pushPrefs.qotdReminder ? 'translate-x-4' : 'translate-x-0'
+                    prefs.qotdReminder ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
               </button>
             </div>
 
-            {pushPrefs.qotdReminder && (
+            {prefs.qotdReminder && (
               <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
                 <span className="text-[11px] text-[var(--color-ink-soft)]">
-                  QOTD Time ({formatTimeByPreference(pushPrefs.qotdReminderTime || qotdReminderTime || '20:00', timeFormat)})
+                  QOTD Time ({formatTimeByPreference(prefs.qotdReminderTime || qotdReminderTime || '20:00', timeFormat)})
                 </span>
                 <input
                   type="time"
-                  value={pushPrefs.qotdReminderTime || qotdReminderTime || '20:00'}
+                  value={prefs.qotdReminderTime || qotdReminderTime || '20:00'}
                   onChange={async (e) => {
                     const val = e.target.value
                     await setQotdReminderTime(val || null)
@@ -380,12 +377,12 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
           <div className="pt-2">
             <button
               type="button"
-              disabled={isTestingPush}
+              disabled={isTesting}
               onClick={handleSendTest}
               className="w-full flex items-center justify-center space-x-2 py-2 px-3 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-xs font-semibold text-[var(--color-ink)] active:scale-95 transition-all disabled:opacity-50"
             >
               <Send size={13} className="text-[var(--color-accent)]" />
-              <span>{isTestingPush ? 'Sending test notification...' : 'Send test notification'}</span>
+              <span>{isTesting ? 'Sending test notification...' : 'Send test notification'}</span>
             </button>
           </div>
         </div>

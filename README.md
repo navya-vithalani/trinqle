@@ -69,18 +69,6 @@ Use **Start using fresh demo data** in Onboarding (or **Dev Sandbox Previews** i
 
 ---
 
-## Environment Variables (Optional Web Push Only)
+## Zero-Server Local Architecture
 
-Core journaling, dashboards, insights, backups, and offline mode require **zero environment variables**. To enable optional Web Push reminders on Vercel:
-
-```env
-VAPID_PUBLIC_KEY=          # P-256 public key (base64url)
-VAPID_PRIVATE_KEY=         # P-256 private key (base64url)
-VITE_VAPID_PUBLIC_KEY=     # Same public key exposed to Vite client build
-VAPID_SUBJECT=mailto:you@example.com
-CRON_SECRET=               # Random bearer secret protecting /api/send
-KV_REST_API_URL=           # Redis REST URL (or UPSTASH_REDIS_REST_URL)
-KV_REST_API_TOKEN=         # Redis REST token (or UPSTASH_REDIS_REST_TOKEN)
-```
-
-For scheduled reminders via [`.github/workflows/notify-cron.yml`](.github/workflows/notify-cron.yml), configure repository secrets `CRON_SECRET` and `VERCEL_PROJECT_URL`.
+Core journaling, dashboards, insights, backups, offline PWA mode, and native Android reminder notifications require **zero environment variables**, zero databases, and zero external APIs. On Android, reminders are scheduled completely locally via `@capacitor/local-notifications`.

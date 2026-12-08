@@ -57,13 +57,12 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
           <section className="p-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] space-y-1.5">
             <h3 className="font-extrabold flex items-center gap-1.5 text-[var(--color-ink)]">
               <Bell size={14} className="text-[var(--color-accent)] shrink-0" />
-              <span>Optional reminder notifications</span>
+              <span>Optional local reminders</span>
             </h3>
             <p className="text-[var(--color-ink-soft)]">
-              If you opt in to Web Push reminders, the notification relay stores only your browser’s push
-              subscription address (endpoint &amp; key) and your chosen reminder schedule time so it can wake
-              the notification prompt. No journal text, chapter titles, cycle dates, or personal metrics are
-              ever uploaded.
+              Reminder notifications in the Android app run strictly on-device via local OS scheduling
+              with zero servers or remote relays. Notification payloads are generic, so no journal text,
+              chapter titles, cycle dates, or personal metrics ever leave your device.
             </p>
           </section>
 

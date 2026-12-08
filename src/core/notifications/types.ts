@@ -23,38 +23,3 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   qotdReminder: false,
   qotdReminderTime: '20:00',
 }
-
-export interface PushSubscriptionKeys {
-  p256dh: string
-  auth: string
-}
-
-export interface PushSubscriptionData {
-  endpoint: string
-  keys: PushSubscriptionKeys
-  expirationTime?: number | null
-}
-
-export interface StoredSubscription {
-  id: string
-  subscription: PushSubscriptionData
-  tz: string // IANA timezone e.g. "America/New_York", "Asia/Kolkata"
-  prefs: NotificationPrefs
-  manageTokenHash?: string // SHA-256 hex digest of the client's 32-byte manage token
-  createdAt: number
-  updatedAt: number
-  lastSent?: {
-    dailyReminder?: string // last YYYY-MM-DD sent
-    mondayInsights?: string // last YYYY-MM-DD sent
-    chapterEnding?: string // last YYYY-MM-DD sent
-    ceremonyReminder?: string // last YYYY-MM-DD sent
-    qotdReminder?: string // last YYYY-MM-DD sent
-  }
-}
-
-export interface GenericNotificationPayload {
-  title: string
-  body: string
-  url: string
-  tag: string
-}

@@ -12,7 +12,10 @@ import {
   type QotdPromptBank,
 } from '../core/qotd'
 import { logicalDate } from '../core/logicalDay'
-import { evaluateNotificationDue } from '../core/notifications/scheduler'
+import {
+  NATIVE_NOTIFICATION_IDS,
+  buildNativeNotificationSchedules,
+} from '../core/native/notifications'
 import { sanitizeNotificationPrefs } from '../core/notifications/validation'
 import { QotdCard } from '../ui/home/QotdCard'
 import { db } from '../data/db'
@@ -161,7 +164,7 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
     expect(afterBoundary).toBe('2026-11-30')
   })
 
-  it('schedules generic QOTD reminders via push prefs without leaking journal content', () => {
+  it('schedules generic local QOTD reminders via notification prefs without leaking journal content', () => {
     const clean = sanitizeNotificationPrefs({ qotdReminder: true, qotdReminderTime: '19:30' })
     expect(clean.ok).toBe(true)
     if (clean.ok) {
@@ -169,30 +172,20 @@ describe('Feature 15: Question of the Day (QOTD)', () => {
       expect(clean.value.qotdReminderTime).toBe('19:30')
     }
 
-    const due = evaluateNotificationDue(
-      {
-        id: 's1',
-        subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/a', keys: { p256dh: 'x', auth: 'y' } },
-        tz: 'UTC',
-        prefs: {
-          dailyReminder: false,
-          dailyReminderTime: '21:00',
-          mondayInsights: false,
-          mondayInsightsTime: '09:00',
-          chapterEnding: false,
-          qotdReminder: true,
-          qotdReminderTime: '19:30',
-        },
-        createdAt: 0,
-        updatedAt: 0,
-      },
-      new Date('2026-11-30T19:35:00Z'),
-      false
-    )
-    expect(due.due).toBe(true)
-    expect(due.type).toBe('qotd_reminder')
-    expect(due.payload?.tag).toBe('qotd-reminder')
-    expect(due.payload?.body).toMatch(/Question of the Day/i)
+    const schedules = buildNativeNotificationSchedules({
+      dailyReminder: false,
+      dailyReminderTime: '21:00',
+      mondayInsights: false,
+      mondayInsightsTime: '09:00',
+      chapterEnding: false,
+      qotdReminder: true,
+      qotdReminderTime: '19:30',
+    })
+    expect(schedules).toHaveLength(1)
+    expect(schedules[0]?.id).toBe(NATIVE_NOTIFICATION_IDS.QOTD)
+    expect(schedules[0]?.schedule?.on).toEqual({ hour: 19, minute: 30 })
+    expect(schedules[0]?.body).toMatch(/question of the day/i)
+    expect(schedules[0]?.extra?.type).toBe('qotd_reminder')
   })
 
   it('renders QotdCard on Home, saves inline answers, rerolls, and hides cleanly when disabled', async () => {

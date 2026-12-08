@@ -4,7 +4,7 @@ Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 
 ## 1. Stack & Architecture
 - **Frontend:** TypeScript, React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*` drag-and-drop, `@fontsource/*` locally bundled typography, `lucide-react` icons wrapped by `src/core/iconRegistry.ts`, `DOMPurify` SVG sanitization.
-- **PWA:** `vite-plugin-pwa` (`registerType: 'prompt'`, custom push handler in `src/sw/`).
+- **PWA:** `vite-plugin-pwa` (`registerType: 'prompt'`, offline app shell routing in `src/sw/`).
 - **Persistence:** Dexie (IndexedDB `trinqle_db` v2, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
 - **Enforced Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred from importing `dexie` or `src/data/db` directly (`no-restricted-imports`). All reads/writes go through repositories, `src/core/settings.ts`, or `src/tools/` adapters.
 - **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistryF22.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
@@ -18,8 +18,7 @@ src/
   themes/      8 single-look themes with BookSkin + CSS variable injector (registry.ts)
   characters/  Piqsie SVG sprites + declarative role/clip animation engine
   tools/       Demo data generator (demoData.ts), planted effect benchmarks (plantedEffects.ts), temp Dev Sandbox isolation (devSandbox.ts)
-  sw/          Service worker precache & push notification handlers
-api/           Vercel Web Push endpoints (subscribe, unsubscribe, prefs, send, kv)
+  sw/          Service worker precache & offline navigation handlers
 docs/          PRD.md, TRD.md, design.md, code-map.md, v2-plan.md (archived)
 CHANGES.md     Consolidated changelog at repository root
 e2e/           Playwright mobile E2E suite (390x844)

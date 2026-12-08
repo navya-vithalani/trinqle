@@ -67,7 +67,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
             Ceremony Reminder
           </span>
           <span className="text-[10px] text-[var(--color-ink-soft)] block leading-snug">
-            Sends one notification at ceremony time when push notifications are enabled. Cancelled if end date moves or chapter closes.
+            Sends one local notification at ceremony time when reminders are enabled. Cancelled if end date moves or chapter closes.
           </span>
         </div>
         <button
