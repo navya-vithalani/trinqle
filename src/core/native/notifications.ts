@@ -5,7 +5,8 @@ import { addDays } from '../logicalDay'
 import type { NotificationPrefs } from '../notifications/types'
 import { isNativeAndroid, isNativePlatform } from './platform'
 
-export const TRINQLE_REMINDERS_CHANNEL_ID = 'trinqle_reminders'
+export const LEGACY_TRINQLE_REMINDERS_CHANNEL_ID = 'trinqle_reminders'
+export const TRINQLE_REMINDERS_CHANNEL_ID = 'trinqle_reminders_v2'
 
 export const NATIVE_NOTIFICATION_IDS = {
   DAILY: 101,
@@ -90,6 +91,7 @@ export function buildNativeNotificationSchedules(
       body: "Tonight's journal is ready.",
       channelId,
       isExactNotification: false,
+      foreground: true,
       schedule: {
         on: { hour, minute },
         repeats: true,
@@ -109,6 +111,7 @@ export function buildNativeNotificationSchedules(
       body: 'Your weekly insights are ready to review.',
       channelId,
       isExactNotification: false,
+      foreground: true,
       schedule: {
         on: { weekday: Weekday.Monday, hour, minute },
         repeats: true,
@@ -128,6 +131,7 @@ export function buildNativeNotificationSchedules(
       body: "Today's question of the day is ready.",
       channelId,
       isExactNotification: false,
+      foreground: true,
       schedule: {
         on: { hour, minute },
         repeats: true,
@@ -154,6 +158,7 @@ export function buildNativeNotificationSchedules(
           body: 'Your chapter wraps up soon. Add any reflections or pages you want to keep.',
           channelId,
           isExactNotification: false,
+          foreground: true,
           schedule: {
             at: twoDaysBefore,
             allowWhileIdle: true,
@@ -171,6 +176,7 @@ export function buildNativeNotificationSchedules(
           body: 'One day left in your current chapter.',
           channelId,
           isExactNotification: false,
+          foreground: true,
           schedule: {
             at: oneDayBefore,
             allowWhileIdle: true,
@@ -192,6 +198,7 @@ export function buildNativeNotificationSchedules(
           body: 'Your chapter is ready for its closing ceremony.',
           channelId,
           isExactNotification: false,
+          foreground: true,
           schedule: {
             at: new Date(momentMs),
             allowWhileIdle: true,
@@ -209,12 +216,18 @@ export function buildNativeNotificationSchedules(
 export async function ensureNativeNotificationChannel(): Promise<void> {
   if (!isNativeAndroid()) return
   try {
+    // Delete legacy IMPORTANCE_DEFAULT channel so existing installs migrate cleanly to heads-up importance.
+    await LocalNotifications.deleteChannel({ id: LEGACY_TRINQLE_REMINDERS_CHANNEL_ID }).catch(
+      () => {}
+    )
     await LocalNotifications.createChannel({
       id: TRINQLE_REMINDERS_CHANNEL_ID,
       name: 'Journal Reminders',
       description: 'Nightly check-ins, QOTD, weekly insights, and chapter ceremony notices',
-      importance: 3,
+      importance: 4,
+      visibility: 1,
       vibration: true,
+      lights: true,
     })
   } catch {
     // Ignore channel creation failures

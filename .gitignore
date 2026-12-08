@@ -15,6 +15,7 @@ public/icons/pwa-*.png
 public/icons/maskable-icon-*.png
 public/icons/apple-touch-icon-*.png
 public/icons/favicon.ico
+public/wasm/
 
 # Agent instructions
 AGENTS.md

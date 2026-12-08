@@ -4,6 +4,8 @@ import { CURRENT_SCHEMA_VERSION } from '../data/types'
 import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
 import { DEFAULT_WINDOW } from './logicalDay'
+import { triggerNativeOrWebHaptic, type HapticFeedbackKind } from './native/haptics'
+import type { VoiceMode } from './voice/types'
 
 export type { BackupSchedulePreset as BackupSchedule }
 export type DateFormatPreset = 'dmy' | 'mdy' | 'ymd'
@@ -56,6 +58,10 @@ export interface AppSettings {
   lastBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
+  // Voice dictation settings (v2.2; voiceGroqApiKey is strictly device-local)
+  voiceMode: VoiceMode
+  voiceOnlineEnabled: boolean
+  voiceGroqApiKey: string | null
   // Device-local PIN & lock keys (Feature 21; never exported in backups)
   pinHash: string | null
   pinSalt: string | null
@@ -110,6 +116,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lastBackupAt: null,
   onboardingDone: false,
   firstNightPromptShown: false,
+  voiceMode: 'off',
+  voiceOnlineEnabled: false,
+  voiceGroqApiKey: null,
   pinHash: null,
   pinSalt: null,
   pinLockMinutes: 1,
@@ -152,6 +161,9 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   lastBackupAt: 'last_backup_timestamp',
   onboardingDone: 'onboardingDone',
   firstNightPromptShown: 'firstNightPromptShown',
+  voiceMode: 'voiceMode',
+  voiceOnlineEnabled: 'voiceOnlineEnabled',
+  voiceGroqApiKey: 'voiceGroqApiKey',
   pinHash: 'pinHash',
   pinSalt: 'pinSalt',
   pinLockMinutes: 'pinLockMinutes',
@@ -179,9 +191,10 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'native_auto_backup_last_date',
   'native_auto_backup_last_file',
   'native_auto_backup_error',
+  'voiceGroqApiKey',
 ])
 
-const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|^pin[_A-Z])/i
+const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|apikey|^pin[_A-Z])/i
 
 export function isDeviceLocalSettingKey(key: string): boolean {
   return DEVICE_LOCAL_SETTING_KEYS.has(key) || SENSITIVE_SETTING_RE.test(key)
@@ -237,6 +250,7 @@ export interface UserDateFormatOptions {
 
 let activeDateFormat: DateFormatPreset = DEFAULT_APP_SETTINGS.dateFormat
 let activeTimeFormat: AppSettings['timeFormat'] = DEFAULT_APP_SETTINGS.timeFormat
+let activeHapticsEnabled: boolean = DEFAULT_APP_SETTINGS.haptics
 
 export function formatDateByPreset(
   dateStr: string,
@@ -313,15 +327,21 @@ export function formatDateTimeForUser(value: number | string | Date): string {
   return `${formatDateForUser(dateStr)} · ${formatTimeByPreference(timeStr, activeTimeFormat)}`
 }
 
-export function triggerHapticTick(enabled: boolean, durationMs = 12): void {
-  if (!enabled || typeof navigator === 'undefined') return
-  try {
-    if (typeof navigator.vibrate === 'function') {
-      navigator.vibrate(durationMs)
-    }
-  } catch {
-    // Ignore vibration errors in restricted browsers
-  }
+export function triggerHapticTick(
+  enabled: boolean,
+  durationMs = 15,
+  kind: HapticFeedbackKind = 'tick',
+  minIntervalMs = 0
+): void {
+  triggerNativeOrWebHaptic(enabled, durationMs, kind, minIntervalMs)
+}
+
+export function triggerHapticIfEnabled(
+  durationMs = 15,
+  kind: HapticFeedbackKind = 'tick',
+  minIntervalMs = 0
+): void {
+  triggerNativeOrWebHaptic(activeHapticsEnabled, durationMs, kind, minIntervalMs)
 }
 
 export function formatTimeByPreference(t: string, timeFormat: '12h' | '24h' = '12h'): string {
@@ -555,6 +575,14 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       ? rawBackupSchedule
       : 'weekly'
 
+  const haptics = asBoolean(map.get('haptics'), DEFAULT_APP_SETTINGS.haptics)
+  activeHapticsEnabled = haptics
+
+  const rawVoiceMode = map.get('voiceMode')
+  const voiceMode: VoiceMode =
+    rawVoiceMode === 'offline' || rawVoiceMode === 'online_first' ? rawVoiceMode : 'off'
+  const rawGroqKey = asNullableString(map.get('voiceGroqApiKey'), null)
+
   return {
     schemaVersion,
     userName,
@@ -568,7 +596,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     weekStart,
     timeFormat,
     dateFormat,
-    haptics: asBoolean(map.get('haptics'), DEFAULT_APP_SETTINGS.haptics),
+    haptics,
     dayIdentifiers,
     modules,
     cyclePredictions: asBoolean(map.get('cyclePredictions'), DEFAULT_APP_SETTINGS.cyclePredictions),
@@ -600,6 +628,12 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       map.get('firstNightPromptShown'),
       DEFAULT_APP_SETTINGS.firstNightPromptShown
     ),
+    voiceMode,
+    voiceOnlineEnabled: asBoolean(
+      map.get('voiceOnlineEnabled'),
+      DEFAULT_APP_SETTINGS.voiceOnlineEnabled
+    ),
+    voiceGroqApiKey: rawGroqKey && rawGroqKey.trim() ? rawGroqKey.trim() : null,
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),
     pinLockMinutes:
@@ -634,6 +668,7 @@ export async function saveAppSetting<K extends keyof AppSettings>(
   await db.settings.bulkPut(writes)
   if (key === 'dateFormat') activeDateFormat = normalizedValue as DateFormatPreset
   if (key === 'timeFormat') activeTimeFormat = normalizedValue as AppSettings['timeFormat']
+  if (key === 'haptics') activeHapticsEnabled = Boolean(normalizedValue)
   notifySettingsChanged()
 }
 
@@ -653,6 +688,7 @@ export async function updateAppSettings(
     await db.settings.bulkPut(writes)
     if (patch.dateFormat) activeDateFormat = patch.dateFormat
     if (patch.timeFormat) activeTimeFormat = patch.timeFormat
+    if (typeof patch.haptics === 'boolean') activeHapticsEnabled = patch.haptics
     notifySettingsChanged()
   }
 }
