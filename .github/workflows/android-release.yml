@@ -28,7 +28,9 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
       - name: Install dependencies
         run: npm ci
@@ -74,7 +76,7 @@ jobs:
             echo "::error::Missing Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/trinqle-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/trinqle-release.keystore"
           echo "TRINQLE_KEYSTORE_PATH=${RUNNER_TEMP}/trinqle-release.keystore" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
