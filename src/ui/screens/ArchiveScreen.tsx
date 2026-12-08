@@ -313,7 +313,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] transition-colors">
             <Upload size={12} className="text-[var(--color-accent)]" />
             <span>Import ZIP</span>
-            <input type="file" accept=".zip" onChange={handleZipFileDrop} className="hidden" />
+            <input type="file" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" onChange={handleZipFileDrop} className="hidden" />
           </label>
         </div>
 

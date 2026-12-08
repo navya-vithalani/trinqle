@@ -211,7 +211,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
               <span>Choose file</span>
               <input
                 type="file"
-                accept=".json,.zip"
+                accept=".json,.zip,application/json,application/zip,application/x-zip-compressed,application/octet-stream"
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files && e.target.files[0]) {

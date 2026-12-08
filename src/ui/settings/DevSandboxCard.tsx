@@ -16,9 +16,8 @@ interface DevSandboxCardProps {
 }
 
 /**
- * PRE-RELEASE NOTE (v2.0.0): Remove `DevSandboxCard` (and its import/render in `SettingsScreen.tsx`)
- * before public v2.0.0 release. Kept visible to all testers for pre-release verification of
- * Onboarding & Chapter Closing Ceremony inside an isolated sandbox with zero impact on live data.
+ * Gated behind `isDevToolsEnabled()` in `SettingsScreen.tsx` (unlocked via 7 taps on the version
+ * footer). Launches Onboarding & Chapter Closing Ceremony inside an isolated sandbox with zero impact on live data.
  */
 export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({ initialSettings, showToast }) => {
   const [onboardingSandboxOpen, setOnboardingSandboxOpen] = useState(false)

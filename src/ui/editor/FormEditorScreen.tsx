@@ -362,7 +362,7 @@ export const FormEditorScreen: React.FC<FormEditorScreenProps> = ({
         </DndContext>
 
         {/* Bottom Bar: Only Save & Exit */}
-        <footer className="p-3 bg-[var(--color-surface)] border-t-2 border-[var(--color-line)] flex items-center gap-2.5 shrink-0">
+        <footer className="px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--color-surface)] border-t-2 border-[var(--color-line)] flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={editor.handleRequestExit}

@@ -73,6 +73,8 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   if (!isOpen) return null
 
   const bottomOffset = keyboardOffsetPx > 0 ? keyboardOffsetPx : 64
+  const bottomCss =
+    keyboardOffsetPx > 0 ? `${keyboardOffsetPx}px` : 'calc(4rem + env(safe-area-inset-bottom))'
   const availableAboveBar = Math.max(200, viewportHeightPx - bottomOffset - 56)
   const maxTrayHeight = Math.min(320, availableAboveBar, Math.round(viewportHeightPx * 0.36))
 
@@ -83,7 +85,7 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
         aria-modal="false"
         aria-label={title}
         style={{
-          bottom: `${bottomOffset}px`,
+          bottom: bottomCss,
           maxHeight: `${maxTrayHeight}px`,
         }}
         className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-[0_-8px_28px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden transition-[bottom] duration-150"

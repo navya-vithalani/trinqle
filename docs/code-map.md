@@ -1,4 +1,4 @@
-# Trinqle Code Map (v2.0.0)
+# Trinqle Code Map (v2.1.0)
 
 Folder-level overview of the project structure and enforced layering rules.
 
@@ -22,7 +22,8 @@ Folder-level overview of the project structure and enforced layering rules.
   - `metrics/`, `tracking.ts`, `cycle.ts`, `calendar.ts`, `sessions.ts`: Metric calculator, target hit-rate & streak stats, irregular-safe cycle analytics, monthly calendar builder, and shared Day Line session derivation.
   - `engine/`: Deterministic Web Worker statistical insights engine (`generator.ts`, `stats.ts`, `phrasing.ts`, `sessionTests.ts`, `textAnalysis.ts`, `targetTests.ts`, `baseline.ts`).
   - `fullBackup.ts`, `export.ts`, `markdownExport.ts`, `snapshots.ts`, `healthCheck.ts`, `search.ts`, `greetings.ts`, `qotd.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Backup ZIP (`formatVersion: 4`), chapter ZIP (`formatVersion: 3`, importing v2 & v3), per-chapter Markdown writing export ZIP, rolling weekly (max 3) & safety (max 5) snapshots in `SnapshotsDB`, data health diagnostics, fuzzy search, 424-prompt QOTD rotation, and PKZIP helpers.
-  - `notifications/`: Web Push client helpers and timed closing ceremony scheduler (`syncChapterCeremonySchedule`).
+  - `notifications/`: On-device reminder preferences and timed closing ceremony scheduler (`syncChapterCeremonySchedule`) delegating to native Android `LocalNotifications`.
+  - `native/`: Capacitor Android platform/print bridge (`platform.ts`), status bar & splash chrome (`chrome.ts`), native cache/Share Sheet exports (`share.ts`), rotating `Documents/Trinqle/` automatic full backups (`autoBackup.ts`), and local reminder scheduling (`notifications.ts`).
 
 - **`src/themes/`** — Eight single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with `BookSkin` specs (`registry.ts`).
 - **`src/characters/`** — Built-in SVG characters (`registry.ts`, per-character pattern wallpapers), strict SVG sanitizer (`sanitizer.ts`), and shared animation controller (`animator.ts`).
@@ -31,6 +32,7 @@ Folder-level overview of the project structure and enforced layering rules.
 - **`src/ui/`** — React screens and modular components:
   - `App.tsx`: Root shell, live logical-date header, PIN lock gate, Onboarding gate, Closing Ceremony gate, tab navigation (`Archive`, `Dashboard`, `Home`, `Insights`, `Profile`).
   - `screens/` & `cycle/` & `archive/` (removed) & `book/`: `HomeScreen`, `DashboardScreen`, `InsightsScreen`, `ExploreScreen`, `ArchiveScreen`, `CycleScreen` (+ `CyclePastPeriodsCard`, `CycleModals`), `ProfileScreen`, `ChapterGate`, `BookViewer`, `BookPageContent`, `BookVisualSections`, `StorybookBuilderModal`, `StorybookPickModal`, `BookPrintModal`, `BookExportActions`, `DailyFormsReader`.
-  - `form/` & `widgets/` & `editor/` & `onboarding/` & `security/` & `settings/` & `profile/` & `home/` & `charts/` & `components/` & `dialogs/`: Full Nightly Form bento flow, Form Editor, 6-card + 5-step Onboarding, 3x4 numeric PIN keypad, Settings cards + Dev Sandbox (`DevSandboxCard`), Recovery, Data Health, and Import dialogs.
-- **`src/sw/`** — Workbox PWA precache & push notification worker.
+  - `form/` & `widgets/` & `editor/` & `onboarding/` & `security/` & `settings/` & `profile/` & `home/` & `charts/` & `components/` & `dialogs/` & `hooks/`: Full Nightly Form bento flow, Form Editor, 6-card + 5-step Onboarding, 3x4 numeric PIN keypad, Settings cards + developer-gated `DevSandboxCard`/`DevToolsCard`, Recovery, Data Health, Import dialogs, and unified layer-history Back navigation (`backStack.ts`, `useBackLayer.ts`).
+- **`src/sw/`** — Workbox PWA precache & offline navigation handlers (skipped inside native Android shell).
+- **`android/`** — Capacitor Android project (`com.sqeptix.trinqle`), `MainActivity` (`EdgeToEdge` + `TrinqleAndroidPrint`), Gradle signing/versioning, and manifest permissions.
 - **`src/test/`** & **`e2e/`** — Vitest unit/integration tests and Playwright mobile (`390x844`) E2E specs.

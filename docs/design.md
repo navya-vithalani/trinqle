@@ -1,4 +1,4 @@
-# Trinqle: Design System (v2.0.0)
+# Trinqle: Design System (v2.1.0)
 
 Mood: calm, tactile, uncluttered, local-first. Icons come strictly from the active semantic **Icon Registry** (`lucide-react`); zero emojis appear anywhere in UI or copy.
 
@@ -20,7 +20,7 @@ Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
 - **Dashboard (`DashboardScreen`) & Explore (`ExploreScreen`):** Current-chapter KPI summary (`Questions` | `Libraries` toggle, Saved charts grid, interactive pointer-hover charts with tracking target bands/lines) plus floating **Explore** launcher (`Line` / `Scatter`, factor/outcome lag `0..3`, Pin to Home).
 - **Insights (`InsightsScreen`):** Searchable all-history feed filtered by `Numbers` / `Writing` / `Targets` and `Active` / `Rated` / `Discarded`, with interactive evidence snippets, 5-point agreement ratings, and `See as chart` previews.
 - **Cycle (`CycleScreen`):** Optional non-judgmental ring, irregular-safe banner, continuous `Day 1..N` Past Periods matrix (`Whole cycle` | `Period days` toggle), Period Conditional Trends, Patterns by Cycle Day, and `k-of-n` observations.
-- **Profile & Settings:** Profile hosts theme/character dropdown previews, Form Editor, Libraries, Stickers gallery, PIN Lock status, Backup & Markdown Export, Weekly/Safety Snapshots, and Data Health Check. Settings (`SettingsScreen`) groups Day & Time, Day Setup, Preferences, Modules (`Cycle`, `QOTD`), Tracking Extras, Storybook Ceremony Time, Push Notifications, Privacy PIN setup, About (Guide, Icon Guide, Terms & Privacy), and temporary Dev Sandbox Previews.
+- **Profile & Settings:** Profile hosts theme/character dropdown previews, Form Editor, Libraries, Stickers gallery, PIN Lock status, Backup & Markdown Export, Weekly/Safety Snapshots, and Data Health Check. Settings (`SettingsScreen`) groups Day & Time, Day Setup, Preferences, Modules (`Cycle`, `QOTD`), Tracking Extras, Storybook Ceremony Time, Local Notifications, Automatic Backups (Android), Privacy PIN setup, About (Guide, Icon Guide, Terms & Privacy), and developer-gated Dev Sandbox Previews (7-tap version unlock).
 
 ## 3. Storybook & Modal Patterns
 - **Nightly Form (`NightlyFormModal`):** Bordered sheet opened over Home with header Title, Sticker, Word (`Words` library), Colour (12 swatches), **1–5 Day Rating faces**, Highlights (5,000 chars), Droplets Cycle shortcut, and section bento cards.

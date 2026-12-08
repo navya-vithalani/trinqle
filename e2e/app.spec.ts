@@ -391,7 +391,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     fs.mkdirSync(testInfo.outputDir, { recursive: true })
     await dl.saveAs(packPath)
 
-    const packInput = page.locator('input[type="file"][accept=".json"]')
+    const packInput = page.locator('input[type="file"][accept*=".json"]')
     await packInput.setInputFiles(packPath)
     await expect(page.getByText(/Takes a safety snapshot before merging/i)).toBeVisible()
     await page.getByRole('button', { name: /^override$/i }).click()
@@ -1166,7 +1166,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(terms.getByText(/not medical advice/i)).toBeVisible()
     await terms.getByRole('button', { name: /^Done$/i }).click()
 
-    // Settings -> Temp Dev Sandbox Previews (Onboarding & Closing Ceremony leave live data untouched)
+    // Settings -> Unlock Dev Sandbox via 7-tap version label, then verify Onboarding & Ceremony previews
+    const versionBtn = page.getByRole('button', { name: /Trinqle v2\.1\.0/i })
+    for (let i = 0; i < 7; i++) {
+      await versionBtn.click()
+    }
     await page.getByRole('button', { name: /Preview Onboarding/i }).click()
     const obSandbox = page.getByRole('dialog', { name: 'Trinqle onboarding' })
     await expect(obSandbox.getByText(/Sandbox Onboarding Preview/i)).toBeVisible()

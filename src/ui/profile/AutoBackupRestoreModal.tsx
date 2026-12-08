@@ -199,7 +199,7 @@ export const AutoBackupRestoreModal: React.FC<AutoBackupRestoreModalProps> = ({
                 <span>Choose ZIP from Documents</span>
                 <input
                   type="file"
-                  accept=".zip,application/zip"
+                  accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream"
                   onChange={handlePickManualZip}
                   className="hidden"
                 />

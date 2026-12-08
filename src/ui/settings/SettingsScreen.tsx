@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { ArrowLeft, FolderArchive } from 'lucide-react'
-import { isDevToolsEnabled } from '../../core/devFlag'
+import { isDevToolsEnabled, toggleDevToolsMode } from '../../core/devFlag'
 import { isNativePlatform } from '../../core/native/platform'
 import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -38,6 +38,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [isAutoRestoreOpen, setIsAutoRestoreOpen] = useState(false)
+  const [devMode, setDevMode] = useState(() => isDevToolsEnabled())
 
   useBackLayer(true, onBack)
 
@@ -106,13 +107,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onOpenGuide={() => setIsGuideOpen(true)}
             onOpenIconGuide={() => setIsIconGuideOpen(true)}
             onOpenTermsPrivacy={() => setIsTermsOpen(true)}
+            onVersionTapUnlock={() => {
+              const next = toggleDevToolsMode()
+              setDevMode(next)
+              showToast(next ? 'Developer options enabled' : 'Developer options hidden')
+            }}
           />
-          <DevSandboxCard initialSettings={settingsSnapshot} showToast={showToast} />
-          {isDevToolsEnabled() && (
-            <DevToolsCard
-              onDataReloaded={() => onSettingsChanged?.()}
-              showToast={showToast}
-            />
+          {devMode && (
+            <>
+              <DevSandboxCard initialSettings={settingsSnapshot} showToast={showToast} />
+              <DevToolsCard
+                onDataReloaded={() => onSettingsChanged?.()}
+                showToast={showToast}
+              />
+            </>
           )}
         </div>
       </main>

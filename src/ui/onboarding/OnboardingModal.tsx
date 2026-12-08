@@ -868,7 +868,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".zip,application/zip"
+                accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream"
                 onChange={handleRestoreFileChange}
                 className="hidden"
                 aria-label="Choose backup file to restore"

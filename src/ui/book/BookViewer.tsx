@@ -652,7 +652,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       </div>
 
       {/* Bottom Slider & Edge Controls */}
-      <footer className="px-4 py-3 bg-[var(--color-surface)]/95 backdrop-blur-md border-t border-[var(--color-line)] flex items-center gap-3 shrink-0">
+      <footer className="px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--color-surface)]/95 backdrop-blur-md border-t border-[var(--color-line)] flex items-center gap-3 shrink-0">
         <button
           type="button"
           data-icon-id="book_prev_spread"

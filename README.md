@@ -1,10 +1,12 @@
-# Trinqle (v2.0.0)
+# Trinqle (v2.1.0)
 
-**Trinqle** is a local-first, offline-capable mobile PWA personal journal built for structured self-reflection and chapter storybooks. Nothing about your habits or routines is hardcoded: you design modular forms with reusable parts and tag libraries, capture each night with your companion **Piqsie**, run deterministic on-device statistical insights without AI or cloud accounts, and seal each 20–45 day chapter into a lasting Storybook.
+**Trinqle** is a local-first, offline-capable mobile PWA and Capacitor Android personal journal built for structured self-reflection and chapter storybooks. Nothing about your habits or routines is hardcoded: you design modular forms with reusable parts and tag libraries, capture each night with your companion **Piqsie**, run deterministic on-device statistical insights without AI or cloud accounts, and seal each 20–45 day chapter into a lasting Storybook.
 
 ---
 
-## What's Included in v2.0.0
+## What's Included in v2.1.0
+
+- **Capacitor Android App, Auto-Backups & Local Reminders:** Signed Android APK shell (`com.sqeptix.trinqle`) with adaptive icons, splash screens, theme-synced status bar & Edge-to-Edge safe areas, native Share Sheet exports, Android `PrintManager` Save-as-PDF bridge, daily/weekly automatic backups saved to `Documents/Trinqle/` with in-app & SAF file-picker restore, zero-server offline reminders via `@capacitor/local-notifications`, and unified layer-history Android Back button navigation with unsaved-draft guards.
 
 - **Single-Look Themes & Companion Stage:** Eight distinct themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with matching Storybook cover/page skins and SVG companion sprites (`Piqsie`) rendered with themed stage patterns.
 - **Calm Bento Nightly Form:** Segmented form sections (`0..10` scales with `stars`, `slider`, `blocks`, or `faces`; yes/no gates & toggles; numbers with units/targets; midnight-crossing circular dial time ranges; shared libraries + reserved `Words` library), optional **Day Identifiers** (`Sticker`, `Word`, `Colour`), and **1–5 Day Rating faces** (`Awful`–`Great`). No Quick/Full split; drafts autosave seamlessly and `Day.highlights` spans up to 5,000 characters.
@@ -15,8 +17,8 @@
 - **Archive & Instant Cross-Field Search:** Tabless Archive displaying instant cross-field fuzzy/exact search plus three horizontal carousels (**Storybooks**, **Great Days**, and **Tough Days**) with "See all" sheets and click-to-open readers.
 - **Question of the Day (QOTD) & Narrative Cycle Tracking:** Optional **424-prompt / 12-theme** QOTD bank (compact Home launcher opening a dialog popup with re-roll, Add-to-Book, and **Done** completion state rotating at the logical day boundary) and optional irregular-safe Cycle screen (`15–90` day outlier tolerance, <20d start confirmation safeguard, continuous `Day 1..N` curves, `Period days` vs `Whole cycle` filter, period-only trends, and `k-of-n` cycle observations).
 - **Dashboard, Tracking Extras, Insights & Explore:** Current-chapter Dashboard with Chart & Library tabs and interactive hover tooltips; optional **Tracking Extras** (`Streaks and counts`, `Targets`, `Added-later split`); all-data deterministic Web Worker **Insights Engine** (`Numbers`, `Writing` n-grams, `Targets`); and standalone **Explore** builder (`Line` / `Scatter`, factor/outcome lag `0..3`, home pin up to 5).
-- **Onboarding, Live Header Date & Privacy Keypad:** 6-card intro walkthrough + 5-step setup (with Backup Restore shortcut at every step), automatic logical day rollover in the top header (`formatHeaderLogicalDate`), numeric 3x4 keypad PIN Lock screen with working security recovery question, Interactive Icon Guide, Terms & Privacy sheet, and non-destructive **Dev Sandbox Previews** in Settings.
-- **Backups, Rolling Weekly Snapshots & Markdown Export:** Full Backup ZIP (`formatVersion: 4`, restoring v3 backups and preserving current device PIN/recovery credentials cleanly) across all 20 IndexedDB stores + non-device-local settings, configurable `backupSchedule` (`daily` | `weekly` | `monthly` | `off`), rolling weekly + pre-destructive snapshots in `trinqle_snapshots_db`, Data Health Check, and one-tap **Export my writing (Markdown ZIP)**. Note: Temporary `DevSandboxCard` previews in Settings are marked for removal prior to public v2.0.0 distribution.
+- **Onboarding, Live Header Date & Privacy Keypad:** 6-card intro walkthrough + 5-step setup (with Backup Restore shortcut at every step), automatic logical day rollover in the top header (`formatHeaderLogicalDate`), numeric 3x4 keypad PIN Lock screen with working security recovery question, Interactive Icon Guide, Terms & Privacy sheet, and developer-gated **Dev Sandbox Previews** in Settings (unlocked via 7 taps on the version footer).
+- **Backups, Rolling Weekly Snapshots & Markdown Export:** Full Backup ZIP (`formatVersion: 4`, restoring v3 backups and preserving current device PIN/recovery credentials cleanly) across all 20 IndexedDB stores + non-device-local settings, configurable `backupSchedule` (`daily` | `weekly` | `monthly` | `off`), rolling weekly + pre-destructive snapshots in `trinqle_snapshots_db`, Data Health Check, and one-tap **Export my writing (Markdown ZIP)**.
 
 ---
 
@@ -52,7 +54,7 @@ npm install
 npm run dev
 ```
 
-Use **Start using fresh demo data** in Onboarding (or **Dev Sandbox Previews** in Profile → Settings) to explore multiple closed chapters, open chapter tracking, charts, targets, QOTDs, cycle tracking, and Closing Ceremony safely without affecting real entries.
+Use **Start using fresh demo data** in Onboarding (or enable developer options by tapping the version label 7 times in Profile → Settings → About & Privacy to open **Dev Sandbox Previews**) to explore multiple closed chapters, open chapter tracking, charts, targets, QOTDs, cycle tracking, and Closing Ceremony safely without affecting real entries.
 
 ---
 
@@ -66,6 +68,7 @@ Use **Start using fresh demo data** in Onboarding (or **Dev Sandbox Previews** i
 | `npm test` | Run Vitest unit & integration suite (`vitest run`) |
 | `npm run test:e2e` | Run Playwright mobile viewport (`390x844`) end-to-end suite |
 | `npm run preview` | Preview production `dist/` bundle |
+| `npm run cap:sync` | Build production bundle, regenerate PWA/Android assets, and sync `android/` |
 
 ---
 

@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react'
 import { Download, Upload, ShieldCheck, X } from 'lucide-react'
 import { formatDateForUser } from '../../core/settings'
+import { downloadOrShareFile } from '../../core/export'
+import { isNativePlatform } from '../../core/native/platform'
 import type { FormPack } from '../../data/types'
 import { exportFormPack } from '../../data/formPack/exporter'
 import { validateFormPack } from '../../data/formPack/validator'
@@ -42,6 +44,15 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
       const pack = await exportFormPack()
       const json = JSON.stringify(pack, null, 2)
       const blob = new Blob([json], { type: 'application/json' })
+      if (isNativePlatform()) {
+        const outcome = await downloadOrShareFile('trinqle-form-pack.json', blob)
+        onNotice(
+          outcome === 'cancelled'
+            ? 'Form pack share cancelled.'
+            : 'Form pack shared (no answers included).'
+        )
+        return
+      }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -109,7 +120,7 @@ export const FormImportExportControls: React.FC<FormImportExportControlsProps> =
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json"
+          accept=".json,application/json,text/plain,application/octet-stream"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0]

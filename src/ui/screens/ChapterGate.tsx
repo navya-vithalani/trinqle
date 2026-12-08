@@ -693,7 +693,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
         </span>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-4 flex flex-col items-center">
+      <main className="flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col items-center">
         <div className="w-full max-w-2xl space-y-4">
           {step === 'intro' && (
             <div className="sticker-card p-5 space-y-4">

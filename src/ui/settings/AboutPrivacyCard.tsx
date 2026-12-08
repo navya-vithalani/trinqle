@@ -1,17 +1,35 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Shield, Compass, BookOpen, FileText } from 'lucide-react'
 
 interface AboutPrivacyCardProps {
   onOpenGuide?: () => void
   onOpenIconGuide?: () => void
   onOpenTermsPrivacy?: () => void
+  onVersionTapUnlock?: () => void
 }
 
 export const AboutPrivacyCard: React.FC<AboutPrivacyCardProps> = ({
   onOpenGuide,
   onOpenIconGuide,
   onOpenTermsPrivacy,
+  onVersionTapUnlock,
 }) => {
+  const tapCountRef = useRef(0)
+  const lastTapAtRef = useRef(0)
+
+  const handleVersionTap = () => {
+    if (!onVersionTapUnlock) return
+    const now = Date.now()
+    if (now - lastTapAtRef.current > 2000) {
+      tapCountRef.current = 0
+    }
+    lastTapAtRef.current = now
+    tapCountRef.current += 1
+    if (tapCountRef.current >= 7) {
+      tapCountRef.current = 0
+      onVersionTapUnlock()
+    }
+  }
   return (
     <div className="sticker-card p-4 space-y-3">
       <div className="pb-1 border-b border-[var(--color-line)] flex items-center gap-2">
@@ -58,9 +76,13 @@ export const AboutPrivacyCard: React.FC<AboutPrivacyCardProps> = ({
         )}
       </div>
 
-      <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-        Trinqle v2.0.0 · Local-first Personal Journal
-      </p>
+      <button
+        type="button"
+        onClick={handleVersionTap}
+        className="text-left text-[10px] font-semibold text-[var(--color-ink-soft)] select-none"
+      >
+        Trinqle v2.1.0 · Local-first Personal Journal
+      </button>
     </div>
   )
 }
