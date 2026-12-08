@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CloudRain,
   FolderArchive,
+  Image as ImageIcon,
   RefreshCw,
   Search,
   Star,
@@ -33,6 +34,7 @@ import {
   QotdRepository,
 } from '../../data/repositories'
 import { DAY_RATING_LABELS } from '../../core/colors'
+import { formatDate } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import {
   searchArchive,
@@ -41,8 +43,10 @@ import {
 } from '../../core/search'
 import { getTheme } from '../../themes/registry'
 import { ErrorBoundary } from '../components/ErrorBoundary'
+import { PhotoViewer, type PhotoViewerItem } from '../components/PhotoViewer'
 import { ImportDialog } from '../dialogs/ImportDialog'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { useSetting } from '../hooks/useSetting'
 
 const BookViewer = lazy(() =>
   import('../book/BookViewer').then((m) => ({ default: m.BookViewer }))
@@ -55,12 +59,17 @@ interface ArchiveScreenProps {
 const CAROUSEL_DAY_LIMIT = 30
 
 export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay }) => {
+  const [dateFormat] = useSetting('dateFormat')
   const [isLoading, setIsLoading] = useState(true)
 
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [frozenByChapter, setFrozenByChapter] = useState<Record<string, ChapterFrozen>>({})
   const [photosByChapter, setPhotosByChapter] = useState<Record<string, ChapterPhoto[]>>({})
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({})
+  const [rawArchivePhotos, setRawArchivePhotos] = useState<
+    Array<{ id: string; url: string; caption?: string; createdAt: number }>
+  >([])
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null)
 
   const [days, setDays] = useState<Day[]>([])
   const [answers, setAnswers] = useState<Answer[]>([])
@@ -126,31 +135,52 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
       setAnswers(allAnswers)
       setAnswerLinks(allLinks)
 
-      const closed = allChs.filter((c) => c.status === 'closed')
       const frozenMap: Record<string, ChapterFrozen> = {}
       const photosMap: Record<string, ChapterPhoto[]> = {}
       const nextCoverUrls: Record<string, string> = {}
+      const allActivePhotos: ChapterPhoto[] = []
 
       await Promise.all(
-        closed.map(async (c) => {
+        allChs.map(async (c) => {
+          const isClosed = c.status === 'closed'
           const [frozen, photos] = await Promise.all([
-            chapterRepo.getChapterFrozen(c.id),
+            isClosed ? chapterRepo.getChapterFrozen(c.id) : Promise.resolve(undefined),
             chapterRepo.getChapterPhotos(c.id),
           ])
           if (frozen) frozenMap[c.id] = frozen
           photosMap[c.id] = photos
-          const coverPhoto = photos.find((p) => !p.deletedAt && p.isCover) || photos.find((p) => !p.deletedAt)
-          if (coverPhoto?.blob && typeof URL.createObjectURL === 'function') {
-            nextCoverUrls[c.id] = URL.createObjectURL(coverPhoto.blob)
+          const activePhotos = photos.filter((p) => !p.deletedAt && p.blob)
+          allActivePhotos.push(...activePhotos)
+
+          if (isClosed) {
+            const coverPhoto = activePhotos.find((p) => p.isCover) || activePhotos[0]
+            if (coverPhoto?.blob && typeof URL.createObjectURL === 'function') {
+              nextCoverUrls[c.id] = URL.createObjectURL(coverPhoto.blob)
+            }
           }
         })
       )
+
+      allActivePhotos.sort((a, b) => (b.createdAt - a.createdAt) || (b.updatedAt - a.updatedAt))
+      const nextRawPhotos =
+        typeof URL.createObjectURL === 'function'
+          ? allActivePhotos.map((p) => ({
+              id: p.id,
+              url: URL.createObjectURL(p.blob),
+              caption: p.caption,
+              createdAt: p.createdAt,
+            }))
+          : []
 
       setFrozenByChapter(frozenMap)
       setPhotosByChapter(photosMap)
       setCoverUrls((prev) => {
         Object.values(prev).forEach((url) => URL.revokeObjectURL(url))
         return nextCoverUrls
+      })
+      setRawArchivePhotos((prev) => {
+        prev.forEach((item) => URL.revokeObjectURL(item.url))
+        return nextRawPhotos
       })
     } catch (err) {
       console.error('Failed to load archive data:', err)
@@ -168,6 +198,21 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
       Object.values(coverUrls).forEach((url) => URL.revokeObjectURL(url))
     }
   }, [coverUrls])
+
+  useEffect(() => {
+    return () => {
+      rawArchivePhotos.forEach((item) => URL.revokeObjectURL(item.url))
+    }
+  }, [rawArchivePhotos])
+
+  const archivePhotos: PhotoViewerItem[] = useMemo(() => {
+    return rawArchivePhotos.map((item) => ({
+      id: item.id,
+      url: item.url,
+      caption: item.caption,
+      date: formatDateForUser(formatDate(new Date(item.createdAt)), { preset: dateFormat }),
+    }))
+  }, [rawArchivePhotos, dateFormat])
 
   const closedChapters = useMemo(() => {
     return chapters
@@ -626,8 +671,63 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
               </div>
             )}
           </section>
+
+          {/* Carousel 4: Chapter Photos (newest first, hidden when empty) */}
+          {archivePhotos.length > 0 && (
+            <section className="space-y-2.5" aria-label="Photos carousel">
+              <div className="flex items-center justify-between px-0.5">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-soft)] inline-flex items-center gap-1.5">
+                  <ImageIcon size={13} aria-hidden="true" />
+                  <span>Photos ({archivePhotos.length})</span>
+                </h2>
+              </div>
+
+              <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+                {archivePhotos.map((photo, index) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setPhotoViewerIndex(index)}
+                    aria-label={
+                      photo.caption
+                        ? `Open photo: ${photo.caption}`
+                        : `Open photo from ${photo.date ?? 'archive'}`
+                    }
+                    className="snap-start shrink-0 w-[132px] text-left rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden hover:border-[var(--color-accent)] transition-colors"
+                  >
+                    <div className="w-full h-[132px] bg-[var(--color-bg)] overflow-hidden">
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || `Chapter photo ${index + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="p-2 space-y-0.5">
+                      {photo.date && (
+                        <p className="text-[10px] font-bold text-[var(--color-accent)] truncate">
+                          {photo.date}
+                        </p>
+                      )}
+                      {photo.caption && (
+                        <p className="text-[11px] text-[var(--color-ink)] line-clamp-1">
+                          {photo.caption}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
+
+      <PhotoViewer
+        isOpen={photoViewerIndex !== null}
+        photos={archivePhotos}
+        initialIndex={photoViewerIndex ?? 0}
+        onClose={() => setPhotoViewerIndex(null)}
+      />
 
       {/* Book Viewer opened directly from Archive book cover */}
       {viewerChapterId && (

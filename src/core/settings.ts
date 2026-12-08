@@ -12,6 +12,7 @@ export type DateFormatPreset = 'dmy' | 'mdy' | 'ymd'
 export type HeatmapMarkerMode = 'face' | 'sticker' | 'swatch'
 export type CalendarLayerMode = 'completion' | 'rating' | 'cycle' | 'custom'
 export type BackupSchedulePreset = 'daily' | 'weekly' | 'monthly' | 'off'
+export type CompanionMode = 'roaming' | 'resting' | 'plain'
 
 export interface DayIdentifierToggles {
   sticker: boolean
@@ -58,10 +59,11 @@ export interface AppSettings {
   lastBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
-  // Voice dictation settings (v2.2; voiceGroqApiKey is strictly device-local)
+  // Voice dictation & companion capture settings (v2.2; voiceGroqApiKey is strictly device-local)
   voiceMode: VoiceMode
   voiceOnlineEnabled: boolean
   voiceGroqApiKey: string | null
+  companionMode: CompanionMode
   // Device-local PIN & lock keys (Feature 21; never exported in backups)
   pinHash: string | null
   pinSalt: string | null
@@ -119,6 +121,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   voiceMode: 'off',
   voiceOnlineEnabled: false,
   voiceGroqApiKey: null,
+  companionMode: 'roaming',
   pinHash: null,
   pinSalt: null,
   pinLockMinutes: 1,
@@ -164,6 +167,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   voiceMode: 'voiceMode',
   voiceOnlineEnabled: 'voiceOnlineEnabled',
   voiceGroqApiKey: 'voiceGroqApiKey',
+  companionMode: 'companionMode',
   pinHash: 'pinHash',
   pinSalt: 'pinSalt',
   pinLockMinutes: 'pinLockMinutes',
@@ -583,6 +587,10 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     rawVoiceMode === 'offline' || rawVoiceMode === 'online_first' ? rawVoiceMode : 'off'
   const rawGroqKey = asNullableString(map.get('voiceGroqApiKey'), null)
 
+  const rawCompanionMode = map.get('companionMode')
+  const companionMode: CompanionMode =
+    rawCompanionMode === 'resting' || rawCompanionMode === 'plain' ? rawCompanionMode : 'roaming'
+
   return {
     schemaVersion,
     userName,
@@ -634,6 +642,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       DEFAULT_APP_SETTINGS.voiceOnlineEnabled
     ),
     voiceGroqApiKey: rawGroqKey && rawGroqKey.trim() ? rawGroqKey.trim() : null,
+    companionMode,
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),
     pinLockMinutes:

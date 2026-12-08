@@ -1167,7 +1167,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await terms.getByRole('button', { name: /^Done$/i }).click()
 
     // Settings -> Unlock Dev Sandbox via 7-tap version label, then verify Onboarding & Ceremony previews
-    const versionBtn = page.getByRole('button', { name: /Trinqle v2\.1\.0/i })
+    const versionBtn = page.getByRole('button', { name: /Trinqle v2\.2\.0/i })
     for (let i = 0; i < 7; i++) {
       await versionBtn.click()
     }

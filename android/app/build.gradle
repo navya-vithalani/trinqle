@@ -24,8 +24,8 @@ def resolvedKeyAlias = envKeyAlias ?: keystoreProperties.getProperty("keyAlias")
 def resolvedKeyPassword = envKeyPassword ?: keystoreProperties.getProperty("keyPassword")
 def hasReleaseSigning = resolvedStoreFile && resolvedStorePassword && resolvedKeyAlias && resolvedKeyPassword
 
-def resolvedVersionCode = (project.findProperty("trinqleVersionCode") ?: "201000").toInteger()
-def resolvedVersionName = (project.findProperty("trinqleVersionName") ?: "2.1.0").toString()
+def resolvedVersionCode = (project.findProperty("trinqleVersionCode") ?: "202000").toInteger()
+def resolvedVersionName = (project.findProperty("trinqleVersionName") ?: "2.2.0").toString()
 
 android {
     namespace = "com.sqeptix.trinqle"

@@ -1,7 +1,29 @@
 import React from 'react'
 import { Sliders } from 'lucide-react'
-import { triggerHapticTick } from '../../core/settings'
+import { triggerHapticTick, type CompanionMode } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
+
+const COMPANION_MODE_OPTIONS: ReadonlyArray<{
+  value: CompanionMode
+  label: string
+  hint: string
+}> = [
+  {
+    value: 'roaming',
+    label: 'Roaming',
+    hint: 'Gently moves along bottom & side edges above the navigation bar.',
+  },
+  {
+    value: 'resting',
+    label: 'Resting',
+    hint: 'Stays anchored in the bottom-right corner.',
+  },
+  {
+    value: 'plain',
+    label: 'Plain button',
+    hint: 'Fixed quick-capture button without the companion character.',
+  },
+]
 
 interface PreferencesCardProps {
   onSettingsChanged?: () => void
@@ -11,6 +33,7 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
   onSettingsChanged,
 }) => {
   const [haptics, setHaptics] = useSetting('haptics')
+  const [companionMode, setCompanionMode] = useSetting('companionMode')
 
   return (
     <div className="sticker-card p-4 space-y-3">
@@ -47,6 +70,47 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
             }`}
           />
         </button>
+      </div>
+
+      <div className="pt-2.5 border-t border-[var(--color-line)]/70 space-y-2">
+        <div>
+          <span className="text-xs font-bold text-[var(--color-ink)] block">Companion</span>
+          <span className="text-[10px] text-[var(--color-ink-soft)]">
+            Floating quick-capture button behavior (reduced motion automatically uses Resting)
+          </span>
+        </div>
+        <div
+          className="grid grid-cols-3 gap-1.5"
+          role="radiogroup"
+          aria-label="Companion capture button mode"
+        >
+          {COMPANION_MODE_OPTIONS.map((opt) => {
+            const active = companionMode === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={async () => {
+                  triggerHapticTick(haptics)
+                  await setCompanionMode(opt.value)
+                  onSettingsChanged?.()
+                }}
+                className={`min-h-[40px] px-2 py-1.5 rounded-[var(--radius-m)] border text-[11px] font-bold transition-colors ${
+                  active
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-ink)]'
+                    : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="text-[10px] text-[var(--color-ink-soft)]">
+          {COMPANION_MODE_OPTIONS.find((o) => o.value === companionMode)?.hint}
+        </p>
       </div>
 
       <div className="pt-2.5 border-t border-[var(--color-line)]/70 space-y-1">

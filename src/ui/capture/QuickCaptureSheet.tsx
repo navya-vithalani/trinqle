@@ -22,6 +22,7 @@ interface QuickCaptureSheetProps {
   isOpen: boolean
   onClose: () => void
   onOpenVoiceSettings?: () => void
+  returnFocusToRef?: React.RefObject<HTMLElement | null>
 }
 
 type ActiveFlow =
@@ -38,6 +39,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   isOpen,
   onClose,
   onOpenVoiceSettings,
+  returnFocusToRef,
 }) => {
   const [voiceMode] = useSetting('voiceMode')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
@@ -49,6 +51,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   const videoSessionRef = useRef<VideoRecordingSession | null>(null)
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null)
   const objectUrlsRef = useRef<Set<string>>(new Set())
+  const firstMenuItemRef = useRef<HTMLButtonElement | null>(null)
+  const wasOpenRef = useRef(false)
 
   const cleanupMedia = useCallback(() => {
     voiceSessionRef.current?.cancel()
@@ -78,17 +82,31 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   }, { scrollLock: true })
 
   useEffect(() => {
-    if (!isOpen) {
-      cleanupMedia()
-      setFlow({ kind: 'menu' })
-      setDiagnosticsOpen(false)
-      setCameraOpen(false)
-      setCopied(false)
+    if (isOpen) {
+      wasOpenRef.current = true
+      const timer = window.setTimeout(() => {
+        firstMenuItemRef.current?.focus()
+      }, 0)
+      return () => {
+        window.clearTimeout(timer)
+      }
+    }
+    cleanupMedia()
+    setFlow({ kind: 'menu' })
+    setDiagnosticsOpen(false)
+    setCameraOpen(false)
+    setCopied(false)
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false
+      const target = returnFocusToRef?.current
+      if (target && typeof target.focus === 'function') {
+        target.focus()
+      }
     }
     return () => {
       cleanupMedia()
     }
-  }, [isOpen, cleanupMedia])
+  }, [isOpen, cleanupMedia, returnFocusToRef])
 
   if (!isOpen) return null
 
@@ -252,6 +270,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
           {flow.kind === 'menu' && (
             <div className="grid grid-cols-2 gap-2">
               <button
+                ref={firstMenuItemRef}
                 type="button"
                 role="menuitem"
                 onClick={() => void handleVoiceAction()}

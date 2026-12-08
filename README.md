@@ -1,12 +1,15 @@
-# Trinqle (v2.1.0)
+# Trinqle (v2.2.0)
 
 **Trinqle** is a local-first, offline-capable mobile PWA and Capacitor Android personal journal built for structured self-reflection and chapter storybooks. Nothing about your habits or routines is hardcoded: you design modular forms with reusable parts and tag libraries, capture each night with your companion **Piqsie**, run deterministic on-device statistical insights without AI or cloud accounts, and seal each 20–45 day chapter into a lasting Storybook.
 
 ---
 
-## What's Included in v2.1.0
+## What's Included in v2.2.0
 
-- **Capacitor Android App, Auto-Backups & Local Reminders:** Signed Android APK shell (`com.sqeptix.trinqle`) with adaptive icons, splash screens, theme-synced status bar & Edge-to-Edge safe areas, native Share Sheet exports, Android `PrintManager` Save-as-PDF bridge, daily/weekly automatic backups saved to `Documents/Trinqle/` with in-app & SAF file-picker restore, zero-server offline reminders via `@capacitor/local-notifications`, and unified layer-history Android Back button navigation with unsaved-draft guards.
+- **Voice Dictation & Offline Whisper:** Optional microphone dictation (`DictationButton`) in text fields, Day Highlights, and QOTD with an on-device Whisper Web Worker (`@huggingface/transformers` + locally served ONNX WASM) and opt-in Groq transcription fallback chain, configured in Settings → Voice and capture with device-local API key isolation.
+- **Transient Capture Diagnostics & Interactive Camera Screen:** Non-persisting **Check voice and capture** diagnostics suite (voice engine test, live camera screen with double-tap selfie toggle, click-to-snap photo, 30s hold-to-record video countdown, gallery picker, storage checks, and plain-text **Copy report**) plus a floating **Companion Quick Capture** button (`Roaming` / `Resting` / `Plain button`).
+- **Android 2x2 Home Widget, Heads-Up Reminders & Native App:** Fixed 2x2 Kotlin home-screen widget showing your companion, time-of-day greeting with your name, and theme-synced **Capture** shortcut via `trinqle://capture`, signed Capacitor 9 Android shell (`com.sqeptix.trinqle`), Capacitor Haptics feedback, `Documents/Trinqle/` auto-backups, `PrintManager` PDF export, and heads-up local reminders (`@capacitor/local-notifications`).
+- **Archive Photos Carousel & Full-Screen Viewer:** Tabless Archive displaying instant cross-field search alongside four horizontal carousels (**Storybooks**, **Great Days**, **Tough Days**, and newest-first **Photos** opening the swipeable **PhotoViewer**).
 
 - **Single-Look Themes & Companion Stage:** Eight distinct themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with matching Storybook cover/page skins and SVG companion sprites (`Piqsie`) rendered with themed stage patterns.
 - **Calm Bento Nightly Form:** Segmented form sections (`0..10` scales with `stars`, `slider`, `blocks`, or `faces`; yes/no gates & toggles; numbers with units/targets; midnight-crossing circular dial time ranges; shared libraries + reserved `Words` library), optional **Day Identifiers** (`Sticker`, `Word`, `Colour`), and **1–5 Day Rating faces** (`Awful`–`Great`). No Quick/Full split; drafts autosave seamlessly and `Day.highlights` spans up to 5,000 characters.

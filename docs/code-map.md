@@ -1,4 +1,4 @@
-# Trinqle Code Map (v2.1.0)
+# Trinqle Code Map (v2.2.0)
 
 Folder-level overview of the project structure and enforced layering rules.
 
@@ -23,7 +23,9 @@ Folder-level overview of the project structure and enforced layering rules.
   - `engine/`: Deterministic Web Worker statistical insights engine (`generator.ts`, `stats.ts`, `phrasing.ts`, `sessionTests.ts`, `textAnalysis.ts`, `targetTests.ts`, `baseline.ts`).
   - `fullBackup.ts`, `export.ts`, `markdownExport.ts`, `snapshots.ts`, `healthCheck.ts`, `search.ts`, `greetings.ts`, `qotd.ts`, `zip.ts`, `ids.ts`, `devFlag.ts`: Backup ZIP (`formatVersion: 4`), chapter ZIP (`formatVersion: 3`, importing v2 & v3), per-chapter Markdown writing export ZIP, rolling weekly (max 3) & safety (max 5) snapshots in `SnapshotsDB`, data health diagnostics, fuzzy search, 424-prompt QOTD rotation, and PKZIP helpers.
   - `notifications/`: On-device reminder preferences and timed closing ceremony scheduler (`syncChapterCeremonySchedule`) delegating to native Android `LocalNotifications`.
-  - `native/`: Capacitor Android platform/print bridge (`platform.ts`), status bar & splash chrome (`chrome.ts`), native cache/Share Sheet exports (`share.ts`), rotating `Documents/Trinqle/` automatic full backups (`autoBackup.ts`), and local reminder scheduling (`notifications.ts`).
+  - `native/`: Capacitor Android platform/print bridge (`platform.ts`), status bar & splash chrome (`chrome.ts`), native haptics (`haptics.ts`), native cache/Share Sheet exports (`share.ts`), rotating `Documents/Trinqle/` automatic full backups (`autoBackup.ts`), local reminder scheduling (`notifications.ts`), `WidgetBridge` sync (`widget.ts`), and `trinqle://` deep link parser (`deepLink.ts`).
+  - `voice/`: On-device audio recorder (`recorder.ts`), 16 kHz mono resampler (`audio.ts`), transcription fallback chain (`chain.ts`, `service.ts`), cursor insertion helper (`textInsert.ts`), opt-in Groq client (`providers/groq.ts`), and local Whisper Web Worker (`providers/localWhisper.ts`, `whisper.worker.ts`, `whisperEnv.ts`).
+  - `capture/`: Transient media capture & diagnostics (`permissions.ts`, `photo.ts`, `video.ts`, `storageTest.ts`) and pure companion waypoint/motion engine (`companionMotion.ts`).
 
 - **`src/themes/`** — Eight single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with `BookSkin` specs (`registry.ts`).
 - **`src/characters/`** — Built-in SVG characters (`registry.ts`, per-character pattern wallpapers), strict SVG sanitizer (`sanitizer.ts`), and shared animation controller (`animator.ts`).
@@ -32,7 +34,8 @@ Folder-level overview of the project structure and enforced layering rules.
 - **`src/ui/`** — React screens and modular components:
   - `App.tsx`: Root shell, live logical-date header, PIN lock gate, Onboarding gate, Closing Ceremony gate, tab navigation (`Archive`, `Dashboard`, `Home`, `Insights`, `Profile`).
   - `screens/` & `cycle/` & `archive/` (removed) & `book/`: `HomeScreen`, `DashboardScreen`, `InsightsScreen`, `ExploreScreen`, `ArchiveScreen`, `CycleScreen` (+ `CyclePastPeriodsCard`, `CycleModals`), `ProfileScreen`, `ChapterGate`, `BookViewer`, `BookPageContent`, `BookVisualSections`, `StorybookBuilderModal`, `StorybookPickModal`, `BookPrintModal`, `BookExportActions`, `DailyFormsReader`.
-  - `form/` & `widgets/` & `editor/` & `onboarding/` & `security/` & `settings/` & `profile/` & `home/` & `charts/` & `components/` & `dialogs/` & `hooks/`: Full Nightly Form bento flow, Form Editor, 6-card + 5-step Onboarding, 3x4 numeric PIN keypad, Settings cards + developer-gated `DevSandboxCard`/`DevToolsCard`, Recovery, Data Health, Import dialogs, and unified layer-history Back navigation (`backStack.ts`, `useBackLayer.ts`).
+  - `form/` & `widgets/` & `editor/` & `onboarding/` & `security/` & `settings/` & `profile/` & `home/` & `charts/` & `capture/` & `voice/` & `components/` & `dialogs/` & `hooks/`: Full Nightly Form bento flow, Form Editor, 6-card + 5-step Onboarding, 3x4 numeric PIN keypad, Voice dictation button, Quick Capture (`CompanionCaptureButton`, `QuickCaptureSheet`, `CameraCaptureModal`, `CaptureDiagnosticsModal`), Settings cards (`VoiceCaptureSettingsCard`, developer-gated `DevSandboxCard`/`DevToolsCard`), generic swipeable `PhotoViewer`, Recovery, Data Health, Import dialogs, and unified layer-history Back navigation (`backStack.ts`, `useBackLayer.ts`).
 - **`src/sw/`** — Workbox PWA precache & offline navigation handlers (skipped inside native Android shell).
-- **`android/`** — Capacitor Android project (`com.sqeptix.trinqle`), `MainActivity` (`EdgeToEdge` + `TrinqleAndroidPrint`), Gradle signing/versioning, and manifest permissions.
+- **`scripts/`** — Build helpers copying `onnxruntime-web` WASM assets (`copy-ort-wasm.mjs`) and pre-rendering 256×256 companion PNGs (`generate-android-assets.mjs`).
+- **`android/`** — Capacitor Android project (`com.sqeptix.trinqle`), `MainActivity` (`EdgeToEdge` + `TrinqleAndroidPrint` + `WidgetBridge`), Kotlin 2x2 Home Widget (`com.sqeptix.trinqle.widget`), Gradle signing/versioning, and manifest permissions.
 - **`src/test/`** & **`e2e/`** — Vitest unit/integration tests and Playwright mobile (`390x844`) E2E specs.

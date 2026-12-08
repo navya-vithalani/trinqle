@@ -18,6 +18,7 @@ import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { syncNativeWidget } from '../core/native/widget'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
+import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 
 const DashboardScreen = lazy(() =>
@@ -160,6 +161,7 @@ export const App: React.FC = () => {
   const [voiceSettingsOverlayOpen, setVoiceSettingsOverlayOpen] = useState(false)
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
+  const companionBtnRef = useRef<HTMLButtonElement | null>(null)
   const [exploreState, setExploreState] = useState<{ initialSpec?: SavedChartSpec } | null>(null)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
@@ -824,10 +826,31 @@ export const App: React.FC = () => {
           }}
         />
 
+        <CompanionCaptureButton
+          characterId={appSettings.characterId}
+          mode={appSettings.companionMode}
+          buttonRef={companionBtnRef}
+          menuOpen={quickCaptureOpen}
+          hidden={Boolean(
+            readingTarget ||
+              isSettingsOpen ||
+              isCyclePageOpen ||
+              exploreState ||
+              isCyclePopupOpen ||
+              ceremonyLockChapter ||
+              needsOnboarding ||
+              isIconGuideOpen ||
+              isTermsOpen ||
+              voiceSettingsOverlayOpen
+          )}
+          onOpenMenu={() => setQuickCaptureOpen(true)}
+        />
+
         <QuickCaptureSheet
           isOpen={quickCaptureOpen}
           onClose={() => setQuickCaptureOpen(false)}
           onOpenVoiceSettings={() => setVoiceSettingsOverlayOpen(true)}
+          returnFocusToRef={companionBtnRef}
         />
 
         {voiceSettingsOverlayOpen && (
