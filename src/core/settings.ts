@@ -72,6 +72,7 @@ export interface AppSettings {
   voiceDeepgramApiKey: string | null
   voiceGroqApiKey: string | null
   companionMode: CompanionMode
+  widgetEnabled: boolean
   greetingSettings: GreetingSettings
   // Device-local PIN & lock keys (Feature 21; never exported in backups)
   pinHash: string | null
@@ -134,6 +135,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   voiceDeepgramApiKey: null,
   voiceGroqApiKey: null,
   companionMode: 'resting',
+  widgetEnabled: true,
   greetingSettings: {
     ...DEFAULT_GREETING_SETTINGS,
     topics: { ...DEFAULT_GREETING_SETTINGS.topics },
@@ -188,6 +190,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   voiceDeepgramApiKey: 'voiceDeepgramApiKey',
   voiceGroqApiKey: 'voiceGroqApiKey',
   companionMode: 'companionMode',
+  widgetEnabled: 'widgetEnabled',
   greetingSettings: 'greetingSettings',
   pinHash: 'pinHash',
   pinSalt: 'pinSalt',
@@ -677,6 +680,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     voiceDeepgramApiKey: rawDeepgramKey && rawDeepgramKey.trim() ? rawDeepgramKey.trim() : null,
     voiceGroqApiKey: rawGroqKey && rawGroqKey.trim() ? rawGroqKey.trim() : null,
     companionMode,
+    widgetEnabled: asBoolean(map.get('widgetEnabled'), DEFAULT_APP_SETTINGS.widgetEnabled),
     greetingSettings,
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),

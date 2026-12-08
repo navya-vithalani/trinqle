@@ -309,19 +309,19 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     return monthAnswers.filter((a) => a.date === selectedCell.date && !a.deletedAt)
   }, [monthAnswers, selectedCell])
 
-  const beginSwipe = (source: 'touch' | 'pointer', x: number, y: number) => {
-    swipeState.current = { source, startX: x, startY: y, lastX: x, lastY: y }
-    suppressNextClick.current = false
+  const pointerCleanupRef = useRef<(() => void) | null>(null)
+
+  const detachPointerSwipe = () => {
+    pointerCleanupRef.current?.()
+    pointerCleanupRef.current = null
   }
 
-  const moveSwipe = (source: 'touch' | 'pointer', x: number, y: number) => {
-    const curr = swipeState.current
-    if (!curr || curr.source !== source) return
-    curr.lastX = x
-    curr.lastY = y
-  }
+  useEffect(() => detachPointerSwipe, [])
 
   const finishSwipe = (source: 'touch' | 'pointer', endX?: number, endY?: number) => {
+    if (source === 'pointer') {
+      detachPointerSwipe()
+    }
     const curr = swipeState.current
     if (!curr || curr.source !== source) return
     const fx = endX ?? curr.lastX
@@ -339,6 +339,41 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
       setVisibleMonth((m) => shiftMonth(m, dx < 0 ? 1 : -1))
       setSelectedDate(null)
     }
+  }
+
+  const moveSwipe = (source: 'touch' | 'pointer', x: number, y: number) => {
+    const curr = swipeState.current
+    if (!curr || curr.source !== source) return
+    curr.lastX = x
+    curr.lastY = y
+  }
+
+  const beginSwipe = (source: 'touch' | 'pointer', x: number, y: number) => {
+    if (source === 'pointer') {
+      detachPointerSwipe()
+      const onWinMove = (ev: PointerEvent) => {
+        if (ev.pointerType === 'touch') return
+        moveSwipe('pointer', ev.clientX, ev.clientY)
+      }
+      const onWinUp = (ev: PointerEvent) => {
+        if (ev.pointerType === 'touch') return
+        finishSwipe('pointer', ev.clientX, ev.clientY)
+      }
+      const onWinCancel = (ev: PointerEvent) => {
+        if (ev.pointerType === 'touch') return
+        finishSwipe('pointer')
+      }
+      window.addEventListener('pointermove', onWinMove)
+      window.addEventListener('pointerup', onWinUp)
+      window.addEventListener('pointercancel', onWinCancel)
+      pointerCleanupRef.current = () => {
+        window.removeEventListener('pointermove', onWinMove)
+        window.removeEventListener('pointerup', onWinUp)
+        window.removeEventListener('pointercancel', onWinCancel)
+      }
+    }
+    swipeState.current = { source, startX: x, startY: y, lastX: x, lastY: y }
+    suppressNextClick.current = false
   }
 
   const monthLabel = getMonthLabel(visibleMonth)

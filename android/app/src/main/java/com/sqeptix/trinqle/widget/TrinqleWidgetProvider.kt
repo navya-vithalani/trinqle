@@ -36,6 +36,7 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
         const val KEY_ON_ACCENT_COLOR = "on_accent_color"
         const val KEY_LINE_COLOR = "line_color"
         const val KEY_HAS_SYNCED = "has_synced"
+        const val KEY_WIDGET_ENABLED = "widget_enabled"
 
         private val MORNING_GREETINGS = listOf("Good morning", "Morning", "Fresh start")
         private val AFTERNOON_GREETINGS = listOf("Good afternoon", "Hey there", "Midday check-in")
@@ -62,6 +63,7 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
                     Configuration.UI_MODE_NIGHT_YES
 
             val hasSynced = prefs.getBoolean(KEY_HAS_SYNCED, false)
+            val widgetEnabled = prefs.getBoolean(KEY_WIDGET_ENABLED, true)
             val characterId = prefs.getString(KEY_CHARACTER_ID, "white-cat") ?: "white-cat"
             val userName = (prefs.getString(KEY_USER_NAME, "") ?: "").trim()
 
@@ -85,7 +87,10 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.trinqle_widget_2x2)
 
             views.setImageViewResource(R.id.widget_character, resolveCharacterDrawable(characterId))
-            views.setTextViewText(R.id.widget_greeting, buildGreeting(userName))
+            views.setTextViewText(
+                R.id.widget_greeting,
+                if (widgetEnabled) buildGreeting(userName) else "Widget paused"
+            )
 
             views.setInt(R.id.widget_bg_image, "setColorFilter", parseColorSafe(surfaceHex, defaultSurface))
             views.setInt(R.id.widget_border_image, "setColorFilter", parseColorSafe(lineHex, defaultLine))

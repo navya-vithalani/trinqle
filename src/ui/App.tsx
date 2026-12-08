@@ -18,6 +18,7 @@ import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { syncNativeWidget } from '../core/native/widget'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
+import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 
@@ -187,6 +188,7 @@ export const App: React.FC = () => {
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
+  const [companionGreetingText, setCompanionGreetingText] = useState('')
 
   const handleSelectTab = useCallback((nextTab: TabId) => {
     setActiveTab((prev) => {
@@ -450,15 +452,52 @@ export const App: React.FC = () => {
     }
   }, [])
 
-  // Keep Android home-screen widget synchronized with companion, name, and theme
+  // Keep Android home-screen widget synchronized with companion, name, theme, and widget toggle
   useEffect(() => {
     if (!settingsLoaded) return
     void syncNativeWidget({
       characterId: appSettings.characterId,
       userName: appSettings.userName,
       themeId: appSettings.themeId,
+      enabled: appSettings.widgetEnabled,
     })
-  }, [settingsLoaded, appSettings.characterId, appSettings.userName, appSettings.themeId])
+  }, [
+    settingsLoaded,
+    appSettings.characterId,
+    appSettings.userName,
+    appSettings.themeId,
+    appSettings.widgetEnabled,
+  ])
+
+  // Keep companion speech bubble greeting synced with custom greeting rules & current context
+  useEffect(() => {
+    if (!settingsLoaded || isLocked || needsOnboarding) return
+    let cancelled = false
+    void buildGreetingContext(new Date())
+      .then(({ context, dateStr }) => {
+        if (cancelled) return
+        const res = evaluateGreetings(context, dateStr, undefined, {
+          greetingSettings: appSettings.greetingSettings,
+        })
+        setCompanionGreetingText(res.text)
+      })
+      .catch(() => {
+        if (!cancelled) setCompanionGreetingText('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    settingsLoaded,
+    isLocked,
+    needsOnboarding,
+    todayLogicalStr,
+    refreshTick,
+    appSettings.userName,
+    appSettings.modules.cycle,
+    appSettings.modules.qotd,
+    appSettings.greetingSettings,
+  ])
 
   // Cold + warm start handling for trinqle://capture deep links
   useEffect(() => {
@@ -629,6 +668,10 @@ export const App: React.FC = () => {
               <SettingsScreen
                 onBack={() => setIsSettingsOpen(false)}
                 onSettingsChanged={refreshSettings}
+                onTestWidgetCapture={() => {
+                  setIsSettingsOpen(false)
+                  setQuickCaptureOpen(true)
+                }}
               />
             </Suspense>
           </ErrorBoundary>
@@ -829,6 +872,7 @@ export const App: React.FC = () => {
         <CompanionCaptureButton
           characterId={appSettings.characterId}
           mode={appSettings.companionMode}
+          greetingText={companionGreetingText}
           buttonRef={companionBtnRef}
           menuOpen={quickCaptureOpen}
           hidden={Boolean(

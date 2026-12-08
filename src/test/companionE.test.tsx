@@ -4,16 +4,23 @@ import { act, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
+  COMPANION_BUBBLE_INITIAL_DELAY_MS,
+  COMPANION_BUBBLE_MAX_INTERVAL_MS,
+  COMPANION_BUBBLE_MIN_INTERVAL_MS,
   COMPANION_BUTTON_SIZE_PX,
+  COMPANION_DOUBLE_TAP_WINDOW_MS,
   COMPANION_MAX_PAUSE_MS,
   COMPANION_MIN_PAUSE_MS,
   COMPANION_NAVBAR_HEIGHT_PX,
   computeCompanionSafeBounds,
+  computeGreetingBubbleDurationMs,
   deriveCompanionMotionPhase,
+  pickGreetingBubbleIntervalMs,
   pickNextWaypoint,
   pickPauseDurationMs,
   resolveEffectiveCompanionMode,
 } from '../core/capture'
+import * as animatorMod from '../characters/animator'
 import { CompanionCaptureButton } from '../ui/capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from '../ui/capture/QuickCaptureSheet'
 
@@ -34,7 +41,10 @@ async function flushUi(ms = 30) {
   })
 }
 
-const CompanionHarness = () => {
+const CompanionHarness: React.FC<{ greetingText?: string; rng?: () => number }> = ({
+  greetingText,
+  rng,
+}) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const btnRef = useRef<HTMLButtonElement | null>(null)
   return (
@@ -43,6 +53,8 @@ const CompanionHarness = () => {
       <CompanionCaptureButton
         characterId="white-cat"
         mode="roaming"
+        greetingText={greetingText}
+        rng={rng}
         menuOpen={menuOpen}
         buttonRef={btnRef}
         onOpenMenu={() => setMenuOpen(true)}
@@ -157,17 +169,25 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
       expect(parseInt(quickCaptureBtn.style.width, 10)).toBeGreaterThanOrEqual(48)
       expect(parseInt(quickCaptureBtn.style.height, 10)).toBeGreaterThanOrEqual(48)
 
-      // Open menu
+      // Single tap opens QuickCapture menu after double-tap window
       await act(async () => {
         quickCaptureBtn.click()
       })
-      await flushUi()
+      await flushUi(COMPANION_DOUBLE_TAP_WINDOW_MS + 40)
 
       const menu = container.querySelector('[role="menu"]')
       expect(menu).not.toBeNull()
       const menuItems = Array.from(container.querySelectorAll('[role="menuitem"]'))
-      expect(menuItems.map((el) => el.textContent)).toEqual(['Voice', 'Photo', 'Video', 'Check'])
+      expect(menuItems.map((el) => el.textContent)).toEqual(['Voice', 'Camera', 'Text'])
       expect(quickCaptureBtn.getAttribute('data-motion-phase')).toBe('frozen_menu')
+
+      // Selecting Text renders a simple textbox and nothing else
+      await act(async () => {
+        ;(menuItems[2] as HTMLButtonElement).click()
+      })
+      await flushUi()
+      const quickTextarea = container.querySelector('textarea[aria-label="Quick capture text"]')
+      expect(quickTextarea).not.toBeNull()
 
       // Dismiss menu and verify focus returns to Quick capture button
       const closeBtn = container.querySelector(
@@ -199,6 +219,82 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
       await flushUi()
       expect(container.querySelector('button[aria-label="Quick capture"]')).not.toBeNull()
     } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('plays fun animation on double tap instead of opening capture and cycles greeting speech bubbles every 10-15s', async () => {
+    vi.useFakeTimers()
+    const playClipMock = vi.fn()
+    vi.spyOn(animatorMod, 'initCharacterAnimator').mockReturnValue({
+      playClip: playClipMock,
+      handleTap: vi.fn(),
+      destroy: vi.fn(),
+    })
+
+    const shortDuration = computeGreetingBubbleDurationMs('Hi!')
+    const longGreeting =
+      'Good evening, Naves! You have 3 days left in this chapter whenever you want a quiet reflection.'
+    const longDuration = computeGreetingBubbleDurationMs(longGreeting)
+    expect(shortDuration).toBeGreaterThanOrEqual(4_000)
+    expect(longDuration).toBeGreaterThan(shortDuration)
+    expect(longDuration).toBeLessThanOrEqual(7_500)
+
+    const rng = createSeededRng(7)
+    for (let i = 0; i < 20; i += 1) {
+      const iv = pickGreetingBubbleIntervalMs(rng)
+      expect(iv).toBeGreaterThanOrEqual(COMPANION_BUBBLE_MIN_INTERVAL_MS)
+      expect(iv).toBeLessThanOrEqual(COMPANION_BUBBLE_MAX_INTERVAL_MS)
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const steadyRng = () => 0.5 // yields 12.5s interval consistently
+    try {
+      await act(async () => {
+        root.render(<CompanionHarness greetingText="Good evening, Naves!" rng={steadyRng} />)
+      })
+
+      const btn = container.querySelector('button[aria-label="Quick capture"]') as HTMLButtonElement
+      expect(btn).not.toBeNull()
+
+      // Double tap triggers animation and must NOT open Quick capture
+      await act(async () => {
+        btn.click()
+        vi.advanceTimersByTime(60)
+        btn.click()
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(COMPANION_DOUBLE_TAP_WINDOW_MS + 50)
+      })
+      expect(playClipMock).toHaveBeenCalledTimes(1)
+      expect(container.querySelector('[role="menu"]')).toBeNull()
+
+      // Speech bubble appears after initial settle delay (~1.2s) and auto-hides based on text length
+      await act(async () => {
+        vi.advanceTimersByTime(COMPANION_BUBBLE_INITIAL_DELAY_MS)
+      })
+      const bubble = container.querySelector('[data-testid="companion-greeting-bubble"]')
+      expect(bubble?.textContent).toContain('Good evening, Naves!')
+
+      const visibleMs = computeGreetingBubbleDurationMs('Good evening, Naves!')
+      await act(async () => {
+        vi.advanceTimersByTime(visibleMs + 10)
+      })
+      expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).toBeNull()
+
+      // Re-appears at the 12.5s mark (inside 10-15s window)
+      const nextIntervalMs = pickGreetingBubbleIntervalMs(steadyRng)
+      await act(async () => {
+        vi.advanceTimersByTime(nextIntervalMs + 10)
+      })
+      expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
       act(() => {
         root.unmount()
       })

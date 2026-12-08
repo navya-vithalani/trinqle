@@ -40,7 +40,6 @@ import { getDayBoundaryMinutes } from '../../core/sessions'
 import { isCeremonyDue, getChapterProgress } from '../../core/chapters'
 import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
 import { getDayFillMetrics } from '../../core/heatmap'
-import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
@@ -148,7 +147,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
   const [isBookPreviewOpen, setIsBookPreviewOpen] = useState(false)
 
-  const [greetingText, setGreetingText] = useState<string>('')
   const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
   const [wordNameMap, setWordNameMap] = useState<Map<string, string>>(() => new Map())
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -308,16 +306,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setMissingDays(missing)
 
       try {
-        const { context, dateStr } = await buildGreetingContext(new Date())
-        const res = evaluateGreetings(context, dateStr, undefined, {
-          greetingSettings: effectiveSettings.greetingSettings,
-        })
-        setGreetingText(res.text)
-      } catch {
-        setGreetingText('Welcome back.')
-      }
-
-      try {
         setBackupStatus(await getBackupStatus())
       } catch {
         // Ignore backup status failures
@@ -338,7 +326,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     libraryRepo,
     todayStr,
     yesterdayDate,
-    effectiveSettings.greetingSettings,
   ])
 
   useEffect(() => {
@@ -635,20 +622,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onSeeAppScopeDemo={handleSeeAppScopeDemo}
       />
 
-      {/* 3. Companion Greeting Strip (character lives on the animated floating capture button) */}
-      {greetingText && (
-        <div className="sticker-card px-3.5 py-2.5 flex items-start gap-2">
-          <Sparkles size={14} className="text-[var(--color-accent)] shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-[var(--color-ink)] leading-snug">
-            <span className="font-bold text-[var(--color-accent)]">
-              {effectiveSettings.characterName?.trim() || 'Piqsie'}:{' '}
-            </span>
-            <span>{greetingText}</span>
-          </p>
-        </div>
-      )}
-
-      {/* 4. QOTD Card Slot (Feature 15) */}
+      {/* 3. QOTD Card Slot (Feature 15) */}
       {!isCompletelyEmpty && activeChapter && (
         <QotdCard
           enabled={Boolean(effectiveSettings.modules.qotd)}

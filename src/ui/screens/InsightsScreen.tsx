@@ -496,19 +496,34 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleGenerate('manual')}
-            disabled={isGenerating}
-            className="px-3 py-1.5 bg-[var(--color-accent)] text-[var(--color-on-accent,white)] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50 shrink-0"
-          >
-            {isGenerating ? (
-              <RefreshCw size={14} className="animate-spin" />
-            ) : (
-              <Zap size={14} />
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenExplore && (
+              <button
+                type="button"
+                data-icon-id="home_explore_open"
+                onClick={() => onOpenExplore()}
+                aria-label="Open Explore"
+                title="Open Explore"
+                className="p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 transition-all"
+              >
+                <Compass size={16} />
+              </button>
             )}
-            <span>{isGenerating ? 'Analyzing...' : 'Generate'}</span>
-          </button>
+
+            <button
+              type="button"
+              onClick={() => handleGenerate('manual')}
+              disabled={isGenerating}
+              className="px-3 py-1.5 bg-[var(--color-accent)] text-[var(--color-on-accent,white)] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50"
+            >
+              {isGenerating ? (
+                <RefreshCw size={14} className="animate-spin" />
+              ) : (
+                <Zap size={14} />
+              )}
+              <span>{isGenerating ? 'Analyzing...' : 'Generate'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Compact Run Picker (short non-overflowing labels) */}
@@ -872,20 +887,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             </button>
           )}
         </div>
-      )}
-
-      {/* Floating Explore Entry Icon */}
-      {onOpenExplore && (
-        <button
-          type="button"
-          data-icon-id="home_explore_open"
-          onClick={() => onOpenExplore()}
-          aria-label="Open Explore"
-          title="Open Explore"
-          className="fixed bottom-20 right-4 z-30 w-11 h-11 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
-        >
-          <Compass size={19} />
-        </button>
       )}
 
       {/* See As Chart Sheet Modal */}

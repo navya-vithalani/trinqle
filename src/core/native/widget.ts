@@ -14,11 +14,13 @@ export interface WidgetThemeColours {
 export interface WidgetUpdatePayload {
   characterId: string
   userName: string
+  enabled: boolean
   themeColours: WidgetThemeColours
 }
 
 export interface WidgetBridgePlugin {
   updateWidget(payload: WidgetUpdatePayload): Promise<{ updated: boolean }>
+  requestPinWidget?(): Promise<{ requested: boolean; supported: boolean }>
 }
 
 const WidgetBridge = registerPlugin<WidgetBridgePlugin>('WidgetBridge')
@@ -27,11 +29,13 @@ export function buildWidgetPayload(params: {
   characterId?: string
   userName?: string
   themeId?: string
+  enabled?: boolean
 }): WidgetUpdatePayload {
   const theme = getTheme(params.themeId)
   return {
     characterId: params.characterId?.trim() || 'white-cat',
     userName: params.userName?.trim() || '',
+    enabled: params.enabled !== false,
     themeColours: {
       surface: theme.tokens.color.surface,
       ink: theme.tokens.color.ink,
@@ -52,6 +56,7 @@ export async function syncNativeWidget(
     characterId?: string
     userName?: string
     themeId?: string
+    enabled?: boolean
   },
   options?: {
     plugin?: WidgetBridgePlugin
@@ -69,5 +74,27 @@ export async function syncNativeWidget(
     return { updated: Boolean(res?.updated), payload }
   } catch {
     return { updated: false, payload }
+  }
+}
+
+/**
+ * Asks the native Android launcher (API 26+) to pin the Trinqle 2x2 Home widget.
+ */
+export async function requestPinNativeWidget(options?: {
+  plugin?: WidgetBridgePlugin
+  forceNative?: boolean
+}): Promise<{ requested: boolean; supported: boolean }> {
+  const isAndroid = options?.forceNative ?? isNativeAndroid()
+  if (!isAndroid) {
+    return { requested: false, supported: false }
+  }
+  const bridge = options?.plugin ?? WidgetBridge
+  if (typeof bridge.requestPinWidget !== 'function') {
+    return { requested: false, supported: false }
+  }
+  try {
+    return await bridge.requestPinWidget()
+  } catch {
+    return { requested: false, supported: false }
   }
 }

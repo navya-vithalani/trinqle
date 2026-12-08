@@ -1,12 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Copy, Mic, Square, Stethoscope, Trash2, Video, X } from 'lucide-react'
-import {
-  DEFAULT_VIDEO_MAX_SECONDS,
-  recordVideo,
-  stopMediaStream,
-  type RecordedVideoResult,
-  type VideoRecordingSession,
-} from '../../core/capture'
+import { Camera, Copy, FileText, Mic, Square, Trash2, X } from 'lucide-react'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startDeviceSpeechListening,
@@ -18,7 +11,6 @@ import {
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
-import { CaptureDiagnosticsModal } from './CaptureDiagnosticsModal'
 
 interface QuickCaptureSheetProps {
   isOpen: boolean
@@ -32,9 +24,7 @@ type ActiveFlow =
   | { kind: 'voice_recording' }
   | { kind: 'voice_transcribing' }
   | { kind: 'voice_result'; text: string; engine: string }
-  | { kind: 'photo_result'; url: string; width: number; height: number }
-  | { kind: 'video_recording'; remainingSec: number }
-  | { kind: 'video_result'; url: string; durationMs: number }
+  | { kind: 'text_note' }
   | { kind: 'error'; message: string }
 
 export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
@@ -46,15 +36,12 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   const [voiceMode] = useSetting('voiceMode')
   const [localProvider] = useSetting('voiceLocalProvider')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [textDraft, setTextDraft] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const voiceSessionRef = useRef<RecorderSession | null>(null)
   const deviceSpeechRef = useRef<DeviceSpeechSession | null>(null)
-  const videoSessionRef = useRef<VideoRecordingSession | null>(null)
-  const videoPreviewRef = useRef<HTMLVideoElement | null>(null)
-  const objectUrlsRef = useRef<Set<string>>(new Set())
   const firstMenuItemRef = useRef<HTMLButtonElement | null>(null)
   const wasOpenRef = useRef(false)
 
@@ -63,27 +50,12 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     deviceSpeechRef.current = null
     voiceSessionRef.current?.cancel()
     voiceSessionRef.current = null
-    videoSessionRef.current?.cancel()
-    if (videoSessionRef.current?.stream) {
-      stopMediaStream(videoSessionRef.current.stream)
-    }
-    videoSessionRef.current = null
-    if (videoPreviewRef.current) {
-      videoPreviewRef.current.srcObject = null
-    }
-    for (const u of objectUrlsRef.current) {
-      try {
-        URL.revokeObjectURL(u)
-      } catch {
-        // Ignore URL cleanup errors
-      }
-    }
-    objectUrlsRef.current.clear()
   }, [])
 
-  useBackLayer(isOpen && !diagnosticsOpen && !cameraOpen, () => {
+  useBackLayer(isOpen && !cameraOpen, () => {
     cleanupMedia()
     setFlow({ kind: 'menu' })
+    setTextDraft('')
     onClose()
   }, { scrollLock: true })
 
@@ -99,7 +71,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     }
     cleanupMedia()
     setFlow({ kind: 'menu' })
-    setDiagnosticsOpen(false)
+    setTextDraft('')
     setCameraOpen(false)
     setCopied(false)
     if (wasOpenRef.current) {
@@ -116,15 +88,10 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
 
   if (!isOpen) return null
 
-  const trackUrl = (blob: Blob): string => {
-    const url = URL.createObjectURL(blob)
-    objectUrlsRef.current.add(url)
-    return url
-  }
-
   const handleDiscard = () => {
     cleanupMedia()
     setCopied(false)
+    setTextDraft('')
     setFlow({ kind: 'menu' })
   }
 
@@ -224,57 +191,13 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     }
   }
 
-  const handlePhotoAction = () => {
+  const handleCameraAction = () => {
     setCameraOpen(true)
   }
 
-  const finishVideo = (res: RecordedVideoResult) => {
-    if (videoPreviewRef.current) videoPreviewRef.current.srcObject = null
-    const url = trackUrl(res.blob)
-    setFlow({ kind: 'video_result', url, durationMs: res.durationMs })
-  }
-
-  const handleVideoAction = async () => {
-    try {
-      const session = await recordVideo({
-        maxSeconds: DEFAULT_VIDEO_MAX_SECONDS,
-        onTick: (rem) => setFlow({ kind: 'video_recording', remainingSec: rem }),
-        onAutoStop: (res) => {
-          videoSessionRef.current = null
-          finishVideo(res)
-        },
-        onError: (err) => {
-          videoSessionRef.current = null
-          setFlow({ kind: 'error', message: err.message })
-        },
-      })
-      videoSessionRef.current = session
-      setFlow({ kind: 'video_recording', remainingSec: DEFAULT_VIDEO_MAX_SECONDS })
-      if (videoPreviewRef.current) {
-        videoPreviewRef.current.srcObject = session.stream
-        void videoPreviewRef.current.play().catch(() => {})
-      }
-    } catch (err: unknown) {
-      setFlow({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to start video recording.',
-      })
-    }
-  }
-
-  const handleStopVideo = async () => {
-    const active = videoSessionRef.current
-    if (!active) return
-    videoSessionRef.current = null
-    try {
-      const res = await active.stop()
-      finishVideo(res)
-    } catch (err: unknown) {
-      setFlow({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Video recording failed.',
-      })
-    }
+  const handleTextAction = () => {
+    setTextDraft('')
+    setFlow({ kind: 'text_note' })
   }
 
   return (
@@ -313,13 +236,13 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
           </div>
 
           {flow.kind === 'menu' && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 ref={firstMenuItemRef}
                 type="button"
                 role="menuitem"
                 onClick={() => void handleVoiceAction()}
-                className="min-h-[48px] px-3 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
+                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
               >
                 <Mic size={15} className="text-[var(--color-accent)] shrink-0" />
                 <span>Voice</span>
@@ -327,31 +250,34 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               <button
                 type="button"
                 role="menuitem"
-                onClick={handlePhotoAction}
-                className="min-h-[48px] px-3 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
+                onClick={handleCameraAction}
+                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
               >
                 <Camera size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Photo</span>
+                <span>Camera</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void handleVideoAction()}
-                className="min-h-[48px] px-3 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
+                onClick={handleTextAction}
+                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
               >
-                <Video size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Video</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => setDiagnosticsOpen(true)}
-                className="min-h-[48px] px-3 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
-              >
-                <Stethoscope size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Check</span>
+                <FileText size={15} className="text-[var(--color-accent)] shrink-0" />
+                <span>Text</span>
               </button>
             </div>
+          )}
+
+          {flow.kind === 'text_note' && (
+            <textarea
+              autoFocus
+              rows={4}
+              aria-label="Quick capture text"
+              value={textDraft}
+              onChange={(e) => setTextDraft(e.target.value)}
+              placeholder="Write a quick note..."
+              className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-y"
+            />
           )}
 
           {flow.kind === 'voice_recording' && (
@@ -419,74 +345,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
             </div>
           )}
 
-          {flow.kind === 'photo_result' && (
-            <div className="space-y-2.5">
-              <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-                {flow.width}x{flow.height} transient photo (not saved)
-              </p>
-              <img
-                src={flow.url}
-                alt="Transient capture preview"
-                className="w-full max-h-48 object-contain rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)]"
-              />
-              <button
-                type="button"
-                onClick={handleDiscard}
-                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Trash2 size={13} />
-                <span>Discard</span>
-              </button>
-            </div>
-          )}
-
-          {flow.kind === 'video_recording' && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-[var(--color-ink)]">Recording video...</span>
-                <span className="text-[var(--color-danger)] tabular-nums">
-                  {flow.remainingSec}s left
-                </span>
-              </div>
-              <video
-                ref={videoPreviewRef}
-                muted
-                playsInline
-                className="w-full max-h-40 rounded-[var(--radius-m)] bg-black"
-              />
-              <button
-                type="button"
-                onClick={() => void handleStopVideo()}
-                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Square size={11} fill="currentColor" />
-                <span>Stop video</span>
-              </button>
-            </div>
-          )}
-
-          {flow.kind === 'video_result' && (
-            <div className="space-y-2.5">
-              <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-                {(flow.durationMs / 1000).toFixed(1)}s transient video (not saved)
-              </p>
-              <video
-                src={flow.url}
-                controls
-                playsInline
-                className="w-full max-h-48 rounded-[var(--radius-m)] bg-black"
-              />
-              <button
-                type="button"
-                onClick={handleDiscard}
-                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Trash2 size={13} />
-                <span>Discard</span>
-              </button>
-            </div>
-          )}
-
           {flow.kind === 'error' && (
             <div className="space-y-2.5">
               <p className="text-xs text-[var(--color-danger)] font-medium">{flow.message}</p>
@@ -501,11 +359,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
           )}
         </div>
       </div>
-
-      <CaptureDiagnosticsModal
-        isOpen={diagnosticsOpen}
-        onClose={() => setDiagnosticsOpen(false)}
-      />
 
       <CameraCaptureModal
         isOpen={cameraOpen}

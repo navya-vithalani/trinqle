@@ -9,6 +9,7 @@ import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
 import { PiqsieGreetingsCard } from './PiqsieGreetingsCard'
+import { WidgetSettingsCard } from './WidgetSettingsCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
 import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
@@ -28,12 +29,14 @@ const OnboardingModal = lazy(() =>
 interface SettingsScreenProps {
   onBack: () => void
   onSettingsChanged?: () => void
+  onTestWidgetCapture?: () => void
   initialSection?: 'voice'
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onBack,
   onSettingsChanged,
+  onTestWidgetCapture,
   initialSection,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -96,6 +99,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <DaySetupCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
           <PiqsieGreetingsCard onSettingsChanged={onSettingsChanged} />
+          <WidgetSettingsCard
+            onSettingsChanged={onSettingsChanged}
+            onTestCapture={onTestWidgetCapture}
+            showToast={showToast}
+          />
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />

@@ -6,6 +6,27 @@ export const COMPANION_SHELL_MAX_WIDTH_PX = 440
 export const COMPANION_MIN_PAUSE_MS = 4_000
 export const COMPANION_MAX_PAUSE_MS = 10_000
 export const COMPANION_TRANSITION_MS = 5_500
+export const COMPANION_DOUBLE_TAP_WINDOW_MS = 250
+export const COMPANION_BUBBLE_INITIAL_DELAY_MS = 1_200
+export const COMPANION_BUBBLE_MIN_INTERVAL_MS = 10_000
+export const COMPANION_BUBBLE_MAX_INTERVAL_MS = 15_000
+
+/**
+ * Computes speech-bubble visibility duration (~4s to ~7.5s, centered near 5s)
+ * scaled to greeting text length.
+ */
+export function computeGreetingBubbleDurationMs(text: string): number {
+  const len = text.trim().length
+  return Math.min(7_500, Math.max(4_000, 3_500 + len * 40))
+}
+
+/**
+ * Picks an interval between 10 and 15 seconds before showing the next greeting bubble.
+ */
+export function pickGreetingBubbleIntervalMs(rng: () => number = Math.random): number {
+  const span = COMPANION_BUBBLE_MAX_INTERVAL_MS - COMPANION_BUBBLE_MIN_INTERVAL_MS
+  return COMPANION_BUBBLE_MIN_INTERVAL_MS + Math.floor(Math.max(0, Math.min(0.9999, rng())) * (span + 1))
+}
 
 export interface CompanionPoint {
   x: number
