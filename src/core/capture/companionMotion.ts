@@ -1,11 +1,11 @@
 import type { CompanionMode } from '../settings'
 
-export const COMPANION_BUTTON_SIZE_PX = 56
+export const COMPANION_BUTTON_SIZE_PX = 64
 export const COMPANION_NAVBAR_HEIGHT_PX = 64
 export const COMPANION_SHELL_MAX_WIDTH_PX = 440
 export const COMPANION_MIN_PAUSE_MS = 4_000
 export const COMPANION_MAX_PAUSE_MS = 10_000
-export const COMPANION_TRANSITION_MS = 2_400
+export const COMPANION_TRANSITION_MS = 5_500
 
 export interface CompanionPoint {
   x: number
@@ -101,8 +101,8 @@ export function getRestingCompanionPosition(bounds: CompanionSafeBounds): Compan
 }
 
 /**
- * Picks a new waypoint strictly inside the safe band, favouring side edges and bottom strip
- * so the companion stays out of the center reading area and never crosses the navigation bar.
+ * Picks a new waypoint strictly inside the safe bottom strip above the navigation bar,
+ * staying gentle along the bottom corners/edge without teleporting across content.
  */
 export function pickNextWaypoint(
   current: CompanionPoint,
@@ -120,28 +120,11 @@ export function pickNextWaypoint(
     y: bounds.maxY,
   }
 
-  // Pick among edge-hugging anchors (bottom strip or left/right side margins)
+  // Keep movement calm along the bottom band directly above the navigation bar
+  const gentleVerticalSpan = Math.min(20, spanY)
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const zoneRoll = rng()
-    let x: number
-    let y: number
-
-    if (zoneRoll < 0.45) {
-      // Bottom strip right above the navbar
-      x = Math.round(bounds.minX + rng() * spanX)
-      const bottomBandSpan = Math.min(28, spanY)
-      y = Math.round(bounds.maxY - rng() * bottomBandSpan)
-    } else if (zoneRoll < 0.725) {
-      // Left edge safe band
-      const sideJitter = Math.min(20, spanX)
-      x = Math.round(bounds.minX + rng() * sideJitter)
-      y = Math.round(bounds.minY + rng() * spanY)
-    } else {
-      // Right edge safe band
-      const sideJitter = Math.min(20, spanX)
-      x = Math.round(bounds.maxX - rng() * sideJitter)
-      y = Math.round(bounds.minY + rng() * spanY)
-    }
+    const x = Math.round(bounds.minX + rng() * spanX)
+    const y = Math.round(bounds.maxY - rng() * gentleVerticalSpan)
 
     const clamped = {
       x: Math.min(bounds.maxX, Math.max(bounds.minX, x)),

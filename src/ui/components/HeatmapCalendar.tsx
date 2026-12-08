@@ -249,7 +249,7 @@ export const HeatmapCalendar: React.FC<HeatmapCalendarProps> = ({
             wordNameMap={wordNameMap}
             isClosedChapter={chapter.status === 'closed'}
             canBackfill={selectedTile.canBackfill}
-            showUnansweredParts={chapter.status === 'open'}
+            showUnansweredParts={false}
             unansweredParts={selectedTile.unansweredParts}
             onOpenReadingView={onOpenReadingView}
             onFillDate={onFillDate}

@@ -1,5 +1,7 @@
 import {
   VoiceProviderError,
+  type VoiceCloudProvider,
+  type VoiceLocalProvider,
   type VoiceMode,
   type VoiceTranscriptionOutcome,
 } from './types'
@@ -16,13 +18,17 @@ export interface LocalVoiceProvider {
 export interface VoiceChainConfig {
   mode: VoiceMode
   onlineEnabled: boolean
+  cloudProvider?: VoiceCloudProvider
+  deepgramApiKey?: string
   groqApiKey: string
+  localProvider?: VoiceLocalProvider
   isOnline: boolean
   signal?: AbortSignal
   nowMs?: () => number
 }
 
 export interface VoiceChainProviders {
+  deepgram?: CloudVoiceProvider
   cloud: CloudVoiceProvider
   local: LocalVoiceProvider
 }
@@ -62,24 +68,31 @@ export async function transcribeWithChain(
   }
 
   let fellBackFromCloud = false
+  const selectedCloud: VoiceCloudProvider = config.cloudProvider ?? 'groq'
+  const selectedLocal: VoiceLocalProvider = config.localProvider ?? 'whisper'
 
   if (config.mode === 'online_first') {
+    const useDeepgram = selectedCloud === 'deepgram' && Boolean(providers.deepgram)
+    const activeCloudKey = useDeepgram ? (config.deepgramApiKey ?? '') : config.groqApiKey
+    const activeCloudEngine = useDeepgram ? 'deepgram' : 'groq'
+    const activeCloudProvider = useDeepgram ? providers.deepgram! : providers.cloud
+
     const canTryCloud =
       config.isOnline &&
       config.onlineEnabled &&
-      config.groqApiKey.trim().length > 0
+      activeCloudKey.trim().length > 0
 
     if (canTryCloud) {
       try {
-        const text = await providers.cloud.transcribe(
+        const text = await activeCloudProvider.transcribe(
           audioBlob,
-          config.groqApiKey,
+          activeCloudKey,
           config.signal
         )
         return {
           ok: true,
           text,
-          engine: 'groq',
+          engine: activeCloudEngine,
           durationMs: Math.max(0, now() - startedAt),
           fellBackFromCloud: false,
         }
@@ -89,14 +102,33 @@ export async function transcribeWithChain(
             ok: false,
             reason: 'cancelled',
             message: 'Transcription cancelled.',
-            lastEngineTried: 'groq',
+            lastEngineTried: activeCloudEngine,
           }
         }
-        // Per v2.2 A4: network error, timeout, 429/4xx/5xx, or invalid key falls back silently to local
+        // Network error, timeout, auth/rate limit falls back silently to local
         fellBackFromCloud = true
       }
     } else {
       fellBackFromCloud = true
+    }
+  }
+
+  if (selectedLocal === 'device') {
+    // Device OS speech recognition operates on live mic audio rather than pre-recorded Blobs.
+    // Check if Whisper is already downloaded as a silent backup for recorded audio; otherwise ask cleanly.
+    const whisperReady = await providers.local.isModelReady()
+    if (!whisperReady) {
+      return {
+        ok: false,
+        reason: 'device_speech_retry',
+        message: fellBackFromCloud
+          ? 'Could not reach cloud transcription — tap Speak offline to use Device Speech.'
+          : 'Device speech listens live — tap Speak offline to dictate directly.',
+        lastEngineTried: 'local',
+        canUseDeviceSpeech: true,
+        canOfferDownload: false,
+        canSwitchEngine: true,
+      }
     }
   }
 

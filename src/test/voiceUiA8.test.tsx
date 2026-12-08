@@ -130,6 +130,7 @@ describe('v2.2 Section A8: Text Cursor Insertion & DictationButton Component Sta
             value="Today:"
             multiline={true}
             voiceModeOverride="offline"
+            localProviderOverride="whisper"
             onInsertText={onInsertText}
             startRecorderImpl={startRecorderImpl}
             transcribeImpl={transcribeImpl}
@@ -171,6 +172,49 @@ describe('v2.2 Section A8: Text Cursor Insertion & DictationButton Component Sta
       expect(startRecorderImpl).toHaveBeenCalledTimes(1)
       expect(transcribeImpl).toHaveBeenCalledTimes(2)
       expect(onInsertText).toHaveBeenCalledWith('Today: calm evening notes')
+
+      // 3. Offline Device speech mode inserts live transcript without requiring download
+      let resolveDeviceSpeech!: (text: string) => void
+      const startDeviceSpeechImpl = vi.fn(() => {
+        const promise = new Promise<string>((resolve) => {
+          resolveDeviceSpeech = resolve
+        })
+        return {
+          promise,
+          stop: async () => {
+            resolveDeviceSpeech('spoke offline cleanly')
+            return promise
+          },
+          cancel: vi.fn(),
+        }
+      })
+
+      await act(async () => {
+        root.render(
+          <DictationButton
+            value="Evening:"
+            multiline={false}
+            voiceModeOverride="offline"
+            localProviderOverride="device"
+            onInsertText={onInsertText}
+            startDeviceSpeechImpl={startDeviceSpeechImpl}
+          />
+        )
+      })
+
+      await act(async () => {
+        ;(container.querySelector('button[data-icon-id="voice_dictate"]') as HTMLButtonElement).click()
+      })
+      await flushUi()
+
+      expect(startDeviceSpeechImpl).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        ;(Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Stop')
+        ) as HTMLButtonElement).click()
+      })
+      await flushUi()
+      expect(onInsertText).toHaveBeenCalledWith('Evening: spoke offline cleanly')
     } finally {
       act(() => {
         root.unmount()

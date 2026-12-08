@@ -10,8 +10,10 @@ import {
   mixAudioBufferToMono,
   resampleLinear,
   transcribeWithChain,
+  transcribeWithDeepgram,
   transcribeWithGroq,
   type VoiceChainProviders,
+  type WebSocketLike,
 } from '../core/voice'
 import { configureWhisperEnv } from '../core/voice/providers/whisperEnv'
 
@@ -264,5 +266,67 @@ describe('v2.2 Section A: Voice Provider Chain, Resampling, Groq & Settings Secu
     expect(mockEnv.allowLocalModels).toBe(true)
     expect(mockEnv.allowRemoteModels).toBe(false)
     expect(mockEnv.useWasmCache).toBe(false)
+  })
+
+  it('transcribes via Deepgram Nova-3 WebSocket subprotocol and excludes voiceDeepgramApiKey from fullBackup', async () => {
+    const sentPayloads: Array<unknown> = []
+    let capturedUrl = ''
+    let capturedProtocols: string | string[] | undefined
+
+    const wsFactory = (url: string, protocols?: string | string[]): WebSocketLike => {
+      capturedUrl = url
+      capturedProtocols = protocols
+      const socket: WebSocketLike = {
+        readyState: 1,
+        binaryType: 'arraybuffer',
+        onopen: null,
+        onmessage: null,
+        onerror: null,
+        onclose: null,
+        send(data) {
+          sentPayloads.push(data)
+          if (typeof data === 'string' && data.includes('CloseStream')) {
+            socket.onmessage?.({
+              data: JSON.stringify({
+                is_final: true,
+                channel: { alternatives: [{ transcript: 'Deepgram Nova-3 clean transcript.' }] },
+              }),
+            } as MessageEvent)
+            socket.onmessage?.({
+              data: JSON.stringify({ type: 'Metadata' }),
+            } as MessageEvent)
+          }
+        },
+        close() {},
+      }
+      queueMicrotask(() => {
+        socket.onopen?.(new Event('open'))
+      })
+      return socket
+    }
+
+    const audio = makeSampleBlob()
+    const dgText = await transcribeWithDeepgram(audio, {
+      apiKey: 'dg_secret_key_456',
+      webSocketFactory: wsFactory,
+    })
+    expect(capturedUrl).toContain('model=nova-3')
+    expect(capturedProtocols).toEqual(['token', 'dg_secret_key_456'])
+    expect(dgText).toBe('Deepgram Nova-3 clean transcript.')
+    expect(sentPayloads.length).toBeGreaterThanOrEqual(2)
+
+    await saveAppSetting('voiceCloudProvider', 'deepgram', db)
+    await saveAppSetting('voiceLocalProvider', 'device', db)
+    await saveAppSetting('voiceDeepgramApiKey', 'dg_secret_key_456', db)
+    expect(isDeviceLocalSettingKey('voiceDeepgramApiKey')).toBe(true)
+
+    const { zipBytes } = await exportFullBackupZip(db)
+    const restoredDb = new TrinqleDB(`test_dg_restore_${Date.now()}_${Math.random()}`)
+    await restoredDb.open()
+    await importFullBackupZip(zipBytes, restoredDb, { mode: 'replace' })
+    const restored = await loadAppSettings(restoredDb)
+    expect(restored.voiceCloudProvider).toBe('deepgram')
+    expect(restored.voiceLocalProvider).toBe('device')
+    expect(restored.voiceDeepgramApiKey).toBeNull()
   })
 })

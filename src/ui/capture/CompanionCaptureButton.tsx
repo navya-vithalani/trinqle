@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
+import { initCharacterAnimator, type AnimatorControls } from '../../characters/animator'
+import { getRawCharacterSvg } from '../../characters/rawSvgs'
 import { getCharacter } from '../../characters/registry'
 import { sanitizeSvg } from '../../characters/sanitizer'
 import {
@@ -35,7 +37,9 @@ function readReducedMotion(): boolean {
 function hasAnyOpenModalDialog(): boolean {
   if (typeof document === 'undefined') return false
   return (
-    document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-label="Quick capture menu"])') !== null
+    document.querySelector(
+      '[role="dialog"][aria-modal="true"]:not([aria-label="Quick capture menu"])'
+    ) !== null
   )
 }
 
@@ -59,8 +63,9 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
 }) => {
   const internalBtnRef = useRef<HTMLButtonElement | null>(null)
   const resolvedBtnRef = buttonRef ?? internalBtnRef
+  const svgHostRef = useRef<HTMLDivElement | null>(null)
+  const animatorRef = useRef<AnimatorControls | null>(null)
 
-  const [svgContent, setSvgContent] = useState('')
   const [touchFrozen, setTouchFrozen] = useState(false)
   const [focusFrozen, setFocusFrozen] = useState(false)
   const [pageHidden, setPageHidden] = useState(
@@ -91,6 +96,12 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   )
 
   const character = getCharacter(characterId)
+  const svgContent = useMemo(() => {
+    if (mode === 'plain') return ''
+    const raw = getRawCharacterSvg(character.id)
+    const safe = sanitizeSvg(raw)
+    return safe.valid ? safe.cleanSvg : ''
+  }, [character.id, mode])
 
   // Track reduced-motion preference dynamically
   useEffect(() => {
@@ -104,27 +115,6 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [prefersReducedMotionOverride])
-
-  // Load & sanitize selected character SVG when not in plain button mode
-  useEffect(() => {
-    if (mode === 'plain') {
-      setSvgContent('')
-      return
-    }
-    let active = true
-    if (typeof fetch !== 'function') return
-    Promise.resolve(fetch(character.svg))
-      .then((res) => (res && typeof res.text === 'function' ? res.text() : ''))
-      .then((raw) => {
-        if (!active || !raw) return
-        const safe = sanitizeSvg(raw)
-        setSvgContent(safe.valid ? safe.cleanSvg : '')
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [character.svg, mode])
 
   // Hide while typing in an input/textarea or when virtual keyboard shrinks viewport, and pause when page hidden
   useEffect(() => {
@@ -184,7 +174,28 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     pageHidden,
   })
 
-  // Clamp or anchor position when viewport changes or effective mode switches to Resting/Plain
+  const isVisible = !hidden && !typingOrKeyboardActive && (!modalOpenInDom || menuOpen)
+
+  // Play character idle animations (breathing, blinking, wiggles) right on the button SVG
+  useEffect(() => {
+    if (!isVisible || mode === 'plain' || !svgContent || !svgHostRef.current || pageHidden) {
+      animatorRef.current?.destroy()
+      animatorRef.current = null
+      return
+    }
+
+    animatorRef.current = initCharacterAnimator(svgHostRef.current, {
+      characterId: character.id,
+      isSideView: false,
+    })
+
+    return () => {
+      animatorRef.current?.destroy()
+      animatorRef.current = null
+    }
+  }, [isVisible, mode, svgContent, character.id, pageHidden])
+
+  // Clamp or anchor position cleanly when mode switches or viewport resizes
   useEffect(() => {
     const resting = getRestingCompanionPosition(bounds)
     if (motion.effectiveMode !== 'roaming') {
@@ -197,9 +208,9 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     }))
   }, [motion.effectiveMode, bounds])
 
-  // Calm waypoint timer (no animation loop; single timeout between CSS transform transitions)
+  // Gentle waypoint schedule in opt-in Roaming mode (no teleporting or RAF loops)
   useEffect(() => {
-    if (hidden || modalOpenInDom || typingOrKeyboardActive || !motion.canScheduleNextMove) {
+    if (!isVisible || !motion.canScheduleNextMove) {
       return
     }
 
@@ -211,28 +222,20 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [
-    hidden,
-    modalOpenInDom,
-    typingOrKeyboardActive,
-    motion.canScheduleNextMove,
-    position.x,
-    position.y,
-    bounds,
-    rng,
-  ])
+  }, [isVisible, motion.canScheduleNextMove, position.x, position.y, bounds, rng])
 
-  const isVisible = !hidden && !typingOrKeyboardActive && (!modalOpenInDom || menuOpen)
   if (!isVisible) return null
 
-  const shouldAnimateTransform =
-    motion.phase === 'roaming' && !prefersReducedMotion
+  const shouldAnimateTransform = motion.phase === 'roaming' && !prefersReducedMotion
+  const stageBg = `color-mix(in srgb, ${character.stageTheme.bgColor} 28%, var(--color-surface))`
+  const stageBorder = `color-mix(in srgb, ${character.stageTheme.borderColor} 65%, var(--color-line))`
 
   return (
     <button
       ref={resolvedBtnRef}
       type="button"
       data-testid="companion-capture-button"
+      data-character-id={motion.effectiveMode === 'plain' ? undefined : character.id}
       data-companion-mode={motion.effectiveMode}
       data-motion-phase={motion.phase}
       aria-label="Quick capture"
@@ -245,6 +248,7 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       onBlur={() => setFocusFrozen(false)}
       onClick={() => {
         setTouchFrozen(false)
+        animatorRef.current?.handleTap()
         onOpenMenu()
       }}
       style={{
@@ -254,25 +258,30 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
         height: `${COMPANION_BUTTON_SIZE_PX}px`,
         transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
         transition: shouldAnimateTransform
-          ? `transform ${COMPANION_TRANSITION_MS}ms ease-in-out`
+          ? `transform ${COMPANION_TRANSITION_MS}ms linear`
           : 'none',
+        ...(motion.effectiveMode === 'plain'
+          ? {}
+          : {
+              backgroundColor: stageBg,
+              borderColor: stageBorder,
+            }),
       }}
-      className={`fixed z-[65] rounded-full border-2 shadow-lg flex items-center justify-center select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+      className={`fixed z-[65] rounded-full border-2 shadow-lg flex items-center justify-center select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] overflow-visible ${
         motion.effectiveMode === 'plain'
           ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-          : 'border-[var(--color-line)] bg-[var(--color-surface)]/95 text-[var(--color-ink)] hover:border-[var(--color-accent)]'
+          : 'text-[var(--color-ink)] hover:border-[var(--color-accent)]'
       }`}
     >
       {motion.effectiveMode === 'plain' ? (
         <Plus size={24} aria-hidden="true" />
-      ) : svgContent ? (
+      ) : (
         <div
+          ref={svgHostRef}
           aria-hidden="true"
-          className="w-11 h-11 pointer-events-none [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain"
+          className="w-12 h-12 pointer-events-none [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain"
           dangerouslySetInnerHTML={{ __html: svgContent }}
         />
-      ) : (
-        <Plus size={22} className="text-[var(--color-accent)]" aria-hidden="true" />
       )}
     </button>
   )

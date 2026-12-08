@@ -8,6 +8,7 @@ import { AutoBackupRestoreModal } from '../profile/AutoBackupRestoreModal'
 import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
+import { PiqsieGreetingsCard } from './PiqsieGreetingsCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
 import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
@@ -94,6 +95,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <DayTimeSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <DaySetupCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
+          <PiqsieGreetingsCard onSettingsChanged={onSettingsChanged} />
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />

@@ -1,6 +1,10 @@
 export type VoiceMode = 'off' | 'offline' | 'online_first'
 
-export type VoiceEngineId = 'local' | 'groq'
+export type VoiceCloudProvider = 'deepgram' | 'groq'
+
+export type VoiceLocalProvider = 'device' | 'whisper'
+
+export type VoiceEngineId = 'local' | 'deepgram' | 'groq'
 
 export type MicPermissionState = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'unknown'
 
@@ -36,6 +40,7 @@ export interface VoiceTranscriptionSuccess {
 export type VoiceFailureReason =
   | 'voice_off'
   | 'local_model_missing'
+  | 'device_speech_retry'
   | 'transcription_failed'
   | 'empty_audio'
   | 'cancelled'
@@ -47,6 +52,7 @@ export interface VoiceTranscriptionFailure {
   lastEngineTried?: VoiceEngineId
   canOfferDownload?: boolean
   canSwitchEngine?: boolean
+  canUseDeviceSpeech?: boolean
 }
 
 export type VoiceTranscriptionOutcome =

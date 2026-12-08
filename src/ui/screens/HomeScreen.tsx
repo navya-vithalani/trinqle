@@ -41,7 +41,6 @@ import { isCeremonyDue, getChapterProgress } from '../../core/chapters'
 import { daysBetween, getCycleBannerSummary } from '../../core/cycle'
 import { getDayFillMetrics } from '../../core/heatmap'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
-import { CharacterStage } from '../components/CharacterStage'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
@@ -150,7 +149,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isBookPreviewOpen, setIsBookPreviewOpen] = useState(false)
 
   const [greetingText, setGreetingText] = useState<string>('')
-  const [loggingStreak, setLoggingStreak] = useState(0)
   const [customStickers, setCustomStickers] = useState<StickerItem[]>([])
   const [wordNameMap, setWordNameMap] = useState<Map<string, string>>(() => new Map())
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -311,8 +309,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       try {
         const { context, dateStr } = await buildGreetingContext(new Date())
-        setLoggingStreak(context.loggingStreak)
-        setGreetingText(evaluateGreetings(context, dateStr).text)
+        const res = evaluateGreetings(context, dateStr, undefined, {
+          greetingSettings: effectiveSettings.greetingSettings,
+        })
+        setGreetingText(res.text)
       } catch {
         setGreetingText('Welcome back.')
       }
@@ -338,6 +338,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     libraryRepo,
     todayStr,
     yesterdayDate,
+    effectiveSettings.greetingSettings,
   ])
 
   useEffect(() => {
@@ -356,6 +357,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     appSettings?.modules.trackingExtras?.streaks,
     appSettings?.modules.trackingExtras?.targets,
     appSettings?.modules.trackingExtras?.addedLater,
+    appSettings?.greetingSettings,
   ])
 
   const handleHomeBackupNow = async () => {
@@ -544,13 +546,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [effectiveSettings.modules.cycle, effectiveSettings.cyclePredictions, cycles, todayStr])
 
-  const ambientMood: 'normal' | 'sleepy' | 'excited' =
-    todayDay?.dayRating === 5 || loggingStreak >= 7
-      ? 'excited'
-      : !windowOpen || (now.getHours() >= 1 && now.getHours() < 6)
-        ? 'sleepy'
-        : 'normal'
-
   return (
     <div className="space-y-4 pb-20">
       {toastMessage && (
@@ -640,13 +635,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onSeeAppScopeDemo={handleSeeAppScopeDemo}
       />
 
-      {/* 3. Greeting & Animated Character Stage */}
-      <CharacterStage
-        characterId={activeChapter?.characterId || effectiveSettings.characterId}
-        characterName={effectiveSettings.characterName}
-        greetingText={greetingText}
-        ambientMood={ambientMood}
-      />
+      {/* 3. Companion Greeting Strip (character lives on the animated floating capture button) */}
+      {greetingText && (
+        <div className="sticker-card px-3.5 py-2.5 flex items-start gap-2">
+          <Sparkles size={14} className="text-[var(--color-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-[var(--color-ink)] leading-snug">
+            <span className="font-bold text-[var(--color-accent)]">
+              {effectiveSettings.characterName?.trim() || 'Piqsie'}:{' '}
+            </span>
+            <span>{greetingText}</span>
+          </p>
+        </div>
+      )}
 
       {/* 4. QOTD Card Slot (Feature 15) */}
       {!isCompletelyEmpty && activeChapter && (
@@ -698,9 +698,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <MonthCalendarCard
         todayLogicalDate={todayStr}
         weekStart={weekStart}
+        timeFormat={timeFormat}
         chapters={allChapters}
         parts={parts}
         questions={questions}
+        items={items}
         dayIdentifiers={effectiveSettings.dayIdentifiers}
         cycleEnabled={Boolean(effectiveSettings.modules.cycle)}
         defaultLayerMode={effectiveSettings.calendarLayer}

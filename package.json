@@ -15,7 +15,7 @@
     "test:e2e": "playwright test",
     "cap:sync": "npm run build && npx cap sync android",
     "android:build": "npm run cap:sync",
-    "generate-android-assets": "node scripts/generate-android-assets.mjs && npx capacitor-assets generate --android && node -e \"require('fs').rmSync('assets', { recursive: true, force: true })\"",
+    "generate-android-assets": "node scripts/generate-android-assets.mjs",
     "generate-pwa-assets": "pwa-assets-generator && node -e \"const fs=require('fs'); ['pwa-64x64.png','pwa-192x192.png','pwa-512x512.png','maskable-icon-512x512.png','apple-touch-icon-180x180.png','favicon.ico'].forEach(f => { if(fs.existsSync('public/icons/'+f)) fs.copyFileSync('public/icons/'+f, 'public/'+f); });\""
   },
   "dependencies": {

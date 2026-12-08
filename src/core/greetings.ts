@@ -3,6 +3,12 @@ import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import { addDays, DEFAULT_WINDOW, isWindowOpen, logicalDate } from './logicalDay'
 import { calculateChapterDuration } from './chapters'
+import {
+  DEFAULT_GREETING_SETTINGS,
+  type GreetingSettings,
+  type GreetingTone,
+  type GreetingTopicKey,
+} from './greetingPrefs'
 import { loadAppSettings } from './settings'
 import { buildDailyMetricsTable } from './metrics/calculator'
 
@@ -25,6 +31,9 @@ export interface GreetingContext {
   periodDay: number
   memorableDayLast3: boolean
   backupDaysAgo: number
+  userName?: string
+  cycleModuleEnabled?: boolean
+  qotdModuleEnabled?: boolean
   // Aliases (optional)
   mood3?: number
   moodDelta?: number
@@ -46,8 +55,132 @@ export interface GreetingCondition {
 export interface GreetingRule {
   id: string
   priority: number
+  topic?: GreetingTopicKey | 'general'
   when: GreetingCondition[]
   lines: string[]
+  toneLines?: Partial<Record<GreetingTone, string[]>>
+}
+
+const RULE_TOPIC_MAP: Record<string, GreetingTopicKey | 'general'> = {
+  'first-ever': 'general',
+  'chapter-first-day': 'general',
+  'chapter-ending': 'reminders',
+  'sunday-insights': 'streaksProgress',
+  'backup-due': 'reminders',
+  'missed-many': 'reminders',
+  'missed-yesterday': 'reminders',
+  learning: 'streaksProgress',
+  'filled-today': 'streaksProgress',
+  'mood-up': 'streaksProgress',
+  'mood-down': 'streaksProgress',
+  'mood-low': 'streaksProgress',
+  'mood-high': 'streaksProgress',
+  'sleep-short': 'streaksProgress',
+  'sleep-good': 'streaksProgress',
+  'exercise-3': 'streaksProgress',
+  'exercise-2': 'streaksProgress',
+  'exercise-none': 'streaksProgress',
+  'study-3': 'streaksProgress',
+  'study-none': 'streaksProgress',
+  'water-low': 'streaksProgress',
+  'streak-30': 'streaksProgress',
+  'streak-14': 'streaksProgress',
+  'streak-7': 'streaksProgress',
+  'streak-3': 'streaksProgress',
+  'period-early': 'cycleComments',
+  'period-later': 'cycleComments',
+  memorable: 'streaksProgress',
+  'monday-morning': 'timeHello',
+  'late-open': 'reminders',
+  'diary-open': 'reminders',
+  morning: 'timeHello',
+  afternoon: 'timeHello',
+  evening: 'timeHello',
+  fallback: 'general',
+}
+
+const BUILTIN_QUOTE_AND_QOTD_RULES: GreetingRule[] = [
+  {
+    id: 'quote-daily',
+    priority: 4,
+    topic: 'quotes',
+    when: [],
+    lines: [
+      'Small honest notes add up into a clear mirror of who you are becoming.',
+      'Not every day needs a headline; noticing quiet details is enough.',
+      'Progress rarely announces itself loudly; you only spot it when you look back.',
+      'Give yourself the same patience in a notebook that you give a close friend.',
+      'What we measure with care shapes what we protect.',
+    ],
+    toneLines: {
+      playful: [
+        'One tiny doodle or sentence still counts as keeping the story moving.',
+        'Future you is totally going to love reading tonight’s little plot twist.',
+      ],
+      calm: [
+        'Breathe out. Only today belongs on this page.',
+        'Quiet evenings leave the clearest ink.',
+      ],
+      direct: [
+        'Short honest entries beat long polished ones left unwritten.',
+        'Note what happened, notice one pattern, close the day.',
+      ],
+    },
+  },
+  {
+    id: 'qotd-nudge',
+    priority: 5,
+    topic: 'qotdNudges',
+    when: [{ key: 'qotdModuleEnabled', op: '==', value: true }],
+    lines: [
+      'Today’s Question of the Day is waiting whenever you want a quick spark.',
+      'One prompt in Question of the Day might unlock a surprise thought today.',
+    ],
+    toneLines: {
+      playful: ['Psst — peek at today’s Question of the Day when you have a spare minute!'],
+      calm: ['A gentle Question of the Day sits open for a quiet moment.'],
+      direct: ['Today’s Question of the Day is ready to answer.'],
+    },
+  },
+]
+
+const TONE_OVERRIDES: Record<string, Partial<Record<GreetingTone, string[]>>> = {
+  morning: {
+    warm: ['Good morning. Hope today treats you gently.', 'Morning! A calm start awaits.'],
+    playful: ['Rise and shine! Fresh day, fresh page.', 'Morning! Ready for whatever today brings?'],
+    calm: ['A quiet morning. Take today at your own pace.', 'Soft start to the morning.'],
+    direct: ['Morning. Tonight’s form opens at {{windowEnd}} or your evening window.'],
+  },
+  afternoon: {
+    warm: ['Good afternoon. Hope the day is flowing nicely.', 'Halfway through the day — hope you’re doing okay.'],
+    playful: ['Afternoon check-in wave! How’s the day going?'],
+    calm: ['A steady pause in the afternoon.'],
+    direct: ['Afternoon. Keep an eye on how the day feels for tonight.'],
+  },
+  evening: {
+    warm: ['Good evening. Wind down whenever you are ready.', 'Evening! Take a few quiet minutes for yourself.'],
+    playful: ['Cozy evening hours! Ready to wrap up today’s story?'],
+    calm: ['Evening settles in. Take a breath before writing.'],
+    direct: ['Good evening. Ready to log today.'],
+  },
+  'diary-open': {
+    warm: ['Tonight’s journal is open whenever you want a few quiet minutes.'],
+    playful: ['Journal doors are wide open! Come spill tonight’s thoughts.'],
+    calm: ['Tonight’s pages are open and unhurried.'],
+    direct: ['Nightly journal is open. Tap Tonight’s journal to fill it in.'],
+  },
+  'filled-today': {
+    warm: ['Tonight is all logged. Rest well when you’re ready.'],
+    playful: ['All checked in for today! Gold star for showing up.'],
+    calm: ['Today’s page is tucked away safely.'],
+    direct: ['Today’s entry is complete.'],
+  },
+  fallback: {
+    warm: ['Glad you’re here today.'],
+    playful: ['Oh hey! Good to see you here.'],
+    calm: ['A quiet space, ready whenever you are.'],
+    direct: ['Ready when you are.'],
+  },
 }
 
 /**
@@ -95,9 +228,6 @@ export function interpolateTokens(line: string, ctx: GreetingContext): string {
   })
 }
 
-/**
- * Deterministic pseudo-random number generator for stable line selection given date + ruleId.
- */
 function hashString(str: string): number {
   let hash = 0
   for (let i = 0; i < str.length; i++) {
@@ -107,34 +237,113 @@ function hashString(str: string): number {
   return Math.abs(hash)
 }
 
+export function resolveRuleTopic(rule: GreetingRule): GreetingTopicKey | 'general' {
+  if (rule.topic) return rule.topic
+  return RULE_TOPIC_MAP[rule.id] ?? 'general'
+}
+
+function pickToneLines(rule: GreetingRule, tone: GreetingTone): string[] {
+  if (rule.toneLines) {
+    const inlineTone = rule.toneLines[tone]
+    if (inlineTone && inlineTone.length > 0) return inlineTone
+    const defaultInlineTone = rule.toneLines.warm
+    if (defaultInlineTone && defaultInlineTone.length > 0) return defaultInlineTone
+    return rule.lines
+  }
+  const mapTone = TONE_OVERRIDES[rule.id]?.[tone]
+  if (mapTone && mapTone.length > 0) return mapTone
+  return rule.lines
+}
+
+export interface EvaluateGreetingsOptions {
+  greetingSettings?: GreetingSettings
+  includeQuotesAndQotd?: boolean
+}
+
 /**
- * Evaluates rules from greetings.json against the provided context
- * and returns the best greeting text and matched rule id.
+ * Evaluates rules against context, filtering by customizable topics, tone,
+ * chattiness, and optional personal lines.
  */
 export function evaluateGreetings(
   ctx: GreetingContext,
   dateStr: string,
-  rules: GreetingRule[] = greetingsData.rules as GreetingRule[]
+  rules?: GreetingRule[],
+  options: EvaluateGreetingsOptions = {}
 ): { text: string; ruleId: string } {
-  const matched = rules.filter((r) => matchesRule(r, ctx))
+  const prefs = options.greetingSettings ?? DEFAULT_GREETING_SETTINGS
 
-  if (matched.length === 0) {
-    return { text: 'Welcome back.', ruleId: 'fallback' }
+  if (prefs.chattiness === 'quiet') {
+    return { text: '', ruleId: 'quiet' }
   }
 
-  // Find highest priority tier
+  const baseRules: GreetingRule[] = rules
+    ? rules
+    : [...(greetingsData.rules as GreetingRule[]), ...BUILTIN_QUOTE_AND_QOTD_RULES]
+
+  // Convert matching custom user lines into active rules
+  const customRules: GreetingRule[] = (prefs.customLines ?? [])
+    .filter((line) => {
+      if (!line.text.trim()) return false
+      if (line.timeOfDay && line.timeOfDay !== ctx.timeOfDay) return false
+      if (line.weekday !== undefined && line.weekday !== ctx.weekday) return false
+      return true
+    })
+    .map((line) => ({
+      id: `custom-${line.id}`,
+      priority: 8,
+      topic: 'general' as const,
+      when: [],
+      lines: [line.text.trim()],
+    }))
+
+  const combinedRules = [...baseRules, ...customRules]
+
+  const matched = combinedRules.filter((r) => {
+    const topic = resolveRuleTopic(r)
+    if (topic === 'cycleComments') {
+      if (ctx.cycleModuleEnabled === false || !prefs.topics.cycleComments) return false
+    } else if (topic === 'qotdNudges') {
+      if (ctx.qotdModuleEnabled === false || !prefs.topics.qotdNudges) return false
+    } else if (topic !== 'general' && !prefs.topics[topic]) {
+      return false
+    }
+    return matchesRule(r, ctx)
+  })
+
+  if (matched.length === 0) {
+    const neutralLines = TONE_OVERRIDES.fallback[prefs.tone] ?? ['Ready when you are.']
+    const neutralLine = neutralLines[hashString(dateStr) % neutralLines.length]
+    return {
+      text: interpolateTokens(neutralLine, ctx),
+      ruleId: 'fallback',
+    }
+  }
+
   const highestPriority = Math.max(...matched.map((r) => r.priority))
-  const topTier = matched.filter((r) => r.priority === highestPriority)
+  const tierFloor =
+    prefs.chattiness === 'chatty' ? Math.max(1, highestPriority - 3) : highestPriority
+  const pool = matched.filter((r) => r.priority >= tierFloor)
 
-  // Stable pick among top tier and its lines
-  const hash = hashString(`${dateStr}-${topTier.length}`)
-  const pickedRule = topTier[hash % topTier.length]
+  const hash = hashString(`${dateStr}-${pool.length}-${prefs.tone}-${prefs.chattiness}`)
+  const pickedRule = pool[hash % pool.length]
 
-  const lineHash = hashString(`${dateStr}-${pickedRule.id}`)
-  const pickedLine = pickedRule.lines[lineHash % pickedRule.lines.length]
+  const lines = pickToneLines(pickedRule, prefs.tone)
+  const lineHash = hashString(`${dateStr}-${pickedRule.id}-${prefs.tone}`)
+  const pickedLine = lines[lineHash % lines.length]
+
+  let text = interpolateTokens(pickedLine, ctx).trim()
+  const trimmedName = typeof ctx.userName === 'string' ? ctx.userName.trim() : ''
+  if (
+    trimmedName &&
+    !pickedLine.includes('{{userName}}') &&
+    !pickedRule.id.startsWith('custom-') &&
+    resolveRuleTopic(pickedRule) === 'timeHello'
+  ) {
+    text = text.replace(/^([A-Za-z ]+?)([.!])/, `$1, ${trimmedName}$2`)
+  }
 
   return {
-    text: interpolateTokens(pickedLine, ctx),
+    text,
     ruleId: pickedRule.id,
   }
 }
@@ -154,6 +363,7 @@ export async function buildGreetingContext(
     windowEndHour: DEFAULT_WINDOW.endHour,
     weekStart: 'Monday' as const,
     timeFormat: '12h' as const,
+    modules: { cycle: false, qotd: true, trackingExtras: { streaks: false, targets: false, addedLater: false } },
   }))
 
   const dateStr = logicalDate(now, undefined, settings.formWindowEnd, settings.formWindowStart)
@@ -238,7 +448,7 @@ export async function buildGreetingContext(
     backupDaysAgo = Math.round((Date.now() - backupSetting.value) / 86400000)
   }
 
-  // Alias-derived 3-day metrics vs baseline (TRD 11a)
+  // Alias-derived 3-day metrics vs baseline
   const aliasStats: Record<string, number> = {}
   try {
     const aliasRec = await db.settings.get('form_aliases')
@@ -338,6 +548,8 @@ export async function buildGreetingContext(
     memorableDayLast3,
     backupDaysAgo,
     userName: settings.userName || undefined,
+    cycleModuleEnabled: Boolean(settings.modules?.cycle),
+    qotdModuleEnabled: Boolean(settings.modules?.qotd),
     ...aliasStats,
   }
 

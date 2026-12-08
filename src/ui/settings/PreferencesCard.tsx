@@ -9,19 +9,19 @@ const COMPANION_MODE_OPTIONS: ReadonlyArray<{
   hint: string
 }> = [
   {
-    value: 'roaming',
-    label: 'Roaming',
-    hint: 'Gently moves along bottom & side edges above the navigation bar.',
-  },
-  {
     value: 'resting',
     label: 'Resting',
-    hint: 'Stays anchored in the bottom-right corner.',
+    hint: 'Anchored in the bottom-right corner with idle animations (also used for Reduced Motion).',
+  },
+  {
+    value: 'roaming',
+    label: 'Roaming',
+    hint: 'Gently strolls along the bottom edge above the navigation bar.',
   },
   {
     value: 'plain',
     label: 'Plain button',
-    hint: 'Fixed quick-capture button without the companion character.',
+    hint: 'Compact quick-capture button without the companion character.',
   },
 ]
 

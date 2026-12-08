@@ -7,7 +7,7 @@ import {
   ChevronUp,
   Layers,
 } from 'lucide-react'
-import type { Answer, Chapter, Cycle, Day, Part, Question } from '../../data/types'
+import type { Answer, Chapter, Cycle, Day, Item, Part, Question } from '../../data/types'
 import { CycleRepository, DayRepository, FormRepository } from '../../data/repositories'
 import {
   buildMonthLayerCells,
@@ -25,16 +25,18 @@ import { getStickerById, type StickerItem } from '../../core/stickers'
 import type { CalendarLayerMode, DayIdentifierToggles } from '../../core/settings'
 import { saveAppSetting } from '../../core/settings'
 import { CalendarLayersModal } from './CalendarLayersModal'
-import { DayPreviewStrip } from './DayPreviewStrip'
+import { CalendarLayerDayPreview } from './CalendarLayerDayPreview'
 
 const REMEMBERED_LAYER_KEY = 'trinqle_calendar_layer_id'
 
 interface MonthCalendarCardProps {
   todayLogicalDate: string
   weekStart?: 'Monday' | 'Sunday'
+  timeFormat?: '12h' | '24h'
   chapters: Chapter[]
   parts: Part[]
   questions: Question[]
+  items?: Item[]
   dayIdentifiers: DayIdentifierToggles
   cycleEnabled: boolean
   defaultLayerMode?: CalendarLayerMode
@@ -91,9 +93,11 @@ const CYCLE_STYLE = {
 export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
   todayLogicalDate,
   weekStart = 'Monday',
+  timeFormat = '12h',
   chapters,
   parts,
   questions,
+  items = [],
   dayIdentifiers,
   cycleEnabled,
   defaultLayerMode = 'rating',
@@ -290,10 +294,20 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
     [visibleMonth, todayLogicalDate, monthDays, monthAnswers, allPartAnswers, chapters, cycles, activeLayer, weekStart]
   )
 
+  const itemsById = useMemo(
+    () => new Map(items.map((item) => [item.id, item])),
+    [items]
+  )
+
   const selectedCell: MonthCalendarCell | undefined = useMemo(
     () => cells.find((c) => c.date === selectedDate),
     [cells, selectedDate]
   )
+
+  const selectedCellAnswers = useMemo(() => {
+    if (!selectedCell) return []
+    return monthAnswers.filter((a) => a.date === selectedCell.date && !a.deletedAt)
+  }, [monthAnswers, selectedCell])
 
   const beginSwipe = (source: 'touch' | 'pointer', x: number, y: number) => {
     swipeState.current = { source, startX: x, startY: y, lastX: x, lastY: y }
@@ -688,7 +702,7 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
         <span className="ml-auto">Swipe month</span>
       </div>
 
-      {/* Day Strip (quiet future notice or open preview strip) */}
+      {/* Layer-aware Day Detail Panel (quiet future notice or layer-tailored preview) */}
       {selectedCell &&
         (selectedCell.isFuture ? (
           <div
@@ -701,14 +715,17 @@ export const MonthCalendarCard: React.FC<MonthCalendarCardProps> = ({
             <p className="text-xs text-[var(--color-ink-soft)]">This day opens on the day.</p>
           </div>
         ) : (
-          <DayPreviewStrip
-            date={selectedCell.date}
-            day={selectedCell.day}
+          <CalendarLayerDayPreview
+            cell={selectedCell}
+            activeLayer={activeLayer}
+            questions={questions}
+            parts={effectiveParts}
+            dayAnswers={selectedCellAnswers}
+            itemsById={itemsById}
+            timeFormat={timeFormat}
             dayIdentifiers={dayIdentifiers}
             customStickers={customStickers}
             wordNameMap={wordNameMap}
-            isClosedChapter={selectedCell.isClosedChapter}
-            showUnansweredParts={false}
             onOpenReadingView={onOpenReadingView}
           />
         ))}

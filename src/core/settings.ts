@@ -5,7 +5,12 @@ import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
 import { DEFAULT_WINDOW } from './logicalDay'
 import { triggerNativeOrWebHaptic, type HapticFeedbackKind } from './native/haptics'
-import type { VoiceMode } from './voice/types'
+import type { VoiceCloudProvider, VoiceLocalProvider, VoiceMode } from './voice/types'
+import {
+  DEFAULT_GREETING_SETTINGS,
+  sanitizeGreetingSettings,
+  type GreetingSettings,
+} from './greetingPrefs'
 
 export type { BackupSchedulePreset as BackupSchedule }
 export type DateFormatPreset = 'dmy' | 'mdy' | 'ymd'
@@ -59,11 +64,15 @@ export interface AppSettings {
   lastBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
-  // Voice dictation & companion capture settings (v2.2; voiceGroqApiKey is strictly device-local)
+  // Voice dictation, companion capture & greeting settings (v2.2; API keys are strictly device-local)
   voiceMode: VoiceMode
   voiceOnlineEnabled: boolean
+  voiceCloudProvider: VoiceCloudProvider
+  voiceLocalProvider: VoiceLocalProvider
+  voiceDeepgramApiKey: string | null
   voiceGroqApiKey: string | null
   companionMode: CompanionMode
+  greetingSettings: GreetingSettings
   // Device-local PIN & lock keys (Feature 21; never exported in backups)
   pinHash: string | null
   pinSalt: string | null
@@ -120,8 +129,16 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   firstNightPromptShown: false,
   voiceMode: 'off',
   voiceOnlineEnabled: false,
+  voiceCloudProvider: 'deepgram',
+  voiceLocalProvider: 'device',
+  voiceDeepgramApiKey: null,
   voiceGroqApiKey: null,
-  companionMode: 'roaming',
+  companionMode: 'resting',
+  greetingSettings: {
+    ...DEFAULT_GREETING_SETTINGS,
+    topics: { ...DEFAULT_GREETING_SETTINGS.topics },
+    customLines: [],
+  },
   pinHash: null,
   pinSalt: null,
   pinLockMinutes: 1,
@@ -166,8 +183,12 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   firstNightPromptShown: 'firstNightPromptShown',
   voiceMode: 'voiceMode',
   voiceOnlineEnabled: 'voiceOnlineEnabled',
+  voiceCloudProvider: 'voiceCloudProvider',
+  voiceLocalProvider: 'voiceLocalProvider',
+  voiceDeepgramApiKey: 'voiceDeepgramApiKey',
   voiceGroqApiKey: 'voiceGroqApiKey',
   companionMode: 'companionMode',
+  greetingSettings: 'greetingSettings',
   pinHash: 'pinHash',
   pinSalt: 'pinSalt',
   pinLockMinutes: 'pinLockMinutes',
@@ -195,6 +216,7 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'native_auto_backup_last_date',
   'native_auto_backup_last_file',
   'native_auto_backup_error',
+  'voiceDeepgramApiKey',
   'voiceGroqApiKey',
 ])
 
@@ -585,11 +607,20 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
   const rawVoiceMode = map.get('voiceMode')
   const voiceMode: VoiceMode =
     rawVoiceMode === 'offline' || rawVoiceMode === 'online_first' ? rawVoiceMode : 'off'
+  const rawCloudProvider = map.get('voiceCloudProvider')
+  const voiceCloudProvider: VoiceCloudProvider =
+    rawCloudProvider === 'groq' ? 'groq' : 'deepgram'
+  const rawLocalProvider = map.get('voiceLocalProvider')
+  const voiceLocalProvider: VoiceLocalProvider =
+    rawLocalProvider === 'whisper' ? 'whisper' : 'device'
+  const rawDeepgramKey = asNullableString(map.get('voiceDeepgramApiKey'), null)
   const rawGroqKey = asNullableString(map.get('voiceGroqApiKey'), null)
 
   const rawCompanionMode = map.get('companionMode')
   const companionMode: CompanionMode =
-    rawCompanionMode === 'resting' || rawCompanionMode === 'plain' ? rawCompanionMode : 'roaming'
+    rawCompanionMode === 'roaming' || rawCompanionMode === 'plain' ? rawCompanionMode : 'resting'
+
+  const greetingSettings = sanitizeGreetingSettings(map.get('greetingSettings'))
 
   return {
     schemaVersion,
@@ -641,8 +672,12 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       map.get('voiceOnlineEnabled'),
       DEFAULT_APP_SETTINGS.voiceOnlineEnabled
     ),
+    voiceCloudProvider,
+    voiceLocalProvider,
+    voiceDeepgramApiKey: rawDeepgramKey && rawDeepgramKey.trim() ? rawDeepgramKey.trim() : null,
     voiceGroqApiKey: rawGroqKey && rawGroqKey.trim() ? rawGroqKey.trim() : null,
     companionMode,
+    greetingSettings,
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),
     pinLockMinutes:

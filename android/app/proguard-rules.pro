@@ -12,6 +12,9 @@
 -keep class com.sqeptix.trinqle.widget.** {
     *;
 }
+-keep class com.sqeptix.trinqle.speech.** {
+    *;
+}
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

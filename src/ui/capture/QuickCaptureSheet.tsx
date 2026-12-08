@@ -9,8 +9,10 @@ import {
 } from '../../core/capture'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
+  startDeviceSpeechListening,
   startVoiceRecording,
   transcribeWithDeviceVoice,
+  type DeviceSpeechSession,
   type RecorderSession,
 } from '../../core/voice'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -42,12 +44,14 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   returnFocusToRef,
 }) => {
   const [voiceMode] = useSetting('voiceMode')
+  const [localProvider] = useSetting('voiceLocalProvider')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const voiceSessionRef = useRef<RecorderSession | null>(null)
+  const deviceSpeechRef = useRef<DeviceSpeechSession | null>(null)
   const videoSessionRef = useRef<VideoRecordingSession | null>(null)
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null)
   const objectUrlsRef = useRef<Set<string>>(new Set())
@@ -55,6 +59,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   const wasOpenRef = useRef(false)
 
   const cleanupMedia = useCallback(() => {
+    deviceSpeechRef.current?.cancel()
+    deviceSpeechRef.current = null
     voiceSessionRef.current?.cancel()
     voiceSessionRef.current = null
     videoSessionRef.current?.cancel()
@@ -136,11 +142,34 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     }
   }
 
+  const startDeviceSpeechQuickCapture = async () => {
+    const session = startDeviceSpeechListening({ preferOffline: true })
+    deviceSpeechRef.current = session
+    setFlow({ kind: 'voice_recording' })
+    try {
+      const text = await session.promise
+      if (deviceSpeechRef.current !== session) return
+      deviceSpeechRef.current = null
+      setFlow({ kind: 'voice_result', text, engine: 'device' })
+    } catch (err: unknown) {
+      if (deviceSpeechRef.current !== session) return
+      deviceSpeechRef.current = null
+      setFlow({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Device speech failed.',
+      })
+    }
+  }
+
   const handleVoiceAction = async () => {
     if (voiceMode === 'off') {
       if (onOpenVoiceSettings) onOpenVoiceSettings()
       else window.dispatchEvent(new CustomEvent('trinqle:open-voice-settings'))
       onClose()
+      return
+    }
+    if (voiceMode === 'offline' && localProvider === 'device') {
+      await startDeviceSpeechQuickCapture()
       return
     }
     try {
@@ -165,6 +194,22 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   }
 
   const handleStopVoice = async () => {
+    const activeDevice = deviceSpeechRef.current
+    if (activeDevice) {
+      deviceSpeechRef.current = null
+      setFlow({ kind: 'voice_transcribing' })
+      try {
+        const text = await activeDevice.stop()
+        setFlow({ kind: 'voice_result', text, engine: 'device' })
+      } catch (err: unknown) {
+        setFlow({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Device speech failed.',
+        })
+      }
+      return
+    }
+
     const active = voiceSessionRef.current
     if (!active) return
     voiceSessionRef.current = null

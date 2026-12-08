@@ -43,19 +43,6 @@ Each theme is a token file in `src/themes/` plus its own bundled font (the app's
 - Everything respects the Motion setting and the device's reduced-motion preference (a calm static version when motion is Off or Reduced).
 - Checks: no layout shift, smooth on a mid-range phone, the existing onboarding tests still pass, and the owner approves the tone and feel on the phone.
 
-### Customisable character greetings
-**Depends on:** nothing new. It builds on the existing greeting engine in `src/core/greetings.ts` (rules with conditions, priority tiers and name tokens), which currently has one fixed set of lines. The character is Piqsie.
-
-- **Piqsie card in Settings.** A card with a live preview of a greeting, and these controls (the agent proposes the final lists):
-  - **Tone:** a few tone packs, for example Warm, Playful, Calm and Direct. Every rule has lines for each tone and falls back to the default tone when a line is missing.
-  - **Topics:** on and off switches for what Piqsie talks about: time-of-day hellos, streaks and progress, reminders (fill tonight's form, back up, chapter ending), motivational quotes, question of the day nudges, and cycle comments (only offered when the Cycle module is on). A topic that is off is never mentioned.
-  - **How chatty:** Quiet (no greeting), Normal and Chatty.
-  - **Your own lines:** the owner can add personal lines or quotes, with an optional time-of-day or weekday condition, that join the rotation.
-- **Quotes.** A built-in set of motivational quotes (the agent writes them, original or clearly public-domain), shown only when that topic is on.
-- The name token keeps working, and a greeting never mentions a topic that is switched off.
-- The settings are included in backups and restores, and exports.
-- Tests: tone selection and fallback, each topic switch removes its lines, Quiet shows no greeting, custom lines with and without conditions, cycle lines hidden when the module is off, and the settings survive a backup and restore.
-
 ### Custom chart colours
 
 The owner can choose the colours used in charts, mainly for the day lines, the polar clock and the time-range charts (the automatic colours are not liked), and in all other charts too.
@@ -66,16 +53,4 @@ The owner can choose the colours used in charts, mainly for the day lines, the p
 - **Rules.** A chosen colour is used in every theme; if it has too little contrast against the theme's background, show a warning instead of silently changing it. The same part keeps the same colour everywhere. Chosen colours are included in the form pack export and import, in backups and restores.
 - **Note on closed chapters.** Charts picked for a book are copied into the chapter when it closes, with the colours they had at that moment. A chapter closed before this ships keeps its old colours.
 - Tests: a chosen colour shows in each chart type, Automatic restores the default, the colour survives a form pack round-trip and a backup and restore, and the contrast warning appears.
-
-### Layer-aware Monthly Calendar day preview
-**Depends on:** nothing new (builds on `MonthCalendarCard` and unified cycle phases).
-
-Separate the tap preview under the Home Chapter Heatmap from the Monthly Calendar so each card matches its purpose:
-
-- **Heatmap day tap (`HeatmapCalendar` + `DayPreviewStrip`):** Keep showing the full day setup, day identifiers, title, highlights (untruncated), and **Open** Reading View. (ditch unanswered parts, only use the calculation to show color as heatmap, no need to show the exact parts when clicked)
-- **Monthly Calendar day tap (`MonthCalendarCard` -> dedicated day detail panel):** Keep **Open** for jumping to the full Reading View, and tailor the inline card to the active layer chip:
-  - **Part layer selected:** Show only that part's parent question and **all answered parts and repeating sessions** belonging to that question for that date, formatted like Reading View (library item names, `12h`/`24h` time ranges, scales, Markdown text).
-  - **Cycle phases layer selected:** Show the cycle phase and cycle day with a brief plain-language description of the phase. On **period days (`isPeriodDay`)**, also show that day's answered `showWhen.cycleActive` period-conditional questions/parts alongside any answered `showOnCycle` parts; on **non-period days**, show answered `showOnCycle` parts plus the general phase overview.
-  - **Day rating / Day colour / Sticker layers selected:** Show the day's identifiers and day title alongside **Open**.
-- Tests: part layer tap renders only the parent question's answered parts/sessions, cycle layer distinguishes period-day (`cycleActive` + `showOnCycle`) vs non-period-day (`showOnCycle` + phase note), identifier layers show title + identifiers, and Heatmap tap still renders full `DayPreviewStrip`.
 

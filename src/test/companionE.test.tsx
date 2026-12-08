@@ -138,12 +138,6 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
   })
 
   it('opens QuickCaptureSheet from CompanionCaptureButton, hides on text focus, and restores focus on close', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20"/></svg>', {
-        status: 200,
-      })
-    )
-
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -158,6 +152,8 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
         'button[aria-label="Quick capture"]'
       ) as HTMLButtonElement
       expect(quickCaptureBtn).not.toBeNull()
+      expect(quickCaptureBtn.getAttribute('data-character-id')).toBe('white-cat')
+      expect(quickCaptureBtn.querySelector('svg')).not.toBeNull()
       expect(parseInt(quickCaptureBtn.style.width, 10)).toBeGreaterThanOrEqual(48)
       expect(parseInt(quickCaptureBtn.style.height, 10)).toBeGreaterThanOrEqual(48)
 

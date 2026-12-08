@@ -1,15 +1,17 @@
 import { loadAppSettings } from '../settings'
 import { transcribeWithChain } from './chain'
+import { transcribeWithDeepgram } from './providers/deepgram'
 import { transcribeWithGroq } from './providers/groq'
 import {
   isOfflineModelReady,
   transcribeWithLocalWhisper,
 } from './providers/localWhisper'
-import type { VoiceEngineId, VoiceTranscriptionOutcome } from './types'
+import type { VoiceEngineId, VoiceLocalProvider, VoiceTranscriptionOutcome } from './types'
 
 export interface TranscribeVoiceOptions {
   signal?: AbortSignal
   forceEngine?: VoiceEngineId
+  forceLocalProvider?: VoiceLocalProvider
 }
 
 /**
@@ -26,23 +28,41 @@ export async function transcribeWithDeviceVoice(
   const mode =
     options.forceEngine === 'local'
       ? 'offline'
-      : options.forceEngine === 'groq'
+      : options.forceEngine === 'groq' || options.forceEngine === 'deepgram'
         ? 'online_first'
         : settings.voiceMode
 
   const onlineEnabled =
-    options.forceEngine === 'groq' ? true : Boolean(settings.voiceOnlineEnabled)
+    options.forceEngine === 'groq' || options.forceEngine === 'deepgram'
+      ? true
+      : Boolean(settings.voiceOnlineEnabled)
+
+  const cloudProvider =
+    options.forceEngine === 'groq'
+      ? 'groq'
+      : options.forceEngine === 'deepgram'
+        ? 'deepgram'
+        : settings.voiceCloudProvider
+
+  const localProvider = options.forceLocalProvider ?? settings.voiceLocalProvider
 
   return transcribeWithChain(
     audioBlob,
     {
       mode,
       onlineEnabled,
+      cloudProvider,
+      deepgramApiKey: settings.voiceDeepgramApiKey ?? '',
       groqApiKey: settings.voiceGroqApiKey ?? '',
+      localProvider,
       isOnline,
       signal: options.signal,
     },
     {
+      deepgram: {
+        transcribe: (blob, apiKey, signal) =>
+          transcribeWithDeepgram(blob, { apiKey, signal }),
+      },
       cloud: {
         transcribe: (blob, apiKey, signal) =>
           transcribeWithGroq(blob, { apiKey, signal }),
