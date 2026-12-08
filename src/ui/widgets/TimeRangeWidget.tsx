@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Clock, Check, X } from 'lucide-react'
 import type { TimeRangeValue } from '../../data/types'
-import { formatTimeByPreference } from '../../core/settings'
+import { formatTimeByPreference, triggerHapticIfEnabled } from '../../core/settings'
 import {
   timeToMinutes,
   calculateTimeRangeDuration,
@@ -167,6 +167,9 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
     }
 
     const newStart = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
+    if (newStart !== start || currentPhase !== startPhase) {
+      triggerHapticIfEnabled(10, 'tick', 25)
+    }
     setStart(newStart)
     setStartPhase(currentPhase)
     setStartOffset(offset)
@@ -200,6 +203,9 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
     const finalH = currentPhase === 'today_pm' ? (rawH === 0 ? 12 : rawH + 12) : rawH % 12
 
     const newEnd = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
+    if (newEnd !== end || currentPhase !== endPhase) {
+      triggerHapticIfEnabled(10, 'tick', 25)
+    }
     setEnd(newEnd)
     setEndPhase(currentPhase)
   }
@@ -532,6 +538,7 @@ export const DualClockModal: React.FC<DualClockModalProps> = ({
           <button
             type="button"
             onClick={() => {
+              triggerHapticIfEnabled(15, 'medium')
               onConfirm(start, end, startOffset)
               onClose()
             }}

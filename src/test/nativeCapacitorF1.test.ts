@@ -220,6 +220,8 @@ describe('Feature 1: Native Auto Backup, Rotation, Notifications & Web Guards', 
 
     for (const item of schedules) {
       expect(item.isExactNotification).toBe(false)
+      expect(item.foreground).toBe(true)
+      expect(item.channelId).toBe('trinqle_reminders_v2')
       expect(item.title).toBe('Trinqle')
     }
   })

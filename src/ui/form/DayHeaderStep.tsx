@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Smile, Type, Palette, Plus, X, Check } from 'lucide-react'
 import type { DayRating, Item } from '../../data/types'
 import { COLOR_SWATCHES, getColorSwatch, type ColorKey } from '../../core/colors'
 import { RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 import { LIMITS } from '../../core/limits'
+import { triggerHapticIfEnabled } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { DictationButton } from '../voice/DictationButton'
 
 interface DayHeaderStepProps {
   isReadOnly: boolean
@@ -54,6 +56,7 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
   const [wordModalOpen, setWordModalOpen] = useState(false)
   const [colourModalOpen, setColourModalOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
+  const highlightsRef = useRef<HTMLTextAreaElement | null>(null)
   useBackLayer(wordModalOpen, () => setWordModalOpen(false), { scrollLock: true })
   useBackLayer(colourModalOpen, () => setColourModalOpen(false), { scrollLock: true })
 
@@ -246,15 +249,30 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
 
       {/* Row 2: 5-row Highlights textarea */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-semibold text-[var(--color-ink)]">Highlights</label>
-          {highlights.length >= Math.floor(LIMITS.DAY_HIGHLIGHTS * 0.85) && (
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              {highlights.length}/{LIMITS.DAY_HIGHLIGHTS}
-            </span>
-          )}
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="day-highlights-textarea" className="text-xs font-semibold text-[var(--color-ink)]">
+            Highlights
+          </label>
+          <div className="flex items-center gap-2 shrink-0">
+            {highlights.length >= Math.floor(LIMITS.DAY_HIGHLIGHTS * 0.85) && (
+              <span className="text-[10px] text-[var(--color-ink-soft)]">
+                {highlights.length}/{LIMITS.DAY_HIGHLIGHTS}
+              </span>
+            )}
+            {!isReadOnly && (
+              <DictationButton
+                targetRef={highlightsRef}
+                value={highlights}
+                multiline={true}
+                maxLength={LIMITS.DAY_HIGHLIGHTS}
+                onInsertText={setHighlights}
+              />
+            )}
+          </div>
         </div>
         <textarea
+          id="day-highlights-textarea"
+          ref={highlightsRef}
           rows={5}
           maxLength={LIMITS.DAY_HIGHLIGHTS}
           placeholder="Write freely about how today felt, favorite moments, or anything on your mind..."
@@ -301,7 +319,10 @@ export const DayHeaderStep: React.FC<DayHeaderStepProps> = ({
                 type="button"
                 disabled={isReadOnly}
                 aria-label={`Rate day ${face.label}`}
-                onClick={() => setDayRating(isSelected ? undefined : face.rating)}
+                onClick={() => {
+                  triggerHapticIfEnabled(14, 'tick')
+                  setDayRating(isSelected ? undefined : face.rating)
+                }}
                 className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-[var(--radius-m)] transition-all ${
                   isSelected
                     ? 'scale-110 opacity-100 bg-[var(--color-surface)] ring-2 ring-[var(--color-accent)] shadow-xs'

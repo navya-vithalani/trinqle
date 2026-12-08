@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { getFixedScaleDivisions, type ScaleConfig } from '../../data/types'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
+import { triggerHapticIfEnabled } from '../../core/settings'
 
 const SCALE_ICONS: Record<
   string,
@@ -58,6 +59,13 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   const pct = Math.max(0, Math.min(100, (currentVal / 10) * 100))
   const dynamicIconSize = Math.round(14 + (pct / 100) * 12)
 
+  const emitValue = (nextVal: number, minIntervalMs = 0) => {
+    if (value === undefined || Math.abs(nextVal - value) > 0.001) {
+      triggerHapticIfEnabled(12, 'tick', minIntervalMs)
+    }
+    onChange(nextVal)
+  }
+
   const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
   }`
@@ -83,7 +91,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={face.id}
                 type="button"
                 disabled={disabled}
-                onClick={() => onChange(storedScore)}
+                onClick={() => emitValue(storedScore)}
                 aria-label={`Rate ${levelNum} of 5 (${face.label})`}
                 className={`flex flex-col items-center justify-center p-1 rounded-[var(--radius-s)] transition-all focus:outline-none ${
                   isSelected
@@ -123,7 +131,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => onChange(storedScore)}
+                onClick={() => emitValue(storedScore)}
                 aria-label={`Rate ${levelNum} of ${divisions}`}
                 className={`flex-1 h-6 rounded-[var(--radius-s)] border transition-all active:scale-95 ${
                   isFilled
@@ -155,7 +163,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => onChange(storedScore)}
+                onClick={() => emitValue(storedScore)}
                 className="p-0.5 transition-transform active:scale-125 focus:outline-none"
                 aria-label={`Rate ${levelNum} of ${divisions}`}
               >
@@ -202,7 +210,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
           step={sliderStep}
           value={currentVal}
           disabled={disabled}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
+          onChange={(e) => emitValue(parseFloat(e.target.value), 25)}
           style={{
             background: `linear-gradient(to right, var(--color-accent2) 0%, var(--color-accent) ${pct}%, var(--color-line) ${pct}%, var(--color-line) 100%)`,
           }}

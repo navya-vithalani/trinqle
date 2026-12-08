@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Delete, Eye, EyeOff, LockKeyhole, RotateCcw } from 'lucide-react'
 import type { AppSettings } from '../../core/settings'
-import { updateAppSettings } from '../../core/settings'
+import { triggerHapticIfEnabled, updateAppSettings } from '../../core/settings'
 import {
   createSecretCredential,
   getThrottleDelayMs,
@@ -153,6 +153,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     setValue: React.Dispatch<React.SetStateAction<string>>
   ) => {
     if (busy || (mode === 'pin' && remainingMs > 0)) return
+    triggerHapticIfEnabled(12, 'tick')
     setError('')
     if (key === 'Clear') {
       setValue('')

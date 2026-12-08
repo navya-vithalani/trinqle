@@ -1,5 +1,6 @@
 import React from 'react'
 import { Check, X } from 'lucide-react'
+import { triggerHapticIfEnabled } from '../../core/settings'
 
 interface YesNoWidgetProps {
   label: string
@@ -23,6 +24,7 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
   // Tri-state cycle: undefined (blank) -> true (Yes) -> false (No) -> true (Yes)
   const handleClick = () => {
     if (disabled) return
+    triggerHapticIfEnabled(12, 'tick')
     if (value === undefined) {
       onChange(true)
     } else if (value === true) {

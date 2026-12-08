@@ -1,9 +1,10 @@
 import type { NotificationPrefs } from './types.js'
 import { DEFAULT_NOTIFICATION_PREFS } from './types.js'
 import { getCeremonyMoment } from '../chapters.js'
-import { isNativePlatform } from '../native/platform.js'
+import { isNativeAndroid, isNativePlatform } from '../native/platform.js'
 import {
   cancelAllManagedNativeNotifications,
+  ensureNativeNotificationChannel,
   getNativeNotificationPermission,
   loadNativeNotificationsEnabled,
   requestNativeNotificationPermission,
@@ -199,6 +200,22 @@ export async function syncChapterCeremonySchedule(params: {
       formWindowEnd: params.dayChangeTime,
     }).catch(() => {})
   }
+}
+
+/**
+ * Migrates the Android notification channel and re-syncs scheduled local reminders
+ * on app startup when reminders are active.
+ */
+export async function syncNativeNotificationsOnBoot(options?: {
+  activeChapter?: { plannedEndDate: string; status: 'open' | 'closed' } | null
+  ceremonyTime?: string
+  formWindowEnd?: string
+}): Promise<void> {
+  if (!isNativeAndroid()) return
+  await ensureNativeNotificationChannel()
+  if (!loadNativeNotificationsEnabled()) return
+  const prefs = loadNotificationPrefs()
+  await syncNativeLocalNotifications(prefs, options)
 }
 
 /**

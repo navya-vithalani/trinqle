@@ -11,6 +11,7 @@ import { PreferencesCard } from './PreferencesCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
 import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
+import { VoiceCaptureSettingsCard } from './VoiceCaptureSettingsCard'
 import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
@@ -26,11 +27,13 @@ const OnboardingModal = lazy(() =>
 interface SettingsScreenProps {
   onBack: () => void
   onSettingsChanged?: () => void
+  initialSection?: 'voice'
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onBack,
   onSettingsChanged,
+  initialSection,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [settingsSnapshot, setSettingsSnapshot] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
@@ -45,6 +48,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   useEffect(() => {
     void loadAppSettings().then(setSettingsSnapshot).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (initialSection !== 'voice') return
+    const timer = window.setTimeout(() => {
+      document.getElementById('voice-capture-settings')?.scrollIntoView({
+        behavior: 'auto',
+        block: 'start',
+      })
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [initialSection])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -84,6 +98,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
+          <VoiceCaptureSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           {isNativePlatform() && (
             <div className="sticker-card p-4 space-y-2.5">
               <div className="flex items-center space-x-2 pb-1 border-b border-[var(--color-line)]">

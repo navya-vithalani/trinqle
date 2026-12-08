@@ -38,6 +38,7 @@ import {
   Undo2,
   Redo2,
   Layers,
+  Mic,
 } from 'lucide-react'
 import {
   ICON_GUIDE_AREAS,
@@ -91,6 +92,7 @@ const SYMBOL_MAP: Record<IconSymbolName, React.ComponentType<{ size?: number; cl
   Undo2,
   Redo2,
   Layers,
+  Mic,
 }
 
 export const IconGuideModal: React.FC<IconGuideModalProps> = ({

@@ -44,6 +44,7 @@ export type IconSymbolName =
   | 'Undo2'
   | 'Redo2'
   | 'Layers'
+  | 'Mic'
 
 export interface IconRegistryEntry {
   id: string
@@ -243,6 +244,15 @@ export const ICON_REGISTRY = {
     meaning: 'Sets your overall feeling rating (Great, Good, Okay, Low, Awful) or clears an active selection.',
     where: 'Day Header & Scale Face widgets',
     details: 'Also drives Great vs Tough day collections in Archive and Best/Worst spreads.',
+  },
+  voice_dictate: {
+    id: 'voice_dictate',
+    area: 'journaling',
+    iconName: 'Mic',
+    label: 'Dictate with voice',
+    meaning: 'Records speech and inserts the transcribed text into the field without saving audio.',
+    where: 'Text fields, Day Highlights, and Question of the Day dialog',
+    details: 'Uses your chosen offline Whisper model or opt-in Groq transcription in Settings.',
   },
   form_manage_libraries: {
     id: 'form_manage_libraries',

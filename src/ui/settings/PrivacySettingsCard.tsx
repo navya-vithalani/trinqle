@@ -118,7 +118,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
         <h2 className="text-sm font-bold text-[var(--color-ink)]">Privacy lock</h2>
       </div>
       <p className="text-xs text-[var(--color-ink-soft)]">
-        Optional PIN for casual privacy. It is device-local and does not encrypt your data; include regular backups in your routine.
+        The PIN locks the screen. Data on this device is not encrypted. Include regular backups in your routine.
       </p>
 
       <div className="flex flex-wrap gap-2">

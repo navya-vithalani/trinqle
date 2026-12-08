@@ -12,9 +12,10 @@ import { IconGuideModal } from './settings/IconGuideModal'
 import { TermsPrivacyModal } from './settings/TermsPrivacyModal'
 import { useBackLayer } from './hooks/useBackLayer'
 import { ensureNativeBackButtonListener, registerRootBackHandler } from './hooks/backStack'
-import { isNativePlatform } from '../core/native/platform'
+import { isNativeAndroid, isNativePlatform } from '../core/native/platform'
 import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
+import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -153,6 +154,7 @@ export const App: React.FC = () => {
     chapterId: string
   } | null>(null)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [voiceSettingsOverlayOpen, setVoiceSettingsOverlayOpen] = useState(false)
   const [exploreState, setExploreState] = useState<{ initialSpec?: SavedChartSpec } | null>(null)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
@@ -174,6 +176,7 @@ export const App: React.FC = () => {
     )
   )
   const bootLockResolved = useRef(false)
+  const bootNotifSyncedRef = useRef(false)
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
@@ -355,7 +358,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!settingsLoaded) return
     void hideNativeSplash()
-  }, [settingsLoaded])
+    if (!bootNotifSyncedRef.current && isNativeAndroid()) {
+      bootNotifSyncedRef.current = true
+      void new ChapterRepository()
+        .getOpenChapter()
+        .then((openChapter) =>
+          syncNativeNotificationsOnBoot({
+            activeChapter: openChapter,
+            ceremonyTime: appSettings.ceremonyTime,
+            formWindowEnd: appSettings.formWindowEnd,
+          })
+        )
+        .catch(() => {})
+    }
+  }, [settingsLoaded, appSettings.ceremonyTime, appSettings.formWindowEnd])
 
   useEffect(() => {
     if (!settingsLoaded || isLocked || needsOnboarding || !isNativePlatform()) return
@@ -414,6 +430,16 @@ export const App: React.FC = () => {
     return () => {
       registerRootBackHandler(null)
       cleanup()
+    }
+  }, [])
+
+  useEffect(() => {
+    const onOpenVoiceSettings = () => {
+      setVoiceSettingsOverlayOpen(true)
+    }
+    window.addEventListener('trinqle:open-voice-settings', onOpenVoiceSettings)
+    return () => {
+      window.removeEventListener('trinqle:open-voice-settings', onOpenVoiceSettings)
     }
   }, [])
 
@@ -754,6 +780,28 @@ export const App: React.FC = () => {
             setIsIconGuideOpen(true)
           }}
         />
+
+        {voiceSettingsOverlayOpen && (
+          <div className="fixed inset-0 z-[85] flex justify-center bg-black/40 backdrop-blur-xs">
+            <div className="w-full max-w-[440px] h-full bg-[var(--color-bg)] overflow-y-auto shadow-2xl">
+              <ErrorBoundary compact fallbackLabel="Unable to open voice settings">
+                <Suspense
+                  fallback={
+                    <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                      Loading…
+                    </div>
+                  }
+                >
+                  <SettingsScreen
+                    initialSection="voice"
+                    onBack={() => setVoiceSettingsOverlayOpen(false)}
+                    onSettingsChanged={refreshSettings}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { LIMITS } from '../../core/limits'
+import { DictationButton } from '../voice/DictationButton'
 
 interface TextWidgetProps {
   label: string
@@ -24,6 +25,8 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
   isCore,
   isPulsing,
 }) => {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const showCounter = value.length >= Math.floor(maxLength * 0.85)
   const labelClass = `${isCore ? 'core-label-glow' : 'font-medium text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
@@ -31,16 +34,28 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
 
   return (
     <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <span className={`text-xs ${labelClass}`}>{label}</span>
-        {showCounter && (
-          <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-            {value.length}/{maxLength}
-          </span>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {showCounter && (
+            <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+              {value.length}/{maxLength}
+            </span>
+          )}
+          {!disabled && (
+            <DictationButton
+              targetRef={multiline ? textareaRef : inputRef}
+              value={value}
+              multiline={multiline}
+              maxLength={maxLength}
+              onInsertText={onChange}
+            />
+          )}
+        </div>
       </div>
       {multiline ? (
         <textarea
+          ref={textareaRef}
           rows={4}
           value={value}
           maxLength={maxLength}
@@ -51,6 +66,7 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
         />
       ) : (
         <input
+          ref={inputRef}
           type="text"
           value={value}
           maxLength={maxLength}

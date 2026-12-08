@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageCircleQuestion, RefreshCw, Bookmark, Check, Sparkles, X } from 'lucide-react'
 import type { QotdEntry } from '../../data/types'
 import { BookPickRepository, QotdRepository } from '../../data/repositories'
 import { formatQotdThemeLabel, pickPromptForDate } from '../../core/qotd'
 import { generateUUIDv7 } from '../../core/ids'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { DictationButton } from '../voice/DictationButton'
 
 interface QotdCardProps {
   enabled: boolean
@@ -37,6 +38,7 @@ export const QotdCard: React.FC<QotdCardProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null)
   const [isInBook, setIsInBook] = useState<boolean>(false)
   const [bookPickId, setBookPickId] = useState<string | null>(null)
+  const answerTextareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   useBackLayer(enabled && isModalOpen, () => setIsModalOpen(false), { scrollLock: true })
 
@@ -305,14 +307,32 @@ export const QotdCard: React.FC<QotdCardProps> = ({
               {promptText}
             </p>
 
-            <textarea
-              aria-label="Question of the day answer"
-              rows={4}
-              value={draftAnswer}
-              onChange={(e) => setDraftAnswer(e.target.value)}
-              placeholder="Write a quick thought or reflection..."
-              className="w-full px-3 py-2 text-xs rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-none"
-            />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="qotd-answer-textarea"
+                  className="text-[11px] font-semibold text-[var(--color-ink-soft)]"
+                >
+                  Your answer
+                </label>
+                <DictationButton
+                  targetRef={answerTextareaRef}
+                  value={draftAnswer}
+                  multiline={true}
+                  onInsertText={setDraftAnswer}
+                />
+              </div>
+              <textarea
+                id="qotd-answer-textarea"
+                ref={answerTextareaRef}
+                aria-label="Question of the day answer"
+                rows={4}
+                value={draftAnswer}
+                onChange={(e) => setDraftAnswer(e.target.value)}
+                placeholder="Write a quick thought or reflection..."
+                className="w-full px-3 py-2 text-xs rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-none"
+              />
+            </div>
 
             <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
               <div className="flex items-center space-x-2">

@@ -703,7 +703,7 @@ export function useNightlyForm({
     await dayRepo.saveDay(dayRecord, finalAnswers, finalLinks, {
       replacePartIds: parts.map((p) => p.id),
     })
-    triggerHapticTick(hapticsEnabled, 14)
+    triggerHapticTick(hapticsEnabled, 18, 'success')
     localStorage.removeItem(`trinqle_draft_${date}`)
     void runNativeAutoBackup('day_saved')
     onSaved()

@@ -33,8 +33,8 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
           aria-label="Haptic Tick"
           onClick={async () => {
             const next = !haptics
-            await setHaptics(next)
             triggerHapticTick(next)
+            await setHaptics(next)
             onSettingsChanged?.()
           }}
           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
