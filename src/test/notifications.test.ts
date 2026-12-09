@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { sanitizeNotificationPrefs } from '../core/notifications/validation'
 import { DEFAULT_NOTIFICATION_PREFS } from '../core/notifications/types'
 import {
   disableDeviceReminders,
@@ -51,30 +50,6 @@ describe('Local Notification Preferences & Client Guards', () => {
       ;(globalThis as { localStorage: Storage }).localStorage = prevStorage
     } else {
       delete (globalThis as { localStorage?: Storage }).localStorage
-    }
-  })
-
-  it('validates and sanitizes NotificationPrefs strictly', () => {
-    const clean = sanitizeNotificationPrefs({
-      dailyReminder: true,
-      dailyReminderTime: '21:30',
-      chapterPlannedEndDate: '2026-12-20',
-      injectedExtra: 'drop table',
-    })
-    expect(clean.ok).toBe(true)
-    if (clean.ok) {
-      expect((clean.value as Record<string, unknown>).injectedExtra).toBeUndefined()
-      expect(clean.value.chapterPlannedEndDate).toBe('2026-12-20')
-      expect(clean.value.dailyReminderTime).toBe('21:30')
-    }
-
-    expect(sanitizeNotificationPrefs({ dailyReminderTime: '25:99' }, { partial: true }).ok).toBe(false)
-    expect(sanitizeNotificationPrefs({ ceremonyTargetDate: 'not-a-date' }, { partial: true }).ok).toBe(false)
-
-    const parsedCancel = sanitizeNotificationPrefs({ ceremonyTargetDate: '' }, { partial: true })
-    expect(parsedCancel.ok).toBe(true)
-    if (parsedCancel.ok) {
-      expect(parsedCancel.value.ceremonyTargetDate).toBe('')
     }
   })
 

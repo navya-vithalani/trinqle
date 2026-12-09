@@ -27,7 +27,7 @@ Folder-level overview of the project structure and enforced layering rules.
   - `voice/`: Cursor insertion helper (`textInsert.ts`), zero-download native Android/Web Device Speech (`providers/deviceSpeech.ts`), and minimal voice toggle types (`types.ts`).
   - `capture/`: Transient media capture & diagnostics (`permissions.ts`, `photo.ts`, `video.ts`, `storageTest.ts`) and pure companion waypoint/drag motion engine (`companionMotion.ts`).
 
-- **`src/themes/`** — Eight single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`) with `BookSkin` specs (`registry.ts`).
+- **`src/themes/`** — Thirteen single-look themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`, `minimal-pro`, `comic`, `pixel`, `paper-journal`, `midnight`) with `BookSkin` specs (`registry.ts`).
 - **`src/characters/`** — Built-in SVG characters (`registry.ts`, synchronous Vite raw SVGs in `rawSvgs.ts`, per-character pattern wallpapers), strict SVG sanitizer (`sanitizer.ts`), and shared animation controller (`animator.ts`).
 - **`src/content/`** — Bundled v2 starter/analytic form packs, 424-prompt QOTD bank (`qotd_prompts.json`), and greeting rules (`greetings.json`).
 - **`src/tools/`** — Seeded demo generator (`demoData.ts`), synthetic planted-effect benchmarks (`plantedEffects.ts`), and isolated Dev Sandbox helper (`devSandbox.ts`).

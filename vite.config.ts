@@ -77,4 +77,19 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('react-dom') || id.includes('node_modules/react/')) return 'vendor-react'
+          if (id.includes('dexie')) return 'vendor-dexie'
+          if (id.includes('@dnd-kit')) return 'vendor-dnd'
+          if (id.includes('lucide-react')) return 'vendor-icons'
+          if (id.includes('dompurify')) return 'vendor-sanitize'
+          if (id.includes('@capacitor')) return 'vendor-capacitor'
+        },
+      },
+    },
+  },
 })

@@ -13,6 +13,7 @@ import android.widget.RemoteViews
 import com.sqeptix.trinqle.MainActivity
 import com.sqeptix.trinqle.R
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 class TrinqleWidgetProvider : AppWidgetProvider() {
 
@@ -42,6 +43,12 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
         private val AFTERNOON_GREETINGS = listOf("Good afternoon", "Hey there", "Midday check-in")
         private val EVENING_GREETINGS = listOf("Good evening", "Evening", "Unwind time")
 
+        private data class StagePalette(
+            val bgTint: Int,
+            val borderTint: Int,
+            val patternDrawable: Int
+        )
+
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, TrinqleWidgetProvider::class.java)
@@ -70,7 +77,6 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
             val defaultSurface = if (isSystemDark) "#261B21" else "#FFF7FA"
             val defaultInk = if (isSystemDark) "#F9EDF2" else "#3A2731"
             val defaultAccent = "#E0678F"
-            val defaultOnAccent = "#FFFFFF"
             val defaultLine = if (isSystemDark) "#46343E" else "#F0D5E0"
 
             val surfaceHex =
@@ -79,24 +85,33 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
                 if (hasSynced) prefs.getString(KEY_INK_COLOR, defaultInk) else defaultInk
             val accentHex =
                 if (hasSynced) prefs.getString(KEY_ACCENT_COLOR, defaultAccent) else defaultAccent
-            val onAccentHex =
-                if (hasSynced) prefs.getString(KEY_ON_ACCENT_COLOR, defaultOnAccent) else defaultOnAccent
             val lineHex =
                 if (hasSynced) prefs.getString(KEY_LINE_COLOR, defaultLine) else defaultLine
+
+            val surfaceColor = parseColorSafe(surfaceHex, defaultSurface)
+            val inkColor = parseColorSafe(inkHex, defaultInk)
+            val accentColor = parseColorSafe(accentHex, defaultAccent)
+            val lineColor = parseColorSafe(lineHex, defaultLine)
+
+            val stage = resolveStagePalette(characterId)
+            val stageSurfaceColor = blendOpaque(surfaceColor, stage.bgTint, 0.14f)
+            val stageBorderColor = blendOpaque(lineColor, stage.borderTint, 0.45f)
+            val stagePatternColor = withAlpha(stage.borderTint, 52)
 
             val views = RemoteViews(context.packageName, R.layout.trinqle_widget_2x2)
 
             views.setImageViewResource(R.id.widget_character, resolveCharacterDrawable(characterId))
+            views.setImageViewResource(R.id.widget_pattern_image, stage.patternDrawable)
             views.setTextViewText(
                 R.id.widget_greeting,
                 if (widgetEnabled) buildGreeting(userName) else "Widget paused"
             )
 
-            views.setInt(R.id.widget_bg_image, "setColorFilter", parseColorSafe(surfaceHex, defaultSurface))
-            views.setInt(R.id.widget_border_image, "setColorFilter", parseColorSafe(lineHex, defaultLine))
-            views.setTextColor(R.id.widget_greeting, parseColorSafe(inkHex, defaultInk))
-            views.setInt(R.id.widget_capture_btn_bg, "setColorFilter", parseColorSafe(accentHex, defaultAccent))
-            views.setTextColor(R.id.widget_capture_btn_label, parseColorSafe(onAccentHex, defaultOnAccent))
+            views.setInt(R.id.widget_bg_image, "setColorFilter", stageSurfaceColor)
+            views.setInt(R.id.widget_pattern_image, "setColorFilter", stagePatternColor)
+            views.setInt(R.id.widget_border_image, "setColorFilter", stageBorderColor)
+            views.setTextColor(R.id.widget_brand, accentColor)
+            views.setTextColor(R.id.widget_greeting, inkColor)
 
             val captureIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
@@ -114,10 +129,67 @@ class TrinqleWidgetProvider : AppWidgetProvider() {
             )
 
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_bg_image, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_pattern_image, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_border_image, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_brand, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_content, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_character, pendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_capture_btn, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_greeting, pendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun resolveStagePalette(characterId: String): StagePalette {
+            return when (characterId) {
+                "cookie-man" -> StagePalette(
+                    Color.rgb(245, 158, 11),
+                    Color.rgb(217, 119, 6),
+                    R.drawable.trinqle_widget_pattern_sprinkles
+                )
+                "spider" -> StagePalette(
+                    Color.rgb(139, 92, 246),
+                    Color.rgb(124, 58, 237),
+                    R.drawable.trinqle_widget_pattern_webs
+                )
+                "doll" -> StagePalette(
+                    Color.rgb(251, 113, 133),
+                    Color.rgb(225, 29, 72),
+                    R.drawable.trinqle_widget_pattern_lace
+                )
+                "mouse" -> StagePalette(
+                    Color.rgb(234, 179, 8),
+                    Color.rgb(202, 138, 4),
+                    R.drawable.trinqle_widget_pattern_dots
+                )
+                "unicorn" -> StagePalette(
+                    Color.rgb(56, 189, 248),
+                    Color.rgb(14, 165, 233),
+                    R.drawable.trinqle_widget_pattern_stars
+                )
+                "rabbit" -> StagePalette(
+                    Color.rgb(16, 185, 129),
+                    Color.rgb(5, 150, 105),
+                    R.drawable.trinqle_widget_pattern_clouds
+                )
+                else -> StagePalette(
+                    Color.rgb(244, 114, 182),
+                    Color.rgb(236, 72, 153),
+                    R.drawable.trinqle_widget_pattern_paws
+                )
+            }
+        }
+
+        private fun blendOpaque(baseColor: Int, overlayColor: Int, ratio: Float): Int {
+            val inv = 1f - ratio
+            val r = (Color.red(baseColor) * inv + Color.red(overlayColor) * ratio).roundToInt().coerceIn(0, 255)
+            val g = (Color.green(baseColor) * inv + Color.green(overlayColor) * ratio).roundToInt().coerceIn(0, 255)
+            val b = (Color.blue(baseColor) * inv + Color.blue(overlayColor) * ratio).roundToInt().coerceIn(0, 255)
+            return Color.rgb(r, g, b)
+        }
+
+        private fun withAlpha(color: Int, alpha: Int): Int {
+            return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
         }
 
         private fun resolveCharacterDrawable(characterId: String): Int {

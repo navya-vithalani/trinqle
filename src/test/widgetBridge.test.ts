@@ -98,18 +98,19 @@ describe('Android Widget Bridge & Deep Link Routing', () => {
       await act(async () => {
         root.render(createElement(WidgetSettingsCard, { onTestCapture }))
       })
-      await flushUi()
+      await flushUi(60)
 
-      const preview = container.querySelector('[data-testid="home-widget-preview"]')
+      const preview = container.querySelector('[data-testid="home-widget-preview"]') as HTMLButtonElement
       expect(preview).not.toBeNull()
-      expect(preview?.textContent).toContain('Capture')
+      expect(preview.tagName).toBe('BUTTON')
+      expect(preview.textContent).toContain('Trinqle')
+      expect(preview.textContent).not.toContain('Capture')
+      expect(preview.querySelector('svg')).not.toBeNull()
 
-      const captureBtn = Array.from(preview?.querySelectorAll('button') ?? []).find(
-        (b) => b.textContent?.trim() === 'Capture'
-      ) as HTMLButtonElement
       await act(async () => {
-        captureBtn.click()
+        preview.click()
       })
+      await flushUi()
       expect(onTestCapture).toHaveBeenCalledTimes(1)
 
       const toggle = container.querySelector('button[aria-label="Show native home widget"]') as HTMLButtonElement
@@ -118,14 +119,14 @@ describe('Android Widget Bridge & Deep Link Routing', () => {
       await act(async () => {
         toggle.click()
       })
-      await flushUi()
+      await flushUi(60)
 
       expect(toggle.getAttribute('aria-checked')).toBe('false')
-      expect(preview?.textContent).toContain('Widget paused')
+      expect(preview.textContent).toContain('Widget paused')
       const saved = await loadAppSettings()
       expect(saved.widgetEnabled).toBe(false)
     } finally {
-      act(() => {
+      await act(async () => {
         root.unmount()
       })
       container.remove()

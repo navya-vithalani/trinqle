@@ -1276,12 +1276,13 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await quickDialog.getByRole('button', { name: 'Close Quick capture' }).click()
     await expect(quickDialog).toHaveCount(0)
 
-    // Verify Settings -> Home Widget preview & Capture shortcut
+    // Verify Settings -> Home Widget preview (whole widget opens Quick capture, top-left Trinqle label, no Capture button)
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: 'Open Settings' }).click()
     const widgetPreview = page.getByTestId('home-widget-preview')
     await expect(widgetPreview).toBeVisible()
-    await widgetPreview.getByRole('button', { name: 'Capture' }).click()
+    await expect(widgetPreview).toContainText('Trinqle')
+    await widgetPreview.click()
     await expect(page.getByRole('dialog', { name: 'Quick capture menu' })).toBeVisible()
     await page.getByRole('button', { name: 'Close Quick capture' }).click()
   })

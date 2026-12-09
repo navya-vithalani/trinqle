@@ -3,13 +3,18 @@
 Mood: calm, tactile, uncluttered, local-first. Icons come strictly from the active semantic **Icon Registry** (`lucide-react`); zero emojis appear anywhere in UI or copy.
 
 ## 1. Visual Token System
-Every component styles itself through CSS variables injected by `src/themes/registry.ts`. Eight complete **single-look themes** ship bundled with local `@fontsource/*` fonts (no runtime light/dark toggle or archive monochrome override):
+Every component styles itself through CSS variables injected by `src/themes/registry.ts`. Thirteen complete **single-look themes** ship bundled with local `@fontsource/*` fonts (no runtime light/dark toggle or archive monochrome override):
 1. `cutesy-light` / `cutesy-dark`
 2. `clay-light` / `clay-dark`
 3. `retro`
 4. `royal`
 5. `newspaper`
 6. `cyberpunk`
+7. `minimal-pro`
+8. `comic`
+9. `pixel`
+10. `paper-journal`
+11. `midnight`
 
 Each theme defines both app tokens (`color` including `muted`, `onAccent`, `onInk`, plus `shape`, `depth`, `type`, `motion`) and a dedicated **`BookSkin`** (`coverBg`, `coverInk`, `coverSubInk`, `spineColor`, `pageBg`, `pageInk`, `pageInkSoft`, `accent`, `accentBorder`, `coverPatternCss`, `pagePatternCss`, `fontTitle`, `fontBody`).
 

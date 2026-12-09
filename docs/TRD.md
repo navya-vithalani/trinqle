@@ -15,7 +15,7 @@ src/
   core/        Pure TS domain logic (settings, formEngine, logicalDay, book, bookPicks, bookPagination, bookStats, bookHtmlExport, freeze, metrics/, engine/, charts/compiler, cycle, tracking, fullBackup, export, markdownExport, snapshots, search, qotd, iconRegistry, pin, timeRange, native/, notifications/)
   data/        Dexie v2 schema, v1->v2 migrations, reset, formPack/, repositories/
   ui/          Screens (Home, Dashboard, Insights, Explore, Archive, Cycle, Profile, Settings), Storybook (book/), Nightly form (form/), Form editor (editor/), Onboarding (onboarding/), Pin lock (security/), Charts (charts/), Calendar/Stage (components/), Layer-history Back navigation (hooks/backStack.ts)
-  themes/      8 single-look themes with BookSkin + CSS variable injector (registry.ts)
+  themes/      13 single-look themes with BookSkin + CSS variable injector (registry.ts)
   characters/  Piqsie SVG sprites + declarative role/clip animation engine
   tools/       Demo data generator (demoData.ts), planted effect benchmarks (plantedEffects.ts), gated Dev Sandbox isolation (devSandbox.ts)
   sw/          Service worker precache & offline navigation handlers (disabled in native shell)

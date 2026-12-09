@@ -202,9 +202,26 @@ async function main() {
     }
   }
 
-  // Pre-rendered neutral character PNGs & widget preview for Android 2x2 widget
+  // Pre-rendered neutral character PNGs, stage pattern tiles & widget preview for Android 2x2 widget
   const nodpiDir = path.join(resDir, 'drawable-nodpi')
   fs.mkdirSync(nodpiDir, { recursive: true })
+
+  const WIDGET_PATTERN_SVGS = {
+    paws: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="#ffffff"><circle cx="16" cy="18" r="3"/><circle cx="11" cy="12" r="1.4"/><circle cx="16" cy="10" r="1.4"/><circle cx="21" cy="12" r="1.4"/></g></svg>`,
+    sprinkles: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="8" x2="11" y2="11"/><line x1="20" y1="6" x2="23" y2="12"/><line x1="12" y1="22" x2="17" y2="20"/><line x1="25" y1="22" x2="28" y2="27"/></g></svg>`,
+    webs: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g stroke="#ffffff" stroke-width="1" fill="none"><circle cx="16" cy="16" r="10" stroke-dasharray="2 3"/><line x1="0" y1="16" x2="32" y2="16" stroke-opacity="0.5"/><line x1="16" y1="0" x2="16" y2="32" stroke-opacity="0.5"/></g></svg>`,
+    lace: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g stroke="#ffffff" stroke-width="1.2" fill="none"><circle cx="16" cy="16" r="5"/><circle cx="0" cy="0" r="4"/><circle cx="32" cy="0" r="4"/><circle cx="0" cy="32" r="4"/><circle cx="32" cy="32" r="4"/></g></svg>`,
+    dots: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="#ffffff"><circle cx="8" cy="10" r="2"/><circle cx="22" cy="24" r="2.8"/><circle cx="24" cy="8" r="1.2"/></g></svg>`,
+    stars: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="#ffffff"><path d="M16 7 L17.6 13.4 L24 15 L17.6 16.6 L16 23 L14.4 16.6 L8 15 L14.4 13.4 Z"/></g></svg>`,
+    clouds: `<svg width="64" height="64" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="#ffffff"><circle cx="13" cy="17" r="4"/><circle cx="18" cy="16" r="4.5"/><circle cx="22" cy="18" r="3.2"/></g></svg>`,
+  }
+  for (const [patternName, patternSvg] of Object.entries(WIDGET_PATTERN_SVGS)) {
+    await sharp(Buffer.from(patternSvg))
+      .resize(64, 64)
+      .png()
+      .toFile(path.join(nodpiDir, `trinqle_pattern_${patternName}.png`))
+  }
+
   for (const charId of WIDGET_CHARACTER_IDS) {
     const svgPath = path.join(charactersDir, charId, 'character.svg')
     if (!fs.existsSync(svgPath)) continue
@@ -219,18 +236,29 @@ async function main() {
   const defaultCatPath = path.join(charactersDir, 'white-cat', 'character.svg')
   if (fs.existsSync(defaultCatPath)) {
     const catPng = await sharp(fs.readFileSync(defaultCatPath))
-      .resize(150, 150, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .resize(184, 184, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer()
     const previewSvg = `
       <svg width="360" height="360" viewBox="0 0 360 360" xmlns="http://www.w3.org/2000/svg">
-        <rect x="8" y="8" width="344" height="344" rx="44" fill="#fff7fa" stroke="#f0d5e0" stroke-width="4"/>
-        <text x="180" y="218" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#3a2731">Good evening</text>
-        <rect x="36" y="256" width="288" height="68" rx="34" fill="#e0678f"/>
-        <text x="180" y="298" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#ffffff">Capture</text>
+        <defs>
+          <pattern id="paws" width="44" height="44" patternUnits="userSpaceOnUse">
+            <g fill="rgba(236, 72, 153, 0.20)">
+              <circle cx="22" cy="25" r="4"/>
+              <circle cx="15" cy="17" r="1.9"/>
+              <circle cx="22" cy="14" r="1.9"/>
+              <circle cx="29" cy="17" r="1.9"/>
+            </g>
+          </pattern>
+        </defs>
+        <rect x="8" y="8" width="344" height="344" rx="44" fill="#fdf2f7"/>
+        <rect x="8" y="8" width="344" height="344" rx="44" fill="url(#paws)"/>
+        <rect x="8" y="8" width="344" height="344" rx="44" fill="none" stroke="#ee9cc1" stroke-width="5"/>
+        <text x="32" y="46" font-family="sans-serif" font-size="22" font-weight="800" letter-spacing="-0.5" fill="#e0678f">Trinqle</text>
+        <text x="180" y="308" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="#3a2731">Good evening</text>
       </svg>`
     await sharp(Buffer.from(previewSvg))
-      .composite([{ input: catPng, top: 32, left: 105 }])
+      .composite([{ input: catPng, top: 72, left: 88 }])
       .png()
       .toFile(path.join(nodpiDir, 'trinqle_widget_preview.png'))
   }

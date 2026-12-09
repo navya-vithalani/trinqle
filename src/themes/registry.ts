@@ -4,6 +4,11 @@ import { retroTheme } from './retro'
 import { royalTheme } from './royal'
 import { newspaperTheme } from './newspaper'
 import { cyberpunkTheme } from './cyberpunk'
+import { minimalProTheme } from './minimalPro'
+import { comicTheme } from './comic'
+import { pixelTheme } from './pixel'
+import { paperJournalTheme } from './paperJournal'
+import { midnightTheme } from './midnight'
 import type { Theme, ThemeTokens } from './types'
 import { syncNativeChrome } from '../core/native/chrome'
 
@@ -18,6 +23,11 @@ export const themeRegistry: Record<string, Theme> = {
   royal: royalTheme,
   newspaper: newspaperTheme,
   cyberpunk: cyberpunkTheme,
+  'minimal-pro': minimalProTheme,
+  comic: comicTheme,
+  pixel: pixelTheme,
+  'paper-journal': paperJournalTheme,
+  midnight: midnightTheme,
 }
 
 /**
@@ -184,6 +194,30 @@ export function applyThemeById(themeId: string = DEFAULT_THEME_ID): void {
     root.style.setProperty('--tab-home-shadow', 'none')
     root.style.setProperty('--tab-home-bg', 'transparent')
     root.style.setProperty('--tab-home-active-bg', 'var(--color-bg)')
+  } else if (theme.id === 'minimal-pro') {
+    root.style.setProperty('--tab-home-lift', '0px')
+    root.style.setProperty('--tab-home-radius', '6px')
+    root.style.setProperty('--tab-home-shadow', 'none')
+    root.style.setProperty('--tab-home-bg', 'transparent')
+    root.style.setProperty('--tab-home-active-bg', 'var(--color-surface)')
+  } else if (theme.id === 'comic') {
+    root.style.setProperty('--tab-home-lift', '-4px')
+    root.style.setProperty('--tab-home-radius', '10px')
+    root.style.setProperty('--tab-home-shadow', '3px 3px 0px #111111')
+    root.style.setProperty('--tab-home-bg', 'transparent')
+    root.style.setProperty('--tab-home-active-bg', 'var(--color-surface)')
+  } else if (theme.id === 'pixel') {
+    root.style.setProperty('--tab-home-lift', '-4px')
+    root.style.setProperty('--tab-home-radius', '0px')
+    root.style.setProperty('--tab-home-shadow', '3px 3px 0px #2d2640')
+    root.style.setProperty('--tab-home-bg', 'transparent')
+    root.style.setProperty('--tab-home-active-bg', 'var(--color-surface)')
+  } else if (theme.id === 'paper-journal') {
+    root.style.setProperty('--tab-home-lift', '-2px')
+    root.style.setProperty('--tab-home-radius', '9999px')
+    root.style.setProperty('--tab-home-shadow', '0 2px 6px rgba(62, 48, 30, 0.12)')
+    root.style.setProperty('--tab-home-bg', 'transparent')
+    root.style.setProperty('--tab-home-active-bg', 'var(--color-surface)')
   } else {
     root.style.setProperty('--tab-home-lift', '0px')
     root.style.setProperty('--tab-home-radius', '9999px')

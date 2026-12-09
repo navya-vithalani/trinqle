@@ -11,7 +11,7 @@ A personal, mobile-first offline PWA journal organized into **20 to 45 day Chapt
 3. **Calm, optional tracking pressure.** Core nightly capture focuses on honest self-reflection. Optional modules (`Cycle`, `QOTD`) and `Tracking extras` (`Streaks and counts`, `Targets`, `Added-later split`) live cleanly under Settings toggles.
 4. **Past is frozen.** Closing a chapter computes an immutable `ChapterFrozen` snapshot (`schemaVersion: 3`) and enforces write-protection on all closed chapter records via Dexie database hooks while older v1/v2 records upgrade cleanly in memory.
 5. **Local-first & backup-safe.** All journal data stays on-device; exports use Share Sheet / download with dry-run verification; device-local PIN and native auto-backup metadata never leave the device in backups (and `'replace'` restores preserve existing device PIN settings). `DevSandboxCard` previews in Settings are gated behind `isDevToolsEnabled()`.
-6. **Accessible & zero-emoji.** Semantic Lucide icon keys mapped through a central **Icon Registry**, bundled `@fontsource/*` typography, `prefers-reduced-motion` support, contrast safety across all 8 themes, and labels/shapes alongside colour.
+6. **Accessible & zero-emoji.** Semantic Lucide icon keys mapped through a central **Icon Registry**, bundled `@fontsource/*` typography, `prefers-reduced-motion` support, contrast safety across all 13 themes, and labels/shapes alongside colour.
 
 ## 3. Functional Requirements
 

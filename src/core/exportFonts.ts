@@ -83,6 +83,63 @@ const FONT_CATALOG: Record<string, FontSpec[]> = {
         import('@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff2?url'),
     },
   ],
+  Inter: [
+    {
+      family: 'Inter',
+      weight: 400,
+      loadUrl: () => import('@fontsource/inter/files/inter-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Inter',
+      weight: 700,
+      loadUrl: () => import('@fontsource/inter/files/inter-latin-700-normal.woff2?url'),
+    },
+  ],
+  Bangers: [
+    {
+      family: 'Bangers',
+      weight: 400,
+      loadUrl: () => import('@fontsource/bangers/files/bangers-latin-400-normal.woff2?url'),
+    },
+  ],
+  'Pixelify Sans': [
+    {
+      family: 'Pixelify Sans',
+      weight: 400,
+      loadUrl: () =>
+        import('@fontsource/pixelify-sans/files/pixelify-sans-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Pixelify Sans',
+      weight: 700,
+      loadUrl: () =>
+        import('@fontsource/pixelify-sans/files/pixelify-sans-latin-700-normal.woff2?url'),
+    },
+  ],
+  Caveat: [
+    {
+      family: 'Caveat',
+      weight: 400,
+      loadUrl: () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Caveat',
+      weight: 700,
+      loadUrl: () => import('@fontsource/caveat/files/caveat-latin-700-normal.woff2?url'),
+    },
+  ],
+  Lora: [
+    {
+      family: 'Lora',
+      weight: 400,
+      loadUrl: () => import('@fontsource/lora/files/lora-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Lora',
+      weight: 700,
+      loadUrl: () => import('@fontsource/lora/files/lora-latin-700-normal.woff2?url'),
+    },
+  ],
 }
 
 const fontDataUrlCache = new Map<string, string>()

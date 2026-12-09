@@ -4,7 +4,7 @@ import { initCharacterAnimator, type AnimatorControls } from '../../characters/a
 import { sanitizeSvg } from '../../characters/sanitizer'
 import { Sparkles, Eye } from 'lucide-react'
 
-const StagePatternBackdrop: React.FC<{
+export const StagePatternBackdrop: React.FC<{
   patternId: string
   patternType: CharacterPatternType
   color: string

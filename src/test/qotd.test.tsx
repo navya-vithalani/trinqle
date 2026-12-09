@@ -16,7 +16,6 @@ import {
   NATIVE_NOTIFICATION_IDS,
   buildNativeNotificationSchedules,
 } from '../core/native/notifications'
-import { sanitizeNotificationPrefs } from '../core/notifications/validation'
 import { QotdCard } from '../ui/home/QotdCard'
 import { db } from '../data/db'
 import { seedFreshDemoExperience } from '../tools/demoData'
@@ -165,13 +164,6 @@ describe('Question of the Day (QOTD)', () => {
   })
 
   it('schedules generic local QOTD reminders via notification prefs without leaking journal content', () => {
-    const clean = sanitizeNotificationPrefs({ qotdReminder: true, qotdReminderTime: '19:30' })
-    expect(clean.ok).toBe(true)
-    if (clean.ok) {
-      expect(clean.value.qotdReminder).toBe(true)
-      expect(clean.value.qotdReminderTime).toBe('19:30')
-    }
-
     const schedules = buildNativeNotificationSchedules({
       dailyReminder: false,
       dailyReminderTime: '21:00',

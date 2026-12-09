@@ -22,15 +22,8 @@ Today phases come from one fixed formula using only the average cycle length and
 - Label phases and predictions as estimates. Remove the "Observing" state.
 - Tests: weight and blended values at 0, 1, 3, 8 cycles; the calendar and banner agree; irregular cycles.
 
-### New themes and Motion setting
+### Motion setting
 
-Each theme is a token file in `src/themes/` plus its own bundled font (the app's CSP blocks external fonts, so use `@fontsource` packages), a chart palette of 8 colours that are as different as possible, a storybook skin, and a motion level. The existing themes are Clay, Cutesy, Cyberpunk, Newspaper, Retro and Royal. Character backdrops are not part of a theme: they belong to the character files (`src/characters/`), so they only need to draw with the theme's colour tokens so they match each theme.
-
-- **Minimal Pro:** neutral palette with one accent, hairline borders, small corners, no gradients, almost no shadows, a clean font such as Inter, and nearly no animation. Reads as modern and professional.
-- **Comic:** bold black outlines, halftone dot textures, bright primary colours, hard offset shadows, speech-bubble style pop-ups, a comic heading font (for example Bangers) with a readable body font, and short punchy animations.
-- **Pixel:** chunky pixel borders, stepped shapes, a limited palette, a pixel font for headings only (a pixel font for body text is hard to read, so use a legible one such as Pixelify Sans), and stepped animations.
-- **Paper journal:** warm off-white paper, dark ink text, a subtle paper grain, ruled-line and hand-drawn accents, a handwriting-style heading font (for example Caveat) with a readable serif body, soft layered-paper shadows, and gentle page-like transitions. It suits the journaling feel.
-- **Midnight:** true black background (easy on OLED screens), near-black surfaces, a dim warm accent, off-white text instead of pure white to reduce glare, no glow effects, and calm animations. Made for filling the form at night.
 - **Motion setting.** A separate Motion setting (Full, Reduced, Off) that is independent of the theme and also respects the device's reduced-motion preference. Today only 2 places check `prefers-reduced-motion`.
 
 

@@ -5,6 +5,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { ScaleWidget } from '../ui/widgets/ScaleWidget'
 import { buildDayEditSnapshot } from '../ui/form/useNightlyForm'
 
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 function mountIntoDom(element: React.ReactElement): { container: HTMLDivElement; unmount: () => void } {
   const container = document.createElement('div')
   document.body.appendChild(container)

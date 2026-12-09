@@ -8,6 +8,7 @@ import { isNativeAndroid } from '../../core/native/platform'
 import { requestPinNativeWidget } from '../../core/native/widget'
 import { triggerHapticTick } from '../../core/settings'
 import { getTheme } from '../../themes/registry'
+import { StagePatternBackdrop } from '../components/CharacterStage'
 import { useSetting } from '../hooks/useSetting'
 
 interface WidgetSettingsCardProps {
@@ -139,52 +140,59 @@ export const WidgetSettingsCard: React.FC<WidgetSettingsCardProps> = ({
         <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
           2x2 Home Widget Preview
         </span>
-        <div
+        <button
+          type="button"
           data-testid="home-widget-preview"
+          aria-label="Open Quick capture from 2x2 Home Widget preview"
+          onClick={() => {
+            triggerHapticTick(haptics)
+            if (onTestCapture) {
+              onTestCapture()
+            } else {
+              showToast?.('Opens Quick capture from your Home screen')
+            }
+          }}
           style={{
-            backgroundColor: theme.tokens.color.surface,
-            borderColor: theme.tokens.color.line,
+            background: `color-mix(in srgb, ${character.stageTheme.bgColor} 22%, ${theme.tokens.color.surface})`,
+            borderColor: `color-mix(in srgb, ${character.stageTheme.borderColor} 55%, ${theme.tokens.color.line})`,
+            borderStyle: character.stageTheme.borderStyle,
             color: theme.tokens.color.ink,
           }}
-          className="w-[168px] h-[168px] rounded-[24px] border-2 p-3 shadow-md flex flex-col items-center justify-between gap-1.5"
+          className="relative overflow-hidden w-[168px] h-[168px] rounded-[24px] border-[2.5px] px-3 pt-6 pb-3 shadow-md flex flex-col items-center justify-between gap-1 text-center active:scale-[0.97] transition-transform cursor-pointer"
         >
+          <StagePatternBackdrop
+            patternId={`widget-preview-pattern-${character.id}`}
+            patternType={character.stageTheme.patternType}
+            color={character.stageTheme.patternColor}
+          />
+          <span
+            style={{
+              color: theme.tokens.color.accent,
+              fontFamily: theme.tokens.type.fontDisplay,
+            }}
+            className="absolute top-2 left-3 z-10 text-[11px] font-extrabold italic tracking-tight pointer-events-none"
+          >
+            Trinqle
+          </span>
           <div
             ref={previewSvgHostRef}
             aria-hidden="true"
-            className={`w-14 h-14 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain transition-opacity ${
+            className={`relative z-10 w-20 h-20 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain transition-opacity ${
               widgetEnabled ? 'opacity-100' : 'opacity-40'
             }`}
             dangerouslySetInnerHTML={{ __html: svgContent }}
           />
           <p
             style={{ color: theme.tokens.color.ink }}
-            className="text-[11px] font-bold text-center leading-tight line-clamp-2"
+            className="relative z-10 text-[11px] font-bold text-center leading-tight line-clamp-2"
           >
             {greetingText}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              triggerHapticTick(haptics)
-              if (onTestCapture) {
-                onTestCapture()
-              } else {
-                showToast?.('Opens Quick capture from your Home screen')
-              }
-            }}
-            style={{
-              backgroundColor: theme.tokens.color.accent,
-              color: theme.tokens.color.onAccent,
-            }}
-            className="w-full py-1.5 px-3 rounded-full text-[11px] font-extrabold tracking-tight active:scale-95 transition-transform"
-          >
-            Capture
-          </button>
-        </div>
+        </button>
         <p className="text-[10px] text-[var(--color-ink-soft)] text-center px-3">
           {isAndroid
-            ? 'Tap Capture above to preview the shortcut inside Trinqle.'
-            : 'In the Android APK, adding this widget lets you jump straight into Quick capture from your Home screen.'}
+            ? 'Tap anywhere on the widget to jump straight into Quick capture.'
+            : 'Tap anywhere on the widget preview to test it. In the Android APK, tapping the widget opens Quick capture.'}
         </p>
       </div>
 

@@ -41,7 +41,7 @@ describe('Storybook Core API, Skins, Picks & Long-Text Pagination', () => {
 
   it('verifies every theme in registry has a complete BookSkin', () => {
     const themes = getAllThemes()
-    expect(themes.length).toBe(8)
+    expect(themes.length).toBe(13)
     for (const theme of themes) {
       expect(theme.book).toBeDefined()
       expect(theme.book?.coverGradients).toHaveLength(2)
