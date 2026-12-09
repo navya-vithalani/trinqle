@@ -18,7 +18,7 @@ async function flushUi(ms = 40) {
   })
 }
 
-describe('Form Editor UI fixes D1, D2, D3, D5, D8', () => {
+describe('Form Editor UI Controls', () => {
   beforeEach(async () => {
     await db.open()
     await db.sections.clear()
@@ -29,7 +29,7 @@ describe('Form Editor UI fixes D1, D2, D3, D5, D8', () => {
     await db.days.clear()
   })
 
-  it('supports fixed scale options (D1), Single/Multi label toggle (D2), inline library creation (D3), and visual icon picker (D5)', async () => {
+  it('supports fixed scale options, Single/Multi label toggle, inline library creation, and visual icon picker', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -117,7 +117,7 @@ describe('Form Editor UI fixes D1, D2, D3, D5, D8', () => {
         })
       )
 
-      // Library Single/Multi toggle + inline add new library (D2, D3)
+      // Library Single/Multi toggle + inline add new library
       await act(async () => {
         root.render(
           <PartSheet
@@ -157,7 +157,7 @@ describe('Form Editor UI fixes D1, D2, D3, D5, D8', () => {
         Array.from(libSelect.options).some((o) => o.value === '__create_new__')
       ).toBe(true)
 
-      // QuestionSheet visual icon grid instead of text select (D5)
+      // QuestionSheet visual icon grid instead of text select
       await act(async () => {
         root.render(
           <QuestionSheet
@@ -194,7 +194,7 @@ describe('Form Editor UI fixes D1, D2, D3, D5, D8', () => {
     }
   })
 
-  it('tracks Undo and Redo across Form Editor draft mutations (D8)', async () => {
+  it('tracks Undo and Redo across Form Editor draft mutations', async () => {
     const now = Date.now()
     await db.sections.put({
       id: 'sec1',

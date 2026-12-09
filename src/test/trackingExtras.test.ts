@@ -66,7 +66,7 @@ function makeSession(
   }
 }
 
-describe('Feature 20: Tracking extras (hit logic, cross-chapter streaks, targets)', () => {
+describe('Tracking extras (hit logic, cross-chapter streaks, targets)', () => {
   const yesNoPart: Part = {
     id: 'p_fit',
     questionId: 'q_fit',
@@ -310,7 +310,7 @@ describe('Feature 20: Tracking extras (hit logic, cross-chapter streaks, targets
     )
   })
 
-  it('leaves charts completely unaltered when all Feature 20 settings are OFF, and attaches stats/targets when ON', () => {
+  it('leaves charts completely unaltered when all tracking extras settings are OFF, and attaches stats/targets when ON', () => {
     const sections: Section[] = [
       { id: 's1', name: 'Daily', icon: 'list-checks', order: 1, createdAt: 0, updatedAt: 0 },
     ]

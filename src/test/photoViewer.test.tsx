@@ -16,7 +16,7 @@ async function flushUi(ms = 40) {
   })
 }
 
-describe('v2.2 Section C: Archive Photos Carousel & PhotoViewer', () => {
+describe('Archive Photos Carousel & PhotoViewer', () => {
   beforeEach(async () => {
     vi.restoreAllMocks()
     await db.open()

@@ -12,7 +12,7 @@ import { ChapterRepository } from '../data/repositories/ChapterRepository'
 import { TrinqleDB } from '../data/db'
 import type { Chapter } from '../data/types'
 
-describe('Chapter Lifecycle & Gates (Phase 3)', () => {
+describe('Chapter Lifecycle & Gates', () => {
   let db: TrinqleDB
   let repo: ChapterRepository
 

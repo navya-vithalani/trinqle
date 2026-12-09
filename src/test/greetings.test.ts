@@ -12,7 +12,7 @@ import {
   type GreetingRule,
 } from '../core/greetings'
 
-describe('Greetings Engine (Phase 3)', () => {
+describe('Greetings Engine', () => {
   const baseContext: GreetingContext = {
     daysOfData: 10,
     loggingStreak: 5,

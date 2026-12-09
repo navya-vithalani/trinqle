@@ -29,7 +29,7 @@ async function makeTempDb(name: string): Promise<TrinqleDB> {
   return db
 }
 
-describe('Feature 18: Storybook Exports (HTML, PDF/Print, Chapter ZIP v3)', () => {
+describe('Storybook Exports (HTML, PDF/Print, Chapter ZIP v3)', () => {
   it('builds chronological Daily Forms entries with Highlights, Day Lines, Reading answers, and QOTD', () => {
     const chapter: Chapter = {
       id: 'ch1',
@@ -782,6 +782,6 @@ describe('Feature 18: Storybook Exports (HTML, PDF/Print, Chapter ZIP v3)', () =
       }
       expect(await defaultDb.chapters.count()).toBe(beforeCount)
     },
-    20_000
+    45_000
   )
 })

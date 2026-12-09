@@ -23,7 +23,7 @@ async function flushUi(ms = 30) {
   })
 }
 
-describe('v2.2 Section F: Android Widget Bridge & Deep Link Routing', () => {
+describe('Android Widget Bridge & Deep Link Routing', () => {
   it('parses trinqle://capture deep links and ignores unrelated or invalid URLs', () => {
     expect(parseTrinqleDeepLink('trinqle://capture')).toEqual({ route: 'capture' })
     expect(parseTrinqleDeepLink('trinqle://capture/')).toEqual({ route: 'capture' })

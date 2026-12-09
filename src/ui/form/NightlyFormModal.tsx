@@ -147,7 +147,13 @@ export const NightlyFormModal: React.FC<NightlyFormModalProps> = ({
             <button
               type="button"
               data-icon-id="modal_close"
-              onClick={onClose}
+              onClick={() => {
+                if (form.existingDayRecord && form.hasUnsavedChanges) {
+                  setDiscardPromptOpen(true)
+                } else {
+                  onClose()
+                }
+              }}
               aria-label="Close form"
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)] active:scale-95"
             >

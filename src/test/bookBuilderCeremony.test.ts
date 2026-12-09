@@ -18,7 +18,7 @@ import { BookPageContent } from '../ui/book/BookPageContent'
 import { getTheme } from '../themes/registry'
 import type { Chapter, ChapterFrozen, Day, DayRating } from '../data/types'
 
-describe('Feature 17: Storybook builder, best/worst, ceremony moment & next chapter', () => {
+describe('Storybook builder, best/worst, ceremony moment & next chapter', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

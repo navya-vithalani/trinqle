@@ -250,7 +250,7 @@ export interface ChartDatasetInput {
   timeFormat?: '12h' | '24h'
   /** Optional pre-derived sessions so callers avoid re-deriving per chart. */
   sessions?: SessionRecord[]
-  /** Optional cross-chapter history & module flags for Feature 20 tracking extras. */
+  /** Optional cross-chapter history & module flags for tracking extras. */
   allUserDays?: Day[]
   allUserAnswers?: Answer[]
   allUserSessions?: SessionRecord[]

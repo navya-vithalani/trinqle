@@ -15,7 +15,7 @@ function collectUiFiles(dir: string, out: string[] = []): string[] {
   return out
 }
 
-describe('Theme Color Consistency Guard (F1)', () => {
+describe('Theme Color Consistency Guard', () => {
   it('bans hardcoded Tailwind palette utility classes, raw bg-white/text-white, and inline hex colors across src/ui/**', () => {
     const rootDir = path.resolve(__dirname, '../..')
     const uiDir = path.join(rootDir, 'src', 'ui')

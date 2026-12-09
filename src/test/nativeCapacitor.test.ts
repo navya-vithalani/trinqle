@@ -51,7 +51,7 @@ function createMemoryFs(): {
   return { fs, files }
 }
 
-describe('Feature 1: Native Auto Backup, Rotation, Notifications & Web Guards', () => {
+describe('Native Auto Backup, Rotation, Notifications & Web Guards', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

@@ -531,7 +531,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onNavigateToDay })
           )}
         </div>
       ) : (
-        /* Three Horizontal Carousels */
+        /* Horizontal Carousels */
         <div className="space-y-6">
           {/* Carousel 1: Storybooks (Book Covers) */}
           <section className="space-y-2.5" aria-label="Storybook covers carousel">

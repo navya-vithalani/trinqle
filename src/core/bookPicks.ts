@@ -26,7 +26,7 @@ import { computePartTrackingStats, formatTrackingTargetLabel } from './tracking'
 import { seededRankHash } from './bookStats'
 
 /**
- * Per-type pick limits enforced during Closing Ceremony (Feature 17).
+ * Per-type pick limits enforced during Closing Ceremony.
  * Never enforced when picking items day-to-day during the open chapter.
  */
 export const BOOK_PICK_MAX = {

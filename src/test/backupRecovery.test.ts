@@ -297,7 +297,7 @@ async function seedRichDatabase(db: TrinqleDB) {
   })
 }
 
-describe('Backup, Recovery Snapshots & Data Health Check (B1-B7)', () => {
+describe('Backup, Recovery Snapshots & Data Health Check', () => {
   let db: TrinqleDB
   let snapDb: SnapshotsDB
 

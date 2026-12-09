@@ -622,7 +622,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onSeeAppScopeDemo={handleSeeAppScopeDemo}
       />
 
-      {/* 3. QOTD Card Slot (Feature 15) */}
+      {/* 3. QOTD Card Slot */}
       {!isCompletelyEmpty && activeChapter && (
         <QotdCard
           enabled={Boolean(effectiveSettings.modules.qotd)}
@@ -635,7 +635,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
-      {/* 5. Home Carousel: Chapter Heatmap + up to 5 Pinned Charts (Feature 11) */}
+      {/* 5. Home Carousel: Chapter Heatmap + up to 5 Pinned Charts */}
       {activeChapter && (
         <HomeCarousel
           chapter={activeChapter}
@@ -668,7 +668,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
-      {/* 6. Standalone Month Calendar Card (Feature 8) */}
+      {/* 6. Standalone Month Calendar Card */}
       <MonthCalendarCard
         todayLogicalDate={todayStr}
         weekStart={weekStart}

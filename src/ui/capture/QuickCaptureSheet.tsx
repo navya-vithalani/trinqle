@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Copy, FileText, Mic, Square, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Copy, FileText, Mic, Square, Trash2, X } from 'lucide-react'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startDeviceSpeechListening,
@@ -211,15 +211,60 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
           )}
 
           {flow.kind === 'text_note' && (
-            <textarea
-              autoFocus
-              rows={4}
-              aria-label="Quick capture text"
-              value={textDraft}
-              onChange={(e) => setTextDraft(e.target.value)}
-              placeholder="Write a quick note..."
-              className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-y"
-            />
+            <div className="space-y-2.5">
+              <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                Transient note (not saved)
+              </p>
+              <textarea
+                autoFocus
+                rows={4}
+                aria-label="Quick capture text"
+                value={textDraft}
+                onChange={(e) => {
+                  setCopied(false)
+                  setTextDraft(e.target.value)
+                }}
+                placeholder="Write a quick note..."
+                className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-y"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCopied(false)
+                    setFlow({ kind: 'menu' })
+                  }}
+                  className="min-h-[48px] px-3.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] inline-flex items-center justify-center gap-1"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!textDraft.trim()}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard?.writeText(textDraft)
+                      setCopied(true)
+                    } catch {
+                      // Ignore clipboard errors
+                    }
+                  }}
+                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5 disabled:opacity-45"
+                >
+                  <Copy size={13} />
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscard}
+                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 size={13} />
+                  <span>Discard</span>
+                </button>
+              </div>
+            </div>
           )}
 
           {flow.kind === 'voice_recording' && (

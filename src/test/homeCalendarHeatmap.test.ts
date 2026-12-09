@@ -14,7 +14,7 @@ import {
   isDayAddedLater,
 } from '../core/heatmap'
 
-describe('Features 8 & 11: Month Calendar Layers, Heatmap Quantiles & Added-Later Logic', () => {
+describe('Month Calendar Layers, Heatmap Quantiles & Added-Later Logic', () => {
   const q1: Question = {
     id: 'q_main',
     sectionId: 's1',

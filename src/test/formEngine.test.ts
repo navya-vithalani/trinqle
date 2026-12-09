@@ -8,7 +8,7 @@ import {
 } from '../core/formEngine'
 import type { Question, Part, Answer } from '../data/types'
 
-describe('Form Engine (Phase 2)', () => {
+describe('Form Engine', () => {
   const mockQuestions: Question[] = [
     {
       id: 'q_mood',
@@ -273,7 +273,7 @@ describe('Form Engine (Phase 2)', () => {
     expect(checkOverlappingTimeRanges(midnightOverlap)).toBe(true)
   })
 
-  it('F1: ignores core parts on sub-questions when parent gate is false, and requires them when true', () => {
+  it('ignores core parts on sub-questions when parent gate is false, and requires them when true', () => {
     const gatedWithSubSnapshot = {
       questions: [
         {

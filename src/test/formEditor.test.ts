@@ -8,7 +8,7 @@ import {
 } from '../data/repositories'
 import type { AnswerLink } from '../data/types'
 
-describe('Phase 4: Form Editor & Library Manager', () => {
+describe('Form Editor & Library Manager', () => {
   let testDb: TrinqleDB
   let formRepo: FormRepository
   let libRepo: LibraryRepository

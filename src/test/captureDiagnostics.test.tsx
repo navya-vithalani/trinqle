@@ -23,7 +23,7 @@ async function flushUi(ms = 40) {
   })
 }
 
-describe('v2.2 Section B: Capture Diagnostics & Transient Media', () => {
+describe('Capture Diagnostics & Transient Media', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
   })

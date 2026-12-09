@@ -20,7 +20,7 @@ import { addDays } from '../core/logicalDay'
 import type { Answer, Cycle, Part, Question } from '../data/types'
 import type { CycleRowSummary } from '../core/cycle'
 
-describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () => {
+describe('Menstrual Cycle Statistics & Prediction', () => {
   it('averages only completed-cycle values where at least two other cycles have data', () => {
     const makeRow = (
       id: string,
@@ -204,7 +204,7 @@ describe('Menstrual Cycle Statistics & Prediction (Phase 3 & UX Overhaul)', () =
     expect(getPhaseForCycleDay(28, 28, 5).phase).toBe('luteal')
   })
 
-  it('loosens outlier cap up to 90 days and suppresses predictions/phases when irregular or off (Feature 14)', () => {
+  it('loosens outlier cap up to 90 days and suppresses predictions/phases when irregular or off', () => {
     const irregularCycles: Cycle[] = [
       { id: 'c1', startDate: '2026-01-01', endDate: '2026-01-05', createdAt: 0, updatedAt: 0 },
       { id: 'c2', startDate: '2026-02-25', endDate: '2026-03-01', createdAt: 0, updatedAt: 0 }, // +55d

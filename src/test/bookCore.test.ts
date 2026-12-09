@@ -33,7 +33,7 @@ import type {
   Section,
 } from '../data/types'
 
-describe('Feature 16 (Part 1): Storybook Core API, Skins, Picks & Long-Text Pagination Spike', () => {
+describe('Storybook Core API, Skins, Picks & Long-Text Pagination', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

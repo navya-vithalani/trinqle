@@ -129,7 +129,9 @@ export function updateBackLayerCallback(
   onClose: () => void,
   blockBack: boolean
 ): void {
-  const existing = stack.find((item) => item.id === id && item.seq === seq)
+  const existing =
+    stack.find((item) => item.id === id && item.seq === seq) ??
+    stack.find((item) => item.id === id)
   if (existing) {
     existing.onClose = onClose
     existing.blockBack = blockBack

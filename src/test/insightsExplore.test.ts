@@ -5,7 +5,7 @@ import { generateInsights } from '../core/engine/generator'
 import { compileChartSpec, type ChartDatasetInput } from '../core/charts/compiler'
 import { buildMonthLayerCells } from '../core/calendar'
 
-describe('Features 12 & 13: Session/Text/Target Insights, Explore Compiler & Calendar Padding', () => {
+describe('Session/Text/Target Insights, Explore Compiler & Calendar Padding', () => {
   it('surfaces planted session, text (phrase + days-that-read-alike), and target insights', () => {
     const start = '2026-08-01'
     const nDays = 40

@@ -32,7 +32,7 @@ function contrastRatio(hex1: string, hex2: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-describe('Theme System (F2)', () => {
+describe('Theme System', () => {
   it('registers exactly the 8 canonical single-look themes without sports', () => {
     const all = getAllThemes()
     const ids = all.map((t) => t.id)

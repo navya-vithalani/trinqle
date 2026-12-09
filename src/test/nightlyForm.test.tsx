@@ -23,7 +23,7 @@ function mountIntoDom(element: React.ReactElement): { container: HTMLDivElement;
   }
 }
 
-describe('Feature 1: ScaleWidget Displays & 0-10 Normalization', () => {
+describe('ScaleWidget Displays & 0-10 Normalization', () => {
   const cleanups: Array<() => void> = []
 
   afterEach(() => {

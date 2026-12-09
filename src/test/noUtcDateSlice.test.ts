@@ -15,7 +15,7 @@ function collectSourceFiles(dir: string, out: string[] = []): string[] {
   return out
 }
 
-describe('Local Date Policy (F6)', () => {
+describe('Local Date Policy', () => {
   it('bans UTC toISOString().slice(0, 10) date slicing in src/', () => {
     const rootDir = path.resolve(__dirname, '../..')
     const srcDir = path.join(rootDir, 'src')

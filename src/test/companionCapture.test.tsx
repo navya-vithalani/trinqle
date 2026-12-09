@@ -69,7 +69,7 @@ const CompanionHarness: React.FC<{ greetingText?: string; rng?: () => number }> 
   )
 }
 
-describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
+describe('Companion Capture Button & Motion Engine', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
   })
@@ -182,13 +182,17 @@ describe('v2.2 Section E: Companion Capture Button & Motion Engine', () => {
       expect(menuItems.map((el) => el.textContent)).toEqual(['Voice', 'Camera', 'Text'])
       expect(quickCaptureBtn.getAttribute('data-motion-phase')).toBe('frozen_menu')
 
-      // Selecting Text renders a simple textbox and nothing else
+      // Selecting Text renders a transient textbox with Back, Copy, and Discard controls
       await act(async () => {
         ;(menuItems[2] as HTMLButtonElement).click()
       })
       await flushUi()
-      const quickTextarea = container.querySelector('textarea[aria-label="Quick capture text"]')
+      const quickTextarea = container.querySelector('textarea[aria-label="Quick capture text"]') as HTMLTextAreaElement
       expect(quickTextarea).not.toBeNull()
+      expect(container.textContent).toContain('Transient note (not saved)')
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Copy'))).toBe(true)
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Discard'))).toBe(true)
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Back'))).toBe(true)
 
       // Dismiss menu and verify focus returns to Quick capture button
       const closeBtn = container.querySelector(

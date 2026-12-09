@@ -32,7 +32,7 @@ if (typeof globalThis.localStorage === 'undefined') {
   } as unknown as Storage
 }
 
-describe('Foundation F1: Typed Settings, Legacy Migration & Device-Local Exclusions', () => {
+describe('Typed Settings, Legacy Migration & Device-Local Exclusions', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

@@ -19,7 +19,7 @@ async function flushUi(ms = 30) {
   })
 }
 
-describe('v2.2 Section A8: DictationButton & Voice Settings (Device Speech)', () => {
+describe('DictationButton & Voice Settings (Device Speech)', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

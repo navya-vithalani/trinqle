@@ -11,7 +11,7 @@ import {
   type DeviceSpeechPluginInterface,
 } from '../core/voice'
 
-describe('v2.2 Section A: Android Device Speech, Text Insertion & Voice Settings', () => {
+describe('Android Device Speech, Text Insertion & Voice Settings', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

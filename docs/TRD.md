@@ -1,4 +1,4 @@
-# Trinqle: Technical Requirements (v2.1.0)
+# Trinqle: Technical Requirements (v2.2.0)
 
 Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 
@@ -7,7 +7,7 @@ Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 - **PWA & Android:** `vite-plugin-pwa` (`registerType: 'prompt'`, offline app shell routing in `src/sw/`), wrapped in Capacitor 9 Android (`com.sqeptix.trinqle`, `android/`) with `@capacitor/app`, `filesystem`, `local-notifications`, `share`, `splash-screen`, `status-bar`, and `TrinqleAndroidPrint` `PrintManager` bridge.
 - **Persistence:** Dexie (IndexedDB `trinqle_db` v2, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
 - **Enforced Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred from importing `dexie` or `src/data/db` directly (`no-restricted-imports`). All reads/writes go through repositories, `src/core/settings.ts`, or `src/tools/` adapters.
-- **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistryF22.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
+- **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistry.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
 
 ## 2. Repository Layout
 ```
@@ -20,7 +20,7 @@ src/
   tools/       Demo data generator (demoData.ts), planted effect benchmarks (plantedEffects.ts), gated Dev Sandbox isolation (devSandbox.ts)
   sw/          Service worker precache & offline navigation handlers (disabled in native shell)
 android/       Capacitor Android project, MainActivity print bridge, manifest, Gradle signing/versioning
-docs/          PRD.md, TRD.md, design.md, code-map.md, backlog.md, v2.2-plan.md, v2-plan.md (archived)
+docs/          PRD.md, TRD.md, design.md, code-map.md, native-decisions.md, backlog.md
 CHANGES.md     Consolidated changelog at repository root
 e2e/           Playwright mobile E2E suite (390x844)
 ```

@@ -15,7 +15,7 @@ function collectUiFiles(dir: string, out: string[] = []): string[] {
   return out
 }
 
-describe('Time Format Preference Guard (F2)', () => {
+describe('Time Format Preference Guard', () => {
   it('prevents unguarded hardcoded AM/PM literals or direct formatTime12h calls in src/ui/**', () => {
     const rootDir = path.resolve(__dirname, '../..')
     const uiDir = path.join(rootDir, 'src', 'ui')

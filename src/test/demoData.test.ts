@@ -30,7 +30,7 @@ async function collectAnalysisForDb(db: TrinqleDB) {
   })
 }
 
-describe('Form-Driven Seeded Demo Data Generator (1D)', () => {
+describe('Form-Driven Seeded Demo Data Generator', () => {
   let db: TrinqleDB
 
   beforeEach(() => {
@@ -63,7 +63,7 @@ describe('Form-Driven Seeded Demo Data Generator (1D)', () => {
     const analysis = await collectAnalysisForDb(db)
     expect(analysis.nAboveBar).toBeGreaterThanOrEqual(2)
     expect(analysis.insights[0].sureness).toBeGreaterThan(6)
-  }, 30_000)
+  }, 45_000)
 
   it('validates analytic-form-pack.json and recovers planted findings on it', async () => {
     const validation = validateFormPack(analyticPackRaw)

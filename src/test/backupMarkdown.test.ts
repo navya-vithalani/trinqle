@@ -26,7 +26,7 @@ import {
 import { exportWritingMarkdownZip } from '../core/markdownExport'
 import { createZipArchive, readZipArchiveAsync } from '../core/zip'
 
-describe('Feature 23: Full backup coverage, schedule, rolling weekly snapshots & Markdown export', () => {
+describe('Full backup coverage, schedule, rolling weekly snapshots & Markdown export', () => {
   let db: TrinqleDB
   let snapDb: SnapshotsDB
 

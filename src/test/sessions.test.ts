@@ -10,7 +10,7 @@ import {
   summarizePartTimeUse,
 } from '../core/sessions'
 
-describe('Feature 10: Session Derivation & Time-Use Maths', () => {
+describe('Session Derivation & Time-Use Maths', () => {
   const sleepQuestion: Question = {
     id: 'q_sleep',
     sectionId: 's_routine',

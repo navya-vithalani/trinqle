@@ -75,7 +75,7 @@ export interface AppSettings {
   companionPosition: CompanionPosition | null
   widgetEnabled: boolean
   greetingSettings: GreetingSettings
-  // Device-local PIN & lock keys (Feature 21; never exported in backups)
+  // Device-local PIN & lock keys (never exported in backups)
   pinHash: string | null
   pinSalt: string | null
   pinLockMinutes: number

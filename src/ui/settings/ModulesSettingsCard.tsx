@@ -289,7 +289,7 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
                   QOTD reminder time{qotdReminderTime ? ` (${formatTimeByPreference(qotdReminderTime, timeFormat)})` : ''}
                 </span>
                 <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  Works when push notifications are enabled
+                  Works when local reminders are enabled
                 </span>
               </div>
               <div className="flex items-center gap-1.5">

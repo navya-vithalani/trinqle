@@ -7,7 +7,7 @@ import {
   resetBackStackForTests,
 } from '../ui/hooks/backStack'
 
-describe('Feature 4 (paired with Feature 1): Layer history & back stack', () => {
+describe('Layer history & back stack', () => {
   beforeEach(() => {
     resetBackStackForTests()
     window.history.replaceState(null, '', '/')

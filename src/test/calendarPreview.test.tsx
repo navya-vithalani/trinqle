@@ -17,7 +17,7 @@ async function flushUi(ms = 20) {
   })
 }
 
-describe('Backlog 2: Layer-aware Monthly Calendar Day Preview & Slim Heatmap Strip', () => {
+describe('Layer-aware Monthly Calendar Day Preview & Slim Heatmap Strip', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
   })

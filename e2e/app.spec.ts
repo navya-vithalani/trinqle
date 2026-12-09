@@ -98,14 +98,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'Home return')
   })
 
-  test('2. Nightly form fill, No-on-gate submit (F1), and session carousel containment (F2)', async ({
+  test('2. Nightly form fill, No-on-gate submit, and repeating session carousel containment', async ({
     page,
   }) => {
     await page.goto('/')
     await onboardStarter(page)
     await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
 
-    // Ensure form is fillable regardless of wall-clock hour & exercise Settings controls (Features 5 & 6)
+    // Ensure form is fillable regardless of wall-clock hour & exercise Settings controls
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: 'Open Settings' }).click()
     await expect(page.getByRole('heading', { name: /^Settings$/i })).toBeVisible()
@@ -163,7 +163,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
         }
       }
 
-      // Test repeating session carousel containment (F2) on Sleep if present on this tab
+      // Test repeating session carousel containment on Sleep if present on this tab
       const addSessionBtn = page.getByRole('button', { name: /Add Session/i }).first()
       if (await addSessionBtn.isVisible().catch(() => false)) {
         await addSessionBtn.click()
@@ -176,7 +176,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
         }
       }
 
-      // Cycle every visible core yes/no gate twice (blank -> Yes -> No) so F1 No-on-gate submit is tested
+      // Cycle every visible core yes/no gate twice (blank -> Yes -> No) so No-on-gate submit is tested
       for (const gateLabel of ['Studied today', 'Coded today', 'Went out', 'Exercised today', 'Took a bath']) {
         const labelEl = page.getByText(gateLabel, { exact: true }).last()
         if (await labelEl.isVisible().catch(() => false)) {
@@ -228,7 +228,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       await closeQotdBtn.click()
     }
 
-    // Feature 2 & 11: expand collapsed Chapter heatmap carousel, tap today's heatmap tile -> opens Day Strip -> tap Open -> ReadingView -> Edit -> Save -> return
+    // Expand collapsed Chapter heatmap carousel, tap today's heatmap tile -> opens Day Strip -> tap Open -> ReadingView -> Edit -> Save -> return
     await page.getByRole('button', { name: /Expand Chapter heatmap and pinned charts/i }).click()
     const loggedCell = page.locator('button[data-date][aria-label*=", logged"]').last()
     await expect(loggedCell).toBeVisible()
@@ -255,7 +255,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('button', { name: 'Dashboard' })).toBeVisible()
   })
 
-  test('3. Chapter end-date bounds (F3), Full Backup, Delete All, and Restore round-trip', async ({
+  test('3. Chapter end-date bounds, Full Backup, Delete All, and Restore round-trip', async ({
     page,
     browserName: _browserName,
   }, testInfo) => {
@@ -263,7 +263,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
-    // Open Chapter Details & test invalid / valid chapter end dates (F3)
+    // Open Chapter Details & test invalid / valid chapter end dates
     await page.getByText(/Chapter 3: Current Journey/i).click()
     const endDateInput = page.locator('input[type="date"]').first()
     await expect(endDateInput).toBeVisible()
@@ -314,7 +314,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
   })
 
-  test('4. Form Editor (Feature 3): sections, question/part sheets, sub-question, discard guard, save summary, export & merge/override import', async ({
+  test('4. Form Editor: sections, question/part sheets, sub-question, discard guard, save summary, export & merge/override import', async ({
     page,
   }, testInfo) => {
     await page.goto('/')
@@ -400,7 +400,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('tab', { name: 'Evening Mind' })).toBeVisible({ timeout: 10_000 })
   })
 
-  test('5. Dashboard & Time-use (Features 9 & 10): filters, search, star, Home pin, text heatmap, polar clock & day lines', async ({
+  test('5. Dashboard & Time-use: filters, search, star, Home pin, text heatmap, polar clock & day lines', async ({
     page,
   }) => {
     await page.goto('/')
@@ -502,10 +502,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await limitDialog.getByRole('button', { name: /Add to Home/i }).click()
     await expect(limitDialog).toHaveCount(0)
 
-    await assertNoHorizontalOverflow(page, 'Dashboard Features 9 & 10')
+    await assertNoHorizontalOverflow(page, 'Dashboard & Time-use')
   })
 
-  test('6. Complete Home (Features 7, 8, 11 & 20): collapsible carousel & calendar swipe, backup threshold, calm targets & streaks', async ({
+  test('6. Home: collapsible carousel & calendar swipe, backup threshold, calm targets & streaks', async ({
     page,
   }) => {
     await page.goto('/')
@@ -524,7 +524,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(expandCarouselBtn).toBeVisible()
     await expect(expandCalendarBtn).toBeVisible()
 
-    // Dashboard shows Feature 20 calm streak / target labels (enabled automatically by Demo seed) & lets us pin 2 charts
+    // Dashboard shows calm streak / target labels (enabled automatically by Demo seed) & lets us pin 2 charts
     await page.getByRole('button', { name: 'Dashboard' }).click()
     await expect(page.getByText(/Hit on \d+ of \d+ days/i).first()).toBeVisible()
     await expect(page.getByText(/Goal: ≥ 8 glasses/i).first()).toBeVisible()
@@ -602,10 +602,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /^Back$/i }).click()
     await page.getByRole('button', { name: 'Home', exact: true }).click()
 
-    await assertNoHorizontalOverflow(page, 'Home Features 7, 8, 11 & 20')
+    await assertNoHorizontalOverflow(page, 'Home')
   })
 
-  test('7. Insights & Explore (Features 12 & 13): generate, type/status filter, search, See as chart, discard, and custom Explore chart', async ({
+  test('7. Insights & Explore: generate, type/status filter, search, See as chart, discard, and custom Explore chart', async ({
     page,
   }) => {
     await page.goto('/')
@@ -683,10 +683,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Dashboard' }).click()
     await expect(page.getByText(/Saved charts \(/i)).toBeVisible()
 
-    await assertNoHorizontalOverflow(page, 'Insights & Explore Features 12 & 13')
+    await assertNoHorizontalOverflow(page, 'Insights & Explore')
   })
 
-  test('8. Question of the Day (Feature 15): popup dialog, re-roll, save draft, Done hides card, change themes & off toggle', async ({
+  test('8. Question of the Day: popup dialog, re-roll, save draft, Done hides card, change themes & off toggle', async ({
     page,
   }) => {
     await page.goto('/')
@@ -748,10 +748,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Home', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Question of the Day' })).toHaveCount(0)
 
-    await assertNoHorizontalOverflow(page, 'QOTD Feature 15')
+    await assertNoHorizontalOverflow(page, 'QOTD')
   })
 
-  test('9. Cycle Tracking (Feature 14): disclaimer once, Home banner, Popup Start/End, Cycle Page & /?action=period shortcut', async ({
+  test('9. Cycle Tracking: disclaimer once, Home banner, Popup Start/End, Cycle Page & /?action=period shortcut', async ({
     page,
   }) => {
     await page.goto('/')
@@ -822,10 +822,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('dialog', { name: 'Period tracker' })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Close period popup' }).click()
 
-    await assertNoHorizontalOverflow(page, 'Cycle Tracking Feature 14')
+    await assertNoHorizontalOverflow(page, 'Cycle Tracking')
   })
 
-  test('10. Storybook Builder, Preview & Archive Viewer (Features 16 & 17): Builder tabs, page reorder/delete, Web vs Print toggle & Spread layout', async ({
+  test('10. Storybook Builder, Preview & Archive Viewer: Builder tabs, page reorder/delete, Web vs Print toggle & Spread layout', async ({
     page,
   }) => {
     await page.goto('/')
@@ -897,7 +897,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(viewer).toHaveCount(0)
   })
 
-  test('11. Closing Ceremony & Timed Settings (Feature 17): Settings Storybook card, full ceremony flow, Edit this page jump, freeze & start next chapter', async ({
+  test('11. Closing Ceremony & Timed Settings: Settings Storybook card, full ceremony flow, Edit this page jump, freeze & start next chapter', async ({
     page,
   }) => {
     await page.goto('/')
@@ -976,7 +976,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/New Chapter/i).first()).toBeVisible({ timeout: 15_000 })
   })
 
-  test('12. Storybook Exports (Feature 18): Offline HTML file:// test with Daily Forms looping carousel & PDF Print preview', async ({
+  test('12. Storybook Exports: Offline HTML file:// test with Daily Forms looping carousel & PDF Print preview', async ({
     page,
   }, testInfo) => {
     await page.goto('/')
@@ -1034,20 +1034,21 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await offlinePage.close()
   })
 
-  test('13. Archive Vault Carousels & Search (Feature 19) + PIN Keypad & Recovery (Feature 21)', async ({
+  test('13. Archive Vault Carousels & Search + PIN Keypad & Recovery', async ({
     page,
   }) => {
     await page.goto('/')
     await onboardDemo(page)
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 20_000 })
 
-    // Archive (F19): zero internal tabs, 3 carousels visible, search replaces carousels
+    // Archive: zero internal tabs, carousels visible, search replaces carousels
     await page.getByRole('button', { name: 'Archive' }).click()
     await expect(page.getByRole('button', { name: /^Memorable$/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /View in Archive Mode/i })).toHaveCount(0)
     await expect(page.getByLabel('Storybook covers carousel')).toBeVisible()
     await expect(page.getByLabel('Great days carousel')).toBeVisible()
     await expect(page.getByLabel('Awful days carousel')).toBeVisible()
+    await expect(page.getByLabel('Photos carousel')).toBeVisible()
 
     const searchBox = page.getByLabel('Search archive')
     await searchBox.fill('Chapter')
@@ -1055,7 +1056,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Clear search' }).click()
     await expect(page.getByLabel('Storybook covers carousel')).toBeVisible()
 
-    // Privacy lock (F21): Set PIN & Recovery Question, lock via reload, test keypad + recovery reset + disable
+    // Privacy lock: Set PIN & Recovery Question, lock via reload, test keypad + recovery reset + disable
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: /Settings/i }).click()
     await page.getByRole('button', { name: /^Set PIN$/i }).click()
@@ -1097,7 +1098,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Chapter 3: Current Journey/i)).toBeVisible({ timeout: 15_000 })
   })
 
-  test('14. Onboarding Carousel & Empty Setup (F22), Live Header Date, Icon Guide, Terms & Privacy, Backup Schedule & Markdown Export (F23)', async ({
+  test('14. Onboarding Carousel & Empty Setup, Live Header Date, Icon Guide, Terms & Privacy, Backup Schedule & Markdown Export', async ({
     page,
   }) => {
     await page.goto('/')
@@ -1198,7 +1199,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     expect(mdDownload.suggestedFilename()).toBe('trinqle_writing_markdown.zip')
   })
 
-  test('15. Layer history Back navigation (Feature 4 + Feature 1): modal close, tab history, discard guard & PIN lock block', async ({
+  test('15. Layer history Back navigation: modal close, tab history, discard guard & PIN lock block', async ({
     page,
   }) => {
     await page.goto('/')
@@ -1243,5 +1244,45 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText('Trinqle is locked')).toBeVisible({ timeout: 15_000 })
     await page.goBack()
     await expect(page.getByText('Trinqle is locked')).toBeVisible()
+  })
+
+  test('16. Companion Quick Capture menu, transient Text controls, and Settings Home Widget preview', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await onboardStarter(page)
+    await expect(page.getByText(/Tonight's journal/i)).toBeVisible()
+
+    // Tap floating Companion button to open Quick Capture menu
+    await page.getByRole('button', { name: 'Quick capture' }).click()
+    const quickDialog = page.getByRole('dialog', { name: 'Quick capture menu' })
+    await expect(quickDialog).toBeVisible()
+    await expect(quickDialog.getByRole('menuitem', { name: 'Voice' })).toBeVisible()
+    await expect(quickDialog.getByRole('menuitem', { name: 'Camera' })).toBeVisible()
+    await expect(quickDialog.getByRole('menuitem', { name: 'Text' })).toBeVisible()
+
+    // Open transient Text note -> verify Back, Copy (disabled while empty), and Discard
+    await quickDialog.getByRole('menuitem', { name: 'Text' }).click()
+    await expect(quickDialog.getByText(/Transient note \(not saved\)/i)).toBeVisible()
+    const copyBtn = quickDialog.getByRole('button', { name: /^Copy$/i })
+    await expect(copyBtn).toBeDisabled()
+    await quickDialog.getByLabel('Quick capture text').fill('Brief passing thought')
+    await expect(copyBtn).toBeEnabled()
+    await quickDialog.getByRole('button', { name: /^Back$/i }).click()
+    await expect(quickDialog.getByRole('menuitem', { name: 'Text' })).toBeVisible()
+    await quickDialog.getByRole('menuitem', { name: 'Text' }).click()
+    await quickDialog.getByRole('button', { name: /^Discard$/i }).click()
+    await expect(quickDialog.getByRole('menuitem', { name: 'Voice' })).toBeVisible()
+    await quickDialog.getByRole('button', { name: 'Close Quick capture' }).click()
+    await expect(quickDialog).toHaveCount(0)
+
+    // Verify Settings -> Home Widget preview & Capture shortcut
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    const widgetPreview = page.getByTestId('home-widget-preview')
+    await expect(widgetPreview).toBeVisible()
+    await widgetPreview.getByRole('button', { name: 'Capture' }).click()
+    await expect(page.getByRole('dialog', { name: 'Quick capture menu' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close Quick capture' }).click()
   })
 })

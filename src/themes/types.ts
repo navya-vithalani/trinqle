@@ -98,7 +98,7 @@ export type IconKey =
   | 'upload'
 
 /**
- * Storybook visual skin extension (populated in Feature 16).
+ * Storybook visual skin extension.
  */
 export interface BookSkin {
   coverGradients: [string, string]

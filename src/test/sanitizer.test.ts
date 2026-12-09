@@ -5,7 +5,7 @@ import path from 'path'
 import { sanitizeSvg } from '../characters/sanitizer'
 import { searchArchive, type SearchIndexData } from '../core/search'
 
-describe('SVG Sanitizer & Search XSS Hardening (S6)', () => {
+describe('SVG Sanitizer & Search XSS Hardening', () => {
   it('strips or rejects hostile SVG attack corpus without regex-only fallback', () => {
     // 1. <script> injection
     const withScript = sanitizeSvg(

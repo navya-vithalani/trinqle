@@ -6,7 +6,7 @@ import {
   generateTinyDataset,
 } from '../tools/plantedEffects'
 
-describe('Phase 7: Insights Engine Validation Harness', () => {
+describe('Insights Engine Validation Harness', () => {
   it('1. Planted Effects: Surfaces planted correlations with sureness > 6 at n >= 90', () => {
     const dataset = generatePlantedEffectsDataset(120, 42)
     const result = generateInsights({

@@ -1,4 +1,4 @@
-# Trinqle: Design System (v2.1.0)
+# Trinqle: Design System (v2.2.0)
 
 Mood: calm, tactile, uncluttered, local-first. Icons come strictly from the active semantic **Icon Registry** (`lucide-react`); zero emojis appear anywhere in UI or copy.
 
@@ -15,8 +15,8 @@ Each theme defines both app tokens (`color` including `muted`, `onAccent`, `onIn
 
 ## 2. Navigation & Core Layout
 Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
-- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown banner (opens Chapter Overview + Storybook Builder) -> Tonight Bento Form status card (`Continue X of Y` draft progress + compact Yesterday fill/edit row) -> Daily greeting -> **QOTD Card** (compact prompt launcher -> dialog popup with **Done** state) -> Collapsible Pinned Charts & Time-Use **Home Carousel** -> Animated **Piqsie Stage** with per-character SVG pattern wallpaper -> Collapsible **Monthly Calendar Card** (`MonthCalendarCard`, read-only sheet on future dates) -> Overdue >14d Backup Warning Banner (`HomeBackupBar`, when due).
-- **Archive (`ArchiveScreen`):** Instant fuzzy/exact search bar across entries, highlights, QOTD, reflections, and tags + horizontal **Storybooks**, **Great Days**, and **Tough Days** carousels (each with expandable "See all" modal sheets).
+- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown banner (opens Chapter Overview + Storybook Builder) -> Tonight Bento Form status card (`Continue X of Y` draft progress + compact Yesterday fill/edit row) -> **QOTD Card** (compact prompt launcher -> dialog popup with **Done** state) -> Collapsible Pinned Charts & Time-Use **Home Carousel** -> Collapsible **Monthly Calendar Card** (`MonthCalendarCard`, with layer-aware day previews & read-only sheet on future dates) -> Overdue >14d Backup Warning Banner (`HomeBackupBar`, when due). Floating draggable **Companion Quick Capture** button with periodic greeting speech bubbles, double-tap animations, and `Voice`/`Camera`/`Text` quick menu (`CompanionCaptureButton` + `QuickCaptureSheet`).
+- **Archive (`ArchiveScreen`):** Instant fuzzy/exact search bar across entries, highlights, QOTD, reflections, and tags + horizontal **Storybooks**, **Great Days**, **Tough Days**, and newest-first **Photos** carousels (each with expandable "See all" sheets or full-screen `PhotoViewer`).
 - **Dashboard (`DashboardScreen`) & Explore (`ExploreScreen`):** Current-chapter KPI summary (`Questions` | `Libraries` toggle, Saved charts grid, interactive pointer-hover charts with tracking target bands/lines) plus floating **Explore** launcher (`Line` / `Scatter`, factor/outcome lag `0..3`, Pin to Home).
 - **Insights (`InsightsScreen`):** Searchable all-history feed filtered by `Numbers` / `Writing` / `Targets` and `Active` / `Rated` / `Discarded`, with interactive evidence snippets, 5-point agreement ratings, and `See as chart` previews.
 - **Cycle (`CycleScreen`):** Optional non-judgmental ring, irregular-safe banner, continuous `Day 1..N` Past Periods matrix (`Whole cycle` | `Period days` toggle), Period Conditional Trends, Patterns by Cycle Day, and `k-of-n` observations.

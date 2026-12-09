@@ -20,7 +20,7 @@ async function waitForLoaded(container: HTMLElement) {
   }
 }
 
-describe('Feature 2: ReadingView', () => {
+describe('ReadingView', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

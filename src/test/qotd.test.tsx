@@ -46,7 +46,7 @@ const TEST_FIXTURE_BANK: QotdPromptBank = {
   ],
 }
 
-describe('Feature 15: Question of the Day (QOTD)', () => {
+describe('Question of the Day (QOTD)', () => {
   beforeEach(async () => {
     await db.open()
     await db.qotdEntries.clear()

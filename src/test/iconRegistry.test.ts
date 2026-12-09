@@ -88,7 +88,7 @@ function isIconOnlyButtonBlock(buttonHtml: string): boolean {
   return true
 }
 
-describe('Feature 22: Icon Registry & Icon Guide completeness', () => {
+describe('Icon Registry & Icon Guide completeness', () => {
   it('defines non-empty label, meaning, where, details, and valid area for every registry icon', () => {
     const entries = getIconRegistryList()
     const validAreas = new Set(ICON_GUIDE_AREAS.map((a) => a.id))

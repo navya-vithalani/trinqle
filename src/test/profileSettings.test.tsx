@@ -19,7 +19,7 @@ async function flushUi(ms = 40) {
   })
 }
 
-describe('Features 5 & 6: Profile Appearance Modal, Settings Controls & Day Header Hierarchy', () => {
+describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

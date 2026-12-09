@@ -108,7 +108,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
           })}
         </div>
 
-        {/* Heatmap Tile Marker selector (Feature 11) */}
+        {/* Heatmap Tile Marker selector */}
         <div className="pt-2.5 border-t border-[var(--color-line)] space-y-2">
           <div>
             <span className="text-xs font-bold text-[var(--color-ink)] block">

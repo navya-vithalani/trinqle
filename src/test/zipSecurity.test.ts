@@ -86,7 +86,7 @@ function buildDeflatedZip(filename: string, rawBytes: Uint8Array): Uint8Array {
   return out
 }
 
-describe('ZIP & Import Security Boundaries (S6 & S7)', () => {
+describe('ZIP & Import Security Boundaries', () => {
   let testDb: TrinqleDB
 
   beforeEach(async () => {

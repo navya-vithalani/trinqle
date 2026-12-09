@@ -120,7 +120,7 @@ describe('Repositories & Closed Chapter Write Protection', () => {
       'Chapter is closed and write-protected'
     )
 
-    // F10: Direct Dexie writes bypassing repositories are also blocked by DB hooks
+    // Direct Dexie writes bypassing repositories are also blocked by DB hooks
     await expect(testDb.days.put(dayInClosedChapter)).rejects.toThrow(
       'Chapter is closed and write-protected'
     )

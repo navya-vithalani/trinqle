@@ -113,7 +113,7 @@ function buildFixtureDataset(includeTimeRange = true): ChartDatasetInput {
   }
 }
 
-describe('Feature 9: Unified Chart Compiler & SavedCharts Rules', () => {
+describe('Unified Chart Compiler & SavedCharts Rules', () => {
   let db: TrinqleDB
   let repo: SavedChartRepository
 

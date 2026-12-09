@@ -18,7 +18,7 @@ import {
   importFormPackInEditor,
 } from '../data/formPack/importer'
 
-describe('Feature 3: Form Editor Draft, Effective Dating & Import Engine', () => {
+describe('Form Editor Draft, Effective Dating & Import Engine', () => {
   let testDb: TrinqleDB
   let snapDb: SnapshotsDB
   let formRepo: FormRepository

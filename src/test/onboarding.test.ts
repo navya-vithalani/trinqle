@@ -8,7 +8,7 @@ import { logicalDate, msUntilNextLogicalDayBoundary } from '../core/logicalDay'
 import { formatHeaderLogicalDate, loadAppSettings, saveAppSetting } from '../core/settings'
 import type { FormPack, ScaleConfig } from '../data/types'
 
-describe('Feature 22: Header logical date, fresh-install reset & starter pack v2', () => {
+describe('Header logical date, fresh-install reset & starter pack v2', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

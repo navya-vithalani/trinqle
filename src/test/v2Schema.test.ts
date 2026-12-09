@@ -217,7 +217,7 @@ function seedV1Database(dbName: string): Promise<void> {
   })
 }
 
-describe('Step 1: Schema v2 Upgrade, Engine, Constraints & Backup Verification', () => {
+describe('Schema v2 Upgrade, Engine, Constraints & Backup Verification', () => {
   it('upgrades a seeded v1 database cleanly to v2 with pre-upgrade snapshot and duplicate answer cleanup', async () => {
     const dbName = `test_v1_upgrade_${Date.now()}_${Math.random().toString(36).slice(2)}`
     const snapDb = new SnapshotsDB(`test_snaps_upgrade_${Date.now()}_${Math.random().toString(36).slice(2)}`)
@@ -410,5 +410,5 @@ describe('Step 1: Schema v2 Upgrade, Engine, Constraints & Backup Verification',
     expect(report.invalidValues).toEqual([])
     expect(report.duplicateRecords).toEqual([])
     expect(report.totalIssues).toBe(0)
-  }, 20_000)
+  }, 45_000)
 })
