@@ -78,6 +78,11 @@ describe('TimeValue (v3 section 3.4)', () => {
     expect(loneEnd.pointClock).toBe('19:40')
     expect(loneEnd.durationMin).toBeUndefined()
     expect(loneEnd.start).toBeUndefined()
+
+    const sameStartEndPoint = deriveTimeValue({ start: '09:30', end: '09:30' })
+    expect(sameStartEndPoint.shape).toBe('point')
+    expect(sameStartEndPoint.pointClock).toBe('09:30')
+    expect(sameStartEndPoint.durationMin).toBe(0)
   })
 
   it('resolves conflicts by keeping the two most recently edited fields', () => {

@@ -184,6 +184,7 @@ export class StudioRepository {
     jarId: string
     title: string
     icon?: string
+    color?: Jar['color']
     order?: number
     repeats?: boolean
     gated?: boolean
@@ -207,6 +208,7 @@ export class StudioRepository {
       jarId: params.jarId,
       title: clampText(params.title.trim() || 'Untitled trinket', LIMITS.QUESTION_LABEL),
       icon: params.icon,
+      color: params.color,
       order: params.order ?? maxOrder + 1,
       repeats: params.repeats ?? false,
       gated: params.gated ?? false,
@@ -234,6 +236,7 @@ export class StudioRepository {
         | 'jarId'
         | 'title'
         | 'icon'
+        | 'color'
         | 'order'
         | 'repeats'
         | 'gated'

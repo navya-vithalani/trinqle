@@ -170,6 +170,7 @@ export async function exportStudioFile(
           key: trinketKeyById.get(tr.id)!,
           title: tr.title,
           ...(tr.icon ? { icon: tr.icon } : {}),
+          ...(tr.color ? { color: tr.color } : {}),
           repeats: tr.repeats,
           gated: tr.gated,
           ...(tr.pinToCapture ? { pinToCapture: true } : {}),

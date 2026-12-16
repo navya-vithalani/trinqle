@@ -2,33 +2,255 @@
   "format": "trinqle-studio",
   "formatVersion": 1,
   "meta": {
-    "name": "Starter Studio (Placeholder)",
-    "description": "Minimal placeholder Studio. See src/content/STUDIO_SCHEMA_GUIDE.md for the complete schema and replace this file with your Starter Studio.",
+    "name": "Everyday Starter Studio",
+    "description": "A balanced everyday journal covering daily pulse, moments, thoughts, social life, creative activities, routines, and evening reflection.",
     "author": "Trinqle"
   },
   "settings": {
     "dayStartsAt": "03:00",
-    "dayReview": { "from": "21:00", "to": "03:00", "alwaysOpen": false },
-    "capture": { "videoMaxSeconds": 30 }
+    "dayReview": {
+      "from": "21:00",
+      "to": "03:00",
+      "alwaysOpen": false
+    },
+    "capture": {
+      "videoMaxSeconds": 30
+    }
   },
   "aliases": {
     "mood": "check-in.mood.value",
-    "energy": "check-in.energy.value"
+    "energy": "check-in.energy.value",
+    "sleepMinutes": "sleep.sleep-duration.minutes",
+    "water": "hydration.water-glasses.value",
+    "exercise": "exercise.exercise-time.minutes",
+    "studyMinutes": "study-work.study-duration.minutes",
+    "bath": "self-care.bath-done.done",
+    "screenHours": "screen-time.screen-hours.value"
   },
   "libraries": [
     {
+      "key": "people",
+      "name": "People",
+      "color": "lavender",
+      "underline": "solid",
+      "autoTag": true,
+      "items": []
+    },
+    {
       "key": "places",
       "name": "Places",
-      "color": "mint",
+      "color": "teal",
       "underline": "dotted",
       "autoTag": true,
       "items": [
-        { "name": "Home", "aliases": [] },
-        { "name": "Cafe", "aliases": [] }
+        { "name": "Home" },
+        { "name": "Work" },
+        { "name": "Cafe" },
+        { "name": "Outdoors" }
+      ]
+    },
+    {
+      "key": "topics",
+      "name": "Topics & Craft",
+      "color": "amber",
+      "underline": "wavy",
+      "autoTag": true,
+      "items": [
+        { "name": "Coding" },
+        { "name": "Studying" },
+        { "name": "Writing" },
+        { "name": "Art" },
+        { "name": "Reading" },
+        { "name": "Music" },
+        { "name": "Idea" }
       ]
     }
   ],
   "jars": [
+    {
+      "key": "pulse",
+      "title": "Daily Pulse",
+      "icon": "HeartPulse",
+      "color": "rose",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "sleep",
+          "title": "Sleep",
+          "icon": "BedDouble",
+          "repeats": false,
+          "gated": false,
+          "label": { "mode": "none" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "qubits": [
+            {
+              "key": "sleep-duration",
+              "title": "Slept",
+              "kind": "time",
+              "level": "core",
+              "showInCalendar": true,
+              "config": {
+                "mode": "range",
+                "anchor": "endsOnDay",
+                "snapMinutes": 15,
+                "tracking": {
+                  "mode": "duration",
+                  "op": "gte",
+                  "minutes": 450
+                }
+              }
+            },
+            {
+              "key": "sleep-had-dreams",
+              "title": "Remembered a dream?",
+              "kind": "yesno",
+              "level": "extra",
+              "config": {}
+            },
+            {
+              "key": "sleep-dreams",
+              "title": "Dream Notes",
+              "kind": "text",
+              "level": "core",
+              "showWhen": {
+                "answer": {
+                  "qubitKey": "sleep-had-dreams",
+                  "op": "eq",
+                  "value": true
+                }
+              },
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "check-in",
+          "title": "Check-In",
+          "icon": "SunMoon",
+          "repeats": false,
+          "gated": false,
+          "pinToCapture": true,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "mood",
+              "title": "Mood",
+              "kind": "scale",
+              "level": "core",
+              "showInCalendar": true,
+              "showOnCycle": true,
+              "config": {
+                "display": "triangles"
+              }
+            },
+            {
+              "key": "energy",
+              "title": "Energy",
+              "kind": "scale",
+              "level": "core",
+              "showOnCycle": true,
+              "config": {
+                "display": "blocks"
+              }
+            },
+            {
+              "key": "stress",
+              "title": "Stress",
+              "kind": "scale",
+              "level": "extra",
+              "showOnCycle": true,
+              "config": {
+                "display": "slider",
+                "tracking": {
+                  "mode": "compare",
+                  "op": "lte",
+                  "value": 4
+                }
+              }
+            },
+            {
+              "key": "check-in-note",
+              "title": "Pulse Note",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": false,
+                "maxLength": 140,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "hydration",
+          "title": "Water",
+          "icon": "Droplets",
+          "repeats": false,
+          "gated": false,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "water-glasses",
+              "title": "Glasses",
+              "kind": "number",
+              "level": "core",
+              "config": {
+                "unit": "glasses",
+                "min": 0,
+                "max": 20,
+                "step": 1,
+                "aggregate": "sum",
+                "zeroOnSavedDay": true,
+                "tracking": {
+                  "mode": "compare",
+                  "op": "gte",
+                  "value": 8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "period-log",
+          "title": "Cycle Check",
+          "icon": "Moon",
+          "repeats": false,
+          "gated": true,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "showWhen": {
+            "cycleActive": true
+          },
+          "qubits": [
+            {
+              "key": "cycle-flow",
+              "title": "Flow",
+              "kind": "scale",
+              "level": "core",
+              "showOnCycle": true,
+              "config": {
+                "display": "slider"
+              }
+            },
+            {
+              "key": "cycle-symptoms",
+              "title": "Symptoms & Notes",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "key": "moments",
       "title": "Moments",
@@ -44,71 +266,816 @@
           "gated": false,
           "pinToCapture": true,
           "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "faces" },
-          "children": [],
+          "rating": { "mode": "scale", "display": "triangles" },
+          "children": ["meal", "hangout", "conversation"],
           "qubits": [
-            {
-              "key": "moment-where",
-              "title": "Where",
-              "kind": "library",
-              "level": "extra",
-              "inherit": true,
-              "config": { "libraryKey": "places", "multi": false, "creatable": true }
-            },
             {
               "key": "moment-when",
               "title": "When",
               "kind": "time",
-              "level": "extra",
+              "level": "core",
               "inherit": true,
-              "config": { "accepts": ["start", "end", "duration", "at"], "anchor": "startsOnDay", "snapMinutes": 5 }
+              "config": {
+                "mode": "point",
+                "snapMinutes": 5
+              }
             },
             {
-              "key": "moment-notes",
-              "title": "Notes",
+              "key": "moment-where",
+              "title": "Where",
+              "kind": "library",
+              "level": "core",
+              "inherit": true,
+              "config": {
+                "libraryKey": "places",
+                "multi": false,
+                "creatable": true
+              }
+            },
+            {
+              "key": "moment-who",
+              "title": "With",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "libraryKey": "people",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
+              "key": "moment-media",
+              "title": "Snap",
+              "kind": "media",
+              "level": "extra",
+              "config": {
+                "allows": "both",
+                "maxPhotos": 4,
+                "maxSeconds": 30
+              }
+            },
+            {
+              "key": "moment-story",
+              "title": "Details",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "meal",
+          "title": "Meal",
+          "icon": "Utensils",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "qubits": [
+            {
+              "key": "meal-when",
+              "title": "Time",
+              "kind": "time",
+              "level": "core",
+              "inherit": true,
+              "config": {
+                "mode": "point",
+                "snapMinutes": 15
+              }
+            },
+            {
+              "key": "meal-where",
+              "title": "Place",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "libraryKey": "places",
+                "multi": false,
+                "creatable": true
+              }
+            },
+            {
+              "key": "meal-photo",
+              "title": "Photo",
+              "kind": "media",
+              "level": "extra",
+              "config": {
+                "allows": "photo",
+                "maxPhotos": 2
+              }
+            }
+          ]
+        },
+        {
+          "key": "small-win",
+          "title": "Small Win",
+          "icon": "Star",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "win-why",
+              "title": "Why it mattered",
               "kind": "text",
               "level": "core",
-              "config": { "multiline": true, "tags": true }
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
             }
           ]
         }
       ]
     },
     {
-      "key": "daily",
-      "title": "Daily Check-in",
-      "icon": "Heart",
-      "color": "teal",
-      "defaultView": "form",
+      "key": "thoughts",
+      "title": "Thoughts",
+      "icon": "Brain",
+      "color": "lavender",
+      "defaultView": "icons",
       "trinkets": [
         {
-          "key": "check-in",
-          "title": "State",
-          "icon": "Smile",
+          "key": "thought",
+          "title": "Thought",
+          "icon": "Feather",
+          "repeats": true,
+          "gated": false,
+          "pinToCapture": true,
+          "label": {
+            "mode": "library",
+            "libraryKey": "topics"
+          },
+          "suggestOnTag": true,
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "thought-body",
+              "title": "Note",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            },
+            {
+              "key": "thought-actionable",
+              "title": "Actionable?",
+              "kind": "yesno",
+              "level": "extra",
+              "config": {}
+            },
+            {
+              "key": "thought-next-step",
+              "title": "Next Step",
+              "kind": "text",
+              "level": "core",
+              "showWhen": {
+                "answer": {
+                  "qubitKey": "thought-actionable",
+                  "op": "eq",
+                  "value": true
+                }
+              },
+              "config": {
+                "multiline": false
+              }
+            }
+          ]
+        },
+        {
+          "key": "voice-note",
+          "title": "Voice Memo",
+          "icon": "Headphones",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "voice-audio",
+              "title": "Recording",
+              "kind": "voice",
+              "level": "core",
+              "config": {
+                "maxSeconds": 300
+              }
+            },
+            {
+              "key": "voice-topics",
+              "title": "Topics",
+              "kind": "library",
+              "level": "extra",
+              "config": {
+                "libraryKey": "topics",
+                "multi": true,
+                "creatable": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "rabbit-hole",
+          "title": "Link & Rabbit Hole",
+          "icon": "Compass",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "qubits": [
+            {
+              "key": "rabbit-url",
+              "title": "Link",
+              "kind": "link",
+              "level": "core",
+              "config": {}
+            },
+            {
+              "key": "rabbit-takeaway",
+              "title": "Takeaway",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "social",
+      "title": "Social",
+      "icon": "Users",
+      "color": "sky",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "conversation",
+          "title": "Conversation",
+          "icon": "MessageCircle",
+          "repeats": true,
+          "gated": false,
+          "label": {
+            "mode": "library",
+            "libraryKey": "people"
+          },
+          "suggestOnTag": true,
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "convo-with",
+              "title": "Also there",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "libraryKey": "people",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
+              "key": "convo-topics",
+              "title": "Topics",
+              "kind": "library",
+              "level": "core",
+              "config": {
+                "libraryKey": "topics",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
+              "key": "convo-notes",
+              "title": "Highlights",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "hangout",
+          "title": "Hangout",
+          "icon": "Coffee",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "triangles" },
+          "children": ["conversation", "meal"],
+          "qubits": [
+            {
+              "key": "hangout-people",
+              "title": "Who",
+              "kind": "library",
+              "level": "core",
+              "inherit": true,
+              "config": {
+                "libraryKey": "people",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
+              "key": "hangout-place",
+              "title": "Where",
+              "kind": "library",
+              "level": "core",
+              "inherit": true,
+              "config": {
+                "libraryKey": "places",
+                "multi": false,
+                "creatable": true
+              }
+            },
+            {
+              "key": "hangout-time",
+              "title": "Duration",
+              "kind": "time",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "mode": "range",
+                "snapMinutes": 15
+              }
+            }
+          ]
+        },
+        {
+          "key": "reach-out",
+          "title": "Reached Out",
+          "icon": "Heart",
+          "repeats": true,
+          "gated": false,
+          "label": {
+            "mode": "library",
+            "libraryKey": "people"
+          },
+          "suggestOnTag": true,
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "reach-out-how",
+              "title": "Context",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": false,
+                "tags": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "activities",
+      "title": "Activities",
+      "icon": "Palette",
+      "color": "coral",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "study-work",
+          "title": "Study & Deep Work",
+          "icon": "GraduationCap",
+          "repeats": true,
+          "gated": false,
+          "label": {
+            "mode": "library",
+            "libraryKey": "topics"
+          },
+          "suggestOnTag": true,
+          "rating": { "mode": "scale", "display": "blocks" },
+          "qubits": [
+            {
+              "key": "study-duration",
+              "title": "Duration",
+              "kind": "time",
+              "level": "core",
+              "showInCalendar": true,
+              "config": {
+                "mode": "range",
+                "snapMinutes": 5,
+                "tracking": {
+                  "mode": "duration",
+                  "op": "gte",
+                  "minutes": 60
+                }
+              }
+            },
+            {
+              "key": "study-notes",
+              "title": "What I covered",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "creative-session",
+          "title": "Creative & Projects",
+          "icon": "Code",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "qubits": [
+            {
+              "key": "creative-medium",
+              "title": "Craft",
+              "kind": "library",
+              "level": "core",
+              "config": {
+                "libraryKey": "topics",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
+              "key": "creative-time",
+              "title": "Time Spent",
+              "kind": "time",
+              "level": "core",
+              "config": {
+                "mode": "range",
+                "snapMinutes": 15
+              }
+            },
+            {
+              "key": "creative-snap",
+              "title": "Progress Snap",
+              "kind": "media",
+              "level": "extra",
+              "config": {
+                "allows": "photo",
+                "maxPhotos": 3
+              }
+            },
+            {
+              "key": "creative-notes",
+              "title": "Notes & Ideas",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "reading-media",
+          "title": "Reading & Watching",
+          "icon": "BookOpen",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "qubits": [
+            {
+              "key": "media-kind",
+              "title": "Category",
+              "kind": "library",
+              "level": "core",
+              "config": {
+                "libraryKey": "topics",
+                "multi": false,
+                "creatable": true
+              }
+            },
+            {
+              "key": "media-time",
+              "title": "Duration",
+              "kind": "time",
+              "level": "extra",
+              "config": {
+                "mode": "range",
+                "snapMinutes": 10
+              }
+            },
+            {
+              "key": "media-quote",
+              "title": "Favorite Line / Takeaway",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "hobby-activity",
+          "title": "Activity",
+          "icon": "Activity",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "triangles" },
+          "qubits": [
+            {
+              "key": "activity-time",
+              "title": "Duration",
+              "kind": "time",
+              "level": "core",
+              "inherit": true,
+              "config": {
+                "mode": "range",
+                "snapMinutes": 15
+              }
+            },
+            {
+              "key": "activity-where",
+              "title": "Where",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "libraryKey": "places",
+                "multi": false,
+                "creatable": true
+              }
+            },
+            {
+              "key": "activity-who",
+              "title": "With",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": {
+                "libraryKey": "people",
+                "multi": true,
+                "creatable": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "routine",
+      "title": "Routine & Habits",
+      "icon": "ListChecks",
+      "color": "sage",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "exercise",
+          "title": "Movement",
+          "icon": "Dumbbell",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "blocks" },
+          "qubits": [
+            {
+              "key": "exercise-time",
+              "title": "Duration",
+              "kind": "time",
+              "level": "core",
+              "showInCalendar": true,
+              "config": {
+                "mode": "range",
+                "snapMinutes": 5,
+                "tracking": {
+                  "mode": "duration",
+                  "op": "gte",
+                  "minutes": 30
+                }
+              }
+            },
+            {
+              "key": "exercise-notes",
+              "title": "Session Notes",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": false,
+                "tags": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "outdoors-walk",
+          "title": "Outdoors & Walk",
+          "icon": "Footprints",
+          "repeats": true,
+          "gated": false,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "walk-duration",
+              "title": "Duration",
+              "kind": "time",
+              "level": "core",
+              "config": {
+                "mode": "range",
+                "snapMinutes": 5,
+                "tracking": {
+                  "mode": "duration",
+                  "op": "gte",
+                  "minutes": 20
+                }
+              }
+            },
+            {
+              "key": "walk-where",
+              "title": "Where",
+              "kind": "library",
+              "level": "extra",
+              "config": {
+                "libraryKey": "places",
+                "multi": false,
+                "creatable": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "self-care",
+          "title": "Reset & Bath",
+          "icon": "Bath",
+          "repeats": false,
+          "gated": true,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "qubits": [
+            {
+              "key": "bath-done",
+              "title": "Freshened up",
+              "kind": "yesno",
+              "level": "core",
+              "config": {
+                "tracking": {
+                  "mode": "yesno",
+                  "want": "yes"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "weekend-reset",
+          "title": "Weekly Reset",
+          "icon": "Sprout",
+          "repeats": false,
+          "gated": true,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "showWhen": {
+            "weekdays": [0, 6]
+          },
+          "qubits": [
+            {
+              "key": "reset-tidy",
+              "title": "Tidy & Errands",
+              "kind": "yesno",
+              "level": "core",
+              "config": {
+                "tracking": {
+                  "mode": "yesno",
+                  "want": "yes"
+                }
+              }
+            },
+            {
+              "key": "reset-plan",
+              "title": "Week Ahead",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "reflection",
+      "title": "Reflection",
+      "icon": "Feather",
+      "color": "plum",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "evening-wrap",
+          "title": "Evening Wrap",
+          "icon": "PenLine",
+          "repeats": false,
+          "gated": false,
+          "label": { "mode": "none" },
+          "rating": { "mode": "scale", "display": "stars" },
+          "showWhen": {
+            "timeWindow": {
+              "from": "20:00",
+              "to": "03:00"
+            }
+          },
+          "qubits": [
+            {
+              "key": "wrap-grateful",
+              "title": "One good thing",
+              "kind": "text",
+              "level": "core",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            },
+            {
+              "key": "wrap-let-go",
+              "title": "Letting go of",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": false
+              }
+            }
+          ]
+        },
+        {
+          "key": "screen-time",
+          "title": "Screen Time",
+          "icon": "Smartphone",
           "repeats": false,
           "gated": false,
           "label": { "mode": "none" },
           "rating": { "mode": "none" },
-          "children": [],
           "qubits": [
             {
-              "key": "mood",
-              "title": "Mood",
-              "kind": "scale",
+              "key": "screen-hours",
+              "title": "Hours",
+              "kind": "number",
               "level": "core",
-              "config": { "display": "faces" }
-            },
+              "config": {
+                "unit": "hrs",
+                "min": 0,
+                "max": 24,
+                "step": 0.5,
+                "aggregate": "last",
+                "tracking": {
+                  "mode": "compare",
+                  "op": "lte",
+                  "value": 4
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "month-milestone",
+          "title": "Monthly Snapshot",
+          "icon": "CalendarCheck",
+          "repeats": false,
+          "gated": true,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "showWhen": {
+            "monthDays": [28, 29, 30, 31]
+          },
+          "qubits": [
             {
-              "key": "energy",
-              "title": "Energy",
-              "kind": "scale",
+              "key": "month-summary",
+              "title": "This month felt like...",
+              "kind": "text",
               "level": "core",
-              "config": { "display": "slider" }
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
             }
           ]
         }
       ]
     }
   ],
-  "presets": []
+  "presets": [
+    {
+      "id": "qotd",
+      "jarKey": "reflection",
+      "options": {}
+    }
+  ]
 }

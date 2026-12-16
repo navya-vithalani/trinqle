@@ -21,18 +21,21 @@ export interface EffectiveDatedRecord extends BaseRecord {
 
 export type UnderlineStyle = 'solid' | 'dotted' | 'dashed' | 'wavy' | 'double'
 export type JarDefaultView = 'icons' | 'form'
-export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'faces'
+export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'triangles'
 export type QubitLevel = 'core' | 'extra'
 
 export const FIXED_SCALE_DIVISIONS: Record<ScaleDisplayType, number> = {
   slider: 10,
   blocks: 10,
   stars: 5,
-  faces: 5,
+  triangles: 7,
 }
 
 export function getFixedScaleDivisions(display?: string): number {
-  if (display === 'stars' || display === 'faces' || display === 'blocks' || display === 'slider') {
+  if (display === 'triangles' || display === 'faces') {
+    return FIXED_SCALE_DIVISIONS.triangles
+  }
+  if (display === 'stars' || display === 'blocks' || display === 'slider') {
     return FIXED_SCALE_DIVISIONS[display]
   }
   return FIXED_SCALE_DIVISIONS.slider
@@ -76,8 +79,7 @@ export type QubitKind =
   | 'text'
   | 'time'
   | 'library'
-  | 'photo'
-  | 'video'
+  | 'media'
   | 'voice'
   | 'link'
 
@@ -109,8 +111,10 @@ export interface TextQubitConfig {
 }
 
 export type TimeAcceptField = 'start' | 'end' | 'duration' | 'at'
+export type TimeQubitMode = 'range' | 'point'
 
 export interface TimeQubitConfig {
+  mode?: TimeQubitMode // default 'range'; 'point' stores { start: t, end: t }
   snapMinutes?: number
   accepts?: TimeAcceptField[]
   anchor?: TimeAnchor
@@ -125,12 +129,12 @@ export interface LibraryQubitConfig {
   autofill?: string
 }
 
-export interface PhotoQubitConfig {
-  max?: number
-}
+export type MediaAllows = 'photo' | 'video' | 'both'
 
-export interface VideoQubitConfig {
-  maxSeconds?: number // default and hard limit 30
+export interface MediaQubitConfig {
+  allows: MediaAllows
+  maxPhotos?: number
+  maxSeconds?: number // default and hard limit 30 for video
 }
 
 export interface VoiceQubitConfig {
@@ -146,8 +150,7 @@ export type QubitConfig =
   | TextQubitConfig
   | TimeQubitConfig
   | LibraryQubitConfig
-  | PhotoQubitConfig
-  | VideoQubitConfig
+  | MediaQubitConfig
   | VoiceQubitConfig
   | Record<string, unknown>
 
@@ -175,6 +178,7 @@ export interface Trinket extends EffectiveDatedRecord {
   jarId: string
   title: string
   icon?: string
+  color?: ColorKey
   order: number
   repeats: boolean
   gated: boolean
@@ -536,6 +540,7 @@ export interface StudioImportTrinket {
   key: string
   title: string
   icon?: string
+  color?: ColorKey
   repeats: boolean
   gated?: boolean
   pinToCapture?: boolean

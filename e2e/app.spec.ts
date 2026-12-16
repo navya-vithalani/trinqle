@@ -65,50 +65,49 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.goto('/')
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
 
-    // Import Analytic Studio sample from empty Home starter
+    // Import Analytic Studio sample via Review summary modal
     await page.getByRole('button', { name: /Import Studio/i }).click()
     await expect(page.getByText(/Studio Import & Export/i)).toBeVisible()
     await page.getByRole('button', { name: /Analytic sample/i }).click()
     await expect(page.getByText(/Preview:/i)).toBeVisible()
-    await page.getByRole('button', { name: /Apply Add/i }).click()
+    await page.getByRole('button', { name: /Review & Add/i }).click()
+    await expect(page.getByText(/Import Analytic Studio/i)).toBeVisible()
+    await page.getByRole('button', { name: /^Save changes$/i }).click()
 
-    // Create an extra custom Jar -> Trinket -> Qubit
-    await page.getByRole('button', { name: /Add jar/i }).click()
+    // Create an extra custom Jar -> Trinket -> Qubit via Bento Studio + Bottom Sheet
+    await page.getByRole('button', { name: /^Jar$/i }).click()
     await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
     await page.getByRole('button', { name: /^Create jar$/i }).click()
 
-    await page.getByRole('button', { name: /Add trinket/i }).click()
-    await page.getByPlaceholder(/e\.g\. Workout, Sleep, Reading/i).fill('Sprint')
-    await page.getByRole('button', { name: /^Create trinket$/i }).click()
+    await page.getByRole('button', { name: /Form/i }).first().click()
+    await page.getByRole('button', { name: /Add first trinket/i }).click()
+    await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
+    await expect(page.getByRole('region', { name: /Qubit/i })).toBeVisible()
 
-    await page.getByRole('button', { name: /Add qubit/i }).click()
-    await page.getByPlaceholder(/e\.g\. Duration, Mood, Notes/i).fill('Duration')
-    await page.locator('select').first().selectOption('time')
-    await page.getByRole('button', { name: /^Create qubit$/i }).click()
+    // Review & Save Studio batch draft
+    await page.getByRole('button', { name: /Save studio/i }).click()
+    await expect(page.getByText(/Save studio changes/i)).toBeVisible()
+    await page.getByRole('button', { name: /^Save changes$/i }).click()
 
     // Verify Libraries tab keeps Words protected
     await page.getByRole('button', { name: /^Libraries/i }).click()
     await expect(page.getByText(/Built-in Words vocabulary library/i)).toBeVisible()
 
-    // Return to Home Jar Grid
+    // Return to Home Jar App-Icon Grid
     await page.locator('button[data-icon-id="back_arrow"]').first().click()
     await expect(page.getByRole('button', { name: /Projects/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Home Jar Grid')
 
-    // Open Projects jar -> Icons view -> open Sprint EntryScreen -> fill Time Now & Save
+    // Open Projects Jar Pop-Up Modal -> Switch to Form view -> open New trinket EntryModal
     await page.getByRole('button', { name: /Projects/i }).click()
-    await page.getByRole('button', { name: /^Sprint$/i }).click()
-    await page.getByRole('button', { name: /^Now$/i }).first().click()
-    await page.getByRole('button', { name: /^Save entry$/i }).click()
-    await expect(page.getByText(/Entry saved\./i)).toBeVisible()
+    await expect(page.getByRole('dialog', { name: /Projects jar modal/i })).toBeVisible()
+    await page.getByRole('button', { name: /New trinket/i }).click()
+    await expect(page.getByRole('dialog', { name: /New trinket entry modal/i })).toBeVisible()
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText(/Entry saved/i)).toBeVisible()
 
-    // Return to Jar Screen -> toggle Form view -> edit & exit prompt -> Save jar
-    await page.locator('button[data-icon-id="back_arrow"]').first().click()
-    await page.locator('button[data-icon-id="jar_toggle_view"]').click()
-    await page.getByRole('button', { name: /^Add$/i }).first().click()
-    await page.locator('button[data-icon-id="back_arrow"]').first().click()
-    await expect(page.getByText(/Save your changes to Projects/i)).toBeVisible()
-    await page.getByRole('button', { name: /^Save jar$/i }).first().click()
+    // Close JarModal
+    await page.locator('button[data-icon-id="modal_close"]').first().click()
 
     // Verify Settings Day & time (dayStartsAt + Day Review 24/7)
     await page.getByRole('button', { name: 'Profile' }).click()

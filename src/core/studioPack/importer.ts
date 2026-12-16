@@ -18,6 +18,7 @@ import type {
 import { generateUUIDv7 } from '../ids'
 import { formatDate } from '../logicalDay'
 import { LIMITS, clampText } from '../limits'
+import { normalizeScaleDisplay } from '../triangles'
 import { validateStudioImportFile, type StudioValidationIssue } from './validator'
 
 export type StudioImportMode = 'add' | 'update'
@@ -54,11 +55,17 @@ function normalizeNumberAggregate(raw: unknown): NumberAggregate | undefined {
   return undefined
 }
 
+function normalizeQubitKind(rawKind: string): Qubit['kind'] {
+  if (rawKind === 'photo' || rawKind === 'video') return 'media'
+  return rawKind as Qubit['kind']
+}
+
 function mapQubitConfig(
-  kind: Qubit['kind'],
+  rawKind: string,
   rawConfig: Record<string, unknown> | undefined,
   libraryIdByKey: Map<string, string>
 ): QubitConfig {
+  const kind = normalizeQubitKind(rawKind)
   const cfg = { ...(rawConfig ?? {}) }
   if (kind === 'library') {
     const key = typeof cfg.libraryKey === 'string' ? cfg.libraryKey : ''
@@ -71,6 +78,12 @@ function mapQubitConfig(
       creatable: cfg.creatable !== false,
     }
   }
+  if (kind === 'scale') {
+    return {
+      ...cfg,
+      display: normalizeScaleDisplay(typeof cfg.display === 'string' ? cfg.display : undefined),
+    }
+  }
   if (kind === 'number') {
     const agg = normalizeNumberAggregate(cfg.aggregate)
     return {
@@ -78,10 +91,25 @@ function mapQubitConfig(
       ...(agg ? { aggregate: agg } : {}),
     }
   }
-  if (kind === 'video') {
+  if (kind === 'time') {
+    return {
+      ...cfg,
+      mode: cfg.mode === 'point' ? 'point' : 'range',
+    }
+  }
+  if (kind === 'media') {
+    const inferredAllows =
+      rawKind === 'photo'
+        ? 'photo'
+        : rawKind === 'video'
+          ? 'video'
+          : cfg.allows === 'photo' || cfg.allows === 'video' || cfg.allows === 'both'
+            ? cfg.allows
+            : 'both'
     const rawMax = typeof cfg.maxSeconds === 'number' ? cfg.maxSeconds : 30
     return {
       ...cfg,
+      allows: inferredAllows,
       maxSeconds: Math.min(30, Math.max(1, rawMax)),
     }
   }
@@ -257,7 +285,7 @@ export async function previewStudioImport(
           const mappedCfg = mapQubitConfig(q.kind, q.config, libIdByKey)
           const err = checkQubitUpdateCompatibility(
             qMatch,
-            q.kind,
+            normalizeQubitKind(q.kind),
             mappedCfg,
             `$.jars[${jIdx}].trinkets[${tIdx}].qubits[${qIdx}]`
           )
@@ -440,7 +468,7 @@ export async function importStudioFile(
 
           const resolvedRating: TrinketRatingConfig =
             trSpec.rating?.mode === 'scale' && trSpec.rating.display
-              ? { mode: 'scale', display: trSpec.rating.display }
+              ? { mode: 'scale', display: normalizeScaleDisplay(trSpec.rating.display) }
               : { mode: 'none' }
 
           const resolvedChildren = (trSpec.children ?? [])
@@ -453,6 +481,7 @@ export async function importStudioFile(
                 ...existingTr,
                 jarId,
                 title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
+                ...(trSpec.color ? { color: trSpec.color } : {}),
                 icon: trSpec.icon ?? existingTr.icon,
                 order: tIdx + 1,
                 repeats: trSpec.repeats,
@@ -474,6 +503,7 @@ export async function importStudioFile(
               jarId,
               title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
               icon: trSpec.icon,
+              ...(trSpec.color ? { color: trSpec.color } : {}),
               order: tIdx + 1,
               repeats: trSpec.repeats,
               gated: trSpec.gated ?? false,
@@ -495,12 +525,13 @@ export async function importStudioFile(
             const qSpec = trSpec.qubits[qIdx]
             const existingQ = existing.qubitByKey.get(qSpec.key)
             const qubitId = qubitIdByKey.get(qSpec.key)!
+            const normalizedKind = normalizeQubitKind(qSpec.kind)
             const mappedConfig = mapQubitConfig(qSpec.kind, qSpec.config, libIdByKey)
-            const defaultInherit = qSpec.kind === 'time' || qSpec.kind === 'library'
+            const defaultInherit = normalizedKind === 'time' || normalizedKind === 'library'
 
             if (existingQ) {
               if (mode === 'update') {
-                const compatErr = checkQubitUpdateCompatibility(existingQ, qSpec.kind, mappedConfig, qSpec.key)
+                const compatErr = checkQubitUpdateCompatibility(existingQ, normalizedKind, mappedConfig, qSpec.key)
                 if (compatErr) {
                   // Reject incompatible qubit update without breaking valid updates
                   continue
@@ -525,7 +556,7 @@ export async function importStudioFile(
               await db.qubits.put({
                 id: qubitId,
                 trinketId,
-                kind: qSpec.kind,
+                kind: normalizedKind,
                 title: clampText(qSpec.title.trim(), LIMITS.PART_LABEL),
                 order: qIdx + 1,
                 level: qSpec.level,

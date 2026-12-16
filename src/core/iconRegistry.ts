@@ -55,6 +55,11 @@ export type IconSymbolName =
   | 'LayoutGrid'
   | 'List'
   | 'Archive'
+  | 'GitBranch'
+  | 'Image'
+  | 'Camera'
+  | 'FileText'
+  | 'Type'
 
 export interface IconRegistryEntry {
   id: string
@@ -848,6 +853,69 @@ export const ICON_REGISTRY = {
     meaning: 'Opens the entered URL in the browser.',
     where: 'Link qubit widget',
     details: 'Links are never fetched or previewed automatically.',
+  },
+  entry_nest: {
+    id: 'entry_nest',
+    area: 'journaling',
+    iconName: 'GitBranch',
+    label: 'Add sub-entry',
+    meaning: 'Creates a nested child entry inside the current entry (up to 3 levels).',
+    where: 'Trinket entry footer',
+    details: 'Sub-entries save together when the parent entry is saved.',
+  },
+  entry_link: {
+    id: 'entry_link',
+    area: 'journaling',
+    iconName: 'Link2',
+    label: 'Link entry',
+    meaning: 'Links the current entry to another existing entry without nesting.',
+    where: 'Trinket entry footer',
+    details: 'Cross-links support search and organization without altering analytics.',
+  },
+  media_camera: {
+    id: 'media_camera',
+    area: 'journaling',
+    iconName: 'Camera',
+    label: 'Capture media',
+    meaning: 'Captures a photo or short clip live for a media qubit.',
+    where: 'Media qubit sheet',
+    details: 'Respects photo-only or video-only qubit restrictions.',
+  },
+  media_gallery: {
+    id: 'media_gallery',
+    area: 'journaling',
+    iconName: 'Image',
+    label: 'Pick from gallery',
+    meaning: 'Scrolls saved or device gallery media to attach to this entry.',
+    where: 'Media qubit sheet',
+    details: 'Respects photo-only or video-only qubit restrictions.',
+  },
+  capture_type: {
+    id: 'capture_type',
+    area: 'journaling',
+    iconName: 'Type',
+    label: 'Quick capture text',
+    meaning: 'Opens quick text note capture from the companion radial menu.',
+    where: 'Companion quick capture menu',
+    details: 'Part of the radial capture controls around the companion button.',
+  },
+  capture_voice: {
+    id: 'capture_voice',
+    area: 'journaling',
+    iconName: 'Mic',
+    label: 'Quick capture voice',
+    meaning: 'Opens quick voice capture from the companion radial menu.',
+    where: 'Companion quick capture menu',
+    details: 'Uses on-device speech when enabled in Settings.',
+  },
+  capture_media: {
+    id: 'capture_media',
+    area: 'journaling',
+    iconName: 'Camera',
+    label: 'Quick capture media',
+    meaning: 'Opens quick camera capture from the companion radial menu.',
+    where: 'Companion quick capture menu',
+    details: 'Supports photo snap and 30s video hold.',
   },
 } as const satisfies Record<string, IconRegistryEntry>
 

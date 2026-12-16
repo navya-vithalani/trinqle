@@ -12,8 +12,9 @@ import {
   Award,
 } from 'lucide-react'
 import { getFixedScaleDivisions, type ScaleQubitConfig } from '../../data/types'
-import { RATING_FACE_STICKERS } from '../../core/stickers'
+import { normalizeScaleDisplay } from '../../core/triangles'
 import { triggerHapticIfEnabled } from '../../core/settings'
+import { TrianglesScale } from './TrianglesScale'
 
 const SCALE_ICONS: Record<
   string,
@@ -32,25 +33,27 @@ const SCALE_ICONS: Record<
 }
 
 interface ScaleWidgetProps {
-  label: string
+  label?: string
   value: number | undefined
   config?: ScaleQubitConfig
-  onChange: (val: number) => void
+  onChange: (val: number | undefined) => void
   disabled?: boolean
   isCore?: boolean
   isPulsing?: boolean
+  compact?: boolean
 }
 
 export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
-  label,
+  label = 'Scale',
   value,
   config,
   onChange,
   disabled,
   isCore,
   isPulsing,
+  compact = false,
 }) => {
-  const display = config?.display ?? 'slider'
+  const display = normalizeScaleDisplay(config?.display)
   const divisions = getFixedScaleDivisions(display)
   const iconName = (config as { icon?: string } | undefined)?.icon || 'Sparkles'
   const IconComponent = SCALE_ICONS[iconName] || Sparkles
@@ -59,8 +62,8 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   const pct = Math.max(0, Math.min(100, (currentVal / 10) * 100))
   const dynamicIconSize = Math.round(14 + (pct / 100) * 12)
 
-  const emitValue = (nextVal: number, minIntervalMs = 0) => {
-    if (value === undefined || Math.abs(nextVal - value) > 0.001) {
+  const emitValue = (nextVal: number | undefined, minIntervalMs = 0) => {
+    if (value !== nextVal) {
       triggerHapticIfEnabled(12, 'tick', minIntervalMs)
     }
     onChange(nextVal)
@@ -70,56 +73,43 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
     isPulsing ? 'core-label-nudge' : ''
   }`
 
-  if (display === 'faces') {
-    const selectedIndex =
-      value !== undefined ? Math.round((value / 10) * 4) : -1
-
+  if (display === 'triangles') {
+    if (compact) {
+      return (
+        <TrianglesScale
+          label={label}
+          value={value}
+          disabled={disabled}
+          compact={true}
+          onChange={(v) => onChange(v)}
+        />
+      )
+    }
     return (
       <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
         </div>
-
-        <div className="grid grid-cols-5 gap-1 items-center pt-0.5">
-          {RATING_FACE_STICKERS.map((face, idx) => {
-            const levelNum = idx + 1
-            const storedScore = idx * 2.5
-            const isSelected = selectedIndex === idx
-            const hasSelection = selectedIndex >= 0
-            return (
-              <button
-                key={face.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => emitValue(storedScore)}
-                aria-label={`Rate ${levelNum} of 5 (${face.label})`}
-                className={`flex flex-col items-center justify-center p-1 rounded-[var(--radius-s)] transition-all focus:outline-none ${
-                  isSelected
-                    ? 'scale-115 opacity-100 bg-[var(--color-surface)] ring-2 ring-[var(--color-accent)] shadow-xs'
-                    : hasSelection
-                      ? 'opacity-45 hover:opacity-80 scale-95'
-                      : 'opacity-85 hover:opacity-100'
-                }`}
-              >
-                <img
-                  src={face.url}
-                  alt={face.label}
-                  className="w-7 h-7 object-contain"
-                />
-              </button>
-            )
-          })}
-        </div>
+        <TrianglesScale
+          label={label}
+          value={value}
+          disabled={disabled}
+          onChange={(v) => onChange(v)}
+        />
       </div>
     )
   }
 
   if (display === 'blocks') {
     return (
-      <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-        </div>
+      <div
+        className={`${compact ? 'p-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+      >
+        {!compact && (
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+          </div>
+        )}
 
         <div className="flex items-center gap-1 pt-0.5">
           {Array.from({ length: divisions }).map((_, idx) => {
@@ -131,9 +121,9 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => emitValue(storedScore)}
+                onClick={() => emitValue(value !== undefined && Math.abs(value - storedScore) < 0.02 ? undefined : storedScore)}
                 aria-label={`Rate ${levelNum} of ${divisions}`}
-                className={`flex-1 h-6 rounded-[var(--radius-s)] border transition-all active:scale-95 ${
+                className={`flex-1 ${compact ? 'h-4' : 'h-6'} rounded-[var(--radius-s)] border transition-all active:scale-95 ${
                   isFilled
                     ? 'bg-[var(--color-accent)] border-[var(--color-accent)] shadow-xs'
                     : 'bg-[var(--color-surface)] border-[var(--color-line)]'
@@ -148,10 +138,14 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
 
   if (display === 'stars') {
     return (
-      <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 h-full flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-        </div>
+      <div
+        className={`${compact ? 'px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+      >
+        {!compact && (
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-0.5 pt-0.5">
           {Array.from({ length: divisions }).map((_, idx) => {
@@ -163,12 +157,12 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => emitValue(storedScore)}
+                onClick={() => emitValue(value !== undefined && Math.abs(value - storedScore) < 0.02 ? undefined : storedScore)}
                 className="p-0.5 transition-transform active:scale-125 focus:outline-none"
                 aria-label={`Rate ${levelNum} of ${divisions}`}
               >
                 <Star
-                  size={divisions > 6 ? 18 : 22}
+                  size={compact ? 17 : 22}
                   className={
                     isFilled
                       ? 'fill-[var(--color-star)] text-[var(--color-star)] drop-shadow-xs'
@@ -186,19 +180,23 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   const sliderStep = divisions <= 5 ? 2.5 : 0.5
 
   return (
-    <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-start gap-1.5 min-w-0">
-          <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
-          <IconComponent
-            size={dynamicIconSize}
-            className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
-          />
+    <div
+      className={`${compact ? 'px-2.5 py-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+    >
+      {!compact && (
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-start gap-1.5 min-w-0">
+            <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
+            <IconComponent
+              size={dynamicIconSize}
+              className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
+            />
+          </div>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
+            {value !== undefined ? value.toFixed(1) : '—'}
+          </span>
         </div>
-        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
-          {value !== undefined ? value.toFixed(1) : '—'}
-        </span>
-      </div>
+      )}
 
       <div className="flex items-center space-x-2">
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">0</span>

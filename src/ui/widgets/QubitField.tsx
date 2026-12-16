@@ -1,10 +1,12 @@
 import React from 'react'
-import { Camera, Mic, Video } from 'lucide-react'
+import { Mic } from 'lucide-react'
 import type {
   AnswerValue,
   Item,
   LibraryQubitConfig,
   LinkAnswerValue,
+  MediaAnswerValue,
+  MediaQubitConfig,
   NumberQubitConfig,
   Qubit,
   ScaleQubitConfig,
@@ -19,8 +21,9 @@ import { ScaleWidget } from './ScaleWidget'
 import { NumberWidget } from './NumberWidget'
 import { TextWidget } from './TextWidget'
 import { LibraryWidget } from './LibraryWidget'
-import { TimeWidget } from './TimeWidget'
+import { TimeRangeWidget } from './TimeRangeWidget'
 import { LinkWidget } from './LinkWidget'
+import { MediaWidget } from './MediaWidget'
 
 interface QubitFieldProps {
   qubit: Qubit
@@ -28,7 +31,9 @@ interface QubitFieldProps {
   inheritedValue?: AnswerValue
   inheritedFromLabel?: string
   itemsById?: Map<string, Item>
+  date?: string
   disabled?: boolean
+  compact?: boolean
   onChange: (val: AnswerValue | undefined) => void
 }
 
@@ -51,13 +56,12 @@ function formatInheritedPreview(
   }
   if (qubit.kind === 'time') {
     const derived = deriveTimeValue(val as TimeValue)
-    if (derived.shape === 'point' && derived.at) {
-      return formatTimeByPreference(derived.at, timeFormat)
+    if (derived.shape === 'point' && derived.pointClock) {
+      return formatTimeByPreference(derived.pointClock, timeFormat)
     }
     const parts: string[] = []
     if (derived.start) parts.push(formatTimeByPreference(derived.start, timeFormat))
     if (derived.end) parts.push(formatTimeByPreference(derived.end, timeFormat))
-    if (derived.durationMin !== undefined) parts.push(`${derived.durationMin}m`)
     return parts.join(' - ') || undefined
   }
   if (qubit.kind === 'link') {
@@ -73,7 +77,9 @@ export const QubitField: React.FC<QubitFieldProps> = ({
   inheritedValue,
   inheritedFromLabel,
   itemsById,
+  date,
   disabled,
+  compact,
   onChange,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
@@ -100,6 +106,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
         return (
           <ScaleWidget
             label={qubit.title}
+            compact={compact}
             value={typeof value === 'number' ? value : undefined}
             config={qubit.config as ScaleQubitConfig}
             isCore={isCore}
@@ -137,10 +144,11 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'time':
         return (
-          <TimeWidget
+          <TimeRangeWidget
             label={qubit.title}
             value={(value as TimeValue | undefined) ?? undefined}
             config={qubit.config as TimeQubitConfig}
+            date={date}
             isCore={isCore}
             disabled={disabled}
             dimmedPlaceholder={inheritedPreview}
@@ -160,6 +168,30 @@ export const QubitField: React.FC<QubitFieldProps> = ({
           />
         )
 
+      case 'media':
+        return (
+          <MediaWidget
+            label={qubit.title}
+            value={(value as MediaAnswerValue | undefined) ?? undefined}
+            config={qubit.config as MediaQubitConfig}
+            isCore={isCore}
+            disabled={disabled}
+          />
+        )
+
+      case 'voice':
+        return (
+          <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
+              <Mic size={15} className="text-[var(--color-accent)] shrink-0" />
+              <span className={isCore ? 'core-label-glow' : 'font-semibold'}>{qubit.title}</span>
+            </div>
+            <span className="text-[10px] text-[var(--color-ink-soft)] text-right">
+              Placeholder until phase 2
+            </span>
+          </div>
+        )
+
       case 'link':
         return (
           <LinkWidget
@@ -170,56 +202,17 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             onChange={(v) => onChange(v)}
           />
         )
-
-      case 'photo':
-        return (
-          <div className="p-3 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
-              <Camera size={15} className="text-[var(--color-accent)]" />
-              <span className="font-semibold">{qubit.title}</span>
-            </div>
-            <span className="text-[11px] text-[var(--color-ink-soft)]">
-              Placeholder until phase 2
-            </span>
-          </div>
-        )
-
-      case 'video':
-        return (
-          <div className="p-3 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
-              <Video size={15} className="text-[var(--color-accent)]" />
-              <span className="font-semibold">{qubit.title}</span>
-            </div>
-            <span className="text-[11px] text-[var(--color-ink-soft)]">
-              Placeholder until phase 2
-            </span>
-          </div>
-        )
-
-      case 'voice':
-        return (
-          <div className="p-3 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
-              <Mic size={15} className="text-[var(--color-accent)]" />
-              <span className="font-semibold">{qubit.title}</span>
-            </div>
-            <span className="text-[11px] text-[var(--color-ink-soft)]">
-              Placeholder until phase 2
-            </span>
-          </div>
-        )
     }
   }
 
   return (
-    <div className="space-y-1">
+    <div className="h-full flex flex-col gap-1 min-w-0">
       {showInherited && inheritedPreview && qubit.kind !== 'time' && (
-        <p className="text-[11px] italic text-[var(--color-ink-soft)] px-1">
-          Inherited{inheritedFromLabel ? ` from ${inheritedFromLabel}` : ''}: {inheritedPreview}
+        <p className="text-[10px] italic text-[var(--color-ink-soft)] px-1 truncate">
+          From {inheritedFromLabel}: {inheritedPreview}
         </p>
       )}
-      {renderControl()}
+      <div className="flex-1 min-h-0">{renderControl()}</div>
     </div>
   )
 }

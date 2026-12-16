@@ -471,7 +471,7 @@ export const App: React.FC = () => {
                 </div>
               }
             >
-              <main className="flex-1 p-4 overflow-y-auto">
+              <main className="flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] overflow-y-auto">
                 <StudioScreen
                   initialOpenImport={studioOverlay.openImport}
                   initialSample={studioOverlay.sample}
@@ -538,7 +538,7 @@ export const App: React.FC = () => {
               </span>
             </header>
 
-            <main className="flex-1 p-4 overflow-y-auto">
+            <main className="flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] overflow-y-auto">
               <ErrorBoundary key={activeTab} compact fallbackLabel="Unable to load this screen">
                 <Suspense
                   fallback={

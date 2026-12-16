@@ -6,6 +6,7 @@ import {
   StudioRepository,
 } from '../../data/repositories'
 import type { Cycle, Entry, Jar, Trinket } from '../../data/types'
+import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { describeShowWhenRule, isJarActiveNow, type ShowWhenContext } from '../../core/showWhen'
@@ -13,9 +14,7 @@ import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import type { AppSettings } from '../../core/settings'
 import { CharacterStage } from '../components/CharacterStage'
-import { JarScreen } from './JarScreen'
-import { EntriesScreen } from './EntriesScreen'
-import { EntryScreen, type OpenEntryRequest } from './EntryScreen'
+import { JarModal } from './JarModal'
 
 interface HomeScreenProps {
   appSettings: AppSettings
@@ -24,19 +23,13 @@ interface HomeScreenProps {
   onOpenCyclePage?: () => void
 }
 
-type HomeRoute =
-  | { kind: 'grid' }
-  | { kind: 'jar'; jarId: string }
-  | { kind: 'entries'; jarId: string; trinketId: string }
-  | { kind: 'entry'; jarId: string; req: OpenEntryRequest }
-
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   appSettings,
   onOpenStudio,
   onOpenCyclePopup,
   onOpenCyclePage,
 }) => {
-  const [route, setRoute] = useState<HomeRoute>({ kind: 'grid' })
+  const [openJarId, setOpenJarId] = useState<string | null>(null)
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
@@ -117,63 +110,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return counts
   }, [trinkets, entriesOnDate])
 
-  // Sphere for soft pastel/clay themes, tactile box for crisp/editorial themes
-  const softJarThemes = new Set(['cutesy-light', 'cutesy-dark', 'clay-light', 'clay-dark', 'paper-journal'])
-  const jarShapeClass = softJarThemes.has(appSettings.themeId) ? 'rounded-full' : 'rounded-2xl'
-
-  if (route.kind === 'jar') {
-    return (
-      <JarScreen
-        jarId={route.jarId}
-        date={todayDate}
-        showWhenCtx={showWhenCtx}
-        onBack={() => {
-          setRoute({ kind: 'grid' })
-          void loadHome()
-        }}
-        onSelectJar={(nextJarId) => setRoute({ kind: 'jar', jarId: nextJarId })}
-        onOpenEntries={(trinketId) =>
-          setRoute({ kind: 'entries', jarId: route.jarId, trinketId })
-        }
-        onOpenEntry={(req) =>
-          setRoute({ kind: 'entry', jarId: route.jarId, req })
-        }
-      />
-    )
-  }
-
-  if (route.kind === 'entries') {
-    return (
-      <EntriesScreen
-        date={todayDate}
-        trinketId={route.trinketId}
-        dayBoundaryMinutes={dayBoundaryMinutes}
-        onBack={() => setRoute({ kind: 'jar', jarId: route.jarId })}
-        onOpenEntry={(req) =>
-          setRoute({ kind: 'entry', jarId: route.jarId, req })
-        }
-      />
-    )
-  }
-
-  if (route.kind === 'entry') {
-    return (
-      <EntryScreen
-        date={route.req.date}
-        trinketId={route.req.trinketId}
-        entryId={route.req.entryId}
-        parentEntryId={route.req.parentEntryId}
-        showWhenCtx={showWhenCtx}
-        onBack={() => setRoute({ kind: 'jar', jarId: route.jarId })}
-        onOpenEntry={(nextReq) =>
-          setRoute({ kind: 'entry', jarId: route.jarId, req: nextReq })
-        }
-      />
-    )
-  }
+  const jarShapeClass = getAppIconShapeClass(appSettings.themeId)
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-5 pb-6">
       {/* Companion Greeting Card */}
       <section className="space-y-2">
         <CharacterStage
@@ -206,7 +146,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenCyclePage}
-                className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold"
+                className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[11px] font-bold"
               >
                 Open Cycle
               </button>
@@ -215,7 +155,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
       )}
 
-      {/* Jar Grid or Empty-Studio Starter */}
+      {/* Jar App-Icon Grid or Empty-Studio Starter */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
@@ -251,7 +191,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenStudio()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 <Plus size={14} />
                 <span>Create in Studio</span>
@@ -267,7 +207,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
             {jars.map((jar) => {
               const Icon = resolveStudioIconComponent(jar.icon)
               const swatch = getColorSwatch(jar.color)
@@ -279,27 +219,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   type="button"
                   onClick={() => {
                     if (activeNow) {
-                      setRoute({ kind: 'jar', jarId: jar.id })
+                      setOpenJarId(jar.id)
                     } else {
                       setInactiveJarPrompt(jar)
                     }
                   }}
-                  className={`relative flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] text-center transition-all hover:border-[var(--color-accent)] ${
-                    activeNow ? '' : 'opacity-50 grayscale-[40%]'
+                  className={`group flex flex-col items-center gap-1.5 text-center transition-all active:scale-95 ${
+                    activeNow ? '' : 'opacity-45 grayscale-[40%]'
                   }`}
                 >
-                  {count > 0 && (
-                    <span className="absolute top-2 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[10px] font-bold flex items-center justify-center">
-                      {count}
+                  <div className="relative">
+                    <span
+                      className={`w-14 h-14 ${jarShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm transition-transform group-hover:scale-105`}
+                      style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
+                    >
+                      <Icon size={24} className="text-[var(--color-ink)]" />
                     </span>
-                  )}
-                  <span
-                    className={`w-12 h-12 ${jarShapeClass} flex items-center justify-center border border-[var(--color-line)] shadow-xs`}
-                    style={{ backgroundColor: swatch?.hex }}
-                  >
-                    <Icon size={20} className="text-[var(--color-ink)]" />
-                  </span>
-                  <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2">
+                    {count > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
+                        {count}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
                     {jar.title}
                   </span>
                 </button>
@@ -347,9 +289,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={() => {
                   const id = inactiveJarPrompt.id
                   setInactiveJarPrompt(null)
-                  setRoute({ kind: 'jar', jarId: id })
+                  setOpenJarId(id)
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 Open anyway
               </button>
@@ -380,6 +322,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Near-Full-Screen Swipeable Jar Pop-Up */}
+      <JarModal
+        isOpen={Boolean(openJarId)}
+        jarId={openJarId}
+        date={todayDate}
+        dayBoundaryMinutes={dayBoundaryMinutes}
+        showWhenCtx={showWhenCtx}
+        onClose={() => {
+          setOpenJarId(null)
+          void loadHome()
+        }}
+        onSelectJar={(nextJarId) => setOpenJarId(nextJarId)}
+        onChanged={() => void loadHome()}
+      />
     </div>
   )
 }

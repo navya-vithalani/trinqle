@@ -59,7 +59,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
           "gated": false,
           "pinToCapture": true,
           "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "faces" },
+          "rating": { "mode": "scale", "display": "triangles" },
           "children": ["meal"],
           "suggestOnTag": true,
           "showWhen": {},
@@ -133,7 +133,7 @@ Lucide icon names (unknown names fall back to `Circle`):
   - Note: `"auto"` is reserved for built-in presets (like `qotd`) and is forbidden in Studio JSON files.
 - `rating`:
   - `{ "mode": "none" }`
-  - `{ "mode": "scale", "display": "stars" | "slider" | "blocks" | "faces" }`
+  - `{ "mode": "scale", "display": "stars" | "slider" | "blocks" | "triangles" }`
 - `children`: array of `trinket.key` values suggested first in "Add inside" (a trinket may never list itself).
 - `suggestOnTag` (boolean, default `true`): only relevant when `label.mode === "library"`; enables tag-to-entry shortcuts (e.g. "Add Meal: Puff").
 
@@ -150,24 +150,22 @@ Allowed `kind` values and `config` shapes:
 
 1. `yesno`
    - `config`: `{ "tracking"?: { "mode": "yesno", "want": "yes" | "no" } }`
-2. `scale` (stored 0..10 internally; divisions are fixed by display: `stars`=5, `faces`=5, `slider`=10, `blocks`=10)
-   - `config`: `{ "display": "stars" | "slider" | "blocks" | "faces", "tracking"?: { "mode": "compare", "op": "gte" | "lte" | "eq", "value": number } }`
+2. `scale` (stored 0..10 internally; divisions are fixed by display: `stars`=5, `triangles`=7, `slider`=10, `blocks`=10)
+   - `config`: `{ "display": "stars" | "slider" | "blocks" | "triangles", "tracking"?: { "mode": "compare", "op": "gte" | "lte" | "eq", "value": number } }`
 3. `number`
    - `config`: `{ "unit"?: string, "min"?: number, "max"?: number, "step"?: number, "aggregate"?: "sum" | "avg" | "last", "zeroOnSavedDay"?: boolean, "tracking"?: { "mode": "compare", "op": "gte" | "lte" | "eq", "value": number } }`
 4. `text` (plain text only, no Markdown)
    - `config`: `{ "multiline": boolean, "maxLength"?: number, "tags"?: boolean }`
 5. `time`
-   - `config`: `{ "snapMinutes"?: number, "accepts"?: Array<"start" | "end" | "duration" | "at">, "anchor"?: "startsOnDay" | "endsOnDay", "tracking"?: { "mode": "duration", "op": "gte" | "lte" | "eq", "minutes": number } | { "mode": "window", "start": "HH:mm", "end": "HH:mm", "toleranceMin": number } }`
-   - Use `"anchor": "endsOnDay"` for overnight sleep logged on the morning you wake up.
+   - `config`: `{ "mode"?: "range" | "point", "snapMinutes"?: number, "anchor"?: "startsOnDay" | "endsOnDay", "tracking"?: { "mode": "duration", "op": "gte" | "lte" | "eq", "minutes": number } | { "mode": "window", "start": "HH:mm", "end": "HH:mm", "toleranceMin": number } }`
+   - Use `"mode": "point"` to store a single timestamp as `{ start: t, end: t }` in `TimeValue`, and `"anchor": "endsOnDay"` for overnight sleep logged on the morning you wake up.
 6. `library`
    - `config`: `{ "libraryKey": string, "multi": boolean, "creatable": boolean }`
-7. `photo`
-   - `config`: `{ "max"?: number }`
-8. `video`
-   - `config`: `{ "maxSeconds"?: number }` (max allowed: `30`)
-9. `voice`
+7. `media`
+   - `config`: `{ "allows": "photo" | "video" | "both", "maxPhotos"?: number, "maxSeconds"?: number }` (video max allowed: `30`)
+8. `voice`
    - `config`: `{ "maxSeconds"?: number }` (default `300`)
-10. `link`
+9. `link`
     - `config`: `{}`
 
 ---

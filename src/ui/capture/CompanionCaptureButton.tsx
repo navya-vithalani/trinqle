@@ -219,8 +219,18 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
 
   // Hide automatically if any modal overlay (aria-modal="true") is open anywhere in the app
   useEffect(() => {
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
-    const check = () => setModalOpenInDom(hasAnyOpenModalDialog())
+    if (
+      typeof window === 'undefined' ||
+      typeof document === 'undefined' ||
+      typeof MutationObserver === 'undefined'
+    ) {
+      return
+    }
+    let active = true
+    const check = () => {
+      if (!active || typeof window === 'undefined' || typeof document === 'undefined') return
+      setModalOpenInDom(hasAnyOpenModalDialog())
+    }
     check()
     const observer = new MutationObserver(check)
     observer.observe(document.body, {
@@ -229,7 +239,10 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       attributes: true,
       attributeFilter: ['aria-modal', 'role'],
     })
-    return () => observer.disconnect()
+    return () => {
+      active = false
+      observer.disconnect()
+    }
   }, [])
 
   const motion = deriveCompanionMotionPhase({

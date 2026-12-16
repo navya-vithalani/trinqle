@@ -50,6 +50,14 @@ export class EntryRepository {
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   }
 
+  async getRecentEntries(limit = 60): Promise<Entry[]> {
+    const list = await this.db.entries.orderBy('date').reverse().limit(limit * 2).toArray()
+    return list
+      .filter((e) => !e.deletedAt)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+      .slice(0, limit)
+  }
+
   async getChildren(parentEntryId: string): Promise<Entry[]> {
     const list = await this.db.entries.where('parentEntryId').equals(parentEntryId).toArray()
     return list

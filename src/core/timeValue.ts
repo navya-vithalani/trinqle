@@ -179,6 +179,20 @@ export function deriveTimeValue(val: TimeValue | null | undefined): DerivedTimeV
     }
   }
 
+  // Point stored as start === end (no separate schema needed)
+  if (startMin !== null && endMin !== null && startMin === endMin) {
+    const pointStr = formatMinutesToHHMM(startMin)
+    return {
+      shape: 'point',
+      start: pointStr,
+      end: pointStr,
+      durationMin: 0,
+      pointClock: pointStr,
+      crossesMidnight: false,
+      derivedFields: [],
+    }
+  }
+
   // Range when at least 2 of start, end, durationMin are present
   if (startMin !== null && endMin !== null) {
     const crossesMidnight = endMin < startMin

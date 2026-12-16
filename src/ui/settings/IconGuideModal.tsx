@@ -49,6 +49,11 @@ import {
   LayoutGrid,
   List,
   Archive,
+  GitBranch,
+  Image,
+  Camera,
+  FileText,
+  Type,
 } from 'lucide-react'
 import {
   ICON_GUIDE_AREAS,
@@ -113,6 +118,11 @@ const SYMBOL_MAP: Record<IconSymbolName, React.ComponentType<{ size?: number; cl
   LayoutGrid,
   List,
   Archive,
+  GitBranch,
+  Image,
+  Camera,
+  FileText,
+  Type,
 }
 
 export const IconGuideModal: React.FC<IconGuideModalProps> = ({

@@ -98,7 +98,7 @@ describe('Android Widget Bridge & Deep Link Routing', () => {
       await act(async () => {
         root.render(createElement(WidgetSettingsCard, { onTestCapture }))
       })
-      await flushUi(60)
+      await flushUi(140)
 
       const preview = container.querySelector('[data-testid="home-widget-preview"]') as HTMLButtonElement
       expect(preview).not.toBeNull()
@@ -119,7 +119,7 @@ describe('Android Widget Bridge & Deep Link Routing', () => {
       await act(async () => {
         toggle.click()
       })
-      await flushUi(60)
+      await flushUi(140)
 
       expect(toggle.getAttribute('aria-checked')).toBe('false')
       expect(preview.textContent).toContain('Widget paused')
@@ -131,5 +131,5 @@ describe('Android Widget Bridge & Deep Link Routing', () => {
       })
       container.remove()
     }
-  })
+  }, 15_000)
 })

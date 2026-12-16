@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Camera, Copy, FileText, Mic, Square, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Copy, Mic, Square, Trash2, Type, X } from 'lucide-react'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
   startDeviceSpeechListening,
@@ -142,10 +142,134 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     setFlow({ kind: 'text_note' })
   }
 
+  const anchorPos = (() => {
+    if (typeof window === 'undefined') return { x: 195, y: 740, width: 390, height: 844 }
+    const w = window.innerWidth || 390
+    const h = window.innerHeight || 844
+    const rect = returnFocusToRef?.current?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: w, height: h }
+    }
+    return { x: Math.round(w * 0.5), y: Math.max(180, h - 120), width: w, height: h }
+  })()
+
+  const fanRight = anchorPos.x < anchorPos.width / 2
+  const fanDown = anchorPos.y < 150
+  const radialSphereOffsets = [
+    {
+      id: 'type',
+      label: 'Type',
+      iconId: 'capture_type',
+      dx: fanRight ? 74 : -74,
+      dy: fanDown ? 26 : -26,
+      icon: Type,
+      onClick: handleTextAction,
+      ref: firstMenuItemRef,
+    },
+    {
+      id: 'voice',
+      label: 'Voice',
+      iconId: 'capture_voice',
+      dx: 0,
+      dy: fanDown ? 86 : -86,
+      icon: Mic,
+      onClick: () => void handleVoiceAction(),
+      ref: undefined,
+    },
+    {
+      id: 'media',
+      label: 'Media',
+      iconId: 'capture_media',
+      dx: fanRight ? 54 : -54,
+      dy: fanDown ? 68 : -68,
+      icon: Camera,
+      onClick: handleCameraAction,
+      ref: undefined,
+    },
+  ]
+
+  if (flow.kind === 'menu' && !cameraOpen) {
+    return (
+      <>
+        <div
+          className="fixed inset-0 z-[80] bg-[var(--color-ink)]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick capture menu"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleDiscard()
+              onClose()
+            }
+          }}
+        >
+          <div role="menu" aria-label="Quick capture actions">
+            {radialSphereOffsets.map((opt) => {
+              const Icon = opt.icon
+              const clampedX = Math.max(
+                44,
+                Math.min(anchorPos.width - 44, Math.round(anchorPos.x + opt.dx))
+              )
+              const clampedY = Math.max(
+                44,
+                Math.min(anchorPos.height - 96, Math.round(anchorPos.y + opt.dy))
+              )
+              return (
+                <button
+                  key={opt.id}
+                  ref={opt.ref}
+                  type="button"
+                  role="menuitem"
+                  data-icon-id={opt.iconId}
+                  onClick={opt.onClick}
+                  style={{
+                    left: `${clampedX}px`,
+                    top: `${clampedY}px`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                  className="fixed w-16 h-16 rounded-full border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)] shadow-2xl flex flex-col items-center justify-center gap-0.5 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                >
+                  <Icon size={18} className="text-[var(--color-accent)]" />
+                  <span className="text-[11px] font-bold leading-none">{opt.label}</span>
+                </button>
+              )
+            })}
+
+            <button
+              type="button"
+              data-icon-id="modal_close"
+              aria-label={getIconAriaLabel('modal_close', { subject: 'Quick capture' })}
+              onClick={() => {
+                handleDiscard()
+                onClose()
+              }}
+              style={{
+                left: `${Math.max(36, Math.min(anchorPos.width - 36, Math.round(anchorPos.x)))}px`,
+                top: `${Math.max(36, Math.min(anchorPos.height - 80, Math.round(anchorPos.y)))}px`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="fixed w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <CameraCaptureModal
+          isOpen={cameraOpen}
+          onClose={() => setCameraOpen(false)}
+          onDiscardCapture={() => {
+            setFlow({ kind: 'menu' })
+          }}
+        />
+      </>
+    )
+  }
+
   return (
     <>
       <div
-        className="fixed inset-0 z-[80] flex items-end justify-center p-4 pb-20 bg-black/45 backdrop-blur-xs"
+        className="fixed inset-0 z-[80] flex items-end justify-center p-4 pb-20 bg-[var(--color-ink)]/45 backdrop-blur-xs"
         role="dialog"
         aria-modal="true"
         aria-label="Quick capture menu"
@@ -176,39 +300,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               <X size={15} />
             </button>
           </div>
-
-          {flow.kind === 'menu' && (
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                ref={firstMenuItemRef}
-                type="button"
-                role="menuitem"
-                onClick={() => void handleVoiceAction()}
-                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
-              >
-                <Mic size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Voice</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleCameraAction}
-                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
-              >
-                <Camera size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Camera</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleTextAction}
-                className="min-h-[48px] px-2.5 py-2.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
-              >
-                <FileText size={15} className="text-[var(--color-accent)] shrink-0" />
-                <span>Text</span>
-              </button>
-            </div>
-          )}
 
           {flow.kind === 'text_note' && (
             <div className="space-y-2.5">

@@ -11,7 +11,11 @@ import {
 } from '../../core/studioPack/importer'
 import { downloadOrShareFile } from '../../core/export'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
+import { loadAppSettings } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { StudioChangeSummaryModal } from './StudioChangeSummaryModal'
+import type { StudioDiffResult } from './studioDraftEngine'
 
 interface StudioImportExportModalProps {
   isOpen: boolean
@@ -32,6 +36,8 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
   const [mode, setMode] = useState<StudioImportMode>('add')
   const [preview, setPreview] = useState<StudioImportPreview | null>(null)
   const [busy, setBusy] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [importDiff, setImportDiff] = useState<StudioDiffResult | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   useBackLayer(isOpen, onClose, { scrollLock: true })
@@ -86,6 +92,30 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
     }
   }
 
+  const handleOpenImportSummary = async () => {
+    if (!rawPack || !preview?.valid) return
+    const settings = await loadAppSettings()
+    const effectiveDate = logicalDateFromBoundary(new Date(), settings.dayStartsAt)
+    const lines: string[] = []
+    if (preview.counts.jarsAdded > 0) lines.push(`Add ${preview.counts.jarsAdded} jar(s)`)
+    if (preview.counts.jarsUpdated > 0) lines.push(`Update ${preview.counts.jarsUpdated} jar(s)`)
+    if (preview.counts.trinketsAdded > 0) lines.push(`Add ${preview.counts.trinketsAdded} trinket(s)`)
+    if (preview.counts.trinketsUpdated > 0) lines.push(`Update ${preview.counts.trinketsUpdated} trinket(s)`)
+    if (preview.counts.qubitsAdded > 0) lines.push(`Add ${preview.counts.qubitsAdded} qubit(s)`)
+    if (preview.counts.qubitsUpdated > 0) lines.push(`Update ${preview.counts.qubitsUpdated} qubit(s)`)
+    if (preview.counts.librariesAdded > 0) lines.push(`Add ${preview.counts.librariesAdded} library(s) (${preview.counts.itemsAdded} items)`)
+    if (preview.counts.librariesUpdated > 0) lines.push(`Update ${preview.counts.librariesUpdated} library(s)`)
+
+    setImportDiff({
+      effectiveDate,
+      hasChanges: lines.length > 0,
+      summaryLines: lines.length > 0 ? lines : [`No new changes in ${sourceLabel || 'Studio JSON'}`],
+      meaningChangeWarnings: preview.qubitErrors.map((e) => `${e.path}: ${e.message}`),
+      meaningConflicts: [],
+    })
+    setSummaryOpen(true)
+  }
+
   const handleApplyImport = async () => {
     if (!rawPack || !preview?.valid) return
     setBusy(true)
@@ -99,6 +129,7 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
       }
       const { counts } = result
       const msg = `Imported ${sourceLabel || 'Studio'}: +${counts.jarsAdded} jars, +${counts.trinketsAdded} trinkets, +${counts.qubitsAdded} qubits.`
+      setSummaryOpen(false)
       onImported(msg)
       onClose()
     } catch (err) {
@@ -309,10 +340,10 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
               <button
                 type="button"
                 disabled={!preview.valid || busy}
-                onClick={() => void handleApplyImport()}
-                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-45"
+                onClick={() => void handleOpenImportSummary()}
+                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
               >
-                {busy ? 'Importing...' : `Apply ${mode === 'add' ? 'Add' : 'Update'}`}
+                {busy ? 'Importing...' : `Review & ${mode === 'add' ? 'Add' : 'Update'}`}
               </button>
             </div>
           </div>
@@ -322,6 +353,15 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
           <p className="text-xs text-[var(--color-ink-soft)]">{statusMessage}</p>
         )}
       </div>
+
+      <StudioChangeSummaryModal
+        isOpen={summaryOpen}
+        title={`Import ${sourceLabel || 'Studio JSON'}`}
+        diff={importDiff}
+        isSaving={busy}
+        onConfirmSave={() => void handleApplyImport()}
+        onCancel={() => setSummaryOpen(false)}
+      />
     </div>
   )
 }

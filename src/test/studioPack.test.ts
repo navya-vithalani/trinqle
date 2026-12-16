@@ -62,7 +62,7 @@ const WORKED_EXAMPLE: StudioImportFile = {
           repeats: true,
           pinToCapture: true,
           label: { mode: 'text' },
-          rating: { mode: 'scale', display: 'faces' },
+          rating: { mode: 'scale', display: 'triangles' },
           children: ['meal', 'conversation'],
           qubits: [
             {
@@ -89,9 +89,9 @@ const WORKED_EXAMPLE: StudioImportFile = {
             {
               key: 'photos',
               title: 'Photos',
-              kind: 'photo',
+              kind: 'media',
               level: 'extra',
-              config: { max: 6 },
+              config: { allows: 'photo', max: 6 },
             },
           ],
         },
@@ -144,7 +144,7 @@ const WORKED_EXAMPLE: StudioImportFile = {
           icon: 'Heart',
           repeats: false,
           label: { mode: 'none' },
-          rating: { mode: 'scale', display: 'faces' },
+          rating: { mode: 'scale', display: 'triangles' },
           qubits: [
             {
               key: 'grateful-for',
@@ -211,7 +211,7 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     bad2.jars![0].trinkets[0].qubits.push({
       key: 'vid',
       title: 'Vid',
-      kind: 'video',
+      kind: 'video' as never,
       level: 'extra',
       config: { maxSeconds: 45 },
     })

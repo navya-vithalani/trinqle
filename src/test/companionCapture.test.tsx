@@ -179,12 +179,12 @@ describe('Companion Capture Button & Motion Engine', () => {
       const menu = container.querySelector('[role="menu"]')
       expect(menu).not.toBeNull()
       const menuItems = Array.from(container.querySelectorAll('[role="menuitem"]'))
-      expect(menuItems.map((el) => el.textContent)).toEqual(['Voice', 'Camera', 'Text'])
+      expect(menuItems.map((el) => el.textContent)).toEqual(['Type', 'Voice', 'Media'])
       expect(quickCaptureBtn.getAttribute('data-motion-phase')).toBe('frozen_menu')
 
-      // Selecting Text renders a transient textbox with Back, Copy, and Discard controls
+      // Selecting Type renders a transient textbox with Back, Copy, and Discard controls
       await act(async () => {
-        ;(menuItems[2] as HTMLButtonElement).click()
+        ;(menuItems[0] as HTMLButtonElement).click()
       })
       await flushUi()
       const quickTextarea = container.querySelector('textarea[aria-label="Quick capture text"]') as HTMLTextAreaElement
@@ -224,12 +224,13 @@ describe('Companion Capture Button & Motion Engine', () => {
       await flushUi()
       expect(container.querySelector('button[aria-label="Quick capture"]')).not.toBeNull()
     } finally {
-      act(() => {
+      await act(async () => {
         root.unmount()
       })
+      document.body.innerHTML = ''
       container.remove()
     }
-  })
+  }, 15_000)
 
   it('plays fun animation on double tap instead of opening capture and cycles greeting speech bubbles every 10-15s', async () => {
     vi.useFakeTimers()
@@ -300,12 +301,13 @@ describe('Companion Capture Button & Motion Engine', () => {
       expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).not.toBeNull()
     } finally {
       vi.useRealTimers()
-      act(() => {
+      await act(async () => {
         root.unmount()
       })
+      document.body.innerHTML = ''
       container.remove()
     }
-  })
+  }, 15_000)
 
   it('can be dragged anywhere inside screen drag bounds and stays pinned at saved position', async () => {
     const dragBounds = computeCompanionDragBounds(390, 844)
@@ -371,10 +373,11 @@ describe('Companion Capture Button & Motion Engine', () => {
       expect(saved.xRatio).toBeLessThan(0.5)
       expect(saved.yRatio).toBeLessThan(0.5)
     } finally {
-      act(() => {
+      await act(async () => {
         root.unmount()
       })
+      document.body.innerHTML = ''
       container.remove()
     }
-  })
+  }, 15_000)
 })

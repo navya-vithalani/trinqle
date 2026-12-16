@@ -31,33 +31,37 @@ const VALID_UNDERLINES: ReadonlySet<string> = new Set<UnderlineStyle>([
   'double',
 ])
 
-const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set<QubitKind>([
+const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set([
   'yesno',
   'scale',
   'number',
   'text',
   'time',
   'library',
+  'media',
   'photo',
   'video',
   'voice',
   'link',
 ])
 
-const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'faces'])
+const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'triangles', 'faces'])
 const VALID_DEFAULT_VIEWS: ReadonlySet<string> = new Set(['icons', 'form'])
 const VALID_AGGREGATES: ReadonlySet<string> = new Set(['sum', 'avg', 'mean', 'last'])
+const VALID_TIME_MODES: ReadonlySet<string> = new Set(['range', 'point'])
 const VALID_TIME_ACCEPTS: ReadonlySet<string> = new Set(['start', 'end', 'duration', 'at'])
 const VALID_TIME_ANCHORS: ReadonlySet<string> = new Set(['startsOnDay', 'endsOnDay'])
+const VALID_MEDIA_ALLOWS: ReadonlySet<string> = new Set(['photo', 'video', 'both'])
 const VALID_PRESETS: ReadonlySet<string> = new Set(['qotd'])
 
-const VALID_METRICS_BY_KIND: Record<QubitKind, ReadonlySet<string>> = {
+const VALID_METRICS_BY_KIND: Record<string, ReadonlySet<string>> = {
   yesno: new Set(['done']),
   scale: new Set(['value']),
   number: new Set(['value']),
   time: new Set(['minutes']),
   text: new Set(['written']),
   library: new Set(),
+  media: new Set(),
   photo: new Set(),
   video: new Set(),
   voice: new Set(),
@@ -387,7 +391,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             ) {
               errors.push({
                 path: `${tp}.rating.display`,
-                message: 'rating.display must be stars, slider, blocks, or faces',
+                message: 'rating.display must be stars, slider, blocks, or triangles',
               })
             }
           }
@@ -454,21 +458,32 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               )
 
               const cfg = isPlainObject(q.config) ? q.config : {}
-              if (q.kind === 'library') {
+              const qKindStr = String(q.kind ?? '')
+              if (qKindStr === 'library') {
                 if (typeof cfg.libraryKey !== 'string' || !libraryKeys.has(cfg.libraryKey)) {
                   errors.push({
                     path: `${qp}.config.libraryKey`,
                     message: `Unknown libraryKey "${String(cfg.libraryKey)}"`,
                   })
                 }
-              } else if (q.kind === 'scale') {
+              } else if (qKindStr === 'scale') {
                 if (typeof cfg.display !== 'string' || !VALID_SCALE_DISPLAYS.has(cfg.display)) {
                   errors.push({
                     path: `${qp}.config.display`,
-                    message: 'Scale display must be stars, slider, blocks, or faces',
+                    message: 'Scale display must be stars, slider, blocks, or triangles',
                   })
                 }
-              } else if (q.kind === 'video') {
+              } else if (qKindStr === 'media' || qKindStr === 'video') {
+                if (
+                  qKindStr === 'media' &&
+                  cfg.allows !== undefined &&
+                  (typeof cfg.allows !== 'string' || !VALID_MEDIA_ALLOWS.has(cfg.allows))
+                ) {
+                  errors.push({
+                    path: `${qp}.config.allows`,
+                    message: 'Media allows must be photo, video, or both',
+                  })
+                }
                 if (
                   cfg.maxSeconds !== undefined &&
                   (typeof cfg.maxSeconds !== 'number' || cfg.maxSeconds <= 0 || cfg.maxSeconds > 30)
@@ -489,6 +504,15 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                   })
                 }
               } else if (q.kind === 'time') {
+                if (
+                  cfg.mode !== undefined &&
+                  (typeof cfg.mode !== 'string' || !VALID_TIME_MODES.has(cfg.mode))
+                ) {
+                  errors.push({
+                    path: `${qp}.config.mode`,
+                    message: 'Time mode must be range or point',
+                  })
+                }
                 if (cfg.accepts !== undefined) {
                   if (
                     !Array.isArray(cfg.accepts) ||

@@ -20,6 +20,7 @@ import type {
 import { generateUUIDv7 } from '../../core/ids'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { QubitField } from '../widgets/QubitField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 
@@ -426,6 +427,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                   {trinket.rating.mode === 'scale' && (
                     <ScaleWidget
                       label="Rating"
+                      compact
                       value={card.rating}
                       config={{ display: trinket.rating.display }}
                       disabled={readOnly}
@@ -433,22 +435,27 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                     />
                   )}
 
-                  {(card.gatedOn !== false || !trinket.gated) &&
-                    visibleQubits.map((q) => (
-                      <QubitField
-                        key={q.id}
-                        qubit={q}
-                        value={card.answers[q.id]}
-                        itemsById={itemsById}
-                        disabled={readOnly}
-                        onChange={(val) => {
-                          const nextAnswers = { ...card.answers }
-                          if (val === undefined || val === null) delete nextAnswers[q.id]
-                          else nextAnswers[q.id] = val
-                          patchCard(card.localId, { answers: nextAnswers })
-                        }}
-                      />
-                    ))}
+                  {(card.gatedOn !== false || !trinket.gated) && (
+                    <div className="grid grid-cols-6 gap-2 items-stretch">
+                      {visibleQubits.map((q) => (
+                        <div key={q.id} className={`${getQubitBentoSpanClass(q.kind)} min-w-0`}>
+                          <QubitField
+                            qubit={q}
+                            compact
+                            value={card.answers[q.id]}
+                            itemsById={itemsById}
+                            disabled={readOnly}
+                            onChange={(val) => {
+                              const nextAnswers = { ...card.answers }
+                              if (val === undefined || val === null) delete nextAnswers[q.id]
+                              else nextAnswers[q.id] = val
+                              patchCard(card.localId, { answers: nextAnswers })
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </section>
