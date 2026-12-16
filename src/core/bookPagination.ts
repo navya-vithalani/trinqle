@@ -12,7 +12,7 @@ import type {
   Insight,
   QotdEntry,
   ReflectionBlock,
-} from '../data/types'
+} from '../legacy/types'
 import type { Theme } from '../themes/types'
 import { BOOK_PAGE_ORDER, DEFAULT_BOOK_PAGE_LIST, computeQotdSummary } from './bookPicks'
 

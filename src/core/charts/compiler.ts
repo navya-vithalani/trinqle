@@ -10,7 +10,7 @@ import type {
   Question,
   SavedChartSpec,
   Section,
-} from '../../data/types'
+} from '../../legacy/types'
 import { isActiveOnDate } from '../effectiveDating'
 import { dayRatingToEngineScore } from '../colors'
 import { addDays } from '../logicalDay'

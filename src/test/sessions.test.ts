@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { Answer, AnswerLink, Part, Question } from '../data/types'
+import type { Answer, AnswerLink, Part, Question } from '../legacy/types'
 import {
   buildTypicalClockBlocks,
   calculateStartRegularity,

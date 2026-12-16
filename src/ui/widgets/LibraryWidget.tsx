@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, X, ChevronDown, Check } from 'lucide-react'
-import type { LibraryConfig, Item } from '../../data/types'
+import type { LibraryQubitConfig, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
 
 interface LibraryWidgetProps {
   label: string
   value: string | string[] | undefined
-  config?: LibraryConfig
+  config?: LibraryQubitConfig
   onChange: (val: string[]) => void
   disabled?: boolean
   isCore?: boolean

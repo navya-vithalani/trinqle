@@ -2,9 +2,6 @@ import type { TrinqleDB } from './db'
 import { db as defaultDb } from './db'
 import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
 import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
-import { createSafetySnapshot } from '../core/snapshots'
-import { disableDeviceReminders } from '../core/notifications/client'
-import { cancelAllManagedNativeNotifications } from '../core/native/notifications'
 
 function clearTrinqleLocalStorage(): void {
   try {
@@ -26,7 +23,7 @@ function clearTrinqleLocalStorage(): void {
       storage.removeItem(k)
     }
   } catch {
-    // Ignore storage access errors in restricted contexts
+    // Ignore storage access failures
   }
 }
 
@@ -38,17 +35,6 @@ export async function deleteAllData(
     throw new Error('Confirmation string must be "DELETE"')
   }
 
-  // Automatic safety snapshot before wiping main database (stored in separate IndexedDB)
-  const hasAnyData = (await db.chapters.count()) > 0 || (await db.days.count()) > 0
-  if (hasAnyData) {
-    await createSafetySnapshot('before_delete_all', 'Before Delete All Data', db)
-  }
-
-  if (db === defaultDb && typeof window !== 'undefined') {
-    await disableDeviceReminders().catch(() => {})
-    await cancelAllManagedNativeNotifications().catch(() => {})
-  }
-
   await db.deleteAllData()
   clearTrinqleLocalStorage()
 
@@ -56,19 +42,21 @@ export async function deleteAllData(
   await db.libraries.put({
     id: WORDS_LIBRARY_ID,
     name: WORDS_LIBRARY_NAME,
+    color: 'slate',
+    underline: 'solid',
+    autoTag: false,
     createdAt: now,
     updatedAt: now,
   })
 
-  // Re-seed essential default settings
   await db.settings.bulkPut([
     { key: SETTING_DB_KEYS.schemaVersion, value: DEFAULT_APP_SETTINGS.schemaVersion },
     { key: SETTING_DB_KEYS.timeFormat, value: DEFAULT_APP_SETTINGS.timeFormat },
-    { key: SETTING_DB_KEYS.weekStart, value: 1 }, // 1 = Monday
-    { key: SETTING_DB_KEYS.windowStartHour, value: DEFAULT_APP_SETTINGS.windowStartHour },
-    { key: SETTING_DB_KEYS.windowEndHour, value: DEFAULT_APP_SETTINGS.windowEndHour },
-    { key: SETTING_DB_KEYS.formWindowStart, value: DEFAULT_APP_SETTINGS.formWindowStart },
-    { key: SETTING_DB_KEYS.formWindowEnd, value: DEFAULT_APP_SETTINGS.formWindowEnd },
+    { key: SETTING_DB_KEYS.weekStart, value: DEFAULT_APP_SETTINGS.weekStart },
+    { key: SETTING_DB_KEYS.dayStartsAt, value: DEFAULT_APP_SETTINGS.dayStartsAt },
+    { key: SETTING_DB_KEYS.dayReviewStart, value: DEFAULT_APP_SETTINGS.dayReviewStart },
+    { key: SETTING_DB_KEYS.dayReviewEnd, value: DEFAULT_APP_SETTINGS.dayReviewEnd },
+    { key: SETTING_DB_KEYS.dayReviewAlwaysOpen, value: DEFAULT_APP_SETTINGS.dayReviewAlwaysOpen },
     { key: SETTING_DB_KEYS.themeId, value: DEFAULT_APP_SETTINGS.themeId },
     { key: SETTING_DB_KEYS.characterName, value: DEFAULT_APP_SETTINGS.characterName },
     { key: SETTING_DB_KEYS.characterId, value: DEFAULT_APP_SETTINGS.characterId },

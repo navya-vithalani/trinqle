@@ -7,6 +7,7 @@ import type {
   AnswerLink,
   Question,
   Part,
+  PartTracking,
   Library,
   Item,
   Section,
@@ -21,8 +22,8 @@ import type {
   FrozenDayLine,
   FormSnapshotData,
   SavedChartSpec,
-} from '../data/types'
-import { DEFAULT_CHAPTER_BOOK_PAGE_LIST, DEFAULT_CHAPTER_OVERVIEW_STATS } from '../data/types'
+} from '../legacy/types'
+import { DEFAULT_CHAPTER_BOOK_PAGE_LIST, DEFAULT_CHAPTER_OVERVIEW_STATS } from '../legacy/types'
 import {
   calculateDayRatingStats,
 } from './metrics'
@@ -331,7 +332,7 @@ export function buildFrozenChapter(options: FreezeChapterOptions): ChapterFrozen
         const out: NonNullable<ChapterFrozen['targetStats']> = []
         for (const part of parts) {
           if (part.deletedAt) continue
-          const tracking = (part.config as { tracking?: import('../data/types').PartTracking } | undefined)?.tracking
+          const tracking = (part.config as { tracking?: PartTracking } | undefined)?.tracking
           if (!tracking) continue
           const st = computePartTrackingStats({
             part,

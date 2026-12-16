@@ -9,18 +9,12 @@ import type {
   PartTracking,
   QotdEntry,
   Question,
-  ReflectionBlock,
   SavedChart,
   SavedChartSpec,
   ChapterPhoto,
   FrozenTargetStat,
-} from '../data/types'
-import { DEFAULT_CHAPTER_BOOK_PAGE_LIST } from '../data/types'
-import type { TrinqleDB } from '../data/db'
-import { db as defaultDb } from '../data/db'
-import { BookPickRepository } from '../data/repositories/V2Repositories'
-import { ChapterRepository } from '../data/repositories/ChapterRepository'
-import { generateUUIDv7 } from './ids'
+} from '../legacy/types'
+import { DEFAULT_CHAPTER_BOOK_PAGE_LIST } from '../legacy/types'
 import { deriveSessions } from './sessions'
 import { computePartTrackingStats, formatTrackingTargetLabel } from './tracking'
 import { seededRankHash } from './bookStats'
@@ -171,97 +165,6 @@ export function countBookPicksByType(picks: BookPick[]): Record<BookPickType, nu
     counts[p.type] = (counts[p.type] || 0) + 1
   }
   return counts
-}
-
-export async function isBookPickSelected(params: {
-  chapterId: string
-  type: BookPickType
-  ref: string | SavedChartSpec
-  db?: TrinqleDB
-}): Promise<boolean> {
-  const repo = new BookPickRepository(params.db || defaultDb)
-  const picks = await repo.getByChapter(params.chapterId)
-  return picks.some(
-    (p) => !p.deletedAt && p.type === params.type && matchesBookPickRef(p.ref, params.ref)
-  )
-}
-
-export async function toggleBookPick(params: {
-  chapterId: string
-  type: BookPickType
-  ref: string | SavedChartSpec
-  db?: TrinqleDB
-}): Promise<{ added: boolean; pick?: BookPick; limitReached?: boolean }> {
-  const repo = new BookPickRepository(params.db || defaultDb)
-  const picks = await repo.getByChapter(params.chapterId)
-  const existing = picks.find(
-    (p) => !p.deletedAt && p.type === params.type && matchesBookPickRef(p.ref, params.ref)
-  )
-  if (existing) {
-    await repo.removePick(existing.id)
-    return { added: false }
-  }
-  const max = BOOK_PICK_MAX[params.type]
-  if (picks.filter((p) => !p.deletedAt && p.type === params.type).length >= max) {
-    return { added: false, limitReached: true }
-  }
-  const pick = await repo.addPick({
-    chapterId: params.chapterId,
-    type: params.type,
-    ref: params.ref,
-  })
-  return { added: true, pick }
-}
-
-/**
- * Adds a free-text answer snippet directly into the open chapter's reflection blocks
- * without truncation, carrying the source question label and date.
- */
-export async function addAnswerToReflections(params: {
-  chapterId: string
-  date: string
-  partId: string
-  questionLabel: string
-  answerText: string
-  db?: TrinqleDB
-}): Promise<{ added: boolean; block?: ReflectionBlock; limitReached?: boolean }> {
-  const trimmed = params.answerText.trim()
-  if (!trimmed) {
-    throw new Error('Cannot add an empty answer to reflections')
-  }
-  const chapterRepo = new ChapterRepository(params.db || defaultDb)
-  const existing = await chapterRepo.getReflections(params.chapterId)
-  const duplicate = existing.blocks.find(
-    (b) =>
-      b.kind === 'answer' &&
-      b.source?.date === params.date &&
-      b.source?.partId === params.partId &&
-      b.text === trimmed
-  )
-  if (duplicate) {
-    return { added: false, block: duplicate }
-  }
-  if (existing.blocks.length >= BOOK_PICK_MAX.reflection) {
-    return { added: false, limitReached: true }
-  }
-
-  const now = Date.now()
-  const block: ReflectionBlock = {
-    id: generateUUIDv7(now),
-    kind: 'answer',
-    title: `${params.questionLabel} (${params.date})`,
-    text: trimmed,
-    source: {
-      date: params.date,
-      partId: params.partId,
-      questionLabel: params.questionLabel,
-    },
-    order: existing.blocks.length,
-    createdAt: now,
-    updatedAt: now,
-  }
-  await chapterRepo.saveReflections(params.chapterId, [...existing.blocks, block])
-  return { added: true, block }
 }
 
 export interface AutofillSelection {

@@ -3,7 +3,6 @@ import { db as defaultDb } from '../data/db'
 import { CURRENT_SCHEMA_VERSION } from '../data/types'
 import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
-import { DEFAULT_WINDOW } from './logicalDay'
 import { triggerNativeOrWebHaptic, type HapticFeedbackKind } from './native/haptics'
 import type { VoiceMode } from './voice/types'
 import {
@@ -36,7 +35,6 @@ export interface ModuleToggles {
   trackingExtras: {
     streaks: boolean
     targets: boolean
-    addedLater: boolean
   }
 }
 
@@ -46,10 +44,11 @@ export interface AppSettings {
   themeId: string
   characterId: string
   characterName: string
-  formWindowStart: string // HH:mm
-  formWindowEnd: string // HH:mm
-  windowStartHour: number
-  windowEndHour: number
+  // Independent Day & Review settings (v3 section 14.4)
+  dayStartsAt: string // HH:mm (default '03:00')
+  dayReviewStart: string // HH:mm (default '21:00')
+  dayReviewEnd: string // HH:mm (default '03:00')
+  dayReviewAlwaysOpen: boolean
   weekStart: 'Monday' | 'Sunday'
   timeFormat: '12h' | '24h'
   dateFormat: DateFormatPreset
@@ -63,13 +62,12 @@ export interface AppSettings {
   notifications: NotificationPrefs
   heatmapMarker: HeatmapMarkerMode
   calendarLayer: CalendarLayerMode
-  ceremonyTime: string // HH:mm e.g. "09:00"
+  ceremonyTime: string // HH:mm e.g. '09:00'
   ceremonyReminder: boolean
   backupSchedule: BackupSchedulePreset
   lastBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
-  // Voice dictation, companion capture & greeting settings (v2.2)
   voiceMode: VoiceMode
   companionMode: CompanionMode
   companionPosition: CompanionPosition | null
@@ -94,10 +92,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   themeId: DEFAULT_THEME_ID,
   characterId: 'white-cat',
   characterName: 'Piqsie',
-  formWindowStart: '21:00',
-  formWindowEnd: '03:00',
-  windowStartHour: DEFAULT_WINDOW.startHour,
-  windowEndHour: DEFAULT_WINDOW.endHour,
+  dayStartsAt: '03:00',
+  dayReviewStart: '21:00',
+  dayReviewEnd: '03:00',
+  dayReviewAlwaysOpen: false,
   weekStart: 'Monday',
   timeFormat: '12h',
   dateFormat: 'dmy',
@@ -113,7 +111,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     trackingExtras: {
       streaks: false,
       targets: false,
-      addedLater: false,
     },
   },
   cyclePredictions: true,
@@ -148,19 +145,16 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   pinRecoverySalt: null,
 }
 
-/**
- * Canonical DB keys in `settings` store mapped to each `AppSettings` field.
- */
 export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   schemaVersion: 'schemaVersion',
   userName: 'user_name',
   themeId: 'themeId',
   characterId: 'characterId',
   characterName: 'characterName',
-  formWindowStart: 'form_window_start',
-  formWindowEnd: 'form_window_end',
-  windowStartHour: 'windowStartHour',
-  windowEndHour: 'windowEndHour',
+  dayStartsAt: 'day_starts_at',
+  dayReviewStart: 'day_review_start',
+  dayReviewEnd: 'day_review_end',
+  dayReviewAlwaysOpen: 'day_review_always_open',
   weekStart: 'week_start',
   timeFormat: 'time_format',
   dateFormat: 'dateFormat',
@@ -195,9 +189,6 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   pinRecoverySalt: 'pinRecoverySalt',
 }
 
-/**
- * Keys that stay strictly on-device and are excluded from full backups and exports.
- */
 export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'pinHash',
   'pinSalt',
@@ -381,93 +372,6 @@ export function formatTimeByPreference(t: string, timeFormat: '12h' | '24h' = '1
   return `${h12}:${mPadded} ${ampm}`
 }
 
-const LEGACY_THEME_STORAGE_KEY = 'trinqle_theme_id'
-const LEGACY_DARK_STORAGE_KEY = 'trinqle_dark_mode'
-const LEGACY_CHAR_STORAGE_KEY = 'trinqle_character_id'
-const LEGACY_CUSTOM_CHARS_KEY = 'trinqle_custom_characters'
-const LEGACY_FIRST_NIGHT_KEY = 'trinqle_first_night_prompt_shown'
-
-function readLocalStorageSafe(key: string): string | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage.getItem(key)
-    }
-    if (typeof globalThis.localStorage !== 'undefined') {
-      return globalThis.localStorage.getItem(key)
-    }
-  } catch {
-    // Ignore storage access failures
-  }
-  return null
-}
-
-function removeLocalStorageSafe(key: string): void {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(key)
-      return
-    }
-    if (typeof globalThis.localStorage !== 'undefined') {
-      globalThis.localStorage.removeItem(key)
-    }
-  } catch {
-    // Ignore storage access failures
-  }
-}
-
-/**
- * Migrates any legacy localStorage preferences (`trinqle_theme_id`, `trinqle_dark_mode`,
- * `trinqle_character_id`, `trinqle_first_night_prompt_shown`) into the IndexedDB `settings` table.
- */
-async function migrateLegacyPreferencesIfNeeded(
-  map: Map<string, unknown>,
-  db: TrinqleDB
-): Promise<void> {
-  const writes: Array<{ key: string; value: unknown }> = []
-
-  const existingTheme = typeof map.get('themeId') === 'string' ? (map.get('themeId') as string) : null
-  const legacyLsTheme = readLocalStorageSafe(LEGACY_THEME_STORAGE_KEY)
-  const legacyLsDark = readLocalStorageSafe(LEGACY_DARK_STORAGE_KEY) === 'true'
-
-  if (!existingTheme) {
-    const resolved = resolveThemeId(legacyLsTheme || DEFAULT_THEME_ID, legacyLsDark)
-    map.set('themeId', resolved)
-    writes.push({ key: 'themeId', value: resolved })
-  } else {
-    const resolvedExisting = resolveThemeId(existingTheme, legacyLsDark)
-    if (resolvedExisting !== existingTheme) {
-      map.set('themeId', resolvedExisting)
-      writes.push({ key: 'themeId', value: resolvedExisting })
-    }
-  }
-
-  if (legacyLsTheme !== null) removeLocalStorageSafe(LEGACY_THEME_STORAGE_KEY)
-  if (readLocalStorageSafe(LEGACY_DARK_STORAGE_KEY) !== null) removeLocalStorageSafe(LEGACY_DARK_STORAGE_KEY)
-
-  const existingChar = map.get('characterId')
-  const legacyLsChar = readLocalStorageSafe(LEGACY_CHAR_STORAGE_KEY)
-  if ((typeof existingChar !== 'string' || !existingChar) && legacyLsChar) {
-    map.set('characterId', legacyLsChar)
-    writes.push({ key: 'characterId', value: legacyLsChar })
-  }
-  if (legacyLsChar !== null) removeLocalStorageSafe(LEGACY_CHAR_STORAGE_KEY)
-  if (readLocalStorageSafe(LEGACY_CUSTOM_CHARS_KEY) !== null) {
-    removeLocalStorageSafe(LEGACY_CUSTOM_CHARS_KEY)
-  }
-
-  const existingFirstNight = map.get('firstNightPromptShown')
-  const legacyLsFirstNight = readLocalStorageSafe(LEGACY_FIRST_NIGHT_KEY)
-  if (existingFirstNight === undefined && legacyLsFirstNight === 'true') {
-    map.set('firstNightPromptShown', true)
-    writes.push({ key: 'firstNightPromptShown', value: true })
-  }
-  if (legacyLsFirstNight !== null) removeLocalStorageSafe(LEGACY_FIRST_NIGHT_KEY)
-
-  if (writes.length > 0) {
-    await db.settings.bulkPut(writes)
-  }
-}
-
 function asBoolean(val: unknown, fallback: boolean): boolean {
   return typeof val === 'boolean' ? val : fallback
 }
@@ -482,11 +386,15 @@ function asNullableNumber(val: unknown, fallback: number | null): number | null 
   return typeof val === 'number' && Number.isFinite(val) ? val : fallback
 }
 
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+function asHHMM(val: unknown, fallback: string): string {
+  return typeof val === 'string' && HHMM_RE.test(val) ? val : fallback
+}
+
 export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSettings> {
   const rows = await db.settings.toArray()
   const map = new Map<string, unknown>(rows.map((r) => [r.key, r.value]))
-
-  await migrateLegacyPreferencesIfNeeded(map, db)
 
   const schemaVersion =
     typeof map.get('schemaVersion') === 'number'
@@ -512,25 +420,13 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       ? (map.get('characterName') as string)
       : DEFAULT_APP_SETTINGS.characterName
 
-  const savedStart = map.get('form_window_start')
-  const savedEnd = map.get('form_window_end')
-  const legacyStartH =
-    typeof map.get('windowStartHour') === 'number'
-      ? (map.get('windowStartHour') as number)
-      : DEFAULT_APP_SETTINGS.windowStartHour
-  const legacyEndH =
-    typeof map.get('windowEndHour') === 'number'
-      ? (map.get('windowEndHour') as number)
-      : DEFAULT_APP_SETTINGS.windowEndHour
-
-  const formWindowStart =
-    typeof savedStart === 'string' && savedStart.includes(':')
-      ? savedStart
-      : `${String(legacyStartH).padStart(2, '0')}:00`
-  const formWindowEnd =
-    typeof savedEnd === 'string' && savedEnd.includes(':')
-      ? savedEnd
-      : `${String(legacyEndH).padStart(2, '0')}:00`
+  const dayStartsAt = asHHMM(map.get('day_starts_at'), DEFAULT_APP_SETTINGS.dayStartsAt)
+  const dayReviewStart = asHHMM(map.get('day_review_start'), DEFAULT_APP_SETTINGS.dayReviewStart)
+  const dayReviewEnd = asHHMM(map.get('day_review_end'), DEFAULT_APP_SETTINGS.dayReviewEnd)
+  const dayReviewAlwaysOpen = asBoolean(
+    map.get('day_review_always_open'),
+    DEFAULT_APP_SETTINGS.dayReviewAlwaysOpen
+  )
 
   const rawWeek = map.get('week_start') ?? map.get('weekStart')
   const weekStart: 'Monday' | 'Sunday' =
@@ -561,10 +457,6 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     trackingExtras: {
       streaks: asBoolean(rawExtras.streaks, DEFAULT_APP_SETTINGS.modules.trackingExtras.streaks),
       targets: asBoolean(rawExtras.targets, DEFAULT_APP_SETTINGS.modules.trackingExtras.targets),
-      addedLater: asBoolean(
-        rawExtras.addedLater,
-        DEFAULT_APP_SETTINGS.modules.trackingExtras.addedLater
-      ),
     },
   }
 
@@ -633,10 +525,10 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     themeId,
     characterId,
     characterName,
-    formWindowStart,
-    formWindowEnd,
-    windowStartHour: parseHourFromHHMM(formWindowStart, legacyStartH),
-    windowEndHour: parseHourFromHHMM(formWindowEnd, legacyEndH),
+    dayStartsAt,
+    dayReviewStart,
+    dayReviewEnd,
+    dayReviewAlwaysOpen,
     weekStart,
     timeFormat,
     dateFormat,
@@ -653,11 +545,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     notifications,
     heatmapMarker,
     calendarLayer,
-    ceremonyTime:
-      typeof map.get('ceremonyTime') === 'string' &&
-      /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(map.get('ceremonyTime')))
-        ? String(map.get('ceremonyTime'))
-        : DEFAULT_APP_SETTINGS.ceremonyTime,
+    ceremonyTime: asHHMM(map.get('ceremonyTime'), DEFAULT_APP_SETTINGS.ceremonyTime),
     ceremonyReminder: asBoolean(
       map.get('ceremonyReminder'),
       DEFAULT_APP_SETTINGS.ceremonyReminder
@@ -701,14 +589,7 @@ export async function saveAppSetting<K extends keyof AppSettings>(
   const normalizedValue =
     key === 'themeId' && typeof value === 'string' ? (resolveThemeId(value) as AppSettings[K]) : value
 
-  const writes: Array<{ key: string; value: unknown }> = [{ key: dbKey, value: normalizedValue }]
-  if (key === 'formWindowStart' && typeof normalizedValue === 'string') {
-    writes.push({ key: 'windowStartHour', value: parseHourFromHHMM(normalizedValue, 21) })
-  } else if (key === 'formWindowEnd' && typeof normalizedValue === 'string') {
-    writes.push({ key: 'windowEndHour', value: parseHourFromHHMM(normalizedValue, 3) })
-  }
-
-  await db.settings.bulkPut(writes)
+  await db.settings.put({ key: dbKey, value: normalizedValue })
   if (key === 'dateFormat') activeDateFormat = normalizedValue as DateFormatPreset
   if (key === 'timeFormat') activeTimeFormat = normalizedValue as AppSettings['timeFormat']
   if (key === 'haptics') activeHapticsEnabled = Boolean(normalizedValue)

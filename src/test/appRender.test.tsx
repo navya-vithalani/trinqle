@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect } from 'vitest'
 import { renderToString } from 'react-dom/server'
+import { DEFAULT_APP_SETTINGS } from '../core/settings'
 import { App } from '../ui/App'
 import { HomeScreen } from '../ui/screens/HomeScreen'
 import { DashboardScreen } from '../ui/screens/DashboardScreen'
@@ -14,7 +15,11 @@ describe('Full App Rendering Smoke Test', () => {
   })
 
   it('renders HomeScreen without throwing', () => {
-    expect(() => renderToString(<HomeScreen />)).not.toThrow()
+    expect(() =>
+      renderToString(
+        <HomeScreen appSettings={DEFAULT_APP_SETTINGS} onOpenStudio={() => {}} />
+      )
+    ).not.toThrow()
   })
 
   it('renders all screens without throwing', () => {

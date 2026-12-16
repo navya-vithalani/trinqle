@@ -7,7 +7,7 @@ import {
   calculateLibraryStats,
   buildDailyMetricsTable,
 } from '../core/metrics'
-import type { AnswerLink, Item, Day, Question, Part } from '../data/types'
+import type { AnswerLink, Item, Day, Question, Part } from '../legacy/types'
 
 describe('Metrics Engine: TimeRange & Hour Bins', () => {
   it('correctly splits an 11 PM to 1 AM session across midnight', () => {

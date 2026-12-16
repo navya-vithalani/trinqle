@@ -1,4 +1,4 @@
-import type { Answer, AnswerLink, Day, Part, PartTracking, Question } from '../../data/types'
+import type { Answer, AnswerLink, Day, Part, PartTracking, Question } from '../../legacy/types'
 import { deriveSessions, type SessionRecord } from '../sessions'
 import { evaluatePartHitOnDate, formatTrackingTargetLabel } from '../tracking'
 import { formatValue, formatWeekday } from './phrasing'

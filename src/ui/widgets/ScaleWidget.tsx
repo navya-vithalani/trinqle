@@ -11,7 +11,7 @@ import {
   Sun,
   Award,
 } from 'lucide-react'
-import { getFixedScaleDivisions, type ScaleConfig } from '../../data/types'
+import { getFixedScaleDivisions, type ScaleQubitConfig } from '../../data/types'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { triggerHapticIfEnabled } from '../../core/settings'
 
@@ -34,7 +34,7 @@ const SCALE_ICONS: Record<
 interface ScaleWidgetProps {
   label: string
   value: number | undefined
-  config?: ScaleConfig
+  config?: ScaleQubitConfig
   onChange: (val: number) => void
   disabled?: boolean
   isCore?: boolean
@@ -52,7 +52,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
 }) => {
   const display = config?.display ?? 'slider'
   const divisions = getFixedScaleDivisions(display)
-  const iconName = config?.icon || 'Sparkles'
+  const iconName = (config as { icon?: string } | undefined)?.icon || 'Sparkles'
   const IconComponent = SCALE_ICONS[iconName] || Sparkles
 
   const currentVal = value ?? 0

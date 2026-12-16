@@ -30,20 +30,15 @@
 
 All mutable entities carry UUIDv7 IDs, timestamps (`createdAt`, `updatedAt`), and soft-delete flags (`deletedAt?`).
 
-### Main Database: `trinqle_db` (v2)
+### Main Database: `trinqle-v3`
 
 | Store | Purpose |
 |---|---|
-| `sections`, `questions`, `parts` | Effective-dated (`validFrom`/`validTo`) form structure, conditional `showWhen` rules, `tracking` targets, `showOnCycle`, and `showInCalendar` |
-| `libraries`, `items` | Shared reusable tag lists plus reserved `Words` library (`lib_words`) |
-| `days`, `answers`, `answerLinks` | Nightly entries (1–5 `dayRating`, `highlights`, sticker/word/colour identifiers) and per-instance normalized answers (`&[date+partId+instance]`) |
-| `cycles` | Optional menstrual period spans (`startDate`, `endDate?`) across chapters |
-| `chapters` | 20–45 day chapter spans, `openingQuote`/`closingQuote`, `reflections`, `bookPageList`, `bookThemeId`, `bestWorstPicks`, `formSnapshotStart` |
-| `chapterPhotos`, `chapterFrozen` | Compressed cover/inner chapter photos with captions and versioned frozen Storybook snapshots (`schemaVersion: 3`) |
-| `bookPicks` | Per-chapter selected highlights, QOTDs, insights, charts, and photos |
-| `qotdEntries`, `savedCharts` | Daily QOTD prompts/answers (`&date`) and saved/pinned Dashboard or Explore chart specs |
-| `baselines`, `runs`, `insights` | Rolling per-weekday baselines, deterministic engine runs, and user-rated/discarded insights |
-| `stickers`, `settings` | Built-in/imported stickers and typed `AppSettings` (device-local PIN/push keys excluded from backups) |
+| `jars`, `trinkets`, `qubits` | Effective-dated (`validFrom`/`validTo`) Studio structure, conditional `showWhen` rules, `inherit` flags, `tracking`, `showOnCycle`, and `showInCalendar` |
+| `libraries`, `items` | Shared reusable tag lists (with aliases and item merge) plus reserved `Words` library (`lib_words`) |
+| `entries`, `entryLinks`, `answers`, `answerLinks`, `drafts` | Calm nested entries (depth <= 3), non-nesting cross-references (`entryLinks`), typed `AnswerValue`s, `lib_words`/tag links, and auto-saved jar Form drafts |
+| `cycles`, `chapters`, `days`, `stickers`, `settings` | Optional period spans, 20–45 day chapter records, day ratings/identifiers, stickers, and typed `AppSettings` (`dayStartsAt`, `dayReview*`) |
+| `captures`, `captureLinks`, `media`, `spans`, `chapterPhotos`, `chapterFrozen`, `bookPicks`, `savedCharts`, `baselines`, `runs`, `insights`, `searchIndex`, `facts` | Supporting capture, media, archive, insight, search, and storybook tables populated across phases |
 
 ### Safety Snapshot Database: `trinqle_snapshots_db`
 

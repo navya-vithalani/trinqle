@@ -5,6 +5,7 @@ import {
   formatTimeByPreference,
   type DateFormatPreset,
 } from '../../core/settings'
+import { isDayReviewEndValidForBoundary } from '../../core/logicalDay'
 import { useSetting } from '../hooks/useSetting'
 
 interface DayTimeSettingsCardProps {
@@ -22,8 +23,10 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
   onSettingsChanged,
   showToast,
 }) => {
-  const [formWindowStart, setFormWindowStart] = useSetting('formWindowStart')
-  const [formWindowEnd, setFormWindowEnd] = useSetting('formWindowEnd')
+  const [dayStartsAt, setDayStartsAt] = useSetting('dayStartsAt')
+  const [dayReviewStart, setDayReviewStart] = useSetting('dayReviewStart')
+  const [dayReviewEnd, setDayReviewEnd] = useSetting('dayReviewEnd')
+  const [dayReviewAlwaysOpen, setDayReviewAlwaysOpen] = useSetting('dayReviewAlwaysOpen')
   const [timeFormat, setTimeFormat] = useSetting('timeFormat')
   const [weekStart, setWeekStart] = useSetting('weekStart')
   const [dateFormat, setDateFormat] = useSetting('dateFormat')
@@ -35,50 +38,104 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
         <h2 className="text-sm font-bold text-[var(--color-ink)]">Day and time</h2>
       </div>
 
-      {/* Form window (end hour acts as day boundary) */}
-      <div className="space-y-1.5">
-        <div>
+      {/* Day starts at */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Nightly Form Window
+            Day starts at ({formatTimeByPreference(dayStartsAt, timeFormat)})
           </span>
           <span className="text-[10px] text-[var(--color-ink-soft)]">
-            Its closing hour doubles as your logical day boundary.
+            Logical day rolls over at this time (for night owls).
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <input
+          type="time"
+          aria-label="Day starts at"
+          value={dayStartsAt}
+          onChange={async (e) => {
+            const nextBoundary = e.target.value || '03:00'
+            if (!isDayReviewEndValidForBoundary(dayReviewStart, dayReviewEnd, nextBoundary)) {
+              showToast('Adjust Day Review end time first so it does not cross Day starts at.')
+              return
+            }
+            await setDayStartsAt(nextBoundary)
+            onSettingsChanged?.()
+            showToast('Day start time updated')
+          }}
+          className="w-28 shrink-0 p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
+        />
+      </div>
+
+      {/* Day Review window */}
+      <div className="space-y-1.5 pt-1 border-t border-[var(--color-line)]">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-              Opens at ({formatTimeByPreference(formWindowStart, timeFormat)})
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Day Review Window
             </span>
-            <input
-              type="time"
-              aria-label="Form opens at"
-              value={formWindowStart}
-              onChange={async (e) => {
-                await setFormWindowStart(e.target.value)
-                onSettingsChanged?.()
-                showToast('Form window updated')
-              }}
-              className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
-            />
-          </div>
-          <div>
-            <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-              Closes at ({formatTimeByPreference(formWindowEnd, timeFormat)})
+            <span className="text-[10px] text-[var(--color-ink-soft)]">
+              End time cannot cross Day starts at.
             </span>
-            <input
-              type="time"
-              aria-label="Form closes at"
-              value={formWindowEnd}
-              onChange={async (e) => {
-                await setFormWindowEnd(e.target.value)
-                onSettingsChanged?.()
-                showToast('Form window updated')
-              }}
-              className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
-            />
           </div>
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-ink)]">
+            <input
+              type="checkbox"
+              checked={dayReviewAlwaysOpen}
+              onChange={async (e) => {
+                await setDayReviewAlwaysOpen(e.target.checked)
+                onSettingsChanged?.()
+                showToast(e.target.checked ? 'Day Review always open' : 'Day Review uses window')
+              }}
+            />
+            <span>Open 24/7</span>
+          </label>
         </div>
+        {!dayReviewAlwaysOpen && (
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                Opens at ({formatTimeByPreference(dayReviewStart, timeFormat)})
+              </span>
+              <input
+                type="time"
+                aria-label="Day review opens at"
+                value={dayReviewStart}
+                onChange={async (e) => {
+                  const nextStart = e.target.value || '21:00'
+                  if (!isDayReviewEndValidForBoundary(nextStart, dayReviewEnd, dayStartsAt)) {
+                    showToast('Day Review end cannot cross Day starts at.')
+                    return
+                  }
+                  await setDayReviewStart(nextStart)
+                  onSettingsChanged?.()
+                  showToast('Day Review window updated')
+                }}
+                className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
+              />
+            </div>
+            <div>
+              <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                Closes at ({formatTimeByPreference(dayReviewEnd, timeFormat)})
+              </span>
+              <input
+                type="time"
+                aria-label="Day review closes at"
+                value={dayReviewEnd}
+                onChange={async (e) => {
+                  const nextEnd = e.target.value || '03:00'
+                  if (!isDayReviewEndValidForBoundary(dayReviewStart, nextEnd, dayStartsAt)) {
+                    showToast('Day Review end time cannot cross Day starts at.')
+                    return
+                  }
+                  await setDayReviewEnd(nextEnd)
+                  onSettingsChanged?.()
+                  showToast('Day Review window updated')
+                }}
+                className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 12h / 24h */}

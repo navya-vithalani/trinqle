@@ -6,39 +6,31 @@ import type {
   ChapterPhoto,
   Day,
   Item,
-  Library,
   NumberConfig,
   Part,
   QotdEntry,
   Question,
   Section,
   TimeRangeValue,
-} from '../data/types'
+} from '../legacy/types'
 import {
-  BookPickRepository,
   ChapterRepository,
-  DayRepository,
-  FormRepository,
-  InsightRepository,
-  LibraryRepository,
-  QotdRepository,
 } from '../data/repositories'
 import { getCharacter } from '../characters/registry'
 import {
   assembleBookFromFrozen,
-  assembleBookFromLive,
   type AssembledBook,
 } from './book'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
 import { type ChartDatasetInput } from './charts/compiler'
-import { buildTimeRangeColorMap, getDayBoundaryMinutes, deriveSessions } from './sessions'
+import { buildTimeRangeColorMap, deriveSessions } from './sessions'
 import {
   formatDateForUser,
   formatTimeByPreference,
   loadAppSettings,
   type DateFormatPreset,
 } from './settings'
-import { getStickerById, loadCustomStickerItems, RATING_FACE_STICKERS, type StickerItem } from './stickers'
+import { getStickerById, RATING_FACE_STICKERS, type StickerItem } from './stickers'
 
 export interface DailyEntryPart {
   label: string
@@ -445,159 +437,15 @@ export async function loadChapterExportPayload(
   chapterId: string
 ): Promise<ChapterExportPayload> {
   const chapterRepo = new ChapterRepository()
-  const dayRepo = new DayRepository()
-  const formRepo = new FormRepository()
-  const libRepo = new LibraryRepository()
-  const insightRepo = new InsightRepository()
-  const qotdRepo = new QotdRepository()
-  const pickRepo = new BookPickRepository()
-
-  const [
-    chapter,
-    frozen,
-    photos,
-    settings,
-    days,
-    answers,
-    sections,
-    questions,
-    parts,
-    libraries,
-    items,
-    qotdEntries,
-    runs,
-    picks,
-    customStickers,
-  ] = await Promise.all([
-    chapterRepo.getChapterById(chapterId),
-    chapterRepo.getChapterFrozen(chapterId),
-    chapterRepo.getChapterPhotos(chapterId),
-    loadAppSettings(),
-    dayRepo.getAllDays(),
-    dayRepo.getAllAnswers(),
-    formRepo.getSections(),
-    formRepo.getQuestions(),
-    formRepo.getParts(),
-    libRepo.getAllLibraries(),
-    libRepo.getAllItems(),
-    qotdRepo.getAll(),
-    insightRepo.getAllRuns(),
-    pickRepo.getByChapter(chapterId),
-    loadCustomStickerItems(),
-  ])
-
+  const chapter = await chapterRepo.getChapterById(chapterId)
   if (!chapter) {
     throw new Error(`Chapter ${chapterId} not found`)
   }
-
-  const endDate = chapter.endDate || chapter.plannedEndDate
-  const chapterDays = days.filter(
-    (d) => !d.deletedAt && d.date >= chapter.startDate && d.date <= endDate
-  )
-  const chapterAnswers = answers.filter(
-    (a) => !a.deletedAt && a.date >= chapter.startDate && a.date <= endDate
-  )
-
-  const answerLinks = await dayRepo.getAnswerLinksInDateRange(chapter.startDate, endDate)
-
-  const dayBoundaryMinutes = getDayBoundaryMinutes(
-    settings.formWindowStart,
-    settings.formWindowEnd
-  )
-
-  const chartDataset: ChartDatasetInput = {
-    chapterStartDate: chapter.startDate,
-    chapterEndDate: endDate,
-    days: chapterDays,
-    answers: chapterAnswers,
-    answerLinks,
-    sections,
-    questions,
-    parts,
-    libraries: libraries as Library[],
-    items,
-    dayBoundaryMinutes,
-    timeFormat: settings.timeFormat,
-  }
-
-  const latestRun = runs[0]
-  const insights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
-
-  const assembled = frozen
-    ? assembleBookFromFrozen(frozen, photos)
-    : assembleBookFromLive({
-        chapter,
-        days,
-        answers,
-        sections,
-        questions,
-        parts,
-        libraries,
-        items,
-        qotdEntries,
-        insights,
-        picks,
-        photos,
-        dayIdentifiers: settings.dayIdentifiers,
-        dayBoundaryMinutes,
-      })
-
-  const photoDataUrls: Record<string, string> = {}
-  for (const photo of photos) {
-    if (photo.deletedAt || !photo.blob) continue
-    try {
-      photoDataUrls[photo.id] = await blobToDataUrl(photo.blob)
-    } catch {
-      // Skip unreadable blob
-    }
-  }
-
-  const charItem = getCharacter(assembled.characterId)
-  const [characterSvgText, characterSideSvgText] = await Promise.all([
-    assetUrlToSvgText(charItem.svg),
-    assetUrlToSvgText(charItem.sideSvg),
-  ])
-
-  const dailyEntries = buildChapterDailyEntries({
-    chapter,
-    days,
-    answers,
-    sections,
-    questions,
-    parts,
-    items,
-    qotdEntries,
-    customStickers,
-    timeFormat: settings.timeFormat,
-    dateFormat: settings.dateFormat,
-    dayBoundaryMinutes,
-  })
-
-  // Ensure rating faces and SVG stickers are self-contained data URLs for offline exports
-  const resolvedUrlCache = new Map<string, string>()
-  const resolveInlineUrl = async (url?: string): Promise<string | undefined> => {
-    if (!url || url.startsWith('data:')) return url
-    if (resolvedUrlCache.has(url)) return resolvedUrlCache.get(url)
-    const svg = await assetUrlToSvgText(url)
-    const resolved = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : url
-    resolvedUrlCache.set(url, resolved)
-    return resolved
-  }
-
-  for (const entry of dailyEntries) {
-    entry.ratingFaceUrl = await resolveInlineUrl(entry.ratingFaceUrl)
-    entry.stickerUrl = await resolveInlineUrl(entry.stickerUrl)
-  }
-
-  return {
-    chapter,
-    frozen,
-    photos,
-    assembled,
-    chartDataset,
-    photoDataUrls,
-    characterSvgText,
-    characterSideSvgText,
-    dailyEntries,
-  }
+  void getCharacter
+  void assembleBookFromFrozen
+  void loadAppSettings
+  void buildChapterDailyEntries
+  void blobToDataUrl
+  void assetUrlToSvgText
+  throw new Error('Storybook export is placeholder until phase 6')
 }

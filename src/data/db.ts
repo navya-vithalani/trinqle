@@ -1,29 +1,40 @@
 import Dexie, { type PromiseExtended, type Table } from 'dexie'
 import {
   CURRENT_SCHEMA_VERSION,
-  type Section,
-  type Question,
-  type Part,
-  type Library,
-  type Item,
-  type Day,
+  WORDS_LIBRARY_ID,
+  WORDS_LIBRARY_NAME,
   type Answer,
   type AnswerLink,
-  type Cycle,
-  type Chapter,
   type Baseline,
-  type Run,
-  type Insight,
-  type Sticker,
-  type Setting,
-  type QotdEntry,
-  type SavedChart,
   type BookPick,
-  type ChapterPhoto,
+  type Capture,
+  type CaptureLink,
+  type Chapter,
   type ChapterFrozen,
+  type ChapterPhoto,
+  type Cycle,
+  type Day,
+  type Entry,
+  type EntryLink,
+  type FactRow,
+  type Insight,
+  type Item,
+  type Jar,
+  type JarFormDraft,
+  type Library,
+  type MediaRecord,
+  type Qubit,
+  type Run,
+  type SavedChart,
+  type SearchIndexDoc,
+  type Setting,
+  type Span,
+  type Sticker,
+  type Trinket,
 } from './types'
-import { runV1ToV2Upgrade } from './migrations'
-import { defaultSnapshotsDb, snapshotBeforeSchemaUpgrade, type SnapshotsDB } from '../core/snapshots'
+
+export const V3_DB_NAME = 'trinqle-v3'
+export const LEGACY_V2_DB_NAME = 'trinqle_db'
 
 interface ClosedChapterSpan {
   id: string
@@ -32,114 +43,117 @@ interface ClosedChapterSpan {
 }
 
 export class TrinqleDB extends Dexie {
-  sections!: Table<Section, string>
-  questions!: Table<Question, string>
-  parts!: Table<Part, string>
+  // Structure
+  jars!: Table<Jar, string>
+  trinkets!: Table<Trinket, string>
+  qubits!: Table<Qubit, string>
   libraries!: Table<Library, string>
   items!: Table<Item, string>
-  days!: Table<Day, string>
+
+  // Records
+  entries!: Table<Entry, string>
+  entryLinks!: Table<EntryLink, string>
   answers!: Table<Answer, string>
   answerLinks!: Table<AnswerLink, string>
-  cycles!: Table<Cycle, string>
+  captures!: Table<Capture, string>
+  captureLinks!: Table<CaptureLink, string>
+  media!: Table<MediaRecord, string>
+  spans!: Table<Span, string>
+  days!: Table<Day, string>
+
+  // Time and book
   chapters!: Table<Chapter, string>
-  baselines!: Table<Baseline, string>
-  runs!: Table<Run, string>
-  insights!: Table<Insight, string>
+  chapterFrozen!: Table<ChapterFrozen, string>
+  chapterPhotos!: Table<ChapterPhoto, string>
+  bookPicks!: Table<BookPick, string>
+  cycles!: Table<Cycle, string>
   stickers!: Table<Sticker, string>
+
+  // Analysis and app
+  insights!: Table<Insight, string>
+  runs!: Table<Run, string>
+  baselines!: Table<Baseline, string>
+  savedCharts!: Table<SavedChart, string>
   settings!: Table<Setting, string>
 
-  // v2 tables
-  qotdEntries!: Table<QotdEntry, string>
-  savedCharts!: Table<SavedChart, string>
-  bookPicks!: Table<BookPick, string>
-  chapterPhotos!: Table<ChapterPhoto, string>
-  chapterFrozen!: Table<ChapterFrozen, string>
+  // Device-local & derived
+  drafts!: Table<JarFormDraft, string>
+  facts!: Table<FactRow, string>
+  searchIndex!: Table<SearchIndexDoc, string>
 
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
+  private openChapterIds = new Set<string>()
   private bypassClosedGuardDepth = 0
-  private snapshotDb: SnapshotsDB
-  private preUpgradePromise: Promise<void> | null = null
-  private preUpgradeDone = false
 
   private get isBypassingClosedGuard(): boolean {
     return this.bypassClosedGuardDepth > 0
   }
 
-  constructor(dbName = 'trinqle_db', snapshotDb: SnapshotsDB = defaultSnapshotsDb) {
+  private get hasOpenChapterCache(): boolean {
+    return this.openChapterIds.size > 0
+  }
+
+  constructor(dbName = V3_DB_NAME) {
     super(dbName)
-    this.snapshotDb = snapshotDb
 
     this.version(1).stores({
-      sections: 'id, order, scope, validFrom, validTo, deletedAt',
-      questions: 'id, sectionId, parentId, order, validFrom, validTo, deletedAt',
-      parts: 'id, questionId, order, kind, level, validFrom, validTo, deletedAt',
-      libraries: 'id, name, retired, deletedAt',
-      items: 'id, libraryId, name, retired, mergedInto, deletedAt',
-      days: 'date, chapterId, memorability, mode, backfilled, filledAt, deletedAt',
-      answers: 'id, [date+partId+instance], date, questionId, partId, deletedAt',
-      answerLinks: 'id, answerId, date, libraryId, itemId, deletedAt',
+      // Structure
+      jars: 'id, order, validFrom, validTo, importKey, deletedAt',
+      trinkets: 'id, jarId, order, validFrom, validTo, importKey, deletedAt',
+      qubits: 'id, trinketId, order, kind, level, validFrom, validTo, importKey, deletedAt',
+      libraries: 'id, name, retired, importKey, deletedAt',
+      items: 'id, libraryId, name, *aliases, retired, mergedInto, deletedAt',
+
+      // Records
+      entries: 'id, [date+trinketId], parentEntryId, trinketId, date, practice, deletedAt',
+      entryLinks: 'id, fromEntryId, toEntryId, fromDate, deletedAt',
+      answers: 'id, &[entryId+qubitId], entryId, date, trinketId, qubitId, practice, deletedAt',
+      answerLinks: 'id, answerId, date, libraryId, itemId, practice, deletedAt',
+      captures: 'id, date, type, status, at, mediaId, practice, deletedAt',
+      captureLinks: 'id, captureId, entryId, usedAnswerId, date, practice, deletedAt',
+      media: 'id, kind, takenAt, practice, deletedAt',
+      spans: 'id, [sourceType+sourceId], itemId, date, practice, deletedAt',
+      days: 'date, chapterId, savedAt, practice, deletedAt',
+
+      // Time and book
+      chapters: 'id, status, startDate, plannedEndDate, endDate, legacy, deletedAt',
+      chapterFrozen: 'chapterId, schemaVersion',
+      chapterPhotos: 'id, chapterId, order, isCover, deletedAt',
+      bookPicks: 'id, chapterId, type, order, deletedAt',
       cycles: 'id, startDate, endDate, deletedAt',
-      chapterAnswers: 'id, [chapterId+promptId], chapterId, promptId, deletedAt',
-      chapters: 'id, status, startDate, plannedEndDate, endDate, deletedAt',
-      baselines: 'id, metricKey, asOfChapterId, deletedAt',
-      runs: 'id, at, trigger, deletedAt',
-      insights: 'id, runId, signature, score, status, deletedAt',
       stickers: 'id, name, builtin, deletedAt',
+
+      // Analysis and app
+      insights: 'id, runId, signature, kind, tier, score, status, deletedAt',
+      runs: 'id, at, trigger, deletedAt',
+      baselines: 'id, metricKey, asOfChapterId, deletedAt',
+      savedCharts: 'id, kind, starred, onHome, homeOrder, deletedAt',
       settings: 'key',
+
+      // Device-local & derived
+      drafts: 'id, &[jarId+date], jarId, date, updatedAt',
+      facts: 'date, chapterId, updatedAt',
+      searchIndex: 'id, kind, date, refId, updatedAt',
     })
 
-    this.version(2)
-      .stores({
-        sections: 'id, order, validFrom, validTo, deletedAt',
-        questions: 'id, sectionId, parentId, order, validFrom, validTo, deletedAt',
-        parts: 'id, questionId, order, kind, level, validFrom, validTo, deletedAt',
-        libraries: 'id, name, retired, deletedAt',
-        items: 'id, libraryId, name, retired, mergedInto, deletedAt',
-        days: 'date, chapterId, dayRating, backfilled, filledAt, updatedAt, deletedAt',
-        answers: 'id, &[date+partId+instance], date, questionId, partId, deletedAt',
-        answerLinks: 'id, answerId, date, libraryId, itemId, deletedAt',
-        cycles: 'id, startDate, endDate, deletedAt',
-        chapterAnswers: null,
-        chapters: 'id, status, startDate, plannedEndDate, endDate, deletedAt',
-        baselines: 'id, metricKey, asOfChapterId, deletedAt',
-        runs: 'id, at, trigger, deletedAt',
-        insights: 'id, runId, signature, score, kind, status, deletedAt',
-        stickers: 'id, name, builtin, deletedAt',
-        settings: 'key',
-        qotdEntries: 'id, &date, theme, deletedAt',
-        savedCharts: 'id, kind, starred, onHome, homeOrder, deletedAt',
-        bookPicks: 'id, chapterId, type, order, deletedAt',
-        chapterPhotos: 'id, chapterId, order, isCover, deletedAt',
-        chapterFrozen: 'chapterId, schemaVersion',
-      })
-      .upgrade(async (tx) => {
-        this.bypassClosedGuardDepth++
-        try {
-          await runV1ToV2Upgrade(tx)
-        } finally {
-          this.bypassClosedGuardDepth = Math.max(0, this.bypassClosedGuardDepth - 1)
-        }
-      })
-
-    // Hydrate closed-chapter cache and ensure schemaVersion is recorded
     this.on('ready', async () => {
-      const closed = await this.chapters
-        .where('status')
-        .equals('closed')
-        .toArray()
-      this.closedChaptersCache.clear()
-      for (const ch of closed) {
-        if (!ch.deletedAt) {
-          this.closedChaptersCache.set(ch.id, {
-            id: ch.id,
-            startDate: ch.startDate,
-            endDate: ch.endDate || ch.plannedEndDate,
-          })
-        }
-      }
+      await this.refreshChapterGuardCache()
       const existingSchemaVer = await this.settings.get('schemaVersion')
       if (!existingSchemaVer) {
         await this.settings.put({ key: 'schemaVersion', value: CURRENT_SCHEMA_VERSION })
+      }
+      const wordsLib = await this.libraries.get(WORDS_LIBRARY_ID)
+      if (!wordsLib) {
+        const now = Date.now()
+        await this.libraries.put({
+          id: WORDS_LIBRARY_ID,
+          name: WORDS_LIBRARY_NAME,
+          color: 'slate',
+          underline: 'solid',
+          autoTag: false,
+          createdAt: now,
+          updatedAt: now,
+        })
       }
     })
 
@@ -159,8 +173,14 @@ export class TrinqleDB extends Dexie {
       }
     }
 
-    // Track closed chapter transitions and block mutations on already-closed chapters
-    this.chapters.hook('creating', (_primKey, obj) => {
+    const stampPractice = <T extends { practice?: boolean }>(obj: T) => {
+      if (!this.hasOpenChapterCache && obj.practice === undefined) {
+        obj.practice = true
+      }
+    }
+
+    // Chapter closed guard & cache maintenance
+    this.chapters.hook('creating', (_pk, obj) => {
       if (!this.isBypassingClosedGuard && this.closedChaptersCache.has(obj.id)) {
         throw new Error('Chapter is closed and write-protected')
       }
@@ -170,22 +190,32 @@ export class TrinqleDB extends Dexie {
           startDate: obj.startDate,
           endDate: obj.endDate || obj.plannedEndDate,
         })
+        this.openChapterIds.delete(obj.id)
+      } else if (obj.status === 'open' && !obj.deletedAt) {
+        this.openChapterIds.add(obj.id)
       }
     })
 
-    this.chapters.hook('updating', (modifications, primKey, obj) => {
+    this.chapters.hook('updating', (mods, primKey, obj) => {
       if (!this.isBypassingClosedGuard && obj.status === 'closed' && !obj.deletedAt) {
         throw new Error('Chapter is closed and write-protected')
       }
-      const next = { ...obj, ...modifications } as Chapter
+      const id = String(primKey)
+      const next = { ...obj, ...mods } as Chapter
       if (next.status === 'closed' && !next.deletedAt) {
-        this.closedChaptersCache.set(String(primKey), {
-          id: String(primKey),
+        this.closedChaptersCache.set(id, {
+          id,
           startDate: next.startDate,
           endDate: next.endDate || next.plannedEndDate,
         })
+        this.openChapterIds.delete(id)
       } else {
-        this.closedChaptersCache.delete(String(primKey))
+        this.closedChaptersCache.delete(id)
+        if (next.status === 'open' && !next.deletedAt) {
+          this.openChapterIds.add(id)
+        } else {
+          this.openChapterIds.delete(id)
+        }
       }
     })
 
@@ -193,13 +223,16 @@ export class TrinqleDB extends Dexie {
       if (!this.isBypassingClosedGuard && obj?.status === 'closed' && !obj.deletedAt) {
         throw new Error('Chapter is closed and write-protected')
       }
-      this.closedChaptersCache.delete(String(primKey))
+      const id = String(primKey)
+      this.closedChaptersCache.delete(id)
+      this.openChapterIds.delete(id)
     })
 
-    // Database-level backstop for days, answers, answerLinks
+    // Closed-chapter date protection + practice-mode stamping
     this.days.hook('creating', (_pk, obj) => {
       assertChapterIdOpen(obj.chapterId)
       assertDateOpen(obj.date)
+      stampPractice(obj)
     })
     this.days.hook('updating', (mods, _pk, obj) => {
       assertChapterIdOpen(obj.chapterId)
@@ -213,8 +246,34 @@ export class TrinqleDB extends Dexie {
       assertDateOpen(obj?.date)
     })
 
+    this.entries.hook('creating', (_pk, obj) => {
+      assertDateOpen(obj.date)
+      stampPractice(obj)
+    })
+    this.entries.hook('updating', (mods, _pk, obj) => {
+      assertDateOpen(obj.date)
+      const next = mods as Partial<Entry>
+      if (next.date) assertDateOpen(next.date)
+    })
+    this.entries.hook('deleting', (_pk, obj) => {
+      assertDateOpen(obj?.date)
+    })
+
+    this.entryLinks.hook('creating', (_pk, obj) => {
+      assertDateOpen(obj.fromDate)
+    })
+    this.entryLinks.hook('updating', (mods, _pk, obj) => {
+      assertDateOpen(obj.fromDate)
+      const next = mods as Partial<EntryLink>
+      if (next.fromDate) assertDateOpen(next.fromDate)
+    })
+    this.entryLinks.hook('deleting', (_pk, obj) => {
+      assertDateOpen(obj?.fromDate)
+    })
+
     this.answers.hook('creating', (_pk, obj) => {
       assertDateOpen(obj.date)
+      stampPractice(obj)
     })
     this.answers.hook('updating', (mods, _pk, obj) => {
       assertDateOpen(obj.date)
@@ -227,6 +286,7 @@ export class TrinqleDB extends Dexie {
 
     this.answerLinks.hook('creating', (_pk, obj) => {
       assertDateOpen(obj.date)
+      stampPractice(obj)
     })
     this.answerLinks.hook('updating', (mods, _pk, obj) => {
       assertDateOpen(obj.date)
@@ -237,16 +297,46 @@ export class TrinqleDB extends Dexie {
       assertDateOpen(obj?.date)
     })
 
-    // v2 write-lock extensions: qotdEntries (by date), bookPicks, chapterPhotos, chapterFrozen (by chapterId)
-    this.qotdEntries.hook('creating', (_pk, obj) => {
+    this.captures.hook('creating', (_pk, obj) => {
       assertDateOpen(obj.date)
+      stampPractice(obj)
     })
-    this.qotdEntries.hook('updating', (mods, _pk, obj) => {
+    this.captures.hook('updating', (mods, _pk, obj) => {
       assertDateOpen(obj.date)
-      const next = mods as Partial<QotdEntry>
+      const next = mods as Partial<Capture>
       if (next.date) assertDateOpen(next.date)
     })
-    this.qotdEntries.hook('deleting', (_pk, obj) => {
+    this.captures.hook('deleting', (_pk, obj) => {
+      assertDateOpen(obj?.date)
+    })
+
+    this.captureLinks.hook('creating', (_pk, obj) => {
+      assertDateOpen(obj.date)
+      stampPractice(obj)
+    })
+    this.captureLinks.hook('updating', (mods, _pk, obj) => {
+      assertDateOpen(obj.date)
+      const next = mods as Partial<CaptureLink>
+      if (next.date) assertDateOpen(next.date)
+    })
+    this.captureLinks.hook('deleting', (_pk, obj) => {
+      assertDateOpen(obj?.date)
+    })
+
+    this.media.hook('creating', (_pk, obj) => {
+      stampPractice(obj)
+    })
+
+    this.spans.hook('creating', (_pk, obj) => {
+      assertDateOpen(obj.date)
+      stampPractice(obj)
+    })
+    this.spans.hook('updating', (mods, _pk, obj) => {
+      assertDateOpen(obj.date)
+      const next = mods as Partial<Span>
+      if (next.date) assertDateOpen(next.date)
+    })
+    this.spans.hook('deleting', (_pk, obj) => {
       assertDateOpen(obj?.date)
     })
 
@@ -287,37 +377,34 @@ export class TrinqleDB extends Dexie {
     })
   }
 
-  /**
-   * Captures an automatic safety snapshot before any schema upgrade runs.
-   */
-  override open(): PromiseExtended<Dexie> {
-    if (!this.isOpen() && !this.preUpgradeDone) {
-      if (!this.preUpgradePromise) {
-        this.preUpgradePromise = snapshotBeforeSchemaUpgrade(
-          this.name,
-          CURRENT_SCHEMA_VERSION,
-          this.snapshotDb
-        )
-          .catch(() => false)
-          .then(() => {
-            this.preUpgradeDone = true
-          })
+  async refreshChapterGuardCache(): Promise<void> {
+    const allChapters = await this.chapters.toArray()
+    this.closedChaptersCache.clear()
+    this.openChapterIds.clear()
+    for (const ch of allChapters) {
+      if (ch.deletedAt) continue
+      if (ch.status === 'closed') {
+        this.closedChaptersCache.set(ch.id, {
+          id: ch.id,
+          startDate: ch.startDate,
+          endDate: ch.endDate || ch.plannedEndDate,
+        })
+      } else if (ch.status === 'open') {
+        this.openChapterIds.add(ch.id)
       }
-      return Dexie.Promise.resolve(this.preUpgradePromise).then(() => super.open())
     }
+  }
+
+  override open(): PromiseExtended<Dexie> {
     return super.open()
   }
 
   override delete(options?: { disableAutoOpen: boolean }) {
-    this.preUpgradeDone = false
-    this.preUpgradePromise = null
     this.closedChaptersCache.clear()
+    this.openChapterIds.clear()
     return options !== undefined ? super.delete(options) : super.delete()
   }
 
-  /**
-   * Executes an explicit restore/reset operation with closed-chapter hooks temporarily bypassed.
-   */
   async runBypassingClosedGuard<T>(fn: () => Promise<T>): Promise<T> {
     this.bypassClosedGuardDepth++
     try {
@@ -325,27 +412,11 @@ export class TrinqleDB extends Dexie {
     } finally {
       this.bypassClosedGuardDepth = Math.max(0, this.bypassClosedGuardDepth - 1)
       if (this.bypassClosedGuardDepth === 0) {
-        const closed = await this.chapters
-          .where('status')
-          .equals('closed')
-          .toArray()
-        this.closedChaptersCache.clear()
-        for (const ch of closed) {
-          if (!ch.deletedAt) {
-            this.closedChaptersCache.set(ch.id, {
-              id: ch.id,
-              startDate: ch.startDate,
-              endDate: ch.endDate || ch.plannedEndDate,
-            })
-          }
-        }
+        await this.refreshChapterGuardCache()
       }
     }
   }
 
-  /**
-   * Completely wipes all data in all tables and cleans up IndexedDB.
-   */
   async deleteAllData(): Promise<void> {
     await this.runBypassingClosedGuard(async () => {
       await this.transaction('rw', this.tables, async () => {
@@ -357,5 +428,50 @@ export class TrinqleDB extends Dexie {
   }
 }
 
-// Singleton database instance
 export const db = new TrinqleDB()
+
+/**
+ * Checks whether the legacy v2 database (`trinqle_db`) exists in IndexedDB.
+ */
+export async function legacyDbExists(
+  idbFactory: IDBFactory | undefined = typeof indexedDB !== 'undefined' ? indexedDB : undefined
+): Promise<boolean> {
+  if (!idbFactory) return false
+  if (typeof idbFactory.databases === 'function') {
+    try {
+      const list = await idbFactory.databases()
+      return list.some((entry) => entry.name === LEGACY_V2_DB_NAME)
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+/**
+ * Requests browser persistent storage on web builds so IndexedDB data isn't evicted under storage pressure.
+ */
+export async function requestPersistentStorage(): Promise<{ supported: boolean; persisted: boolean }> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
+    return { supported: false, persisted: false }
+  }
+  try {
+    const already = navigator.storage.persisted ? await navigator.storage.persisted() : false
+    if (already) return { supported: true, persisted: true }
+    const granted = await navigator.storage.persist()
+    return { supported: true, persisted: granted }
+  } catch {
+    return { supported: true, persisted: false }
+  }
+}
+
+export async function isStoragePersisted(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persisted) {
+    return false
+  }
+  try {
+    return await navigator.storage.persisted()
+  } catch {
+    return false
+  }
+}

@@ -14,7 +14,7 @@ import type {
   ChapterPhoto,
   DayRating,
   FrozenDayIdentifierStrip,
-} from '../../data/types'
+} from '../../legacy/types'
 import {
   FlowingTextBody,
   ChartsBody,

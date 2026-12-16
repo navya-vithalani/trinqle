@@ -16,7 +16,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
 }) => {
   const [ceremonyTime, setCeremonyTime] = useSetting('ceremonyTime')
   const [ceremonyReminder, setCeremonyReminder] = useSetting('ceremonyReminder')
-  const [formWindowEnd] = useSetting('formWindowEnd')
+  const [dayStartsAt] = useSetting('dayStartsAt')
   const [timeFormat] = useSetting('timeFormat')
 
   const syncPush = async (nextTime: string, nextReminder: boolean) => {
@@ -24,7 +24,7 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
     await syncChapterCeremonySchedule({
       plannedEndDate: active?.plannedEndDate,
       ceremonyTime: nextTime,
-      dayChangeTime: formWindowEnd,
+      dayChangeTime: dayStartsAt,
       ceremonyReminder: nextReminder,
       isClosed: !active,
     }).catch(() => {})

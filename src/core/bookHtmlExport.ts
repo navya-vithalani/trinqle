@@ -13,7 +13,7 @@ import type {
   FrozenFormDiffItem,
   FrozenTargetStat,
   Insight,
-} from '../data/types'
+} from '../legacy/types'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
 
 interface OverviewPageData {

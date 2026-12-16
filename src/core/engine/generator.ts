@@ -6,7 +6,7 @@
  * Zero emojis.
  */
 
-import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle, QotdEntry, SavedChartSpec } from '../../data/types'
+import type { Day, Answer, Question, Part, AnswerLink, Item, Library, Cycle, QotdEntry, SavedChartSpec } from '../../legacy/types'
 import { buildDailyMetricsTable } from '../metrics/calculator'
 import { dayRatingToEngineScore } from '../colors'
 import { calculateAdaptiveBaseline, calculateCycleStats } from '../cycle'

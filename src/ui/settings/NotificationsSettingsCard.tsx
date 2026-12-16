@@ -23,7 +23,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
 }) => {
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
   const [ceremonyTime] = useSetting('ceremonyTime')
-  const [formWindowEnd] = useSetting('formWindowEnd')
+  const [dayStartsAt] = useSetting('dayStartsAt')
   const [timeFormat] = useSetting('timeFormat')
   const [remindersSupported, setRemindersSupported] = useState(false)
   const [permission, setPermission] = useState<NotificationPermission>('default')
@@ -72,7 +72,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
             ...prefs,
             chapterPlannedEndDate,
           },
-          { ceremonyTime, dayChangeTime: formWindowEnd }
+          { ceremonyTime, dayChangeTime: dayStartsAt }
         )
         setPermission(res.permission)
         if (res.success) {
@@ -105,7 +105,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
     if (remindersEnabled) {
       const syncRes = await syncDevicePrefs(updated, {
         ceremonyTime,
-        dayChangeTime: formWindowEnd,
+        dayChangeTime: dayStartsAt,
       })
       if (!syncRes.success) {
         const msg = syncRes.error || 'Failed to sync reminder preferences'

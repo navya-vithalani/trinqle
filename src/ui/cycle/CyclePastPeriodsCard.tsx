@@ -1,6 +1,6 @@
 import React from 'react'
 import { Calendar, Droplets } from 'lucide-react'
-import type { Part } from '../../data/types'
+import type { Part } from '../../legacy/types'
 import {
   calculateCompletedCycleDayAverages,
   type CycleRowSummary,

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Trash2, X } from 'lucide-react'
-import type { Part } from '../../data/types'
+import type { Part } from '../../legacy/types'
 import type { CycleRowSummary } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'

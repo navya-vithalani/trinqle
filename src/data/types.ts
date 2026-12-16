@@ -1,13 +1,11 @@
 import type { ColorKey } from '../core/colors'
-
-/**
- * Data model types for Trinqle v2 (schemaVersion 2).
- * Every entity (except Day, Setting, and ChapterFrozen) contains `{ id: UUID, createdAt, updatedAt, deletedAt? }`.
- */
+import type { TimeAnchor, TimeValue } from '../core/timeValue'
 
 export const WORDS_LIBRARY_ID = 'lib_words'
 export const WORDS_LIBRARY_NAME = 'Words'
-export const CURRENT_SCHEMA_VERSION = 2
+export const CURRENT_SCHEMA_VERSION = 3
+export const MAX_PINNED_CAPTURE_TRINKETS = 3
+export const MAX_ENTRY_NESTING_DEPTH = 3
 
 export interface BaseRecord {
   id: string
@@ -16,55 +14,15 @@ export interface BaseRecord {
   deletedAt?: number
 }
 
-export interface Section extends BaseRecord {
-  name: string
-  icon: string
-  order: number
-  validFrom?: string | null
-  validTo?: string | null
+export interface EffectiveDatedRecord extends BaseRecord {
+  validFrom: string // YYYY-MM-DD
+  validTo?: string | null // YYYY-MM-DD (exclusive end date when retired)
 }
 
-export interface ShowWhenRule {
-  // Answer-based condition
-  partId?: string
-  op?: 'eq' | 'truthy' | 'in'
-  value?: unknown
-  // Cycle condition
-  cycleActive?: boolean
-  // Date-based conditions (exactly one condition per rule)
-  weekdays?: number[] // 0 = Sunday .. 6 = Saturday
-  chapterDay?: { from: 'start' | 'end'; days: number[] } // 1-indexed
-  monthDays?: number[] // 1..31 (clamped to month length)
-  yearDate?: { month: number; day: number } // month 1..12, day 1..31
-  date?: string // YYYY-MM-DD (once)
-}
-
-export interface Question extends BaseRecord {
-  sectionId: string
-  parentId?: string
-  label: string
-  icon?: string
-  order: number
-  repeats: boolean
-  showWhen?: ShowWhenRule
-  validFrom?: string | null
-  validTo?: string | null
-}
-
-export type PartKind = 'yesno' | 'scale' | 'number' | 'text' | 'timerange' | 'library'
-export type PartLevel = 'core' | 'extra'
-
-export type PartTracking =
-  | { mode: 'yesno'; want: 'yes' | 'no' }
-  | { mode: 'compare'; op: 'gte' | 'lte' | 'eq'; value: number }
-  | { mode: 'duration'; op: 'gte' | 'lte' | 'eq'; minutes: number }
-  | { mode: 'window'; start: string; end: string; toleranceMin: number }
-
-export interface YesNoConfig {
-  tracking?: PartTracking
-}
-
+export type UnderlineStyle = 'solid' | 'dotted' | 'dashed' | 'wavy' | 'double'
+export type JarDefaultView = 'icons' | 'form'
 export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'faces'
+export type QubitLevel = 'core' | 'extra'
 
 export const FIXED_SCALE_DIVISIONS: Record<ScaleDisplayType, number> = {
   slider: 10,
@@ -80,113 +38,239 @@ export function getFixedScaleDivisions(display?: string): number {
   return FIXED_SCALE_DIVISIONS.slider
 }
 
-export interface ScaleConfig {
-  display: ScaleDisplayType
-  divisions: number
-  icon?: string
-  tracking?: PartTracking
+export type ShowWhenOp = 'eq' | 'truthy' | 'in'
+
+export interface ShowWhenRule {
+  weekdays?: number[] // 0 = Sun .. 6 = Sat
+  monthDays?: number[] // 1..31
+  chapterDay?: { from: 'start' | 'end'; days: number[] } // 1-indexed
+  yearDate?: { month: number; day: number } // month 1..12, day 1..31
+  date?: string // YYYY-MM-DD
+  cycleActive?: boolean
+  timeWindow?: { from: string; to: string } // HH:mm
+  answer?: {
+    qubitId: string
+    op: ShowWhenOp
+    value?: unknown
+  }
 }
 
-export interface NumberConfig {
+export interface StudioImportShowWhenRule extends Omit<ShowWhenRule, 'answer'> {
+  answer?: {
+    qubitKey: string
+    op: ShowWhenOp
+    value?: unknown
+  }
+}
+
+export type QubitTracking =
+  | { mode: 'yesno'; want: 'yes' | 'no' }
+  | { mode: 'compare'; op: 'gte' | 'lte' | 'eq'; value: number }
+  | { mode: 'duration'; op: 'gte' | 'lte' | 'eq'; minutes: number }
+  | { mode: 'window'; start: string; end: string; toleranceMin: number }
+
+export type QubitKind =
+  | 'yesno'
+  | 'scale'
+  | 'number'
+  | 'text'
+  | 'time'
+  | 'library'
+  | 'photo'
+  | 'video'
+  | 'voice'
+  | 'link'
+
+export type NumberAggregate = 'sum' | 'avg' | 'last'
+
+export interface YesNoQubitConfig {
+  tracking?: QubitTracking
+}
+
+export interface ScaleQubitConfig {
+  display: ScaleDisplayType
+  tracking?: QubitTracking
+}
+
+export interface NumberQubitConfig {
   unit?: string
   min?: number
   max?: number
   step?: number
-  aggregate?: 'sum' | 'mean'
-  tracking?: PartTracking
+  aggregate?: NumberAggregate
+  zeroOnSavedDay?: boolean
+  tracking?: QubitTracking
 }
 
-export interface TextConfig {
-  multiline?: boolean
+export interface TextQubitConfig {
+  multiline: boolean
+  maxLength?: number
+  tags?: boolean // default true
 }
 
-export interface TimeRangeConfig {
+export type TimeAcceptField = 'start' | 'end' | 'duration' | 'at'
+
+export interface TimeQubitConfig {
   snapMinutes?: number
-  tracking?: PartTracking
+  accepts?: TimeAcceptField[]
+  anchor?: TimeAnchor
+  tracking?: QubitTracking
 }
 
-export interface LibraryConfig {
+export interface LibraryQubitConfig {
   libraryId: string
   multi: boolean
   creatable: boolean
+  max?: number
+  autofill?: string
 }
 
-export type PartConfig =
-  | YesNoConfig
-  | ScaleConfig
-  | NumberConfig
-  | TextConfig
-  | TimeRangeConfig
-  | LibraryConfig
+export interface PhotoQubitConfig {
+  max?: number
+}
+
+export interface VideoQubitConfig {
+  maxSeconds?: number // default and hard limit 30
+}
+
+export interface VoiceQubitConfig {
+  maxSeconds?: number // default 300
+}
+
+export type LinkQubitConfig = Record<string, never>
+
+export type QubitConfig =
+  | YesNoQubitConfig
+  | ScaleQubitConfig
+  | NumberQubitConfig
+  | TextQubitConfig
+  | TimeQubitConfig
+  | LibraryQubitConfig
+  | PhotoQubitConfig
+  | VideoQubitConfig
+  | VoiceQubitConfig
   | Record<string, unknown>
 
-export interface Part extends BaseRecord {
-  questionId: string
-  kind: PartKind
-  label: string
+export interface Jar extends EffectiveDatedRecord {
+  title: string
+  icon: string
+  color: ColorKey
   order: number
-  level: PartLevel
-  gate?: boolean
+  defaultView: JarDefaultView
   showWhen?: ShowWhenRule
-  showOnCycle?: boolean
+  importKey?: string
+}
+
+export type TrinketLabelConfig =
+  | { mode: 'none' }
+  | { mode: 'text' }
+  | { mode: 'library'; libraryId: string }
+  | { mode: 'auto'; source: 'qotd' }
+
+export type TrinketRatingConfig =
+  | { mode: 'none' }
+  | { mode: 'scale'; display: ScaleDisplayType }
+
+export interface Trinket extends EffectiveDatedRecord {
+  jarId: string
+  title: string
+  icon?: string
+  order: number
+  repeats: boolean
+  gated: boolean
+  label: TrinketLabelConfig
+  rating: TrinketRatingConfig
+  children: string[] // trinket ids suggested first in 'Add inside'
+  suggestOnTag: boolean
+  pinToCapture?: boolean
+  showWhen?: ShowWhenRule
+  importKey?: string
+}
+
+export interface Qubit extends EffectiveDatedRecord {
+  trinketId: string
+  kind: QubitKind
+  title: string
+  order: number
+  level: QubitLevel
+  config: QubitConfig
+  inherit: boolean
   showInCalendar?: boolean
-  config: PartConfig
-  validFrom?: string | null
-  validTo?: string | null
+  showOnCycle?: boolean
+  showWhen?: ShowWhenRule
+  importKey?: string
 }
 
 export interface Library extends BaseRecord {
   name: string
+  color: ColorKey
+  underline: UnderlineStyle
+  autoTag: boolean
   retired?: boolean
+  importKey?: string
 }
 
 export interface Item extends BaseRecord {
   libraryId: string
   name: string
+  aliases: string[]
   retired?: boolean
   mergedInto?: string
 }
 
-export type DayRating = 1 | 2 | 3 | 4 | 5
+export type EntryLabelValue = { text: string } | { itemId: string }
 
-export interface Day {
-  date: string // Primary Key YYYY-MM-DD
-  chapterId: string
-  title?: string
-  highlights?: string
-  dayRating?: DayRating
-  stickerId?: string
-  wordItemId?: string
-  colorKey?: ColorKey
-  backfilled: boolean
-  filledAt: number
-  editedAt?: number
-  updatedAt: number
-  tz: string
-  deletedAt?: number
+export interface EntryLabelMeta {
+  source: string
+  promptId?: string
+  rerolls?: number
 }
 
-export interface TimeRangeValue {
-  start: string // HH:mm
-  end: string // HH:mm
-  crossesMidnight: boolean
-  startDayOffset?: number // 0 = current day, -1 = wrapped into previous evening
+export interface Entry extends BaseRecord {
+  date: string // YYYY-MM-DD
+  trinketId: string
+  instance: number // 1-based display order among this trinket's entries on date
+  parentEntryId?: string
+  label?: EntryLabelValue
+  labelMeta?: EntryLabelMeta
+  rating?: number // 0..10
+  starred?: boolean
+  practice?: boolean
+}
+
+export interface EntryLink extends BaseRecord {
+  fromEntryId: string
+  toEntryId: string
+  fromDate: string // YYYY-MM-DD of fromEntryId
+  label?: string
+}
+
+export interface MediaAnswerValue {
+  mediaIds: string[]
+}
+
+export interface LinkAnswerValue {
+  url: string
+  title?: string
 }
 
 export type AnswerValue =
   | boolean
   | number
   | string
-  | TimeRangeValue
-  | string[] // Item IDs for library answers
+  | string[] // Item IDs for library qubits
+  | TimeValue
+  | MediaAnswerValue
+  | LinkAnswerValue
   | null
 
 export interface Answer extends BaseRecord {
-  date: string
-  questionId: string
-  partId: string
-  instance: number
+  entryId: string
+  date: string // denormalized from Entry.date
+  trinketId: string // denormalized from Entry.trinketId
+  qubitId: string
   value: AnswerValue
+  practice?: boolean
 }
 
 export interface AnswerLink extends BaseRecord {
@@ -194,263 +278,91 @@ export interface AnswerLink extends BaseRecord {
   date: string
   libraryId: string
   itemId: string
+  practice?: boolean
 }
 
-export interface Cycle extends BaseRecord {
-  startDate: string
-  endDate?: string
-}
+export type CaptureType = 'text' | 'voice' | 'photo' | 'video'
+export type CaptureStatus = 'inbox' | 'kept' | 'filed'
 
-export interface ReflectionBlock {
-  id: string
-  kind: 'preset' | 'custom' | 'answer'
-  presetKey?: string
-  title: string
-  text: string
-  source?: {
-    date: string
-    partId: string
-    questionLabel: string
-  }
-  order: number
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ChapterReflections {
-  version: 1
-  blocks: ReflectionBlock[]
-}
-
-export interface FormSnapshotData {
-  sections: Section[]
-  questions: Question[]
-  parts: Part[]
-  libraries: Library[]
-}
-
-export interface FrozenChartModel {
-  chartId: string
-  type: string
-  series: unknown[]
-  axes?: unknown
-  labels?: string[]
-  rendererVersion: number
-  model?: unknown
-}
-
-export interface QotdEntry extends BaseRecord {
-  date: string // Unique YYYY-MM-DD
-  promptText: string
-  theme: string
-  answer?: string | null
-  rerollCount: number
-  doneAt?: number
-}
-
-export interface SavedChartSpec {
-  chartType: 'yesno' | 'scale_number' | 'timerange' | 'text' | 'library_part' | 'library_item' | 'line' | 'scatter' | 'polar_clock' | 'day_lines'
-  partId?: string
-  questionId?: string
-  libraryId?: string
-  itemId?: string
-  outcomeKey?: string
-  factorKey?: string
-  lag?: number
-  range?: 'chapter' | 'all' | 'custom'
-  startDate?: string
-  endDate?: string
-  filters?: Record<string, unknown>
-}
-
-export interface SavedChart extends BaseRecord {
-  kind: 'premade' | 'custom'
-  title?: string
-  spec: SavedChartSpec
-  starred: boolean
-  onHome: boolean
-  homeOrder?: number
-}
-
-export type BookPickType = 'highlight' | 'qotd' | 'insight' | 'chart' | 'photo'
-
-export interface BookPick extends BaseRecord {
-  chapterId: string
-  type: BookPickType
-  ref: string | SavedChartSpec // day date, qotd entry id, insight id, or chart spec
-  order: number
-}
-
-export interface ChapterPhoto extends BaseRecord {
-  chapterId: string
-  blob: Blob
-  order: number
-  caption?: string
-  isCover: boolean
-}
-
-export interface FrozenFormDiffItem {
-  kind: 'section' | 'question' | 'part'
-  id: string
+export interface Capture extends BaseRecord {
+  at: number
+  date: string // logical YYYY-MM-DD
+  type: CaptureType
   label: string
-  change: 'added' | 'retired' | 'modified'
+  labelAuto: boolean
+  text?: string
+  mediaId?: string
+  transcript?: string
+  status: CaptureStatus
+  practice?: boolean
 }
 
-export interface FrozenDayIdentifierStrip {
+export interface CaptureLink extends BaseRecord {
+  captureId: string
+  entryId: string
+  date?: string
+  usedAnswerId?: string
+  range?: { start: number; end: number }
+  practice?: boolean
+}
+
+export type MediaKind = 'photo' | 'video' | 'audio'
+export type MediaSource = 'camera' | 'gallery' | 'recorder'
+
+export interface MediaRecord extends BaseRecord {
+  kind: MediaKind
+  mime: string
+  bytes: number
+  durationSec?: number
+  width?: number
+  height?: number
+  path: string
+  thumbPath?: string
+  takenAt: number
+  source: MediaSource
+  caption?: string
+  practice?: boolean
+}
+
+export type SpanSourceType = 'answer' | 'entryLabel' | 'capture' | 'captureTranscript'
+
+export interface Span extends BaseRecord {
+  sourceType: SpanSourceType
+  sourceId: string
   date: string
+  start: number
+  end: number
+  quote: string
+  itemId: string
+  rating?: number // 0..10
+  auto?: boolean
+  rejected?: boolean
+  practice?: boolean
+}
+
+export type DayRating = 1 | 2 | 3 | 4 | 5
+
+export interface Day {
+  date: string // PK YYYY-MM-DD
+  chapterId?: string
   title?: string
-  highlights?: string
   dayRating?: DayRating
   stickerId?: string
-  wordText?: string
+  wordItemId?: string
   colorKey?: ColorKey
+  backfilled?: boolean
+  savedAt?: number
+  editedAt?: number
+  updatedAt: number
+  tz: string
+  practice?: boolean
+  deletedAt?: number
 }
-
-export interface FrozenDayLineSession {
-  partId: string
-  label: string
-  questionLabel?: string
-  colorIndex?: number
-  startMinutes: number
-  endMinutes: number
-}
-
-export interface FrozenDayLine {
-  date: string
-  sessions: FrozenDayLineSession[]
-}
-
-export interface FrozenTargetStat {
-  partId: string
-  label: string
-  questionLabel: string
-  targetLabel: string
-  hits: number
-  totalDays: number
-  hitRatePct: number
-  currentStreak: number
-}
-
-export interface ChapterFrozen {
-  chapterId: string // Primary Key
-  schemaVersion: number
-  rendererVersion: number
-  title?: string
-  summary?: string
-  startDate: string
-  endDate: string
-  themeId: string
-  characterId: string
-  bookThemeId?: string
-  pageList?: BookSectionKind[]
-  overviewStatKeys?: BookOverviewStatKey[]
-  selectedOverviewStats?: Array<{ key: BookOverviewStatKey; label: string; value: string }>
-  backCoverText?: string
-  openingQuote?: ChapterQuote
-  closingQuote?: ChapterQuote
-  bestWorstPicks?: { best: string[]; worst: string[] }
-  pickedPhotoIds?: string[]
-  overviewStats: {
-    daysFilled: number
-    totalDays: number
-    completionRate: number
-    avgDayRating?: number
-    metricStats?: Record<string, {
-      metricKey: string
-      n: number
-      mean: number
-      median: number
-      min: number
-      max: number
-      fillRate: number
-    }>
-  }
-  daysPerRating: Record<DayRating, number>
-  highlights: Array<{
-    date: string
-    title?: string
-    highlights: string
-    dayRating?: DayRating
-    stickerId?: string
-    wordText?: string
-    colorKey?: ColorKey
-    showText?: boolean
-    showTitle?: boolean
-    showIdentifier?: boolean
-  }>
-  qotdEntries: QotdEntry[]
-  reflections: ReflectionBlock[]
-  insights: Insight[]
-  charts: FrozenChartModel[]
-  dayStrip: FrozenDayIdentifierStrip[]
-  dayLines: FrozenDayLine[]
-  targetStats?: FrozenTargetStat[]
-  qotdSummary?: { totalAnswered: number; distinctThemes: number }
-  formSnapshotStart: FormSnapshotData
-  formSnapshotEnd: FormSnapshotData
-  formDiff: FrozenFormDiffItem[]
-  themeTokens: Record<string, unknown>
-}
-
-export type BookSectionKind =
-  | 'cover'
-  | 'overview'
-  | 'day_strip'
-  | 'highlights'
-  | 'qotd'
-  | 'reflections'
-  | 'photos'
-  | 'charts'
-  | 'day_lines'
-  | 'targets'
-  | 'insights'
-  | 'best_worst'
-  | 'form_diff'
-  | 'back_cover'
-
-export type BookOverviewStatKey =
-  | 'days_filled'
-  | 'completion'
-  | 'average_rating'
-  | 'rating_counts'
-  | 'longest_streak'
-  | 'highlights_written'
-  | 'qotd_answered'
-  | 'photos_added'
-
-export const DEFAULT_CHAPTER_BOOK_PAGE_LIST: readonly BookSectionKind[] = [
-  'cover',
-  'overview',
-  'day_strip',
-  'highlights',
-  'qotd',
-  'reflections',
-  'photos',
-  'charts',
-  'day_lines',
-  'targets',
-  'insights',
-  'best_worst',
-  'form_diff',
-  'back_cover',
-]
-
-export const DEFAULT_CHAPTER_OVERVIEW_STATS: readonly BookOverviewStatKey[] = [
-  'days_filled',
-  'completion',
-  'average_rating',
-]
 
 export interface ChapterQuote {
   text: string
   name: string
   date: string
-}
-
-export interface HighlightDisplayPrefs {
-  text?: boolean
-  title?: boolean
-  identifier?: boolean
 }
 
 export type ChapterStatus = 'open' | 'closed'
@@ -462,28 +374,61 @@ export interface Chapter extends BaseRecord {
   plannedEndDate: string
   endDate?: string
   status: ChapterStatus
+  legacy?: boolean
   themeId: string
   characterId: string
   bookThemeId?: string
   backCoverText?: string
-  bookPageList?: BookSectionKind[]
-  overviewStatKeys?: BookOverviewStatKey[]
-  highlightDisplay?: Record<string, HighlightDisplayPrefs>
   openingQuote?: ChapterQuote
   closingQuote?: ChapterQuote
-  bestWorstPicks?: { best: string[]; worst: string[] }
-  previewCount?: number
-  reflections?: ChapterReflections
-  formSnapshotStart?: FormSnapshotData
   closedAt?: number
 }
 
-export interface Baseline extends BaseRecord {
-  metricKey: string
-  weekdayMean: number[]
-  weekdaySd: number[]
-  n: number
-  asOfChapterId: string
+export interface ChapterFrozen {
+  chapterId: string // PK
+  schemaVersion: number
+  rendererVersion: number
+  [key: string]: unknown
+}
+
+export interface ChapterPhoto extends BaseRecord {
+  chapterId: string
+  blob: Blob
+  order: number
+  caption?: string
+  isCover: boolean
+}
+
+export interface BookPick extends BaseRecord {
+  chapterId: string
+  type: string
+  ref: unknown
+  order: number
+}
+
+export interface Cycle extends BaseRecord {
+  startDate: string
+  endDate?: string
+}
+
+export interface Sticker extends BaseRecord {
+  name: string
+  mime: string
+  blob?: Blob | string
+  builtin: boolean
+}
+
+export interface Insight extends BaseRecord {
+  runId: string
+  signature: string
+  kind: string
+  tier?: 'main' | 'curious'
+  payload: Record<string, unknown>
+  sureness: number
+  surprise: number
+  score: number
+  rating?: 1 | 2 | 3 | 4 | 5
+  status: 'active' | 'discarded'
 }
 
 export interface Run extends BaseRecord {
@@ -496,29 +441,21 @@ export interface Run extends BaseRecord {
   bar: number
 }
 
-export interface Insight extends BaseRecord {
-  runId: string
-  signature: string
-  kind: 'numeric' | 'text' | 'target'
-  payload: {
-    headline?: string
-    facts: string[]
-    evidenceDays: { date: string; title?: string; highlights?: string }[]
-    highlightPhrase?: string
-    chartSpec?: SavedChartSpec
-  }
-  sureness: number
-  surprise: number
-  score: number
-  rating?: 1 | 2 | 3 | 4 | 5
-  status: 'active' | 'discarded'
+export interface Baseline extends BaseRecord {
+  metricKey: string
+  weekdayMean: number[]
+  weekdaySd: number[]
+  n: number
+  asOfChapterId: string
 }
 
-export interface Sticker extends BaseRecord {
-  name: string
-  mime: string
-  blob?: Blob | string
-  builtin: boolean
+export interface SavedChart extends BaseRecord {
+  kind: 'premade' | 'custom'
+  title?: string
+  spec: Record<string, unknown>
+  starred: boolean
+  onHome: boolean
+  homeOrder?: number
 }
 
 export interface Setting {
@@ -526,42 +463,130 @@ export interface Setting {
   value: unknown
 }
 
-export interface FormPack {
-  formatVersion: number
-  kind: 'form-pack'
+export interface JarFormDraftEntry {
+  localId: string
+  entryId?: string // existing entry id if editing saved entry
+  trinketId: string
+  parentEntryId?: string
+  gatedOn?: boolean
+  label?: EntryLabelValue
+  rating?: number
+  starred?: boolean
+  answers: Record<string, AnswerValue> // keyed by qubitId
+  deleted?: boolean
+}
+
+export interface JarFormDraft {
+  id: string // `${jarId}::${date}`
+  jarId: string
+  date: string
+  entries: JarFormDraftEntry[]
+  updatedAt: number
+}
+
+export interface FactRow {
+  date: string // PK YYYY-MM-DD
+  chapterId?: string
+  saved: boolean
+  metrics: Record<string, number | boolean | null>
+  entryRows: Array<{
+    entryId: string
+    trinketId: string
+    parentEntryId?: string
+    rating?: number
+    values: Record<string, number | boolean | null>
+    itemIds: string[]
+  }>
+  updatedAt: number
+}
+
+export interface SearchIndexDoc {
+  id: string
+  kind: 'entry' | 'capture'
+  date: string
+  refId: string
+  tokens: string[]
+  updatedAt: number
+}
+
+// Studio import/export JSON schema (architecture section 11)
+export interface StudioImportLabel {
+  mode: 'none' | 'text' | 'library'
+  libraryKey?: string
+}
+
+export interface StudioImportRating {
+  mode: 'none' | 'scale'
+  display?: ScaleDisplayType
+}
+
+export interface StudioImportQubit {
+  key: string
+  title: string
+  kind: QubitKind
+  level: QubitLevel
+  inherit?: boolean
+  showInCalendar?: boolean
+  showOnCycle?: boolean
+  showWhen?: StudioImportShowWhenRule
+  config?: Record<string, unknown>
+}
+
+export interface StudioImportTrinket {
+  key: string
+  title: string
+  icon?: string
+  repeats: boolean
+  gated?: boolean
+  pinToCapture?: boolean
+  suggestOnTag?: boolean
+  label?: StudioImportLabel
+  rating?: StudioImportRating
+  children?: string[]
+  showWhen?: StudioImportShowWhenRule
+  qubits: StudioImportQubit[]
+}
+
+export interface StudioImportJar {
+  key: string
+  title: string
+  icon: string
+  color: ColorKey
+  defaultView?: JarDefaultView
+  showWhen?: StudioImportShowWhenRule
+  trinkets: StudioImportTrinket[]
+}
+
+export interface StudioImportLibrary {
+  key: string
   name: string
+  color: ColorKey
+  underline: UnderlineStyle
+  autoTag?: boolean
+  items?: Array<{ name: string; aliases?: string[] }>
+}
+
+export interface StudioImportPreset {
+  id: 'qotd'
+  jarKey: string
+  options?: { themes?: string[] }
+}
+
+export interface StudioImportFile {
+  format: 'trinqle-studio'
+  formatVersion: 1
+  meta?: {
+    name?: string
+    description?: string
+    author?: string
+  }
+  settings?: {
+    dayStartsAt?: string
+    dayReview?: { from?: string; to?: string; alwaysOpen?: boolean }
+    capture?: { videoMaxSeconds?: number }
+  }
   aliases?: Record<string, string>
-  libraries: {
-    id: string
-    name: string
-    items: string[]
-  }[]
-  sections: {
-    id: string
-    name: string
-    icon: string
-    order: number
-  }[]
-  questions: {
-    id: string
-    sectionId: string
-    parentId?: string
-    label: string
-    icon?: string
-    order: number
-    repeats: boolean
-    showWhen?: ShowWhenRule
-    parts: {
-      id: string
-      kind: PartKind
-      label: string
-      order: number
-      level: PartLevel
-      gate?: boolean
-      showWhen?: ShowWhenRule
-      showOnCycle?: boolean
-      showInCalendar?: boolean
-      config: PartConfig
-    }[]
-  }[]
+  libraries?: StudioImportLibrary[]
+  jars?: StudioImportJar[]
+  presets?: StudioImportPreset[]
 }

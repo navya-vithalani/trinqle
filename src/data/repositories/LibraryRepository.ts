@@ -3,9 +3,11 @@ import { db as defaultDb } from '../db'
 import {
   WORDS_LIBRARY_ID,
   WORDS_LIBRARY_NAME,
-  type Library,
   type Item,
+  type Library,
+  type UnderlineStyle,
 } from '../types'
+import type { ColorKey } from '../../core/colors'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 
@@ -21,6 +23,9 @@ export class LibraryRepository {
     const lib: Library = {
       id: WORDS_LIBRARY_ID,
       name: WORDS_LIBRARY_NAME,
+      color: 'slate',
+      underline: 'solid',
+      autoTag: false,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -32,6 +37,10 @@ export class LibraryRepository {
     return this.db.libraries.filter((l) => !l.deletedAt && !l.retired).toArray()
   }
 
+  async getRetiredLibraries(): Promise<Library[]> {
+    return this.db.libraries.filter((l) => !l.deletedAt && Boolean(l.retired)).toArray()
+  }
+
   async getAllLibraries(): Promise<Library[]> {
     return this.db.libraries.filter((l) => !l.deletedAt).toArray()
   }
@@ -41,12 +50,28 @@ export class LibraryRepository {
     return lib && !lib.deletedAt ? lib : undefined
   }
 
+  async getLibraryByImportKey(importKey: string): Promise<Library | undefined> {
+    const list = await this.db.libraries.where('importKey').equals(importKey).toArray()
+    return list.find((l) => !l.deletedAt)
+  }
+
   async getItems(libraryId: string): Promise<Item[]> {
     return this.db.items
       .where('libraryId')
       .equals(libraryId)
       .filter((i) => !i.deletedAt && !i.retired)
       .toArray()
+  }
+
+  async getRetiredItems(libraryId?: string): Promise<Item[]> {
+    if (libraryId) {
+      return this.db.items
+        .where('libraryId')
+        .equals(libraryId)
+        .filter((i) => !i.deletedAt && Boolean(i.retired))
+        .toArray()
+    }
+    return this.db.items.filter((i) => !i.deletedAt && Boolean(i.retired)).toArray()
   }
 
   async getAllItems(libraryId?: string): Promise<Item[]> {
@@ -60,11 +85,22 @@ export class LibraryRepository {
     return this.db.items.filter((i) => !i.deletedAt).toArray()
   }
 
-  async createLibrary(name: string, id?: string): Promise<Library> {
+  async createLibrary(params: {
+    id?: string
+    name: string
+    color?: ColorKey
+    underline?: UnderlineStyle
+    autoTag?: boolean
+    importKey?: string
+  }): Promise<Library> {
     const now = Date.now()
     const lib: Library = {
-      id: id || generateUUIDv7(now),
-      name: clampText(name, LIMITS.LIBRARY_NAME),
+      id: params.id || generateUUIDv7(now),
+      name: clampText(params.name.trim() || 'Untitled library', LIMITS.LIBRARY_NAME),
+      color: params.color || 'teal',
+      underline: params.underline || 'solid',
+      autoTag: params.autoTag ?? true,
+      importKey: params.importKey,
       createdAt: now,
       updatedAt: now,
     }
@@ -72,43 +108,55 @@ export class LibraryRepository {
     return lib
   }
 
-  async renameLibrary(libraryId: string, newName: string): Promise<void> {
-    if (libraryId === WORDS_LIBRARY_ID) {
+  async updateLibrary(
+    libraryId: string,
+    patch: Partial<Pick<Library, 'name' | 'color' | 'underline' | 'autoTag' | 'importKey'>>
+  ): Promise<Library> {
+    if (libraryId === WORDS_LIBRARY_ID && patch.name && patch.name !== WORDS_LIBRARY_NAME) {
       throw new Error('The Words library cannot be renamed')
     }
-    const lib = await this.db.libraries.get(libraryId)
-    if (lib) {
-      await this.db.libraries.put({
-        ...lib,
-        name: clampText(newName, LIMITS.LIBRARY_NAME),
-        updatedAt: Date.now(),
-      })
+    const existing = await this.getLibraryById(libraryId)
+    if (!existing) throw new Error(`Library ${libraryId} not found`)
+    const updated: Library = {
+      ...existing,
+      ...patch,
+      name:
+        patch.name !== undefined ? clampText(patch.name, LIMITS.LIBRARY_NAME) : existing.name,
+      updatedAt: Date.now(),
     }
+    await this.db.libraries.put(updated)
+    return updated
+  }
+
+  async renameLibrary(libraryId: string, newName: string): Promise<void> {
+    await this.updateLibrary(libraryId, { name: newName })
   }
 
   async retireLibrary(libraryId: string): Promise<void> {
     if (libraryId === WORDS_LIBRARY_ID) {
       throw new Error('The Words library cannot be retired or deleted')
     }
-    const lib = await this.db.libraries.get(libraryId)
-    if (lib) {
-      await this.db.libraries.put({
-        ...lib,
-        retired: true,
-        updatedAt: Date.now(),
-      })
-    }
+    await this.db.libraries.update(libraryId, { retired: true, updatedAt: Date.now() })
   }
 
-  async createItem(libraryId: string, name: string, id?: string): Promise<Item> {
+  async restoreLibrary(libraryId: string): Promise<void> {
+    await this.db.libraries.update(libraryId, { retired: false, updatedAt: Date.now() })
+  }
+
+  async createItem(
+    libraryId: string,
+    name: string,
+    options?: { id?: string; aliases?: string[] }
+  ): Promise<Item> {
     if (libraryId === WORDS_LIBRARY_ID) {
       await this.ensureWordsLibrary()
     }
     const now = Date.now()
     const item: Item = {
-      id: id || generateUUIDv7(now),
+      id: options?.id || generateUUIDv7(now),
       libraryId,
-      name: clampText(name, LIMITS.LIBRARY_ITEM_NAME),
+      name: clampText(name.trim(), LIMITS.LIBRARY_ITEM_NAME),
+      aliases: (options?.aliases ?? []).map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME)).filter(Boolean),
       createdAt: now,
       updatedAt: now,
     }
@@ -118,18 +166,32 @@ export class LibraryRepository {
 
   async renameItem(itemId: string, newName: string): Promise<void> {
     const item = await this.db.items.get(itemId)
-    if (item) {
+    if (item && !item.deletedAt) {
       await this.db.items.put({
         ...item,
-        name: clampText(newName, LIMITS.LIBRARY_ITEM_NAME),
+        name: clampText(newName.trim(), LIMITS.LIBRARY_ITEM_NAME),
+        updatedAt: Date.now(),
+      })
+    }
+  }
+
+  async updateItemAliases(itemId: string, aliases: string[]): Promise<void> {
+    const item = await this.db.items.get(itemId)
+    if (item && !item.deletedAt) {
+      const cleaned = Array.from(
+        new Set(aliases.map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME)).filter(Boolean))
+      )
+      await this.db.items.put({
+        ...item,
+        aliases: cleaned,
         updatedAt: Date.now(),
       })
     }
   }
 
   /**
-   * Merges a source item into a target item.
-   * Marks source as mergedInto and updates AnswerLink, Answer.value, and Day.wordItemId rows without duplicates.
+   * Merges a source item into a target item across answerLinks, answers, entries (library labels),
+   * spans, and days (`wordItemId`), preserving aliases onto the target.
    */
   async mergeItems(
     _libraryId: string,
@@ -142,9 +204,35 @@ export class LibraryRepository {
     const now = Date.now()
     await this.db.transaction(
       'rw',
-      [this.db.items, this.db.answerLinks, this.db.answers, this.db.days],
+      [
+        this.db.items,
+        this.db.answerLinks,
+        this.db.answers,
+        this.db.entries,
+        this.db.spans,
+        this.db.days,
+      ],
       async () => {
-        const source = await this.db.items.get(sourceItemId)
+        const [source, target] = await Promise.all([
+          this.db.items.get(sourceItemId),
+          this.db.items.get(targetItemId),
+        ])
+
+        if (target && source && source.name.trim()) {
+          const mergedAliases = Array.from(
+            new Set([
+              ...(target.aliases || []),
+              ...(source.aliases || []),
+              ...(source.name.toLowerCase() !== target.name.toLowerCase() ? [source.name] : []),
+            ])
+          )
+          await this.db.items.put({
+            ...target,
+            aliases: mergedAliases,
+            updatedAt: now,
+          })
+        }
+
         if (source) {
           await this.db.items.put({
             ...source,
@@ -185,6 +273,22 @@ export class LibraryRepository {
           }
         }
 
+        const affectedEntries = await this.db.entries
+          .filter((e) => !e.deletedAt && Boolean(e.label && 'itemId' in e.label && e.label.itemId === sourceItemId))
+          .toArray()
+        for (const entry of affectedEntries) {
+          await this.db.entries.put({
+            ...entry,
+            label: { itemId: targetItemId },
+            updatedAt: now,
+          })
+        }
+
+        const affectedSpans = await this.db.spans.where('itemId').equals(sourceItemId).toArray()
+        for (const span of affectedSpans) {
+          await this.db.spans.put({ ...span, itemId: targetItemId, updatedAt: now })
+        }
+
         const affectedDays = await this.db.days
           .filter((d) => !d.deletedAt && d.wordItemId === sourceItemId)
           .toArray()
@@ -196,19 +300,13 @@ export class LibraryRepository {
   }
 
   async retireItem(itemId: string): Promise<void> {
-    const item = await this.db.items.get(itemId)
-    if (item) {
-      await this.db.items.put({
-        ...item,
-        retired: true,
-        updatedAt: Date.now(),
-      })
-    }
+    await this.db.items.update(itemId, { retired: true, updatedAt: Date.now() })
   }
 
-  /**
-   * Returns up to `limit` recently used active Item IDs for a given library.
-   */
+  async restoreItem(itemId: string): Promise<void> {
+    await this.db.items.update(itemId, { retired: false, mergedInto: undefined, updatedAt: Date.now() })
+  }
+
   async getRecentItemIds(libraryId: string, limit = 4): Promise<string[]> {
     const links = await this.db.answerLinks
       .where('libraryId')

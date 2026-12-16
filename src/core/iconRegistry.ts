@@ -45,6 +45,16 @@ export type IconSymbolName =
   | 'Redo2'
   | 'Layers'
   | 'Mic'
+  | 'Check'
+  | 'RotateCcw'
+  | 'ArrowUp'
+  | 'ArrowDown'
+  | 'Link2'
+  | 'ExternalLink'
+  | 'Clock'
+  | 'LayoutGrid'
+  | 'List'
+  | 'Archive'
 
 export interface IconRegistryEntry {
   id: string
@@ -719,6 +729,125 @@ export const ICON_REGISTRY = {
     meaning: 'Clears all currently entered PIN digits to re-type from the start.',
     where: 'PIN Lock Screen keypad',
     details: 'Quick reset without triggering an unlock attempt.',
+  },
+  studio_move_up: {
+    id: 'studio_move_up',
+    area: 'journaling',
+    iconName: 'ArrowUp',
+    label: 'Move up',
+    meaning: 'Moves a jar, trinket, or qubit earlier in order.',
+    where: 'Studio editor',
+    details: 'Updates display order without altering past data.',
+  },
+  studio_move_down: {
+    id: 'studio_move_down',
+    area: 'journaling',
+    iconName: 'ArrowDown',
+    label: 'Move down',
+    meaning: 'Moves a jar, trinket, or qubit later in order.',
+    where: 'Studio editor',
+    details: 'Updates display order without altering past data.',
+  },
+  studio_retire: {
+    id: 'studio_retire',
+    area: 'journaling',
+    iconName: 'Archive',
+    label: 'Retire',
+    meaning: 'Retires a jar, trinket, qubit, or item from today onward while keeping past history intact.',
+    where: 'Studio editor & Library manager',
+    details: 'Retired items remain readable on past days and can be restored anytime.',
+  },
+  studio_restore: {
+    id: 'studio_restore',
+    area: 'journaling',
+    iconName: 'RotateCcw',
+    label: 'Restore',
+    meaning: 'Restores a retired jar, trinket, qubit, or library item.',
+    where: 'Studio Retired tab',
+    details: 'Clears validTo / retired so the item appears in active views again.',
+  },
+  studio_edit_item: {
+    id: 'studio_edit_item',
+    area: 'journaling',
+    iconName: 'Edit2',
+    label: 'Edit',
+    meaning: 'Opens settings for a jar, trinket, qubit, or library item.',
+    where: 'Studio editor',
+    details: 'Edits apply in place without altering historical answers.',
+  },
+  entry_star: {
+    id: 'entry_star',
+    area: 'journaling',
+    iconName: 'Star',
+    label: 'Star entry',
+    activeLabel: 'Unstar entry',
+    meaning: 'Marks an entry as a highlight of its day.',
+    where: 'Entry screen & Day Review',
+    details: 'Starred entries feed the day highlight sentence.',
+  },
+  entry_delete: {
+    id: 'entry_delete',
+    area: 'journaling',
+    iconName: 'Trash2',
+    label: 'Delete entry',
+    meaning: 'Soft-deletes this entry and any nested children.',
+    where: 'Entry screen',
+    details: 'Returns any filed capture with no remaining links back to Inbox.',
+  },
+  entry_unlink: {
+    id: 'entry_unlink',
+    area: 'journaling',
+    iconName: 'X',
+    label: 'Unlink entry',
+    meaning: 'Removes a related-entry cross-reference without deleting either entry.',
+    where: 'Entry screen Related entries section',
+    details: 'Updates search links immediately.',
+  },
+  jar_prev: {
+    id: 'jar_prev',
+    area: 'navigation',
+    iconName: 'ChevronLeft',
+    label: 'Previous jar',
+    meaning: 'Switches to the previous jar.',
+    where: 'Jar screen header',
+    details: 'Available in both Icons and Form views.',
+  },
+  jar_next: {
+    id: 'jar_next',
+    area: 'navigation',
+    iconName: 'ChevronRight',
+    label: 'Next jar',
+    meaning: 'Switches to the next jar.',
+    where: 'Jar screen header',
+    details: 'Available in both Icons and Form views.',
+  },
+  jar_toggle_view: {
+    id: 'jar_toggle_view',
+    area: 'journaling',
+    iconName: 'LayoutGrid',
+    label: 'Switch jar view',
+    activeLabel: 'Switch to icons view',
+    meaning: 'Toggles between Icons view and Form view for the current visit.',
+    where: 'Jar screen header',
+    details: 'Defaults to the jar setting configured in Studio.',
+  },
+  time_clear: {
+    id: 'time_clear',
+    area: 'journaling',
+    iconName: 'X',
+    label: 'Clear time field',
+    meaning: 'Clears the time value or one field of a time entry.',
+    where: 'Time widget',
+    details: 'Leaving a field empty never invents a zero.',
+  },
+  link_open: {
+    id: 'link_open',
+    area: 'journaling',
+    iconName: 'ExternalLink',
+    label: 'Open link',
+    meaning: 'Opens the entered URL in the browser.',
+    where: 'Link qubit widget',
+    details: 'Links are never fetched or previewed automatically.',
   },
 } as const satisfies Record<string, IconRegistryEntry>
 

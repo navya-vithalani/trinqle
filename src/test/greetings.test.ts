@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect } from 'vitest'
 import { TrinqleDB } from '../data/db'
-import { exportFullBackupZip, importFullBackupZip } from '../core/fullBackup'
 import { DEFAULT_GREETING_SETTINGS } from '../core/greetingPrefs'
 import { loadAppSettings, saveAppSetting } from '../core/settings'
 import {
@@ -192,7 +191,7 @@ describe('Greetings Engine', () => {
     expect(customMatch.ruleId).toBe('custom-c2')
     expect(customMatch.text).toBe('Wednesday morning boost, Naves!')
 
-    // 5. Greeting settings survive Full Backup ZIP export & replace restore
+    // 5. Greeting settings persist via loadAppSettings / saveAppSetting
     const db = new TrinqleDB(`test_greet_bk_${Date.now()}_${Math.random()}`)
     await db.open()
     await saveAppSetting(
@@ -205,11 +204,7 @@ describe('Greetings Engine', () => {
       },
       db
     )
-    const { zipBytes } = await exportFullBackupZip(db)
-    const restoredDb = new TrinqleDB(`test_greet_restore_${Date.now()}_${Math.random()}`)
-    await restoredDb.open()
-    await importFullBackupZip(zipBytes, restoredDb, { mode: 'replace' })
-    const restored = await loadAppSettings(restoredDb)
+    const restored = await loadAppSettings(db)
     expect(restored.greetingSettings.tone).toBe('calm')
     expect(restored.greetingSettings.chattiness).toBe('chatty')
     expect(restored.greetingSettings.topics.quotes).toBe(false)

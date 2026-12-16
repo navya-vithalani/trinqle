@@ -17,7 +17,7 @@ A personal, mobile-first offline PWA journal organized into **20 to 45 day Chapt
 
 ### 3.1 Chapters, Timing & Closing Ceremony
 - **Chapter span:** 20–45 days (`MIN_CHAPTER_DAYS = 20`, `MAX_CHAPTER_DAYS = 45`, default `28`). Start date + immutable **Opening Quote** are captured when beginning a chapter.
-- **Logical day boundary:** Controlled by Settings → Day & time (`formWindowStart` / `formWindowEnd`, default `21:00` to `03:00`). Before `formWindowEnd`, entries belong to the previous calendar date. The Home top header updates live when passing the day boundary.
+- **Logical day boundary & Day Review window:** Controlled by Settings → Day & time (`dayStartsAt`, default `03:00`) independently of the Day Review window (`dayReviewStart` / `dayReviewEnd`, default `21:00` to `03:00`, plus optional 24/7 `dayReviewAlwaysOpen`). Before `dayStartsAt`, entries belong to the previous calendar date. The Home top header updates live when passing the boundary.
 - **Pre-close window (T-2 & T-1):** Planned end date locks in the final 2 days; Home highlights closing readiness; Storybook Builder unlocks **Web/Print previews** (up to 3 live previews before closing ceremony).
 - **Timed hard-lock Closing Ceremony (`ChapterGate`):** Locks the app after the chapter's final night passes the user's configured `ceremonyTime` (default `09:00`). Steps:
   1. **Intro & Final Night:** Optional logging/editing of the final night + trimming any over-limit picks.

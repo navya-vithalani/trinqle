@@ -7,7 +7,7 @@ import type {
   Item,
   TimeRangeValue,
   NumberConfig,
-} from '../../data/types'
+} from '../../legacy/types'
 import type {
   StreakStats,
   ScaleNumberStats,

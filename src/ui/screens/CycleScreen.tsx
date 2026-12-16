@@ -1,19 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Droplets, Pencil, Sparkles } from 'lucide-react'
-import type { Answer, Cycle, Item, Part, Question } from '../../data/types'
-import {
-  CycleRepository,
-  DayRepository,
-  FormRepository,
-  LibraryRepository,
-} from '../../data/repositories'
+import { ArrowLeft, Pencil, Sparkles } from 'lucide-react'
+import type { Cycle } from '../../data/types'
+import { CycleRepository } from '../../data/repositories'
 import {
   PHASE_BORDER_COLORS,
   PHASE_COLORS,
   buildCycleRows,
-  buildPeriodConditionalTrends,
-  calculateCycleDayPatterns,
-  evaluateCycleTargetedInsights,
   getCycleBannerSummary,
   getPhaseForCycleDay,
   isEarlyEnd,
@@ -23,10 +15,8 @@ import {
 import { useBackLayer } from '../hooks/useBackLayer'
 import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
 import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
-import { logicalDate } from '../../core/logicalDay'
-import { isActiveOnDate } from '../../core/effectiveDating'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { loadAppSettings } from '../../core/settings'
-import { formatDateForUser } from '../../core/settings'
 
 interface CycleScreenProps {
   onBack: () => void
@@ -34,9 +24,6 @@ interface CycleScreenProps {
 }
 
 const cycleRepo = new CycleRepository()
-const dayRepo = new DayRepository()
-const formRepo = new FormRepository()
-const libraryRepo = new LibraryRepository()
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180
@@ -60,16 +47,9 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     setTimeout(() => setToastMessage((cur) => (cur === msg ? null : cur)), 2400)
   }
   const [cycles, setCycles] = useState<Cycle[]>([])
-  const [answers, setAnswers] = useState<Answer[]>([])
-  const [parts, setParts] = useState<Part[]>([])
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [items, setItems] = useState<Item[]>([])
   const [predictionsEnabled, setPredictionsEnabled] = useState(true)
-  const [formWindowStart, setFormWindowStart] = useState('21:00')
-  const [formWindowEnd, setFormWindowEnd] = useState('03:00')
+  const [dayStartsAt, setDayStartsAt] = useState('03:00')
   const [periodViewMode, setPeriodViewMode] = useState<'whole' | 'period'>('whole')
-  const [selectedScalePartId, setSelectedScalePartId] = useState<string>('')
-  const [selectedPatternPartId, setSelectedPatternPartId] = useState<string>('')
   const [detailRow, setDetailRow] = useState<CycleRowSummary | null>(null)
   const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false)
   const [confirmEarlyStartDays, setConfirmEarlyStartDays] = useState<number | null>(null)
@@ -85,39 +65,13 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [settings, allCycles, allAnswers, allParts, allQuestions, allItems] = await Promise.all([
+      const [settings, allCycles] = await Promise.all([
         loadAppSettings(),
         cycleRepo.getAllCycles(),
-        dayRepo.getAllAnswers(),
-        formRepo.getParts(),
-        formRepo.getQuestions(),
-        libraryRepo.getAllItems(),
       ])
       setPredictionsEnabled(Boolean(settings.cyclePredictions))
-      setFormWindowStart(settings.formWindowStart)
-      setFormWindowEnd(settings.formWindowEnd)
+      setDayStartsAt(settings.dayStartsAt)
       setCycles(allCycles)
-      setAnswers(allAnswers)
-      setParts(allParts)
-      setQuestions(allQuestions)
-      setItems(allItems)
-
-      const scaleParts = allParts.filter((p) => !p.deletedAt && p.kind === 'scale')
-      const flagged = allParts.filter(
-        (p) =>
-          !p.deletedAt &&
-          p.showOnCycle &&
-          (p.kind === 'scale' || p.kind === 'yesno' || p.kind === 'number')
-      )
-      setSelectedScalePartId((prev) => {
-        if (prev && scaleParts.some((p) => p.id === prev)) return prev
-        const flaggedScale = scaleParts.find((p) => p.showOnCycle)
-        return flaggedScale?.id || scaleParts[0]?.id || ''
-      })
-      setSelectedPatternPartId((prev) => {
-        if (prev && flagged.some((p) => p.id === prev)) return prev
-        return flagged[0]?.id || ''
-      })
     } finally {
       setLoading(false)
     }
@@ -127,28 +81,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     void loadData()
   }, [loadData])
 
-  const todayLogicalDate = logicalDate(new Date(), undefined, formWindowEnd, formWindowStart)
-
-  const scaleParts = useMemo(
-    () => parts.filter((p) => !p.deletedAt && p.kind === 'scale'),
-    [parts]
-  )
-
-  const flaggedParts = useMemo(
-    () =>
-      parts.filter(
-        (p) =>
-          !p.deletedAt &&
-          p.showOnCycle &&
-          (p.kind === 'scale' || p.kind === 'yesno' || p.kind === 'number')
-      ),
-    [parts]
-  )
-
-  const questionMap = useMemo(
-    () => new Map(questions.map((q) => [q.id, q])),
-    [questions]
-  )
+  const todayLogicalDate = logicalDateFromBoundary(new Date(), dayStartsAt)
 
   const summary = useMemo(
     () =>
@@ -164,39 +97,11 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     () =>
       buildCycleRows({
         cycles,
-        answers,
-        parts,
-        selectedScalePartId: selectedScalePartId || undefined,
+        answers: [],
+        parts: [],
         todayLogicalDate,
       }),
-    [cycles, answers, parts, selectedScalePartId, todayLogicalDate]
-  )
-
-  const patternPoints = useMemo(() => {
-    if (!selectedPatternPartId) return []
-    return calculateCycleDayPatterns(rows, selectedPatternPartId, 35)
-  }, [rows, selectedPatternPartId])
-
-  const targetedInsights = useMemo(
-    () =>
-      evaluateCycleTargetedInsights({
-        rows,
-        flaggedParts,
-        questions,
-      }),
-    [rows, flaggedParts, questions]
-  )
-
-  const periodConditionalTrends = useMemo(
-    () =>
-      buildPeriodConditionalTrends({
-        rows,
-        answers,
-        questions,
-        parts,
-        items,
-      }),
-    [rows, answers, questions, parts, items]
+    [cycles, todayLogicalDate]
   )
 
   const earlyStartCheck = !summary.activeCycle
@@ -311,25 +216,6 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     const deg = ((currentDay - 0.5) / ringLength) * 360
     return polarToCartesian(80, 80, 58, deg)
   }, [currentDay, ringLength])
-
-  const isPartRetired = useCallback(
-    (p: Part) => {
-      const q = questionMap.get(p.questionId)
-      return !isActiveOnDate(p, todayLogicalDate) || (q ? !isActiveOnDate(q, todayLogicalDate) : false)
-    },
-    [questionMap, todayLogicalDate]
-  )
-
-  const retiredPartIds = useMemo(
-    () => new Set(parts.filter((p) => isPartRetired(p)).map((p) => p.id)),
-    [parts, isPartRetired]
-  )
-
-  const partDisplayName = (p: Part) => {
-    const q = questionMap.get(p.questionId)
-    const base = q ? `${q.label} — ${p.label}` : p.label
-    return isPartRetired(p) ? `${base} (Retired)` : base
-  }
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-ink)] pb-16">
@@ -546,218 +432,25 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           rows={rows}
           periodViewMode={periodViewMode}
           setPeriodViewMode={setPeriodViewMode}
-          scaleParts={scaleParts}
-          selectedScalePartId={selectedScalePartId}
-          selectedScaleRetired={retiredPartIds.has(selectedScalePartId)}
-          setSelectedScalePartId={setSelectedScalePartId}
-          partDisplayName={partDisplayName}
+          scaleParts={[]}
+          selectedScalePartId=""
+          selectedScaleRetired={false}
+          setSelectedScalePartId={() => {}}
+          partDisplayName={() => ''}
           onSelectRow={setDetailRow}
         />
 
-        {/* Dedicated section for period-active conditional questions & parts */}
-        <section className="p-4 sm:p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-3 overflow-hidden">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--color-ink)] flex items-center gap-1.5">
-              <Droplets size={15} className="text-[var(--color-danger)] shrink-0" />
-              <span>During period trends</span>
-            </h2>
-            <p className="text-xs text-[var(--color-muted)]">
-              Trends across period days for questions set to show while a period is active.
-            </p>
-          </div>
-
-          {periodConditionalTrends.length === 0 ? (
-            <p className="text-xs text-[var(--color-muted)]">
-              No questions are currently set to &ldquo;While a period is active&rdquo;. Add one in
-              Form Editor to track period-only symptoms or reflections here.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {periodConditionalTrends.map((tr) => {
-                const isRetired = retiredPartIds.has(tr.partId)
-                return (
-                <div
-                  key={tr.partId}
-                  className={`p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2 ${
-                    isRetired ? 'opacity-55 saturate-50' : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[var(--color-ink)] break-words">
-                        {tr.questionLabel} — {tr.partLabel}
-                        {isRetired && (
-                          <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--color-line)]/60 text-[var(--color-ink-soft)] align-middle">
-                            Retired
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-[var(--color-muted)]">{tr.summaryLabel}</p>
-                    </div>
-                    {tr.cycleCount > 0 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-muted)] shrink-0">
-                        {tr.cycleCount} cycle{tr.cycleCount === 1 ? '' : 's'}
-                      </span>
-                    )}
-                  </div>
-
-                  {tr.byPeriodDay.length > 0 && (
-                    <div className="flex items-end gap-1.5 pt-1 overflow-x-auto">
-                      {tr.byPeriodDay.map((pt) => (
-                        <div
-                          key={pt.dayInCycle}
-                          className="w-7 shrink-0 flex flex-col items-center gap-0.5"
-                          title={`Period Day ${pt.dayInCycle}: ${pt.avgValue}/10 (n=${pt.sampleCount})`}
-                        >
-                          <div className="w-full h-10 flex items-end justify-center bg-[var(--color-surface)] rounded-md border border-[var(--color-line)] p-0.5">
-                            <div
-                              className="w-3.5 rounded-t-xs bg-[var(--color-danger)]/75"
-                              style={{ height: `${Math.max(4, (pt.avgValue / 10) * 32)}px` }}
-                            />
-                          </div>
-                          <span className="text-[9px] text-[var(--color-muted)]">
-                            D{pt.dayInCycle}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {tr.topItems && tr.topItems.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {tr.topItems.map((it) => (
-                        <span
-                          key={it.name}
-                          className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-danger)]/12 text-[var(--color-danger)] font-semibold"
-                        >
-                          {it.name} · {it.count}d
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {tr.recentSnippets && tr.recentSnippets.length > 0 && (
-                    <div className="space-y-1">
-                      {tr.recentSnippets.map((sn) => (
-                        <p key={sn.date} className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2">
-                          <span className="font-semibold text-[var(--color-ink)]">{formatDateForUser(sn.date)}:</span>{' '}
-                          {sn.text}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                )
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Patterns by Cycle Day (showOnCycle flagged parts only) */}
-        <section className="p-4 sm:p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-4 overflow-hidden">
-          <div className="space-y-2">
-            <div>
-              <h2 className="text-sm font-bold text-[var(--color-ink)]">Patterns by cycle day</h2>
-              <p className="text-xs text-[var(--color-muted)]">
-                Averages per cycle day across your recorded cycles (flagged parts only).
-              </p>
-            </div>
-
-            {flaggedParts.length > 0 && (
-              <div className="w-full min-w-0 flex items-center gap-2">
-                <select
-                  aria-label="Pattern part"
-                  value={selectedPatternPartId}
-                  onChange={(e) => setSelectedPatternPartId(e.target.value)}
-                  className={`flex-1 w-full max-w-full min-w-0 truncate px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
-                    retiredPartIds.has(selectedPatternPartId) ? 'opacity-60 saturate-50' : ''
-                  }`}
-                >
-                  {flaggedParts.map((fp) => (
-                    <option key={fp.id} value={fp.id}>
-                      {partDisplayName(fp)}
-                    </option>
-                  ))}
-                </select>
-                {retiredPartIds.has(selectedPatternPartId) && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
-                    Retired
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          {flaggedParts.length === 0 ? (
-            <p className="text-xs text-[var(--color-muted)]">
-              No parts are flagged with &ldquo;Show on cycle&rdquo; yet. Toggle Show on cycle on
-              any scale, number, or yes/no part in the Form Editor.
-            </p>
-          ) : patternPoints.length === 0 ? (
-            <p className="text-xs text-[var(--color-muted)]">
-              No answers recorded inside logged cycles for this part yet.
-            </p>
-          ) : (
-            <div className="overflow-x-auto pb-1">
-              <div className="flex items-end gap-1.5 min-w-max pt-2 px-1 h-28 bg-[var(--color-bg)] rounded-xl border border-[var(--color-line)]">
-                {patternPoints.map((pt) => (
-                  <div
-                    key={pt.dayInCycle}
-                    className="w-5 flex flex-col items-center justify-end h-full pb-1"
-                    title={`Day ${pt.dayInCycle}: avg ${pt.avgNormalized}/10 (n=${pt.sampleCount})`}
-                  >
-                    <div
-                      className="w-3 rounded-t-xs bg-[var(--color-accent)]/70"
-                      style={{ height: `${Math.max(4, (pt.avgNormalized / 10) * 72)}px` }}
-                    />
-                    <span className="text-[9px] text-[var(--color-muted)] mt-1">
-                      {pt.dayInCycle}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Targeted Cycle Insights (k-of-n on showOnCycle parts only) */}
-        <section className="p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-3">
+        <section className="p-5 bg-[var(--color-surface)] border-2 border-dashed border-[var(--color-line)] rounded-[var(--radius-l)] space-y-2">
           <div className="flex items-center gap-2">
             <Sparkles size={15} className="text-[var(--color-accent)]" />
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">Cycle observations</h2>
+            <h2 className="text-sm font-bold text-[var(--color-ink)]">Cycle trends &amp; observations</h2>
           </div>
-
-          {flaggedParts.length === 0 ? (
-            <p className="text-xs text-[var(--color-muted)]">
-              Flag parts with &ldquo;Show on cycle&rdquo; to see k-of-n cycle observations here.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {targetedInsights.map((ins) => {
-                const isRetired = retiredPartIds.has(ins.partId)
-                return (
-                <div
-                  key={ins.partId}
-                  className={`p-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] flex items-start justify-between gap-2 ${
-                    isRetired ? 'opacity-55 saturate-50' : ''
-                  }`}
-                >
-                  <div className="space-y-0.5 min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[var(--color-ink)] break-words">
-                      {ins.partLabel}
-                      {isRetired && (
-                        <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--color-line)]/60 text-[var(--color-ink-soft)]">
-                          Retired
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-[var(--color-muted)]">{ins.sentence}</p>
-                  </div>
-                </div>
-                )
-              })}
-            </div>
-          )}
+          <p className="text-xs font-semibold text-[var(--color-accent)]">
+            Placeholder until phase 5
+          </p>
+          <p className="text-xs text-[var(--color-ink-soft)]">
+            Period-conditional trends, cycle-day pattern charts, and k-of-n observations will connect to your Studio qubits in Phase 5.
+          </p>
         </section>
       </main>
 
@@ -774,7 +467,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
 
       <CycleDetailModal
         detailRow={detailRow}
-        flaggedParts={flaggedParts}
+        flaggedParts={[]}
         onClose={() => setDetailRow(null)}
         onDeleteCycle={(id) => void handleDeleteCycle(id)}
       />

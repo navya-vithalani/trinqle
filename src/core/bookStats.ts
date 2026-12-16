@@ -1,5 +1,5 @@
-import type { BookOverviewStatKey, Day, DayRating, QotdEntry } from '../data/types'
-import { DEFAULT_CHAPTER_OVERVIEW_STATS } from '../data/types'
+import type { BookOverviewStatKey, Day, DayRating, QotdEntry } from '../legacy/types'
+import { DEFAULT_CHAPTER_OVERVIEW_STATS } from '../legacy/types'
 import { DAY_RATING_LABELS } from './colors'
 import { calculateDayRatingStats } from './metrics/calculator'
 import { addDays } from './logicalDay'

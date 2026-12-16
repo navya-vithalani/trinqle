@@ -1,4 +1,4 @@
-import type { Answer, Chapter, Cycle, Day, NumberConfig, Part, Question } from '../data/types'
+import type { Answer, Chapter, Cycle, Day, NumberConfig, Part, Question } from '../legacy/types'
 import { addDays, formatDate } from './logicalDay'
 import { isActiveOnDate } from './effectiveDating'
 import {

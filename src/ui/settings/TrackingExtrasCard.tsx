@@ -19,7 +19,7 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
   }
 
   const toggleExtra = async (
-    key: 'streaks' | 'targets' | 'addedLater',
+    key: 'streaks' | 'targets',
     label: string
   ) => {
     let nextVal = false
@@ -27,7 +27,6 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
       const curr = prev.trackingExtras || {
         streaks: false,
         targets: false,
-        addedLater: false,
       }
       nextVal = !curr[key]
       return {
@@ -51,12 +50,7 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
     {
       key: 'targets' as const,
       label: 'Targets',
-      desc: 'Set soft hit rules in the Form Editor and draw target lines or windows on charts.',
-    },
-    {
-      key: 'addedLater' as const,
-      label: 'Added-later split',
-      desc: 'Mark days filled after the logical day ended with a subtle second hue and hatch on the heatmap.',
+      desc: 'Set soft targets in Studio and view them on charts in Phase 5.',
     },
   ]
 

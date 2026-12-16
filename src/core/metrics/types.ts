@@ -1,4 +1,4 @@
-import type { DayRating, PartKind } from '../../data/types'
+import type { DayRating, PartKind } from '../../legacy/types'
 
 export type MetricKind = 'done' | 'value' | 'minutes' | 'hourBins' | 'written' | 'words' | 'count'
 

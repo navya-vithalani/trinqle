@@ -1,4 +1,4 @@
-import type { Answer, AnswerLink, Day, Item, Part, Question } from '../../data/types'
+import type { Answer, AnswerLink, Day, Item, Part, Question } from '../../legacy/types'
 import {
   deriveSessions,
   formatDurationMinutes,

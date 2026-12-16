@@ -6,7 +6,7 @@ import type {
   AnswerValue,
   ShowWhenRule,
   TimeRangeValue,
-} from '../data/types'
+} from '../legacy/types'
 
 export interface FormSnapshot {
   sections?: Section[]

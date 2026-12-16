@@ -1,10 +1,8 @@
-import React, { Suspense, lazy, useState, useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ArrowLeft, FolderArchive } from 'lucide-react'
 import { isDevToolsEnabled, toggleDevToolsMode } from '../../core/devFlag'
 import { isNativePlatform } from '../../core/native/platform'
-import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
-import { AutoBackupRestoreModal } from '../profile/AutoBackupRestoreModal'
 import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
 import { PreferencesCard } from './PreferencesCard'
@@ -18,13 +16,8 @@ import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { DevToolsCard } from './DevToolsCard'
-import { DevSandboxCard } from './DevSandboxCard'
 import { IconGuideModal } from './IconGuideModal'
 import { TermsPrivacyModal } from './TermsPrivacyModal'
-
-const OnboardingModal = lazy(() =>
-  import('../onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
-)
 
 interface SettingsScreenProps {
   onBack: () => void
@@ -40,18 +33,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   initialSection,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const [settingsSnapshot, setSettingsSnapshot] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
   const [isGuideOpen, setIsGuideOpen] = useState(false)
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
-  const [isAutoRestoreOpen, setIsAutoRestoreOpen] = useState(false)
   const [devMode, setDevMode] = useState(() => isDevToolsEnabled())
 
   useBackLayer(true, onBack)
-
-  useEffect(() => {
-    void loadAppSettings().then(setSettingsSnapshot).catch(() => {})
-  }, [])
 
   useEffect(() => {
     if (initialSection !== 'voice') return
@@ -116,15 +103,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <h2 className="text-sm font-bold text-[var(--color-ink)]">Automatic Backups</h2>
               </div>
               <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-                Daily and weekly full backups are saved automatically in Documents/Trinqle/.
+                Automatic backups &amp; restore: Placeholder until phase 2
               </p>
-              <button
-                type="button"
-                onClick={() => setIsAutoRestoreOpen(true)}
-                className="w-full py-2 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95"
-              >
-                Restore from automatic backup
-              </button>
             </div>
           )}
           <PrivacySettingsCard showToast={showToast} />
@@ -139,29 +119,37 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }}
           />
           {devMode && (
-            <>
-              <DevSandboxCard initialSettings={settingsSnapshot} showToast={showToast} />
-              <DevToolsCard
-                onDataReloaded={() => onSettingsChanged?.()}
-                showToast={showToast}
-              />
-            </>
+            <DevToolsCard
+              onDataReloaded={() => onSettingsChanged?.()}
+              showToast={showToast}
+            />
           )}
         </div>
       </main>
 
       {isGuideOpen && (
-        <Suspense fallback={null}>
-          <OnboardingModal
-            isOpen={isGuideOpen}
-            guideOnly={true}
-            initialSettings={settingsSnapshot}
-            onCloseGuide={() => setIsGuideOpen(false)}
-            onCompleted={() => setIsGuideOpen(false)}
-            onOpenIconGuide={() => setIsIconGuideOpen(true)}
-            onOpenTermsPrivacy={() => setIsTermsOpen(true)}
-          />
-        </Suspense>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
+          role="dialog"
+          aria-modal="true"
+          aria-label="User Guide"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 space-y-3">
+            <h2 className="text-base font-bold text-[var(--color-ink)]">User Guide</h2>
+            <p className="text-xs text-[var(--color-ink-soft)]">
+              Walkthrough guide is placeholder until phase 3. Use Icon Guide in Settings to inspect every symbol.
+            </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsGuideOpen(false)}
+                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <IconGuideModal
@@ -179,15 +167,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onOpenIconGuide={() => {
           setIsTermsOpen(false)
           setIsIconGuideOpen(true)
-        }}
-      />
-
-      <AutoBackupRestoreModal
-        isOpen={isAutoRestoreOpen}
-        onClose={() => setIsAutoRestoreOpen(false)}
-        onRestored={(msg) => {
-          showToast(msg)
-          onSettingsChanged?.()
         }}
       />
     </div>

@@ -1,4 +1,4 @@
-import type { Answer, Cycle, Item, NumberConfig, Part, Question } from '../data/types'
+import type { Answer, Cycle, Item, NumberConfig, Part, Question } from '../legacy/types'
 import { addDays } from './logicalDay'
 
 export type CyclePhaseName = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal'

@@ -1,44 +1,38 @@
-import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react'
-import { Settings, User } from 'lucide-react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { FolderArchive, Settings, Sparkles, Upload, User } from 'lucide-react'
 import { DEFAULT_THEME_ID, themeRegistry, applyThemeById } from '../../themes/registry'
 import { CHARACTERS } from '../../characters/registry'
 import { loadAppSettings, saveAppSetting } from '../../core/settings'
 import { isStoragePersisted } from '../../core/export'
-import { getBackupStatus, type BackupStatusInfo } from '../../core/fullBackup'
 import { LIMITS } from '../../core/limits'
 import {
+  LibraryRepository,
   SettingsRepository,
-  ChapterRepository,
-  DayRepository,
+  StudioRepository,
 } from '../../data/repositories'
-import type { Day } from '../../data/types'
-import { ProfileFormCard } from '../profile/ProfileFormCard'
 import { AppearanceCard } from '../profile/AppearanceCard'
-import { BackupDataCard } from '../profile/BackupDataCard'
-
-const FormEditorScreen = lazy(() =>
-  import('../editor/FormEditorScreen').then((m) => ({ default: m.FormEditorScreen }))
-)
+import { StudioScreen } from '../studio/StudioScreen'
 
 interface ProfileScreenProps {
-  onInspectDate?: (date: string) => void
   onOpenSettings?: () => void
   onSettingsChanged?: () => void
+  initialOpenStudio?: boolean
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
-  onInspectDate,
   onOpenSettings,
   onSettingsChanged,
+  initialOpenStudio = false,
 }) => {
   const [userName, setUserName] = useState('')
   const [selectedThemeId, setSelectedThemeId] = useState(DEFAULT_THEME_ID)
   const [selectedCharacterId, setSelectedCharacterId] = useState('white-cat')
-  const [openChapterDays, setOpenChapterDays] = useState<Day[]>([])
-  const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
+  const [studioCounts, setStudioCounts] = useState({ jars: 0, trinkets: 0, qubits: 0, libs: 0 })
   const [isPersisted, setIsPersisted] = useState(false)
-  const [isFormEditorOpen, setIsFormEditorOpen] = useState(false)
+  const [isStudioOpen, setIsStudioOpen] = useState(initialOpenStudio)
+  const [studioInitialImport, setStudioInitialImport] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const saveNameTimerRef = useRef<number | null>(null)
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg)
@@ -46,112 +40,117 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   }, [])
 
   const loadProfileData = useCallback(async () => {
-    const chapterRepo = new ChapterRepository()
-    const dayRepo = new DayRepository()
-
-    const [loaded, ch, persisted, status] = await Promise.all([
+    const studioRepo = new StudioRepository()
+    const libRepo = new LibraryRepository()
+    const [loaded, jars, trinkets, qubits, libs, persisted] = await Promise.all([
       loadAppSettings(),
-      chapterRepo.getOpenChapter(),
+      studioRepo.getJars(),
+      studioRepo.getTrinkets(),
+      studioRepo.getQubits(),
+      libRepo.getLibraries(),
       isStoragePersisted(),
-      getBackupStatus(),
     ])
-
     setUserName(loaded.userName)
     setSelectedThemeId(loaded.themeId)
-    setSelectedCharacterId(ch?.characterId || loaded.characterId)
+    setSelectedCharacterId(loaded.characterId)
+    setStudioCounts({
+      jars: jars.length,
+      trinkets: trinkets.length,
+      qubits: qubits.length,
+      libs: libs.length,
+    })
     setIsPersisted(persisted)
-    setBackupStatus(status)
-
-    if (ch) {
-      const days = await dayRepo.getDaysInDateRange(ch.startDate, ch.plannedEndDate)
-      setOpenChapterDays(days.filter((d) => !d.deletedAt))
-    } else {
-      setOpenChapterDays([])
-    }
   }, [])
 
   useEffect(() => {
-    loadProfileData()
-  }, [loadProfileData])
-
-  const saveNameTimerRef = useRef<number | null>(null)
-
-  const persistUserName = useCallback(
-    async (name: string) => {
-      const settingsRepo = new SettingsRepository()
-      await settingsRepo.setSetting('user_name', name.trim())
-      onSettingsChanged?.()
-    },
-    [onSettingsChanged]
-  )
-
-  const handleSaveUserName = (name: string) => {
-    setUserName(name)
-    if (saveNameTimerRef.current !== null) {
-      window.clearTimeout(saveNameTimerRef.current)
-    }
-    saveNameTimerRef.current = window.setTimeout(() => {
-      saveNameTimerRef.current = null
-      void persistUserName(name)
-    }, 350)
-  }
-
-  useEffect(() => {
+    void loadProfileData()
     return () => {
       if (saveNameTimerRef.current !== null) {
         window.clearTimeout(saveNameTimerRef.current)
       }
     }
-  }, [])
+  }, [loadProfileData])
 
-  const handleThemeChange = async (themeId: string) => {
-    setSelectedThemeId(themeId)
-    applyThemeById(themeId)
-    await saveAppSetting('themeId', themeId)
+  const persistUserName = async (val: string) => {
+    const trimmed = val.trim().slice(0, LIMITS.USER_NAME)
+    await saveAppSetting('userName', trimmed)
+    const repo = new SettingsRepository()
+    await repo.setSetting('userName', trimmed)
     onSettingsChanged?.()
-    showToast(`Switched theme to ${themeRegistry[themeId]?.name || themeId}`)
   }
 
-  const handleCharacterChange = async (charId: string) => {
-    const char = CHARACTERS.find((c) => c.id === charId)
-    setSelectedCharacterId(charId)
-    await saveAppSetting('characterId', charId)
-    await saveAppSetting('characterName', char?.name || 'Piqsie')
-    const chapterRepo = new ChapterRepository()
-    const openChapter = await chapterRepo.getOpenChapter()
-    if (openChapter) {
-      await chapterRepo.updateChapter({ ...openChapter, characterId: charId })
+  const handleSaveUserName = (val: string) => {
+    const clamped = val.slice(0, LIMITS.USER_NAME)
+    setUserName(clamped)
+    if (saveNameTimerRef.current !== null) {
+      window.clearTimeout(saveNameTimerRef.current)
     }
+    saveNameTimerRef.current = window.setTimeout(() => {
+      saveNameTimerRef.current = null
+      void persistUserName(clamped)
+    }, 250)
+  }
+
+  const handleThemeChange = async (id: string) => {
+    const theme = Object.values(themeRegistry).find((t) => t.id === id)
+    if (!theme) return
+    setSelectedThemeId(id)
+    applyThemeById(id)
+    await saveAppSetting('themeId', id)
     onSettingsChanged?.()
-    showToast(`Selected character: ${char?.name || charId}`)
+    showToast(`Theme switched to ${theme.name}`)
+  }
+
+  const handleCharacterChange = async (id: string) => {
+    const char = CHARACTERS.find((c) => c.id === id)
+    if (!char) return
+    setSelectedCharacterId(id)
+    await saveAppSetting('characterId', id)
+    onSettingsChanged?.()
+    showToast(`Companion is now ${char.name}`)
+  }
+
+  if (isStudioOpen) {
+    return (
+      <StudioScreen
+        initialOpenImport={studioInitialImport}
+        onBack={() => {
+          setIsStudioOpen(false)
+          setStudioInitialImport(false)
+          void loadProfileData()
+        }}
+      />
+    )
   }
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-6 pb-8">
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-on-ink)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg">
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-xs font-semibold py-1.5 px-4 rounded-full shadow-lg"
+        >
           {toastMessage}
         </div>
       )}
 
-      {/* Profile Header Card: Name + Large visible Settings icon at top right */}
+      {/* Header + Display Name */}
       <div className="sticker-card p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--color-line)]">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--color-line)]">
+          <div className="flex items-center space-x-2">
             <User size={18} className="text-[var(--color-accent)]" />
-            <h1 className="text-base font-bold text-[var(--color-ink)]">Profile</h1>
+            <h1 className="text-base font-bold text-[var(--color-ink)]">Profile &amp; Studio</h1>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Open Settings"
-            title="Settings"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] active:scale-95 transition-all"
-          >
-            <Settings size={18} className="text-[var(--color-accent)]" />
-            <span>Settings</span>
-          </button>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] active:scale-95 transition-all"
+            >
+              <Settings size={16} className="text-[var(--color-accent)]" />
+              <span>Settings</span>
+            </button>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -176,42 +175,73 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
       </div>
 
-      <div className="space-y-4">
-        <ProfileFormCard
-          openChapterDays={openChapterDays}
-          onOpenEditor={() => setIsFormEditorOpen(true)}
-          onInspectDate={onInspectDate}
-        />
+      {/* Studio Card */}
+      <div className="sticker-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--color-line)]">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-[var(--color-accent)]" />
+            <h2 className="text-sm font-bold text-[var(--color-ink)]">Your Studio</h2>
+          </div>
+          <span className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+            {studioCounts.jars} jars · {studioCounts.trinkets} trinkets · {studioCounts.qubits} qubits
+          </span>
+        </div>
 
-        <AppearanceCard
-          selectedThemeId={selectedThemeId}
-          selectedCharacterId={selectedCharacterId}
-          onSelectTheme={handleThemeChange}
-          onSelectCharacter={handleCharacterChange}
-        />
+        <p className="text-xs text-[var(--color-ink-soft)]">
+          Customize jars, trinkets, qubits, and libraries ({studioCounts.libs} active).
+        </p>
 
-        <BackupDataCard
-          backupStatus={backupStatus}
-          setBackupStatus={setBackupStatus}
-          isPersisted={isPersisted}
-          setIsPersisted={setIsPersisted}
-          onInspectDate={onInspectDate}
-          onDataMutated={loadProfileData}
-          showToast={showToast}
-        />
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setStudioInitialImport(false)
+              setIsStudioOpen(true)
+            }}
+            className="py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+          >
+            Open Studio
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStudioInitialImport(true)
+              setIsStudioOpen(true)
+            }}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+          >
+            <Upload size={13} />
+            <span>Import / Export</span>
+          </button>
+        </div>
       </div>
 
-      {isFormEditorOpen && (
-        <Suspense fallback={null}>
-          <FormEditorScreen
-            isOpen={isFormEditorOpen}
-            onClose={() => {
-              setIsFormEditorOpen(false)
-              loadProfileData()
-            }}
-          />
-        </Suspense>
-      )}
+      {/* Appearance */}
+      <AppearanceCard
+        selectedThemeId={selectedThemeId}
+        selectedCharacterId={selectedCharacterId}
+        onSelectTheme={(id) => void handleThemeChange(id)}
+        onSelectCharacter={(id) => void handleCharacterChange(id)}
+      />
+
+      {/* Full Backup Placeholder (Phase 2) */}
+      <div className="sticker-card p-4 space-y-2 border-dashed">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FolderArchive size={16} className="text-[var(--color-accent)]" />
+            <h2 className="text-sm font-bold text-[var(--color-ink)]">Backups &amp; Export</h2>
+          </div>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[var(--color-line)] text-[var(--color-ink-soft)]">
+            {isPersisted ? 'Storage persisted' : 'Best-effort storage'}
+          </span>
+        </div>
+        <p className="text-xs font-semibold text-[var(--color-accent)]">
+          Placeholder until phase 2
+        </p>
+        <p className="text-xs text-[var(--color-ink-soft)]">
+          Encrypted &amp; JSON full backups and media zip restore arrive in Phase 2. Studio JSON import/export works above today.
+        </p>
+      </div>
     </div>
   )
 }

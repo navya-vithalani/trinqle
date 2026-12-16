@@ -1,12 +1,12 @@
 import React from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { NumberConfig } from '../../data/types'
+import type { NumberQubitConfig } from '../../data/types'
 
 interface NumberWidgetProps {
   label: string
   value: number | undefined
-  config?: NumberConfig
-  onChange: (val: number) => void
+  config?: NumberQubitConfig
+  onChange: (val: number | undefined) => void
   disabled?: boolean
   isCore?: boolean
   isPulsing?: boolean
@@ -62,11 +62,16 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
           max={max}
           step={step}
           value={value ?? ''}
-          placeholder="0"
+          placeholder="—"
           disabled={disabled}
           onChange={(e) => {
-            const parsed = parseFloat(e.target.value)
-            onChange(isNaN(parsed) ? 0 : parsed)
+            const raw = e.target.value.trim()
+            if (!raw) {
+              onChange(undefined)
+              return
+            }
+            const parsed = parseFloat(raw)
+            onChange(isNaN(parsed) ? undefined : parsed)
           }}
           className="w-full min-w-0 text-center text-xs font-bold bg-[var(--color-surface)] rounded-[var(--radius-s)] py-1 border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
         />

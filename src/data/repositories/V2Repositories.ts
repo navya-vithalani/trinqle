@@ -1,31 +1,7 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
-import type {
-  BookPick,
-  BookPickType,
-  QotdEntry,
-  SavedChart,
-  SavedChartSpec,
-} from '../types'
+import type { BookPick, SavedChart } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
-
-export class QotdRepository {
-  constructor(private db: TrinqleDB = defaultDb) {}
-
-  async getByDate(date: string): Promise<QotdEntry | undefined> {
-    const row = await this.db.qotdEntries.where('date').equals(date).first()
-    return row && !row.deletedAt ? row : undefined
-  }
-
-  async getAll(): Promise<QotdEntry[]> {
-    return this.db.qotdEntries.filter((q) => !q.deletedAt).toArray()
-  }
-
-  async saveEntry(entry: QotdEntry): Promise<QotdEntry> {
-    await this.db.qotdEntries.put(entry)
-    return entry
-  }
-}
 
 export class SavedChartRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -45,7 +21,7 @@ export class SavedChartRepository {
     id?: string
     kind: 'premade' | 'custom'
     title?: string
-    spec: SavedChartSpec
+    spec: Record<string, unknown>
     starred?: boolean
     onHome?: boolean
     homeOrder?: number
@@ -89,8 +65,8 @@ export class BookPickRepository {
 
   async addPick(params: {
     chapterId: string
-    type: BookPickType
-    ref: string | SavedChartSpec
+    type: string
+    ref: unknown
     order?: number
   }): Promise<BookPick> {
     const now = Date.now()

@@ -17,7 +17,7 @@ import {
 } from '../core/cycle'
 import { getCyclePhaseForDate } from '../core/calendar'
 import { addDays } from '../core/logicalDay'
-import type { Answer, Cycle, Part, Question } from '../data/types'
+import type { Answer, Cycle, Part, Question } from '../legacy/types'
 import type { CycleRowSummary } from '../core/cycle'
 
 describe('Menstrual Cycle Statistics & Prediction', () => {

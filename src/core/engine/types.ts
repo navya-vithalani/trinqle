@@ -1,4 +1,4 @@
-import type { PartKind, SavedChartSpec } from '../../data/types'
+import type { PartKind, SavedChartSpec } from '../../legacy/types'
 
 export type InsightCategory = 'numeric' | 'text' | 'target'
 

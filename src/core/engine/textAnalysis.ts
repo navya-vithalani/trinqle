@@ -1,4 +1,4 @@
-import type { Answer, Day, Part, QotdEntry, Question } from '../../data/types'
+import type { Answer, Day, Part, QotdEntry, Question } from '../../legacy/types'
 import { formatValue } from './phrasing'
 import { mannWhitneyU, mean } from './stats'
 import type { EvidenceDay, OutcomeSeries, RawCandidate } from './types'

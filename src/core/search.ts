@@ -9,7 +9,7 @@ import type {
   Item,
   Chapter,
   QotdEntry,
-} from '../data/types'
+} from '../legacy/types'
 
 export type SearchSourceKind = 'all' | 'text' | 'library' | 'day_header' | 'reflections'
 

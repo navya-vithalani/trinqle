@@ -6,13 +6,12 @@ import type { Theme } from '../../themes/types'
 import { formatDateForUser } from '../../core/settings'
 import { getStickerById } from '../../core/stickers'
 import { getColorSwatch } from '../../core/colors'
-import { MarkdownText } from '../reading/MarkdownText'
+import { MarkdownText } from '../components/MarkdownText'
 import {
   compileChartSpec,
   type ChartDatasetInput,
   type CompiledChartModel,
 } from '../../core/charts/compiler'
-import { ChartRenderer } from '../charts/ChartRenderer'
 import type {
   FrozenChartModel,
   FrozenDayIdentifierStrip,
@@ -21,7 +20,7 @@ import type {
   FrozenTargetStat,
   Insight,
   SavedChartSpec,
-} from '../../data/types'
+} from '../../legacy/types'
 
 export const FlowingTextBody: React.FC<{
   chunks: BookTextChunk[]
@@ -120,9 +119,9 @@ export const ChartsBody: React.FC<{
               )}
             </div>
             {entry.model ? (
-              <div className={interactive ? '' : 'pointer-events-none'}>
-                <ChartRenderer model={entry.model} expanded={isExpanded} />
-              </div>
+              <p className="text-[11px]" style={{ color: inkSoft }}>
+                Chart ({entry.model.title}) — full interactive chart renderer placeholder until phase 5
+              </p>
             ) : entry.snapshot ? (
               <LegacyFrozenChart model={entry.snapshot} inkSoft={inkSoft} />
             ) : (

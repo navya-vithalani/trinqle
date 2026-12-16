@@ -1,4 +1,4 @@
-import type { Answer, Chapter, Cycle, Day, Part, Question } from '../data/types'
+import type { Answer, Chapter, Cycle, Day, Part, Question } from '../legacy/types'
 import { isActiveOnDate } from './effectiveDating'
 import {
   isPartReachable,

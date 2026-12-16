@@ -7,8 +7,6 @@ import { db } from '../data/db'
 import { loadAppSettings } from '../core/settings'
 import { SettingsScreen } from '../ui/settings/SettingsScreen'
 import { AppearanceCard } from '../ui/profile/AppearanceCard'
-import { NightlyFormModal } from '../ui/form/NightlyFormModal'
-import { ChapterRepository, FormRepository, LibraryRepository } from '../data/repositories'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -19,30 +17,13 @@ async function flushUi(ms = 40) {
   })
 }
 
-describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', () => {
+describe('Profile Appearance & Settings Controls', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
   })
 
-  it('persists Settings cards (Preferences haptic, Day Setup preview popups) and switches Day Header to hero row + modals', async () => {
-    const chapRepo = new ChapterRepository()
-    const formRepo = new FormRepository()
-    const libRepo = new LibraryRepository()
-    await libRepo.ensureWordsLibrary()
-    await libRepo.createItem('lib_words', 'Serene', 'w-serene')
-
-    const ch = await chapRepo.createChapter({
-      title: 'Test Chap',
-      startDate: '2026-11-01',
-      plannedEndDate: '2026-11-30',
-      themeId: 'cutesy-light',
-      characterId: 'white-cat',
-    })
-    const sec = await formRepo.createSection({ name: 'Daily', validFrom: '2026-11-01' })
-    const q = await formRepo.createQuestion({ sectionId: sec.id, label: 'Mood', validFrom: '2026-11-01' })
-    await formRepo.createPart({ questionId: q.id, kind: 'yesno', label: 'Good?', validFrom: '2026-11-01' })
-
+  it('persists Settings cards (Preferences haptic, Day Setup preview popups, Day Review & boundary)', async () => {
     const vibrateSpy = vi.fn()
     Object.defineProperty(navigator, 'vibrate', {
       value: vibrateSpy,
@@ -60,6 +41,8 @@ describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', (
       await flushUi(80)
 
       expect(container.textContent).toContain('Preferences')
+      expect(container.textContent).toContain('Day and time')
+      expect(container.textContent).toContain('Day starts at')
 
       // Preview popup for Day Colour shows all 12 swatches
       const colourPreviewBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -76,7 +59,7 @@ describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', (
       })
       await flushUi()
 
-      // Toggle Day identifiers: turn Sticker OFF, Word ON, Colour ON, Cycle ON, plus Haptic in Preferences
+      // Toggle Haptic in Preferences
       const hapticSwitch = container.querySelector('button[aria-label="Haptic Tick"]') as HTMLButtonElement
       await act(async () => {
         hapticSwitch.click()
@@ -101,7 +84,7 @@ describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', (
       })
       await flushUi()
 
-      // First-time Cycle Tracking disclaimer appears once and turns Cycle Tracking ON upon acceptance
+      // Cycle disclaimer appears once and turns Cycle Tracking ON upon acceptance
       const confirmBtn = Array.from(document.body.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'I understand'
       ) as HTMLButtonElement | undefined
@@ -115,55 +98,6 @@ describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', (
       expect(saved.dayIdentifiers).toEqual({ sticker: false, word: true, colour: true })
       expect(saved.modules.cycle).toBe(true)
       expect(saved.cycleDisclaimerSeen).toBe(true)
-
-      // NightlyFormModal renders Word & Colour above headline in equal row and opens modals
-      await act(async () => {
-        root.render(
-          <NightlyFormModal
-            isOpen={true}
-            date="2026-11-15"
-            chapterId={ch.id}
-            todayLogicalDate="2026-11-15"
-            onClose={() => {}}
-            onSaved={() => {}}
-          />
-        )
-      })
-      await flushUi(120)
-
-      expect(container.querySelector('button[aria-label="Pick sticker"]')).toBeNull()
-      const wordBtn = container.querySelector('button[aria-label="Word of the day"]') as HTMLButtonElement
-      const colourBtn = container.querySelector('button[aria-label="Day colour"]') as HTMLButtonElement
-      expect(wordBtn).not.toBeNull()
-      expect(colourBtn).not.toBeNull()
-
-      // Word opens modal & picks existing word
-      await act(async () => {
-        wordBtn.click()
-      })
-      await flushUi()
-      const sereneChip = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Serene')
-      )!
-      await act(async () => {
-        sereneChip.click()
-      })
-      await flushUi()
-      expect(wordBtn.textContent).toContain('Serene')
-
-      // Colour opens modal & picks Rose
-      await act(async () => {
-        colourBtn.click()
-      })
-      await flushUi()
-      const roseBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Rose'
-      )!
-      await act(async () => {
-        roseBtn.click()
-      })
-      await flushUi()
-      expect(colourBtn.textContent).toContain('Rose')
     } finally {
       act(() => {
         root.unmount()
@@ -192,7 +126,6 @@ describe('Profile Appearance Modal, Settings Controls & Day Header Hierarchy', (
         )
       })
 
-      // Opens theme modal, picks Cyberpunk, should NOT call onSelectTheme until Save is clicked
       const themeTrigger = container.querySelector('button[aria-label^="Change theme"]') as HTMLButtonElement
       await act(async () => {
         themeTrigger.click()

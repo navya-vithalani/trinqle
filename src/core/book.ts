@@ -18,7 +18,7 @@ import type {
   Question,
   SavedChartSpec,
   Section,
-} from '../data/types'
+} from '../legacy/types'
 import { computeFormDiff } from './freeze'
 import { calculateDayRatingStats } from './metrics/calculator'
 import { calculateChapterDuration } from './chapters'
@@ -56,9 +56,6 @@ export {
   getChartSpecDisplayTitle,
   matchesBookPickRef,
   countBookPicksByType,
-  isBookPickSelected,
-  toggleBookPick,
-  addAnswerToReflections,
   computeAutofillBookPicks,
   type AutofillSelection,
 } from './bookPicks'

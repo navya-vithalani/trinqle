@@ -1,7 +1,7 @@
 import greetingsData from '../content/greetings.json'
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
-import { addDays, DEFAULT_WINDOW, isWindowOpen, logicalDate } from './logicalDay'
+import { addDays, isDayReviewWindowOpen, logicalDateFromBoundary } from './logicalDay'
 import { calculateChapterDuration } from './chapters'
 import {
   DEFAULT_GREETING_SETTINGS,
@@ -10,7 +10,6 @@ import {
   type GreetingTopicKey,
 } from './greetingPrefs'
 import { loadAppSettings } from './settings'
-import { buildDailyMetricsTable } from './metrics/calculator'
 
 export interface GreetingContext {
   daysOfData: number
@@ -357,16 +356,16 @@ export async function buildGreetingContext(
 ): Promise<{ context: GreetingContext; dateStr: string }> {
   const settings = await loadAppSettings(db).catch(() => ({
     userName: '',
-    formWindowStart: '21:00',
-    formWindowEnd: '03:00',
-    windowStartHour: DEFAULT_WINDOW.startHour,
-    windowEndHour: DEFAULT_WINDOW.endHour,
+    dayStartsAt: '03:00',
+    dayReviewStart: '21:00',
+    dayReviewEnd: '03:00',
+    dayReviewAlwaysOpen: false,
     weekStart: 'Monday' as const,
     timeFormat: '12h' as const,
-    modules: { cycle: false, qotd: true, trackingExtras: { streaks: false, targets: false, addedLater: false } },
+    modules: { cycle: false, qotd: true, trackingExtras: { streaks: false, targets: false } },
   }))
 
-  const dateStr = logicalDate(now, undefined, settings.formWindowEnd, settings.formWindowStart)
+  const dateStr = logicalDateFromBoundary(now, settings.dayStartsAt)
   const [year, month, day] = dateStr.split('-').map(Number)
   const weekday = new Date(year, month - 1, day).getDay()
 
@@ -377,20 +376,24 @@ export async function buildGreetingContext(
   else if (currentHour >= 17 && currentHour < 22) timeOfDay = 'evening'
   else timeOfDay = 'night'
 
-  const formOpen = isWindowOpen(now, settings.formWindowStart, settings.formWindowEnd)
-  const windowEnd = settings.formWindowEnd || '03:00'
+  const formOpen = isDayReviewWindowOpen(
+    now,
+    settings.dayReviewStart,
+    settings.dayReviewEnd,
+    settings.dayReviewAlwaysOpen
+  )
+  const windowEnd = settings.dayStartsAt || '03:00'
 
-  // DB queries
   const allDays = await db.days.filter((d) => !d.deletedAt).toArray()
   const daysOfData = allDays.length
 
   const todayDay = allDays.find((d) => d.date === dateStr)
-  const filledToday = !!todayDay
+  const filledToday = Boolean(todayDay?.savedAt)
 
   // Streak calculation
   let loggingStreak = filledToday ? 1 : 0
   let checkDate = addDays(dateStr, -1)
-  while (allDays.some((d) => d.date === checkDate)) {
+  while (allDays.some((d) => d.date === checkDate && Boolean(d.savedAt))) {
     loggingStreak++
     checkDate = addDays(checkDate, -1)
   }
@@ -448,86 +451,7 @@ export async function buildGreetingContext(
     backupDaysAgo = Math.round((Date.now() - backupSetting.value) / 86400000)
   }
 
-  // Alias-derived 3-day metrics vs baseline
-  const aliasStats: Record<string, number> = {}
-  try {
-    const aliasRec = await db.settings.get('form_aliases')
-    const aliases = (aliasRec?.value as Record<string, string>) || {}
-    if (Object.keys(aliases).length > 0 && allDays.length > 0) {
-      const [allAnswers, allQuestions, allParts] = await Promise.all([
-        db.answers.filter((a) => !a.deletedAt).toArray(),
-        db.questions.filter((q) => !q.deletedAt).toArray(),
-        db.parts.filter((p) => !p.deletedAt).toArray(),
-      ])
-      const table = buildDailyMetricsTable(allDays, allAnswers, allQuestions, allParts)
-      const recentDates = new Set([
-        dateStr,
-        addDays(dateStr, -1),
-        addDays(dateStr, -2),
-        addDays(dateStr, -3),
-      ])
-      const recentRows = table.rows.filter((r) => recentDates.has(r.date)).slice(-3)
-
-      const avgKey = (metricKey?: string) => {
-        if (!metricKey) return undefined
-        const vals = recentRows
-          .map((r) => r.values[metricKey])
-          .filter((v): v is number => v !== null && v !== undefined && !isNaN(v))
-        if (vals.length === 0) return undefined
-        return vals.reduce((a, b) => a + b, 0) / vals.length
-      }
-
-      const baselineAvgKey = (metricKey?: string) => {
-        if (!metricKey) return undefined
-        const vals = table.rows
-          .map((r) => r.values[metricKey])
-          .filter((v): v is number => v !== null && v !== undefined && !isNaN(v))
-        if (vals.length === 0) return undefined
-        return vals.reduce((a, b) => a + b, 0) / vals.length
-      }
-
-      const moodAvg3 = avgKey(aliases.mood)
-      const moodBase = baselineAvgKey(aliases.mood)
-      if (moodAvg3 !== undefined) {
-        aliasStats.mood3 = Number(moodAvg3.toFixed(1))
-        if (moodBase !== undefined) {
-          aliasStats.moodDelta = Number((moodAvg3 - moodBase).toFixed(1))
-        }
-      }
-
-      if (aliases.sleepMinutes) {
-        const sleepVals = recentRows
-          .map((r) => r.values[aliases.sleepMinutes])
-          .filter((v): v is number => v !== null && v !== undefined && !isNaN(v))
-        if (sleepVals.length > 0) {
-          const avgHours = sleepVals.reduce((a, b) => a + b, 0) / sleepVals.length / 60
-          aliasStats.sleep3Hours = Number(avgHours.toFixed(1))
-          aliasStats.sleepLowDays3 = sleepVals.filter((m) => m < 360).length
-        }
-      }
-
-      if (aliases.exercise) {
-        aliasStats.exerciseDays3 = recentRows.filter((r) => (r.values[aliases.exercise] ?? 0) > 0).length
-      }
-
-      if (aliases.study) {
-        aliasStats.studyDays3 = recentRows.filter((r) => (r.values[aliases.study] ?? 0) > 0).length
-      }
-
-      const studyMinAvg = avgKey(aliases.studyMinutes)
-      if (studyMinAvg !== undefined) {
-        aliasStats.studyMinutes3 = Math.round(studyMinAvg)
-      }
-
-      const waterAvg = avgKey(aliases.water)
-      if (waterAvg !== undefined) {
-        aliasStats.water3avg = Number(waterAvg.toFixed(1))
-      }
-    }
-  } catch {
-    // Ignore optional alias derivation errors
-  }
-
+  // Note: Studio alias-derived greeting metrics are wired in Phase 3 (task 3.5b).
   const context: GreetingContext = {
     daysOfData,
     loggingStreak,
@@ -550,7 +474,6 @@ export async function buildGreetingContext(
     userName: settings.userName || undefined,
     cycleModuleEnabled: Boolean(settings.modules?.cycle),
     qotdModuleEnabled: Boolean(settings.modules?.qotd),
-    ...aliasStats,
   }
 
   return { context, dateStr }

@@ -1,0 +1,221 @@
+import type { TrinqleDB } from '../../data/db'
+import { db as defaultDb } from '../../data/db'
+import {
+  WORDS_LIBRARY_ID,
+  type LibraryQubitConfig,
+  type ShowWhenRule,
+  type StudioImportFile,
+  type StudioImportJar,
+  type StudioImportLibrary,
+  type StudioImportQubit,
+  type StudioImportShowWhenRule,
+  type StudioImportTrinket,
+} from '../../data/types'
+
+function slugifyKey(raw: string, fallbackPrefix: string, used: Set<string>): string {
+  const base =
+    raw
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 34) || fallbackPrefix
+  let cand = base
+  let n = 2
+  while (used.has(cand)) {
+    const suffix = `-${n}`
+    cand = `${base.slice(0, 40 - suffix.length)}${suffix}`
+    n++
+  }
+  used.add(cand)
+  return cand
+}
+
+function serializeShowWhen(
+  rule: ShowWhenRule | undefined,
+  qubitKeyById: Map<string, string>
+): StudioImportShowWhenRule | undefined {
+  if (!rule) return undefined
+  const out: StudioImportShowWhenRule = {}
+  if (rule.weekdays) out.weekdays = [...rule.weekdays]
+  if (rule.monthDays) out.monthDays = [...rule.monthDays]
+  if (rule.chapterDay) out.chapterDay = { from: rule.chapterDay.from, days: [...rule.chapterDay.days] }
+  if (rule.yearDate) out.yearDate = { ...rule.yearDate }
+  if (rule.date) out.date = rule.date
+  if (rule.cycleActive !== undefined) out.cycleActive = rule.cycleActive
+  if (rule.timeWindow) out.timeWindow = { ...rule.timeWindow }
+  if (rule.answer) {
+    const qKey = qubitKeyById.get(rule.answer.qubitId)
+    if (qKey) {
+      out.answer = {
+        qubitKey: qKey,
+        op: rule.answer.op,
+        value: rule.answer.value,
+      }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+export async function exportStudioFile(
+  db: TrinqleDB = defaultDb,
+  meta?: StudioImportFile['meta']
+): Promise<StudioImportFile> {
+  const [libs, items, jars, trinkets, qubits, aliasesRow, dayStartsRow, revFromRow, revToRow, revAlwaysRow] =
+    await Promise.all([
+      db.libraries.filter((l) => !l.deletedAt && !l.retired && l.id !== WORDS_LIBRARY_ID).toArray(),
+      db.items.filter((i) => !i.deletedAt && !i.retired).toArray(),
+      db.jars.orderBy('order').filter((j) => !j.deletedAt && !j.validTo).toArray(),
+      db.trinkets.orderBy('order').filter((t) => !t.deletedAt && !t.validTo).toArray(),
+      db.qubits.orderBy('order').filter((q) => !q.deletedAt && !q.validTo).toArray(),
+      db.settings.get('studio_aliases'),
+      db.settings.get('day_starts_at'),
+      db.settings.get('day_review_start'),
+      db.settings.get('day_review_end'),
+      db.settings.get('day_review_always_open'),
+    ])
+
+  const usedLibKeys = new Set<string>()
+  const libKeyById = new Map<string, string>()
+  const itemsByLib = new Map<string, typeof items>()
+  for (const it of items) {
+    const arr = itemsByLib.get(it.libraryId) ?? []
+    arr.push(it)
+    itemsByLib.set(it.libraryId, arr)
+  }
+
+  const exportedLibraries: StudioImportLibrary[] = libs.map((lib) => {
+    const key =
+      lib.importKey && !usedLibKeys.has(lib.importKey)
+        ? (usedLibKeys.add(lib.importKey), lib.importKey)
+        : slugifyKey(lib.name, 'lib', usedLibKeys)
+    libKeyById.set(lib.id, key)
+    return {
+      key,
+      name: lib.name,
+      color: lib.color,
+      underline: lib.underline,
+      autoTag: lib.autoTag,
+      items: (itemsByLib.get(lib.id) ?? []).map((it) => ({
+        name: it.name,
+        aliases: [...(it.aliases ?? [])],
+      })),
+    }
+  })
+
+  const usedJarKeys = new Set<string>()
+  const usedTrinketKeys = new Set<string>()
+  const usedQubitKeys = new Set<string>()
+  const trinketKeyById = new Map<string, string>()
+  const qubitKeyById = new Map<string, string>()
+
+  for (const tr of trinkets) {
+    const key =
+      tr.importKey && !usedTrinketKeys.has(tr.importKey)
+        ? (usedTrinketKeys.add(tr.importKey), tr.importKey)
+        : slugifyKey(tr.title, 'trinket', usedTrinketKeys)
+    trinketKeyById.set(tr.id, key)
+  }
+  for (const q of qubits) {
+    const key =
+      q.importKey && !usedQubitKeys.has(q.importKey)
+        ? (usedQubitKeys.add(q.importKey), q.importKey)
+        : slugifyKey(q.title, 'qubit', usedQubitKeys)
+    qubitKeyById.set(q.id, key)
+  }
+
+  const exportedJars: StudioImportJar[] = jars.map((jar) => {
+    const jarKey =
+      jar.importKey && !usedJarKeys.has(jar.importKey)
+        ? (usedJarKeys.add(jar.importKey), jar.importKey)
+        : slugifyKey(jar.title, 'jar', usedJarKeys)
+    const jarTrinkets = trinkets.filter((t) => t.jarId === jar.id)
+
+    const exportedTrinkets: StudioImportTrinket[] = jarTrinkets
+      .filter((tr) => tr.label.mode !== 'auto')
+      .map((tr) => {
+        const trQubits = qubits.filter((q) => q.trinketId === tr.id)
+        const exportedQubits: StudioImportQubit[] = trQubits.map((q) => {
+          const cfg: Record<string, unknown> = { ...(q.config as Record<string, unknown>) }
+          if (q.kind === 'library') {
+            const libId = (q.config as LibraryQubitConfig).libraryId
+            delete cfg.libraryId
+            cfg.libraryKey = libKeyById.get(libId) || ''
+          }
+          return {
+            key: qubitKeyById.get(q.id)!,
+            title: q.title,
+            kind: q.kind,
+            level: q.level,
+            inherit: q.inherit,
+            ...(q.showInCalendar !== undefined ? { showInCalendar: q.showInCalendar } : {}),
+            ...(q.showOnCycle !== undefined ? { showOnCycle: q.showOnCycle } : {}),
+            ...(q.showWhen ? { showWhen: serializeShowWhen(q.showWhen, qubitKeyById) } : {}),
+            config: cfg,
+          }
+        })
+
+        const label =
+          tr.label.mode === 'library'
+            ? { mode: 'library' as const, libraryKey: libKeyById.get(tr.label.libraryId) || '' }
+            : tr.label.mode === 'text'
+              ? { mode: 'text' as const }
+              : { mode: 'none' as const }
+
+        const rating =
+          tr.rating.mode === 'scale'
+            ? { mode: 'scale' as const, display: tr.rating.display }
+            : { mode: 'none' as const }
+
+        return {
+          key: trinketKeyById.get(tr.id)!,
+          title: tr.title,
+          ...(tr.icon ? { icon: tr.icon } : {}),
+          repeats: tr.repeats,
+          gated: tr.gated,
+          ...(tr.pinToCapture ? { pinToCapture: true } : {}),
+          ...(tr.suggestOnTag !== undefined ? { suggestOnTag: tr.suggestOnTag } : {}),
+          label,
+          rating,
+          children: tr.children
+            .map((cid) => trinketKeyById.get(cid))
+            .filter((k): k is string => Boolean(k)),
+          ...(tr.showWhen ? { showWhen: serializeShowWhen(tr.showWhen, qubitKeyById) } : {}),
+          qubits: exportedQubits,
+        }
+      })
+
+    return {
+      key: jarKey,
+      title: jar.title,
+      icon: jar.icon,
+      color: jar.color,
+      defaultView: jar.defaultView,
+      ...(jar.showWhen ? { showWhen: serializeShowWhen(jar.showWhen, qubitKeyById) } : {}),
+      trinkets: exportedTrinkets,
+    }
+  })
+
+  const aliases =
+    aliasesRow?.value && typeof aliasesRow.value === 'object'
+      ? (aliasesRow.value as Record<string, string>)
+      : undefined
+
+  return {
+    format: 'trinqle-studio',
+    formatVersion: 1,
+    meta: meta ?? { name: 'Exported Studio', description: 'Exported from Trinqle' },
+    settings: {
+      dayStartsAt: typeof dayStartsRow?.value === 'string' ? dayStartsRow.value : '03:00',
+      dayReview: {
+        from: typeof revFromRow?.value === 'string' ? revFromRow.value : '21:00',
+        to: typeof revToRow?.value === 'string' ? revToRow.value : '03:00',
+        alwaysOpen: Boolean(revAlwaysRow?.value),
+      },
+      capture: { videoMaxSeconds: 30 },
+    },
+    ...(aliases && Object.keys(aliases).length > 0 ? { aliases } : {}),
+    libraries: exportedLibraries,
+    jars: exportedJars,
+    presets: [],
+  }
+}

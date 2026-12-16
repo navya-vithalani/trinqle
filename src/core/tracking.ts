@@ -1,4 +1,4 @@
-import type { Answer, Day, NumberConfig, Part, PartTracking } from '../data/types'
+import type { Answer, Day, NumberConfig, Part, PartTracking } from '../legacy/types'
 import { addDays } from './logicalDay'
 import { calculateTimeRangeMinutes } from './metrics/calculator'
 import {

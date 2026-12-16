@@ -1,4 +1,4 @@
-import type { Answer, AnswerLink, Part, Question, TimeRangeValue } from '../data/types'
+import type { Answer, AnswerLink, Part, Question, TimeRangeValue } from '../legacy/types'
 import { calculateTimeRangeMinutes } from './metrics/calculator'
 import { formatTimeByPreference } from './settings'
 

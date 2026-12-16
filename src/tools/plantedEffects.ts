@@ -4,7 +4,7 @@
  * Zero external dependencies; zero emojis.
  */
 
-import type { Day, Answer, Question, Part, Item, AnswerLink } from '../data/types'
+import type { Day, Answer, Question, Part, Item, AnswerLink } from '../legacy/types'
 import { addDays } from '../core/logicalDay'
 import { legacyRatingToDayRating } from '../core/colors'
 

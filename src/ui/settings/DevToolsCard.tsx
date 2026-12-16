@@ -1,8 +1,7 @@
 import React, { useState } from 'react'
 import { Database, AlertCircle, RefreshCw } from 'lucide-react'
-import { importFormPack } from '../../data/formPack/importer'
-import analyticPackRaw from '../../content/analytic-form-pack.json'
-import type { FormPack } from '../../data/types'
+import { importStudioFile } from '../../core/studioPack/importer'
+import analyticStudioRaw from '../../content/analytic-studio.json'
 
 interface DevToolsCardProps {
   onDataReloaded: () => void
@@ -21,13 +20,13 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
     setIsGeneratingDemo(true)
     setDemoAlert(null)
     try {
-      const { generateDemoData } = await import('../../tools/demoData')
+      const { seedDemoDataV3 } = await import('../../tools/demoData')
       const parsedSeed = demoSeedInput.trim() ? Number(demoSeedInput.trim()) : undefined
-      const stats = await generateDemoData(undefined, {
+      const stats = await seedDemoDataV3(undefined, {
         seed: parsedSeed && Number.isFinite(parsedSeed) ? parsedSeed : undefined,
       })
       showToast(
-        `Seeded ${stats.chaptersCount} chapters, ${stats.daysCount} days, ${stats.cyclesCount} cycles (seed ${stats.seed})!`
+        `Seeded ${stats.chaptersCount} chapters, ${stats.daysCount} days, ${stats.entriesCount} entries!`
       )
       setTimeout(() => window.location.reload(), 1200)
     } catch (err: unknown) {
@@ -39,14 +38,14 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
     }
   }
 
-  const handleLoadAnalyticPack = async () => {
+  const handleLoadAnalyticStudio = async () => {
     setDemoAlert(null)
     try {
-      await importFormPack(analyticPackRaw as unknown as FormPack, 'replace')
-      showToast('Loaded Analytic Habits & Metrics pack')
+      await importStudioFile(analyticStudioRaw, { mode: 'update' })
+      showToast('Loaded Analytic Studio sample')
       onDataReloaded()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load analytic pack'
+      const msg = err instanceof Error ? err.message : 'Failed to load analytic Studio'
       setDemoAlert(msg)
       showToast(msg)
     }
@@ -59,7 +58,7 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
         <span>Developer tools</span>
       </div>
       <p className="text-xs text-[var(--color-ink-soft)]">
-        Form-driven generator: reads your active form to seed 2 closed chapters with frozen insights & photos, 1 open chapter, cycles, and planted effects.
+        Studio-driven generator: seeds sample jars, trinkets, entries, cycles, and open/closed chapters.
       </p>
       {demoAlert && (
         <div className="p-2.5 rounded-xl bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/40 text-xs text-[var(--color-warn)] flex items-center gap-2">
@@ -77,20 +76,20 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
         />
         <button
           type="button"
-          onClick={handleLoadAnalyticPack}
+          onClick={() => void handleLoadAnalyticStudio()}
           className="py-2 px-3 rounded-[var(--radius-pill)] border border-[var(--color-accent2)]/50 bg-[var(--color-surface)] text-[var(--color-accent2)] font-semibold text-xs active:scale-95 shrink-0"
         >
-          Load Analytic Form
+          Load Analytic Studio
         </button>
       </div>
       <button
         type="button"
         disabled={isGeneratingDemo}
-        onClick={handleGenerateDemoData}
+        onClick={() => void handleGenerateDemoData()}
         className="w-full py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent2)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-95"
       >
         <RefreshCw size={14} className={isGeneratingDemo ? 'animate-spin' : ''} />
-        <span>{isGeneratingDemo ? 'Seeding Data...' : 'Generate Demo Data (Current Form)'}</span>
+        <span>{isGeneratingDemo ? 'Seeding demo data...' : 'Seed demo data'}</span>
       </button>
     </div>
   )

@@ -9,26 +9,14 @@ import {
   Printer,
   Sparkles,
 } from 'lucide-react'
-import {
-  BookPickRepository,
-  ChapterRepository,
-  DayRepository,
-  FormRepository,
-  InsightRepository,
-  LibraryRepository,
-  QotdRepository,
-} from '../../data/repositories'
-import type { ChapterFrozen, ChapterPhoto } from '../../data/types'
+import type { ChapterFrozen, ChapterPhoto } from '../../legacy/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   assembleBookFromFrozen,
-  assembleBookFromLive,
   type AssembledBook,
   type BookRenderedPage,
 } from '../../core/book'
 import type { ChartDatasetInput } from '../../core/charts/compiler'
-import { getDayBoundaryMinutes } from '../../core/sessions'
-import { loadAppSettings } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { BookExportActions } from './BookExportActions'
 import { BookPageContent } from './BookPageContent'
@@ -129,99 +117,17 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const loadBook = useCallback(async () => {
     setLoading(true)
     try {
-      const chapterRepo = new ChapterRepository()
       if (frozen) {
-        const photos = frozenPhotos ?? (await chapterRepo.getChapterPhotos(chapterId))
-        const book = assembleBookFromFrozen(frozen, photos)
+        const book = assembleBookFromFrozen(frozen, frozenPhotos ?? [])
         setAssembled(book)
         setChartDataset(undefined)
         return
       }
-
-      const dayRepo = new DayRepository()
-      const formRepo = new FormRepository()
-      const libRepo = new LibraryRepository()
-      const qotdRepo = new QotdRepository()
-      const insightRepo = new InsightRepository()
-      const pickRepo = new BookPickRepository()
-
-      const [
-        chapter,
-        settings,
-        days,
-        answers,
-        answerLinks,
-        sections,
-        questions,
-        parts,
-        libraries,
-        items,
-        qotdEntries,
-        runs,
-        picks,
-        photos,
-      ] = await Promise.all([
-        chapterRepo.getChapterById(chapterId),
-        loadAppSettings(),
-        dayRepo.getAllDays(),
-        dayRepo.getAllAnswers(),
-        formRepo.getAllAnswerLinks(),
-        formRepo.getSections(),
-        formRepo.getQuestions(),
-        formRepo.getParts(),
-        libRepo.getLibraries(),
-        libRepo.getAllItems(),
-        qotdRepo.getAll(),
-        insightRepo.getAllRuns(),
-        pickRepo.getByChapter(chapterId),
-        chapterRepo.getChapterPhotos(chapterId),
-      ])
-
-      if (!chapter) return
-      const latestRun = runs[0]
-      const insights = latestRun ? await insightRepo.getInsightsForRun(latestRun.id) : []
-
-      const endDate = chapter.endDate || chapter.plannedEndDate
-      const dayBoundaryMinutes = getDayBoundaryMinutes(
-        settings.formWindowStart,
-        settings.formWindowEnd
-      )
-      setChartDataset({
-        chapterStartDate: chapter.startDate,
-        chapterEndDate: endDate,
-        days,
-        answers,
-        answerLinks,
-        sections,
-        questions,
-        parts,
-        libraries,
-        items,
-        dayBoundaryMinutes,
-        timeFormat: settings.timeFormat,
-      })
-
-      const book = assembleBookFromLive({
-        chapter,
-        days,
-        answers,
-        sections,
-        questions,
-        parts,
-        libraries,
-        items,
-        qotdEntries,
-        insights,
-        picks,
-        photos,
-        dayIdentifiers: settings.dayIdentifiers,
-        dayBoundaryMinutes,
-      })
-      setAssembled(book)
+      setAssembled(null)
     } finally {
       setLoading(false)
     }
-  }, [chapterId, frozen, frozenPhotos])
+  }, [frozen, frozenPhotos])
 
   useEffect(() => {
     void loadBook()
