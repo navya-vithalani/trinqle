@@ -1,6 +1,6 @@
 # Phase 3: Day, chapters and onboarding
 
-**Goal.** A complete daily driver: Day Review and Save day with required trinkets, scheduled first chapter and practice mode, onboarding, the QOTD preset, the old-data notice, and importing a v2 chapter. This phase completes **v3.0.0**.
+**Goal.** A complete daily driver: Day Review and Save day, backfill, the chapter heatmap, scheduled first chapter and practice mode, onboarding, the QOTD preset, reminders, the old-data notice, and importing a v2 chapter. This phase completes **v3.0.0** (together with phases 1 and 2, and phase 4 if it is ready; see `README.md`).
 
 **Depends on.** Phases 1 and 2.
 
@@ -8,27 +8,30 @@
 
 ### 3.1 Chapters, scheduled start and practice mode (architecture section 15)
 - Settings and onboarding: schedule the first chapter (start date and length 20 to 45 days), start today, or decide later.
-- With no active chapter, practice jar is on: one central creating hook stamps `practice: true` on entries, answers, answerLinks, captures, captureLinks, media, spans and days; days have no chapter. A banner explains it.
+- With no active chapter, practice mode is on: one central creating hook stamps `practice: true` on entries, answers, answerLinks, captures, captureLinks, media, spans and days; days have no chapter. A banner explains it. Backfill and the unsaved badge are not offered in practice mode (practice days carry a practice mark instead).
 - **Clear practice data** (banner and Settings): deletes practice records and their media files, leaves the Studio, libraries and settings.
 - When the scheduled start arrives (checked on app open, logical day), create the chapter, offer to clear practice data (default clear), and leave practice mode. Reuse the existing chapter creation and the chapter gate where it fits.
 - Tests: the hook stamps only when no chapter is active; clearing removes exactly the stamped records and files; activation on the scheduled date; legacy imports are never practice.
 
-### 3.2 Day Review
-- A card on Home. It **unlocks** in the window from Settings (default 21:00 to 03:00, logical day) and never locks the rest of the app. It can also be opened for past days (backfill).
-- It walks through the day: all entries by jar (swipeable cards for repeating trinkets, nested entries indented), where the user can review, edit, discard or add anything; the trinkets left empty; then the day title, the day rating (1 to 5) and identifiers (sticker, word, colour).
-- **Save day** sets `savedAt`; reopening clears it. Existing day-header components (stickers, words, colours) are reused.
+### 3.2 Day Review (architecture section 14)
+- A card on Home. It is **open** during the Day Review window from Settings (or 24/7 if the user enables "Always open") and never locks the rest of the app. Outside the window the card is not offered for today. `dayReview.to` cannot cross `Day starts at`.
+- It walks through the day in this order, and lets the user add or edit anything on the way:
+  1. **Captures** of the day: review, edit labels, file, keep, delete (opens the structuring screen).
+  2. **Entries** by jar (swipeable cards for repeating trinkets, nested entries indented), each with its star. The user can review, edit, discard or add entries (through the shared entry screen, which takes the date).
+  3. **Empty trinkets**: every visible trinket with no entry that day, with a note that these will count as zero or No when the day is saved, and an Add button on each.
+  4. The day title, the day rating (1 to 5) and the identifiers (sticker, word, colour; pick one of the three kinds). There is no separate highlights field. The day's **highlight sentence** (architecture 14.3) is shown as a preview.
+- **Save day** sets `savedAt`; reopening clears it. It is never blocked. Existing day-header components (stickers, words, colours) are reused.
 
-### 3.3 Required trinkets (architecture section 14)
-- Add the `required` toggle to the trinket editor (versioned like other trinket settings).
-- Implement satisfaction rules, the `skipped` entry (**Nothing today**), the gated shortcut, and the rule that trinkets hidden on that date never block.
-- Save day is disabled while a required, visible trinket is unsatisfied; the review lists what is missing with a button to fill each or tap Nothing today. Past days use the settings valid on that date.
-- Tests for every rule, including a required trinket turned on mid-chapter, one hidden by `showWhen`, a gated trinket, and a skipped entry not counting in entry counts.
+### 3.3 Backfill and editing past days (architecture 14.5)
+- A past day of the open chapter with no `savedAt` is an **incomplete day**. Home shows a backfill banner for such days; the same banner idea applies to the calendar and heatmap (3.8). Opening a backfill or choosing to edit a past day opens **only the Day Review** for that date; there is no jar grid for past days. Adding and editing entries and captures happens inside the Day Review through the shared entry screen.
+- Any past day from the open chapter's start up to yesterday can be backfilled or edited (v2 allowed only three days back). Days in closed chapters are read-only. The qubits shown for a past day are those that applied on that date (architecture 3.7).
+- **Nothing is ever lost:** every entry and capture is written when it is saved. An incomplete day keeps all of them and simply has no `savedAt`. Tests: log entries and captures, never save the day, restart, and confirm everything is still there and the day is still incomplete.
 
 ### 3.4 Onboarding
-Steps (each skippable except where noted): name; logical day and Day Review window; modules (cycle); Studio (use the built-in **starter Studio**, import a Studio JSON file, add the QOTD preset, or start empty; the analytic Studio is offered as a sample on the Studio import screen); schedule the first chapter; a **restore backup** option stays. Never force structure on the user. Reuse the existing onboarding modal and character pieces.
+Steps (each skippable except where noted): name; **Day starts at** and the **Day Review window** (two separate settings, architecture 14.4); modules (cycle); Studio (use the built-in **starter Studio**, import a Studio JSON file, add the QOTD preset, or start empty; the analytic Studio is offered as a sample on the Studio import screen); schedule the first chapter; a **restore backup** option stays. Never force structure on the user. Reuse the existing onboarding modal and character pieces. The same two settings live in Settings. The Studio screen also shows a short **Getting good insights** note (a few daily, non-repeating trinkets such as mood, energy and sleep give trends the most to work with); the app does not hard-code any of them.
 
 ### 3.5 Presets and QOTD
-- A **Gallery** screen in the Studio listing the built-in presets (only `qotd`). Adding it asks for the themes and the target mode, and creates the trinket, its theme library and qubits (architecture section 19). Apply the `presets` section of a Studio import file here.
+- A **Gallery** screen in the Studio listing the built-in presets (only `qotd`). Adding it asks for the themes and the target jar, and creates the trinket, its theme library and qubits (architecture section 19). Apply the `presets` section of a Studio import file here.
 - The auto label: today's prompt from the built-in bank with a **re-roll** (increments `rerolls`, never repeats within the cycle, reuse the existing rotation logic). The theme qubit fills automatically. The answer is a normal text qubit.
 - Test the label source, re-roll, theme autofill and that the day's prompt is remembered per entry.
 
@@ -36,47 +39,58 @@ Steps (each skippable except where noted): name; logical day and Day Review wind
 The companion's greetings keep their text, but their rules depend on the old model. Update `src/core/greetings.ts` and `greetings.json`: read the Studio's `aliases` (stored as a setting) instead of the old form aliases; `loggingStreak` counts consecutive saved days; `formOpen` becomes "the Day Review window is open"; adjust any wording that mentions a nightly form ("Tonight's page is saved") to match the Day Review and Save day. Rules whose aliases the Studio does not define are skipped, as today. Update the tests.
 
 ### 3.6 Old-data notice and Delete all data
-- On launch, if the old `trinqle` database exists, show a notice with **Delete old data** (explain it cannot be undone and that chapter ZIPs from the old app are the way to keep old chapters).
-- Settings: **Delete all data** clears the new database, the media files, and the old database.
+- On launch, if the old v2 database `trinqle_db` exists, show a notice with **Delete old data** (explain it cannot be undone and that chapter ZIPs from the old app are the way to keep old chapters). Deleting removes `trinqle_db` and prunes only v2-format snapshots from `trinqle_snapshots_db` (keeping v3 snapshots intact).
+- Settings: **Delete all data** takes a snapshot first (architecture/phase 2.8), then clears the new database, the media files, and the old databases.
 
 ### 3.7 Legacy chapter import (architecture section 16)
 - Extend the existing chapter import dialog to read v2 chapter ZIPs (`formatVersion 2`) and create a closed, archive-only chapter (`legacy: true`) with its frozen snapshot, photos, day summaries, stickers and cycles. No answers or structure are imported.
-- Keep the v2 Storybook renderer and snapshot schema 3 working for these chapters (open the book, export it).
-- The Archive shows the chapter's Storybook; the calendar and heatmap show its days; insights and search ignore its days.
-- Tests with a real v2 chapter ZIP fixture (generate one from the v2.2 app's export and commit it).
+- Keep the v2 Storybook renderer and snapshot schema 3 working for these chapters (open the book, export it). Their highlights stay as the old text.
+- The Archive shows the chapter's Storybook; the calendar and heatmap show its days (shaded by day rating, since no entries exist); insights and search ignore its days.
+- Tests use a synthetic v2 chapter ZIP fixture built from demo data (never an export of a real journal).
 
-### 3.8 Home for daily use
-Order: Inbox banner (when waiting), Day Review card, greeting and companion character, jar grid, a basic calendar card (days saved or not, practice days marked), chapter progress, backup warning. The charts carousel and the full calendar layers return in later phases.
+### 3.8 Home for daily use and the chapter heatmap
+Order: Inbox banner (when waiting), Day Review card, greeting and companion character, jar grid, the **chapter heatmap** and a basic calendar card, chapter progress, backup warning. The charts carousel and the full calendar layers return in later phases.
+
+**Chapter heatmap (replaces the old "parts answered" heatmap).**
+- One tile per day of the chapter. Intensity is the number of **entries** that day (all non-deleted entries, nested ones included). A day with zero entries is the lightest shade; the day with the most entries in the chapter is the darkest; dark themes invert through theme tokens. Use five steps based on quantiles of the days that have entries, so one very busy day does not wash out the rest.
+- **Unsaved badge:** a small round badge at the top-right corner of the tile, slightly outside the edge, marks past days of the open chapter without `savedAt`. It has an accessible label ("Not saved") and is never the only cue. Tapping the tile or badge opens the backfill Day Review. Today shows no badge until its day is over.
+- Practice days show the practice mark instead of the badge. Legacy chapter days shade by day rating.
+- Tests: intensity from entry counts, the empty and the maximum day, badge only on unsaved past days, no badge on saved days.
 
 ### 3.9 Basic search and a minimal Archive
-- **Basic search:** a simple in-memory scan (no index) over entry labels, text answers, capture text and labels, transcripts and link titles, with substring and small-typo matching. Results show the day, jar and trinket and open the entry or capture. Phase 5 replaces it with the indexed search. This exists so the user is never logging blind.
+- **Basic search:** a simple in-memory scan (no index) over entry labels, text answers, capture text and labels, transcripts (user-written) and link titles, with substring and small-typo matching. Results show the day, jar and trinket and open the entry or capture. Phase 5 replaces it with the indexed search. This exists so the user is never logging blind.
 - **Minimal Archive:** the Storybooks carousel (legacy chapters), the Great and Tough days carousels from day ratings, the Photos carousel (chapter photos), and the search box. QOTD carousel, On this day and history come later.
 
 ### 3.10 No closing ceremony yet
 Closing a chapter and building its new-model Storybook arrive in phase 6. In v3.0.0 a chapter whose planned end has passed **stays open**: show a calm notice that closing comes in an update, never lock the app, and keep all logging working.
 
+### 3.11 Reminders
+Reuse the existing local-notification settings (Question of the Day reminder, ceremony and backup reminders). The nightly reminder now points at the **Day Review window** (it fires when the window opens, if enabled), not at the old nightly form. No reminder ever blocks anything.
+
 ## Out of scope
-Tags, charts, insights, the indexed search, the new-chapter Storybook and closing ceremony, the trinket history screen, On this day.
+Tags, charts, insights, the indexed search, the new-chapter Storybook and closing ceremony, the trinket history screen, On this day, threads.
 
 ## What the user can and cannot do at the end of this phase (v3.0.0)
 
-**Can:** install and onboard; import a Studio JSON or build one in the app (jars, trinkets, all qubit kinds, basic libraries); schedule the first chapter and practise before it starts; capture text, voice, photo and 20-second video in two taps through the companion button or the widget; review the Inbox (file, attach, split, keep, delete); transcribe voice in the background online or offline; fill entries by hand with nesting up to three levels, inheritance and the flexible time qubit; use required trinkets and Nothing today; run the Day Review, Save day and backfill past days; use the QOTD preset with re-roll; search by words; browse great and tough days and photos; back up and restore with media; import an old v2 chapter and read its Storybook.
+**Can:** install and onboard; import a Studio JSON or build one in the app (jars, trinkets, all qubit kinds, basic libraries); schedule the first chapter and practise before it starts; capture text, voice, photo and 30-second video in two taps through the radial companion button or the widget; review the Inbox and turn a ramble into nested entries on the structuring screen; fill entries by hand through the jar grid with nesting up to three levels, inheritance and the flexible time qubit; star entries for the day highlight; run the Day Review, Save day and backfill past days; see the chapter heatmap with unsaved days; use the QOTD preset with re-roll; search by words; browse great and tough days and photos; back up and restore with media; import an old v2 chapter and read its Storybook.
 
-**Cannot yet:** tag words or phrases, see tag colours, aliases or underlines (the colour and underline fields exist but are not shown) (3.1); see the Dashboard, Insights, Explore, indexed search, history screen or On this day (3.2); close a chapter or build a new-model Storybook (3.3); use Android notification and launcher shortcuts (3.4). Old v2 data is not migrated, and a v2 Full Backup cannot be restored (use chapter ZIPs).
+**Cannot yet:** tag words or phrases, see auto-tags, tag colours, aliases or underlines (the fields exist but are not shown) (phase 4); see the Dashboard, Insights, Explore, indexed search, history screen or On this day (phase 5); close a chapter or build a new-model Storybook (phase 6); use Android notification and launcher shortcuts (phase 7). Recorded voice captures are not transcribed. Old v2 data is not migrated, and a v2 Full Backup cannot be restored (use chapter ZIPs).
 
 ## Tests and acceptance
-- Full daily loop in the PWA: capture, file, fill entries, Day Review, Save day (blocked and unblocked by required trinkets).
+- Full daily loop in the PWA: capture, structure, fill entries, Day Review, Save day, backfill of an incomplete day.
 - Practice mode: log, clear, schedule start, activation.
-- Legacy chapter import with a real archive; the old Storybook opens.
+- Legacy chapter import with a synthetic archive; the old Storybook opens.
 - QOTD preset works end to end.
+- Unsaved days keep all data across a restart (test).
 - Lint, typecheck, unit and smoke tests green.
 
 ## Manual checks (APK, release candidate for v3.0.0)
 1. Fresh install: onboarding with a Studio file, scheduled start, practice logging, clear.
 2. Install over a v2 install: the old-data notice, Delete old data, then onboarding.
-3. Import the real chapter ZIP; read the Storybook.
-4. A full day for real: widget-less capture all day, Day Review at night, Save day.
-5. Backup and restore with media.
+3. Import a v2 chapter ZIP exported from the v2.2 app (kept outside the repository); read the Storybook.
+4. A full day for real: capture all day, Day Review at night, Save day. Skip Save day on another day and backfill it the next morning.
+5. Check the heatmap shading and the unsaved badge on the phone in light and dark themes.
+6. Backup and restore with media.
 
 ## Release
-Merge to `main` and tag **v3.0.0** with release notes covering the new model, capture, Studio, and the migration steps in `README.md`.
+Tag **v3.0.0** on `main` with release notes covering the new model, capture, Studio, and the migration steps in `README.md`.

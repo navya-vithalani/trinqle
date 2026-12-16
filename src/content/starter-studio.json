@@ -1,0 +1,114 @@
+{
+  "format": "trinqle-studio",
+  "formatVersion": 1,
+  "meta": {
+    "name": "Starter Studio (Placeholder)",
+    "description": "Minimal placeholder Studio. See src/content/STUDIO_SCHEMA_GUIDE.md for the complete schema and replace this file with your Starter Studio.",
+    "author": "Trinqle"
+  },
+  "settings": {
+    "dayStartsAt": "03:00",
+    "dayReview": { "from": "21:00", "to": "03:00", "alwaysOpen": false },
+    "capture": { "videoMaxSeconds": 30 }
+  },
+  "aliases": {
+    "mood": "check-in.mood.value",
+    "energy": "check-in.energy.value"
+  },
+  "libraries": [
+    {
+      "key": "places",
+      "name": "Places",
+      "color": "mint",
+      "underline": "dotted",
+      "autoTag": true,
+      "items": [
+        { "name": "Home", "aliases": [] },
+        { "name": "Cafe", "aliases": [] }
+      ]
+    }
+  ],
+  "jars": [
+    {
+      "key": "moments",
+      "title": "Moments",
+      "icon": "Sparkles",
+      "color": "amber",
+      "defaultView": "icons",
+      "trinkets": [
+        {
+          "key": "moment",
+          "title": "Moment",
+          "icon": "Sparkles",
+          "repeats": true,
+          "gated": false,
+          "pinToCapture": true,
+          "label": { "mode": "text" },
+          "rating": { "mode": "scale", "display": "faces" },
+          "children": [],
+          "qubits": [
+            {
+              "key": "moment-where",
+              "title": "Where",
+              "kind": "library",
+              "level": "extra",
+              "inherit": true,
+              "config": { "libraryKey": "places", "multi": false, "creatable": true }
+            },
+            {
+              "key": "moment-when",
+              "title": "When",
+              "kind": "time",
+              "level": "extra",
+              "inherit": true,
+              "config": { "accepts": ["start", "end", "duration", "at"], "anchor": "startsOnDay", "snapMinutes": 5 }
+            },
+            {
+              "key": "moment-notes",
+              "title": "Notes",
+              "kind": "text",
+              "level": "core",
+              "config": { "multiline": true, "tags": true }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "daily",
+      "title": "Daily Check-in",
+      "icon": "Heart",
+      "color": "teal",
+      "defaultView": "form",
+      "trinkets": [
+        {
+          "key": "check-in",
+          "title": "State",
+          "icon": "Smile",
+          "repeats": false,
+          "gated": false,
+          "label": { "mode": "none" },
+          "rating": { "mode": "none" },
+          "children": [],
+          "qubits": [
+            {
+              "key": "mood",
+              "title": "Mood",
+              "kind": "scale",
+              "level": "core",
+              "config": { "display": "faces" }
+            },
+            {
+              "key": "energy",
+              "title": "Energy",
+              "kind": "scale",
+              "level": "core",
+              "config": { "display": "slider" }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "presets": []
+}

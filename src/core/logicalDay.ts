@@ -98,6 +98,62 @@ export function logicalDate(
 }
 
 /**
+ * Calculates the logical date using an independent `dayStartsAt` boundary (v3 section 14.4).
+ * Changing the Day Review window never affects this calculation.
+ */
+export function logicalDateFromBoundary(
+  instant: Date | number,
+  dayStartsAt: number | string = DEFAULT_WINDOW.endHour
+): string {
+  const d = typeof instant === 'number' ? new Date(instant) : new Date(instant.getTime())
+  const currentMinutes = d.getHours() * 60 + d.getMinutes()
+  const boundaryMinutes = timeToMinutes(dayStartsAt)
+
+  if (currentMinutes < boundaryMinutes) {
+    d.setDate(d.getDate() - 1)
+  }
+
+  return formatDate(d)
+}
+
+/**
+ * Checks whether the Day Review window is open at `instant` (supports optional 24/7 mode).
+ */
+export function isDayReviewWindowOpen(
+  instant: Date | number,
+  windowStart: number | string = DEFAULT_WINDOW.startHour,
+  windowEnd: number | string = DEFAULT_WINDOW.endHour,
+  alwaysOpen = false
+): boolean {
+  if (alwaysOpen) return true
+  return isWindowOpen(instant, windowStart, windowEnd)
+}
+
+/**
+ * Validates that `dayReviewTo` does not cross `dayStartsAt` when the review window crosses midnight
+ * or starts after midnight before `dayStartsAt`.
+ */
+export function isDayReviewEndValidForBoundary(
+  dayReviewFrom: string,
+  dayReviewTo: string,
+  dayStartsAt: string
+): boolean {
+  const fromMin = timeToMinutes(dayReviewFrom)
+  const toMin = timeToMinutes(dayReviewTo)
+  const startMin = timeToMinutes(dayStartsAt)
+
+  // If the review window crosses midnight (e.g. 21:00 -> 03:00), its close time must not pass dayStartsAt
+  if (fromMin > toMin) {
+    return toMin <= startMin
+  }
+  // If both from/to are in the early morning before/around dayStartsAt, toMin must still stay <= dayStartsAt
+  if (fromMin < startMin && toMin > startMin) {
+    return false
+  }
+  return true
+}
+
+/**
  * Checks whether the nightly diary form window is currently open.
  * Supports integer hours or HH:mm strings. For cross-midnight windows
  * (start > end), open when time >= start OR time < end. For same-day

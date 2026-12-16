@@ -7,13 +7,14 @@
 ## Tasks
 
 ### 6.1 Freezing (snapshot schema 4)
-- When a chapter closes, freeze a self-contained snapshot (`chapterFrozen`, `schemaVersion` 4): the Studio structure as it applied during the chapter (jars, trinkets, qubits, libraries and items with their colours and underline styles), all entries, answers, links, spans and day records for the chapter, and references to the media used (with thumbnails or copies as needed so an exported book is self-contained).
+- When a chapter closes, freeze a self-contained snapshot (`chapterFrozen`, `schemaVersion` 4): the Studio structure as it applied during the chapter (jars, trinkets, qubits, libraries and items with their colours and underline styles), all entries, answers, links, spans and day records for the chapter, each day's generated **highlight sentence** (architecture 14.3) as text, and references to the media used (with thumbnails or copies as needed so an exported book is self-contained).
 - A closed chapter is immutable; the existing hooks keep it read-only. Keep the existing freeze tests' approach and add tests for the new content, including nested entries and tags.
-- Reuse the Closing Ceremony; adapt its summary steps to the new model (counts by mode, best and toughest days, notable entries).
+- Before freezing, the ceremony lists any **unsaved days** and offers to review them first (backfill is not possible after closing); closing anyway freezes them as they are, with no absence claims.
+- Reuse the Closing Ceremony; adapt its summary steps to the new model (counts by jar, best and toughest days, starred entries).
 
 ### 6.2 Storybook sections and the reading view
-- The book's pick system (`bookPicks`) now picks entries, photos and videos' stills, tags' highlights and days. Update the builder and pick modals (`StorybookBuilderModal`, `StorybookPickModal`) to choose from entries (including nested ones) and media.
-- New sections: **Moments** cards or carousel (entries by jar with label, rating, tagged text underlined), **Photos of the month**, the chapter overview, great and tough days, a **reading view** that browses every day's entries grouped by jar with nesting indented, and the day identifiers.
+- The book's pick system (`bookPicks`) now picks entries, photos and videos' stills, tagged passages and days. Update the builder and pick modals (`StorybookBuilderModal`, `StorybookPickModal`) to choose from entries (including nested ones) and media.
+- New sections: **Moments** cards or carousel (entries by jar with label, rating, tagged text underlined), **Photos of the month**, the chapter overview, great and tough days (with each day's highlight sentence), a **reading view** that browses every day's entries grouped by jar with nesting indented, and the day identifiers.
 - Plain text with underlines in the library styles; the book is themed like today.
 
 ### 6.3 Exports
@@ -25,7 +26,7 @@
 - Legacy chapters appear alongside new ones and open with the legacy renderer.
 
 ### 6.5 Calendar and layers
-Restore the calendar layers (completion, rating, cycle, custom) and the day preview strip on the new model, with mode-aware layers (for example, show a dot for entries of a chosen trinket).
+Restore the calendar layers (completion, rating, cycle, custom) and the day preview strip on the new model. The completion layer uses the same entry-count shading and unsaved badge as the Home heatmap (phase 3). Custom layers can show any qubit flagged `showInCalendar`, or a dot for entries of a chosen trinket. The day preview shows the highlight sentence and opens the Day page (phase 5).
 
 ## Out of scope
 New themes, fun onboarding, custom chart colours (see the backlog).
@@ -42,4 +43,4 @@ New themes, fun onboarding, custom chart colours (see the backlog).
 3. The imported legacy Storybook still looks right.
 
 ## Release
-Merge and tag **v3.3.0**.
+Tag **v3.3.0** on `main`.

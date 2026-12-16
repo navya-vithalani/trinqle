@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   logicalDate,
+  logicalDateFromBoundary,
+  isDayReviewWindowOpen,
+  isDayReviewEndValidForBoundary,
   isWindowOpen,
   canBackfill,
   calculateMinutes,
@@ -111,5 +114,20 @@ describe('Logical Day & Form Window', () => {
   it('correctly increments and formats dates via addDays', () => {
     expect(addDays('2026-10-01', 27)).toBe('2026-10-28')
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+  })
+
+  it('keeps logicalDateFromBoundary independent of Day Review window and validates dayReview.to', () => {
+    // 02:30 belongs to previous logical day when dayStartsAt = 03:00
+    expect(logicalDateFromBoundary(new Date(2026, 9, 16, 2, 30, 0), '03:00')).toBe('2026-10-15')
+    // Even if Day Review window is 20:00..23:00 (same-day) or 24/7, logicalDateFromBoundary stays 2026-10-15
+    expect(isDayReviewWindowOpen(new Date(2026, 9, 16, 10, 0, 0), '21:00', '03:00', false)).toBe(false)
+    expect(isDayReviewWindowOpen(new Date(2026, 9, 16, 10, 0, 0), '21:00', '03:00', true)).toBe(true)
+
+    // dayReview.to cannot cross dayStartsAt
+    expect(isDayReviewEndValidForBoundary('21:00', '03:00', '03:00')).toBe(true)
+    expect(isDayReviewEndValidForBoundary('21:00', '02:30', '03:00')).toBe(true)
+    expect(isDayReviewEndValidForBoundary('21:00', '04:00', '03:00')).toBe(false)
+    expect(isDayReviewEndValidForBoundary('01:00', '04:00', '03:00')).toBe(false)
+    expect(isDayReviewEndValidForBoundary('18:00', '23:00', '03:00')).toBe(true)
   })
 })
