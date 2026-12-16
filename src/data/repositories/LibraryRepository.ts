@@ -327,4 +327,43 @@ export class LibraryRepository {
     }
     return recent
   }
+
+  /**
+   * Computes non-deleted usage counts per itemId in `libraryId` across
+   * answerLinks, entry labels, spans, and daily word picks.
+   */
+  async getItemUsageCounts(libraryId: string): Promise<Record<string, number>> {
+    const items = await this.getAllItems(libraryId)
+    const itemIdSet = new Set(items.map((i) => i.id))
+    const counts: Record<string, number> = {}
+
+    const bump = (id?: string) => {
+      if (!id || !itemIdSet.has(id)) return
+      counts[id] = (counts[id] ?? 0) + 1
+    }
+
+    const [aLinks, spans, entries, days] = await Promise.all([
+      this.db.answerLinks.where('libraryId').equals(libraryId).toArray(),
+      this.db.spans.where('libraryId').equals(libraryId).toArray(),
+      this.db.entries.filter((e) => !e.deletedAt).toArray(),
+      libraryId === WORDS_LIBRARY_ID
+        ? this.db.days.filter((d) => !d.deletedAt && Boolean(d.wordItemId)).toArray()
+        : Promise.resolve([]),
+    ])
+
+    for (const l of aLinks) {
+      if (!l.deletedAt) bump(l.itemId)
+    }
+    for (const s of spans) {
+      if (!s.deletedAt) bump(s.itemId)
+    }
+    for (const e of entries) {
+      if (e.label && 'itemId' in e.label) bump(e.label.itemId)
+    }
+    for (const d of days) {
+      bump(d.wordItemId)
+    }
+
+    return counts
+  }
 }

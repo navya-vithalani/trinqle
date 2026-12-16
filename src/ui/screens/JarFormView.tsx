@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Star, Trash2 } from 'lucide-react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Bookmark, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import {
   AnswerRepository,
   DraftRepository,
@@ -58,6 +58,8 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   const [isDirty, setIsDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const jarRef = useRef(jar)
+  jarRef.current = jar
 
   const markDirty = useCallback(
     (nextDirty: boolean) => {
@@ -84,7 +86,9 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         draftRepo.getDraft(jar.id, date),
       ])
 
-    const visibleTrinkets = rawTrinkets.filter((t) => isTrinketVisible(t, jar, showWhenCtx))
+    const visibleTrinkets = rawTrinkets.filter((t) =>
+      isTrinketVisible(t, jarRef.current, showWhenCtx)
+    )
     setTrinkets(visibleTrinkets)
 
     const qMap = new Map<string, Qubit[]>()
@@ -138,7 +142,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     setDraftEntries(built)
     setRestoredFromCrashDraft(false)
     markDirty(false)
-  }, [jar, date, readOnly, showWhenCtx, markDirty])
+  }, [jar.id, date, readOnly, showWhenCtx, markDirty])
 
   useEffect(() => {
     void loadForm()
@@ -348,11 +352,11 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                         aria-label={getIconAriaLabel('entry_star', { active: Boolean(card.starred) })}
                         className={`p-1.5 rounded-lg border ${
                           card.starred
-                            ? 'border-[var(--color-star)] text-[var(--color-star)]'
+                            ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
                             : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
                         }`}
                       >
-                        <Star size={13} className={card.starred ? 'fill-[var(--color-star)]' : ''} />
+                        <Bookmark size={13} className={card.starred ? 'fill-[var(--color-accent)]' : ''} />
                       </button>
                       {trinket.gated && (
                         <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-ink)]">
@@ -390,49 +394,55 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
 
                   {/* Label */}
                   {trinket.label.mode === 'text' && (
-                    <input
-                      type="text"
-                      disabled={readOnly}
-                      value={card.label && 'text' in card.label ? card.label.text : ''}
-                      placeholder={`Label for ${trinket.title}...`}
-                      onChange={(e) =>
-                        patchCard(card.localId, {
-                          label: e.target.value.trim() ? { text: e.target.value } : undefined,
-                        })
-                      }
-                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
-                    />
+                    <div className="pt-0.5 pb-1">
+                      <input
+                        type="text"
+                        disabled={readOnly}
+                        value={card.label && 'text' in card.label ? card.label.text : ''}
+                        placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
+                        onChange={(e) =>
+                          patchCard(card.localId, {
+                            label: e.target.value.trim() ? { text: e.target.value } : undefined,
+                          })
+                        }
+                        className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55"
+                      />
+                    </div>
                   )}
 
                   {trinket.label.mode === 'library' && (
-                    <select
-                      disabled={readOnly}
-                      value={card.label && 'itemId' in card.label ? card.label.itemId : ''}
-                      onChange={(e) =>
-                        patchCard(card.localId, {
-                          label: e.target.value ? { itemId: e.target.value } : undefined,
-                        })
-                      }
-                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
-                    >
-                      <option value="">Choose {trinket.title} label...</option>
-                      {libItemsForLabel.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="pt-0.5 pb-1">
+                      <select
+                        disabled={readOnly}
+                        value={card.label && 'itemId' in card.label ? card.label.itemId : ''}
+                        onChange={(e) =>
+                          patchCard(card.localId, {
+                            label: e.target.value ? { itemId: e.target.value } : undefined,
+                          })
+                        }
+                        className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)]"
+                      >
+                        <option value="">Choose {trinket.title.toLowerCase()}...</option>
+                        {libItemsForLabel.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {it.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   )}
 
                   {trinket.rating.mode === 'scale' && (
-                    <ScaleWidget
-                      label="Rating"
-                      compact
-                      value={card.rating}
-                      config={{ display: trinket.rating.display }}
-                      disabled={readOnly}
-                      onChange={(val) => patchCard(card.localId, { rating: val })}
-                    />
+                    <div className="w-fit">
+                      <ScaleWidget
+                        label="Rating"
+                        compact
+                        value={card.rating}
+                        config={{ display: trinket.rating.display }}
+                        disabled={readOnly}
+                        onChange={(val) => patchCard(card.localId, { rating: val })}
+                      />
+                    </div>
                   )}
 
                   {(card.gatedOn !== false || !trinket.gated) && (

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { AlertTriangle, BookOpen, Plus, Trash2 } from 'lucide-react'
+import { Archive, BookOpen, Plus } from 'lucide-react'
 import type {
   Item,
   Library,
@@ -10,7 +10,6 @@ import type {
   Qubit,
   QubitConfig,
   QubitKind,
-  QubitLevel,
   ScaleDisplayType,
   ScaleQubitConfig,
   TextQubitConfig,
@@ -20,7 +19,6 @@ import type {
   VoiceQubitConfig,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
-import { getIconAriaLabel } from '../../core/iconRegistry'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
@@ -36,24 +34,6 @@ const QUBIT_KINDS: Array<{ kind: QubitKind; label: string }> = [
   { kind: 'text', label: 'Text' },
 ]
 
-const SCALE_OPTIONS: Array<{ disp: ScaleDisplayType; label: string; hint: string }> = [
-  { disp: 'triangles', label: 'Triangles', hint: '7' },
-  { disp: 'stars', label: 'Stars', hint: '5' },
-  { disp: 'blocks', label: 'Blocks', hint: '10' },
-  { disp: 'slider', label: 'Slider', hint: '10' },
-]
-
-const TIME_MODES: Array<{ mode: TimeQubitMode; label: string }> = [
-  { mode: 'range', label: 'Range' },
-  { mode: 'point', label: 'Point' },
-]
-
-const MEDIA_ALLOW_OPTIONS: Array<{ allows: MediaAllows; label: string }> = [
-  { allows: 'both', label: 'Photo & Video' },
-  { allows: 'photo', label: 'Photo only' },
-  { allows: 'video', label: 'Video only' },
-]
-
 interface QubitSheetProps {
   isOpen: boolean
   qubit: Qubit | null
@@ -67,7 +47,6 @@ interface QubitSheetProps {
   onOpenLibraryManager: () => void
   onCreateLibrary: (name: string) => Promise<Library | null>
   onChange: (updated: Qubit) => void
-  onRetireAndReplace: (oldQubitId: string, replacement: Qubit) => void
   onRetire: (qubitId: string) => void
   onClose: () => void
 }
@@ -85,7 +64,6 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   onOpenLibraryManager,
   onCreateLibrary,
   onChange,
-  onRetireAndReplace,
   onRetire,
   onClose,
 }) => {
@@ -132,391 +110,356 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   const textCfg = qubit.config as Partial<TextQubitConfig>
   const voiceCfg = qubit.config as Partial<VoiceQubitConfig>
 
+  const headerActions = (
+    <div className="flex items-center gap-1.5">
+      {/* Compact single-tap cycle toggle for Level (Core <-> Extra) */}
+      <button
+        type="button"
+        onClick={() => patch({ level: qubit.level === 'core' ? 'extra' : 'core' })}
+        title="Tap to toggle Core vs Extra"
+        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize transition-colors ${
+          qubit.level === 'core'
+            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+            : 'border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
+        }`}
+      >
+        {qubit.level}
+      </button>
+
+      {/* Distinct explicit Retire control */}
+      <button
+        type="button"
+        data-icon-id="studio_retire"
+        onClick={() => onRetire(qubit.id)}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
+      >
+        <Archive size={11} />
+        <span>Retire</span>
+      </button>
+    </div>
+  )
+
   return (
     <OverlayBottomSheet
       isOpen={isOpen}
       title={`Qubit · ${trinket.title}`}
+      headerActions={headerActions}
       scrollTargetId={`editor-qubit-tile-${qubit.id}`}
-      headerActions={
-        <button
-          type="button"
-          data-icon-id="form_delete_item"
-          aria-label={getIconAriaLabel('form_delete_item')}
-          onClick={() => onRetire(qubit.id)}
-          className="p-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
-          title="Retire qubit"
-        >
-          <Trash2 size={13} />
-        </button>
-      }
       onClose={onClose}
     >
-      {meaningConflictReason && originalQubit && (
-        <div className="rounded-xl border border-[var(--color-warn)]/60 bg-[var(--color-warn)]/12 p-2.5 space-y-2 text-[11px]">
-          <div className="flex items-start gap-1.5 font-semibold text-[var(--color-ink)]">
-            <AlertTriangle size={14} className="text-[var(--color-warn)] shrink-0 mt-0.5" />
-            <span>{meaningConflictReason}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onRetireAndReplace(originalQubit.id, qubit)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] font-bold"
-            >
-              Retire &amp; create new
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange({ ...originalQubit })}
-              className="px-2.5 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink-soft)]"
-            >
-              Revert change
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Row 1: Title + Kind Dropdown on the right */}
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          aria-label="Qubit title"
+          maxLength={LIMITS.PART_LABEL}
+          value={qubit.title}
+          onChange={(e) => patch({ title: e.target.value })}
+          placeholder="Qubit title..."
+          className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+        />
 
-      {/* Title & Level */}
-      <div className="grid grid-cols-3 gap-2 items-end">
-        <label className="col-span-2 block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-          Title
-          <input
-            type="text"
-            maxLength={LIMITS.PART_LABEL}
-            value={qubit.title}
-            onChange={(e) => patch({ title: e.target.value })}
-            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
-          />
-        </label>
-
-        <div className="space-y-1">
-          <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Level
-          </span>
-          <div className="grid grid-cols-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 text-[11px] font-bold">
-            {(['core', 'extra'] as QubitLevel[]).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => patch({ level: lvl })}
-                className={`py-1 rounded-lg capitalize ${
-                  qubit.level === lvl
-                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                    : 'text-[var(--color-ink-soft)]'
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Kind Picker */}
-      <div className="space-y-1">
-        <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-          Kind
-        </span>
-        <div className="grid grid-cols-3 gap-1">
+        <select
+          aria-label="Qubit kind"
+          value={qubit.kind}
+          onChange={(e) => switchKind(e.target.value as QubitKind)}
+          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] shrink-0 max-w-[42%]"
+        >
           {QUBIT_KINDS.map((opt) => (
-            <button
-              key={opt.kind}
-              type="button"
-              onClick={() => switchKind(opt.kind)}
-              className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold transition-colors ${
-                qubit.kind === opt.kind
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)] font-bold'
-                  : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-              }`}
-            >
+            <option key={opt.kind} value={opt.kind}>
               {opt.label}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
       </div>
 
-      {/* Kind-specific Config */}
-      {qubit.kind === 'scale' && (
-        <div className="space-y-1">
-          <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Scale appearance
+      {meaningConflictReason && originalQubit && (
+        <div className="rounded-xl border border-[var(--color-warn)]/60 bg-[var(--color-warn)]/12 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-[var(--color-ink)] truncate">
+            Retires old &amp; creates new on Save
           </span>
-          <div className="grid grid-cols-4 gap-1">
-            {SCALE_OPTIONS.map((opt) => (
-              <button
-                key={opt.disp}
-                type="button"
-                onClick={() => patchConfig({ display: opt.disp })}
-                className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold ${
-                  (scaleCfg.display ?? 'triangles') === opt.disp
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)] font-bold'
-                    : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                }`}
-              >
-                {opt.label} ({opt.hint})
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => onChange({ ...originalQubit })}
+            className="shrink-0 font-bold text-[var(--color-accent)] underline"
+          >
+            Revert
+          </button>
         </div>
       )}
 
-      {qubit.kind === 'time' && (
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-              Time mode
-            </span>
-            <div className="grid grid-cols-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 text-[11px] font-bold">
-              {TIME_MODES.map((m) => (
-                <button
-                  key={m.mode}
-                  type="button"
-                  onClick={() => patchConfig({ mode: m.mode })}
-                  className={`py-1 rounded-lg ${
-                    (timeCfg.mode ?? 'range') === m.mode
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Clock snap
-            <select
-              value={timeCfg.snapMinutes ?? 5}
-              onChange={(e) => patchConfig({ snapMinutes: Number(e.target.value) })}
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs text-[var(--color-ink)]"
-            >
-              {[1, 5, 10, 15, 30].map((s) => (
-                <option key={s} value={s}>
-                  {s} min
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
-
-      {qubit.kind === 'media' && (
-        <div className="space-y-1">
-          <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Allowed media (30s video cap)
-          </span>
-          <div className="grid grid-cols-3 gap-1">
-            {MEDIA_ALLOW_OPTIONS.map((opt) => (
-              <button
-                key={opt.allows}
-                type="button"
-                onClick={() => patchConfig({ allows: opt.allows, maxSeconds: 30 })}
-                className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold ${
-                  (mediaCfg.allows ?? 'both') === opt.allows
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)] font-bold'
-                    : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                }`}
+      {/* Divider: Kind-specific settings */}
+      {qubit.kind !== 'yesno' && qubit.kind !== 'link' && (
+        <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
+          {qubit.kind === 'scale' && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[var(--color-ink-soft)]">Appearance</span>
+              <select
+                aria-label="Scale appearance"
+                value={scaleCfg.display ?? 'triangles'}
+                onChange={(e) =>
+                  patchConfig({ display: e.target.value as ScaleDisplayType })
+                }
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
               >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {qubit.kind === 'number' && (
-        <div className="grid grid-cols-3 gap-2">
-          <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Unit
-            <input
-              type="text"
-              value={numberCfg.unit ?? ''}
-              placeholder="min, pp..."
-              onChange={(e) => patchConfig({ unit: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-            />
-          </label>
-          <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Min
-            <input
-              type="number"
-              value={numberCfg.min ?? ''}
-              onChange={(e) =>
-                patchConfig({ min: e.target.value === '' ? undefined : Number(e.target.value) })
-              }
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-            />
-          </label>
-          <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Max
-            <input
-              type="number"
-              value={numberCfg.max ?? ''}
-              onChange={(e) =>
-                patchConfig({ max: e.target.value === '' ? undefined : Number(e.target.value) })
-              }
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-            />
-          </label>
-        </div>
-      )}
-
-      {qubit.kind === 'library' && (
-        <div className="space-y-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-[var(--color-ink-soft)]">Library</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCreatingLib((p) => !p)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-accent)]"
-              >
-                <Plus size={11} />
-                <span>New</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenLibraryManager}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-ink-soft)]"
-              >
-                <BookOpen size={11} />
-                <span>Manage</span>
-              </button>
-            </div>
-          </div>
-
-          {creatingLib && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={newLibName}
-                placeholder="Library name..."
-                onChange={(e) => setNewLibName(e.target.value)}
-                className="flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs"
-              />
-              <button
-                type="button"
-                disabled={savingLib || !newLibName.trim()}
-                onClick={async () => {
-                  setSavingLib(true)
-                  try {
-                    const lib = await onCreateLibrary(newLibName.trim())
-                    if (lib) {
-                      patchConfig({ libraryId: lib.id })
-                      setNewLibName('')
-                      setCreatingLib(false)
-                    }
-                  } finally {
-                    setSavingLib(false)
-                  }
-                }}
-                className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
-              >
-                Add
-              </button>
+                <option value="triangles">Triangles (7)</option>
+                <option value="stars">Stars (5)</option>
+                <option value="blocks">Blocks (10)</option>
+                <option value="slider">Slider (10)</option>
+              </select>
             </div>
           )}
 
-          <select
-            value={libCfg.libraryId ?? ''}
-            onChange={(e) => patchConfig({ libraryId: e.target.value })}
-            className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-          >
-            {libraries.map((lib) => (
-              <option key={lib.id} value={lib.id}>
-                {lib.name} ({itemsByLibrary[lib.id]?.length ?? 0})
-              </option>
-            ))}
-          </select>
+          {qubit.kind === 'time' && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-[var(--color-ink-soft)]">Mode</span>
+                <button
+                  type="button"
+                  aria-label="Time mode"
+                  onClick={() =>
+                    patchConfig({
+                      mode: ((timeCfg.mode ?? 'range') === 'range'
+                        ? 'point'
+                        : 'range') satisfies TimeQubitMode,
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-full border border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-xs font-bold text-[var(--color-accent)] capitalize"
+                >
+                  {timeCfg.mode === 'point' ? 'Point' : 'Range'}
+                </button>
+              </div>
 
-          <label className="flex items-center justify-between text-xs text-[var(--color-ink)]">
-            <span>Allow multiple items</span>
-            <input
-              type="checkbox"
-              checked={Boolean(libCfg.multi)}
-              onChange={(e) => patchConfig({ multi: e.target.checked })}
-            />
-          </label>
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold text-[var(--color-ink-soft)]">Snap</span>
+                <select
+                  aria-label="Clock snap"
+                  value={timeCfg.snapMinutes ?? 5}
+                  onChange={(e) => patchConfig({ snapMinutes: Number(e.target.value) })}
+                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                >
+                  {[1, 5, 10, 15, 30].map((s) => (
+                    <option key={s} value={s}>
+                      {s}m
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {qubit.kind === 'media' && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[var(--color-ink-soft)]">Allows (30s video cap)</span>
+              <select
+                aria-label="Allowed media"
+                value={mediaCfg.allows ?? 'both'}
+                onChange={(e) =>
+                  patchConfig({ allows: e.target.value as MediaAllows, maxSeconds: 30 })
+                }
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+              >
+                <option value="both">Photo &amp; Video</option>
+                <option value="photo">Photo only</option>
+                <option value="video">Video only</option>
+              </select>
+            </div>
+          )}
+
+          {qubit.kind === 'number' && (
+            <div className="grid grid-cols-3 gap-1.5">
+              <input
+                type="text"
+                aria-label="Number unit"
+                value={numberCfg.unit ?? ''}
+                placeholder="Unit (km, min)"
+                onChange={(e) => patchConfig({ unit: e.target.value })}
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+              />
+              <input
+                type="number"
+                aria-label="Minimum"
+                value={numberCfg.min ?? ''}
+                placeholder="Min"
+                onChange={(e) =>
+                  patchConfig({ min: e.target.value === '' ? undefined : Number(e.target.value) })
+                }
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+              />
+              <input
+                type="number"
+                aria-label="Maximum"
+                value={numberCfg.max ?? ''}
+                placeholder="Max"
+                onChange={(e) =>
+                  patchConfig({ max: e.target.value === '' ? undefined : Number(e.target.value) })
+                }
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+              />
+            </div>
+          )}
+
+          {qubit.kind === 'library' && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Pick library"
+                  value={libCfg.libraryId ?? ''}
+                  onChange={(e) => patchConfig({ libraryId: e.target.value })}
+                  className="flex-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                >
+                  {libraries.map((lib) => (
+                    <option key={lib.id} value={lib.id}>
+                      {lib.name} ({itemsByLibrary[lib.id]?.length ?? 0})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  data-icon-id="form_add_section"
+                  aria-label="New library"
+                  onClick={() => setCreatingLib((p) => !p)}
+                  className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-accent)]"
+                  title="New library"
+                >
+                  <Plus size={12} />
+                </button>
+                <button
+                  type="button"
+                  data-icon-id="form_manage_libraries"
+                  aria-label="Manage libraries"
+                  onClick={onOpenLibraryManager}
+                  className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+                  title="Manage libraries"
+                >
+                  <BookOpen size={12} />
+                </button>
+              </div>
+
+              {creatingLib && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newLibName}
+                    placeholder="New library..."
+                    onChange={(e) => setNewLibName(e.target.value)}
+                    className="flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingLib || !newLibName.trim()}
+                    onClick={async () => {
+                      setSavingLib(true)
+                      try {
+                        const lib = await onCreateLibrary(newLibName.trim())
+                        if (lib) {
+                          patchConfig({ libraryId: lib.id })
+                          setNewLibName('')
+                          setCreatingLib(false)
+                        }
+                      } finally {
+                        setSavingLib(false)
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                  >
+                    Add
+                  </button>
+                </div>
+              )}
+
+              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-ink)]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(libCfg.multi)}
+                  onChange={(e) => patchConfig({ multi: e.target.checked })}
+                />
+                <span>Allow multiple items</span>
+              </label>
+            </div>
+          )}
+
+          {qubit.kind === 'text' && (
+            <div className="flex items-center gap-4 text-xs text-[var(--color-ink)]">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={textCfg.multiline !== false}
+                  onChange={(e) => patchConfig({ multiline: e.target.checked })}
+                />
+                <span>Multiline</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={Boolean(textCfg.tags)}
+                  onChange={(e) => patchConfig({ tags: e.target.checked })}
+                />
+                <span>Tag Words library</span>
+              </label>
+            </div>
+          )}
+
+          {qubit.kind === 'voice' && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[var(--color-ink-soft)]">Max seconds (≤300)</span>
+              <input
+                type="number"
+                min={10}
+                max={300}
+                value={voiceCfg.maxSeconds ?? 300}
+                onChange={(e) =>
+                  patchConfig({
+                    maxSeconds: Math.min(300, Math.max(10, Number(e.target.value || 300))),
+                  })
+                }
+                className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {qubit.kind === 'text' && (
-        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-ink)]">
+      {/* Divider: General Flags + Master Show When */}
+      <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
           <label className="inline-flex items-center gap-1.5">
             <input
               type="checkbox"
-              checked={textCfg.multiline !== false}
-              onChange={(e) => patchConfig({ multiline: e.target.checked })}
+              checked={qubit.inherit}
+              onChange={(e) => patch({ inherit: e.target.checked })}
             />
-            <span>Multiline</span>
+            <span>Inherit from parent</span>
           </label>
           <label className="inline-flex items-center gap-1.5">
             <input
               type="checkbox"
-              checked={Boolean(textCfg.tags)}
-              onChange={(e) => patchConfig({ tags: e.target.checked })}
+              checked={Boolean(qubit.showInCalendar)}
+              onChange={(e) => patch({ showInCalendar: e.target.checked })}
             />
-            <span>Tag words to Words library</span>
+            <span>Show in calendar</span>
           </label>
+          {cycleModuleEnabled && (
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(qubit.showOnCycle)}
+                onChange={(e) => patch({ showOnCycle: e.target.checked })}
+              />
+              <span>Show in cycle page</span>
+            </label>
+          )}
         </div>
-      )}
 
-      {qubit.kind === 'voice' && (
-        <label className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-          Max duration (seconds, up to 300s)
-          <input
-            type="number"
-            min={10}
-            max={300}
-            value={voiceCfg.maxSeconds ?? 300}
-            onChange={(e) =>
-              patchConfig({ maxSeconds: Math.min(300, Math.max(10, Number(e.target.value || 300))) })
-            }
-            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs text-[var(--color-ink)]"
-          />
-        </label>
-      )}
-
-      {/* Behavior Flags */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--color-ink)]">
-        <label className="inline-flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={qubit.inherit}
-            onChange={(e) => patch({ inherit: e.target.checked })}
-          />
-          <span>Inherit from parent</span>
-        </label>
-        <label className="inline-flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={qubit.showInCalendar}
-            onChange={(e) => patch({ showInCalendar: e.target.checked })}
-          />
-          <span>Show in calendar</span>
-        </label>
-        {cycleModuleEnabled && (
-          <label className="inline-flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={qubit.showOnCycle}
-              onChange={(e) => patch({ showOnCycle: e.target.checked })}
-            />
-            <span>Show on cycle</span>
-          </label>
-        )}
+        <ShowWhenEditor
+          value={qubit.showWhen}
+          targetKind="qubit"
+          candidateQubits={sameTrinketQubits.filter((q) => q.id !== qubit.id)}
+          itemsByLibrary={itemsByLibrary}
+          showCycleOption={cycleModuleEnabled}
+          onChange={(rule) => patch({ showWhen: rule })}
+        />
       </div>
-
-      {/* Show When */}
-      <ShowWhenEditor
-        value={qubit.showWhen}
-        targetKind="qubit"
-        candidateQubits={sameTrinketQubits.filter((q) => q.id !== qubit.id)}
-        itemsByLibrary={itemsByLibrary}
-        showCycleOption={cycleModuleEnabled}
-        onChange={(rule) => patch({ showWhen: rule })}
-      />
     </OverlayBottomSheet>
   )
 }

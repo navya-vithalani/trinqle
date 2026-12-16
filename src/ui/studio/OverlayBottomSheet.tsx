@@ -12,8 +12,8 @@ interface OverlayBottomSheetProps {
 }
 
 /**
- * Unobtrusive ~1/3 screen-height floating bottom tray for editing Studio
- * Trinkets and Qubits without blocking background Bento form scrolling/tapping.
+ * Unobtrusive ~1/3 screen-height bottom-anchored drawer sitting directly flush
+ * above the bottom Save/Discard bar with clean top framing and no bottom box edge.
  */
 export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   isOpen,
@@ -71,28 +71,27 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
 
   if (!isOpen) return null
 
-  const bottomOffset = keyboardOffsetPx > 0 ? keyboardOffsetPx : 68
+  const bottomOffset = keyboardOffsetPx > 0 ? keyboardOffsetPx : 56
   const bottomCss =
-    keyboardOffsetPx > 0 ? `${keyboardOffsetPx}px` : 'calc(4.25rem + env(safe-area-inset-bottom))'
-  const availableAboveBar = Math.max(200, viewportHeightPx - bottomOffset - 56)
-  const maxTrayHeight = Math.min(340, availableAboveBar, Math.round(viewportHeightPx * 0.38))
+    keyboardOffsetPx > 0 ? `${keyboardOffsetPx}px` : 'calc(3.5rem + env(safe-area-inset-bottom))'
+  const availableAboveBar = Math.max(200, viewportHeightPx - bottomOffset - 48)
+  const maxTrayHeight = Math.min(340, availableAboveBar, Math.round(viewportHeightPx * 0.36))
 
   return (
-    <div
-      style={{ bottom: bottomCss }}
-      className="fixed inset-x-0 z-40 px-2 pb-1 pointer-events-none"
-    >
+    <div className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex justify-center">
       <div
         role="region"
         aria-label={title}
-        style={{ maxHeight: `${maxTrayHeight}px` }}
-        className="w-full max-w-md mx-auto bg-[var(--color-surface)] rounded-2xl border-2 border-[var(--color-accent)] shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+        style={{
+          bottom: bottomCss,
+          maxHeight: `${maxTrayHeight}px`,
+        }}
+        className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-t-2 border-x-2 border-b-0 border-[var(--color-line)] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="w-6 h-1 rounded-full bg-[var(--color-line)] shrink-0 mr-1" />
-            <h3 className="text-xs font-bold text-[var(--color-ink)] truncate">{title}</h3>
-          </div>
+          <h3 className="text-xs font-bold text-[var(--color-ink)] truncate min-w-0 flex-1">
+            {title}
+          </h3>
           <div className="flex items-center gap-1.5 shrink-0">
             {headerActions}
             <button
@@ -106,7 +105,7 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
             </button>
           </div>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-3">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-2.5">{children}</div>
       </div>
     </div>
   )

@@ -56,6 +56,7 @@ export type IconSymbolName =
   | 'List'
   | 'Archive'
   | 'GitBranch'
+  | 'Bookmark'
   | 'Image'
   | 'Camera'
   | 'FileText'
@@ -783,12 +784,12 @@ export const ICON_REGISTRY = {
   entry_star: {
     id: 'entry_star',
     area: 'journaling',
-    iconName: 'Star',
-    label: 'Star entry',
-    activeLabel: 'Unstar entry',
-    meaning: 'Marks an entry as a highlight of its day.',
-    where: 'Entry screen & Day Review',
-    details: 'Starred entries feed the day highlight sentence.',
+    iconName: 'Bookmark',
+    label: 'Bookmark entry',
+    activeLabel: 'Remove bookmark',
+    meaning: 'Bookmarks an entry as a highlight of its day without conflicting with star ratings.',
+    where: 'Entry modal & Day Review',
+    details: 'Bookmarked entries feed the day highlight sentence.',
   },
   entry_delete: {
     id: 'entry_delete',

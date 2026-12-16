@@ -76,13 +76,15 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   if (display === 'triangles') {
     if (compact) {
       return (
-        <TrianglesScale
-          label={label}
-          value={value}
-          disabled={disabled}
-          compact={true}
-          onChange={(v) => onChange(v)}
-        />
+        <div className="w-fit max-w-[260px]">
+          <TrianglesScale
+            label={label}
+            value={value}
+            disabled={disabled}
+            compact={true}
+            onChange={(v) => onChange(v)}
+          />
+        </div>
       )
     }
     return (
@@ -90,12 +92,14 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
         </div>
-        <TrianglesScale
-          label={label}
-          value={value}
-          disabled={disabled}
-          onChange={(v) => onChange(v)}
-        />
+        <div className="w-full max-w-[260px]">
+          <TrianglesScale
+            label={label}
+            value={value}
+            disabled={disabled}
+            onChange={(v) => onChange(v)}
+          />
+        </div>
       </div>
     )
   }
@@ -103,7 +107,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   if (display === 'blocks') {
     return (
       <div
-        className={`${compact ? 'p-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+        className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
       >
         {!compact && (
           <div className="flex items-center justify-between gap-2">
@@ -111,7 +115,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-1 pt-0.5">
+        <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
             const levelNum = idx + 1
             const storedScore = Number((((levelNum - 1) / (divisions - 1)) * 10).toFixed(2))
@@ -123,7 +127,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 disabled={disabled}
                 onClick={() => emitValue(value !== undefined && Math.abs(value - storedScore) < 0.02 ? undefined : storedScore)}
                 aria-label={`Rate ${levelNum} of ${divisions}`}
-                className={`flex-1 ${compact ? 'h-4' : 'h-6'} rounded-[var(--radius-s)] border transition-all active:scale-95 ${
+                className={`${compact ? 'w-4 h-4' : 'w-5 h-6'} rounded-[var(--radius-s)] border transition-all active:scale-95 shrink-0 ${
                   isFilled
                     ? 'bg-[var(--color-accent)] border-[var(--color-accent)] shadow-xs'
                     : 'bg-[var(--color-surface)] border-[var(--color-line)]'
@@ -139,7 +143,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   if (display === 'stars') {
     return (
       <div
-        className={`${compact ? 'px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+        className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
       >
         {!compact && (
           <div className="flex items-center justify-between gap-2">
@@ -147,7 +151,7 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-0.5 pt-0.5">
+        <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
             const levelNum = idx + 1
             const storedScore = Number((((levelNum - 1) / (divisions - 1)) * 10).toFixed(2))

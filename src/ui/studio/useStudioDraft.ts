@@ -16,15 +16,27 @@ import {
 
 const MAX_UNDO_STEPS = 50
 
+interface DraftHistoryState {
+  past: StudioSnapshot[]
+  present: StudioSnapshot
+  future: StudioSnapshot[]
+}
+
+const EMPTY_SNAPSHOT: StudioSnapshot = { jars: [], trinkets: [], qubits: [] }
+
 export function useStudioDraft() {
-  const [original, setOriginal] = useState<StudioSnapshot>({ jars: [], trinkets: [], qubits: [] })
-  const [present, setPresent] = useState<StudioSnapshot>({ jars: [], trinkets: [], qubits: [] })
-  const [past, setPast] = useState<StudioSnapshot[]>([])
-  const [future, setFuture] = useState<StudioSnapshot[]>([])
+  const [original, setOriginal] = useState<StudioSnapshot>(EMPTY_SNAPSHOT)
+  const [history, setHistory] = useState<DraftHistoryState>({
+    past: [],
+    present: EMPTY_SNAPSHOT,
+    future: [],
+  })
   const [libraries, setLibraries] = useState<Library[]>([])
   const [itemsByLibrary, setItemsByLibrary] = useState<Record<string, Item[]>>({})
   const [cycleEnabled, setCycleEnabled] = useState(false)
-  const [effectiveDate, setEffectiveDate] = useState(() => logicalDateFromBoundary(new Date(), '03:00'))
+  const [effectiveDate, setEffectiveDate] = useState(() =>
+    logicalDateFromBoundary(new Date(), '03:00')
+  )
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -50,9 +62,11 @@ export function useStudioDraft() {
         qubits: allQubits,
       }
       setOriginal(cloneStudioSnapshot(snap))
-      setPresent(cloneStudioSnapshot(snap))
-      setPast([])
-      setFuture([])
+      setHistory({
+        past: [],
+        present: cloneStudioSnapshot(snap),
+        future: [],
+      })
       setLibraries(activeLibs)
 
       const grouped: Record<string, Item[]> = {}
@@ -72,42 +86,46 @@ export function useStudioDraft() {
   }, [loadAll])
 
   const commitChange = useCallback((updater: (cur: StudioSnapshot) => StudioSnapshot) => {
-    setPresent((prev) => {
-      const next = updater(cloneStudioSnapshot(prev))
-      setPast((p) => [...p.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(prev)])
-      setFuture([])
-      return next
+    setHistory((h) => {
+      const next = updater(cloneStudioSnapshot(h.present))
+      return {
+        past: [...h.past.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(h.present)],
+        present: next,
+        future: [],
+      }
     })
   }, [])
 
   const undo = useCallback(() => {
-    setPast((p) => {
-      if (p.length === 0) return p
-      const target = p[p.length - 1]
-      setPresent((cur) => {
-        setFuture((f) => [cloneStudioSnapshot(cur), ...f.slice(0, MAX_UNDO_STEPS - 1)])
-        return cloneStudioSnapshot(target)
-      })
-      return p.slice(0, -1)
+    setHistory((h) => {
+      if (h.past.length === 0) return h
+      const previous = h.past[h.past.length - 1]
+      return {
+        past: h.past.slice(0, -1),
+        present: cloneStudioSnapshot(previous),
+        future: [cloneStudioSnapshot(h.present), ...h.future.slice(0, MAX_UNDO_STEPS - 1)],
+      }
     })
   }, [])
 
   const redo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f
-      const [target, ...rest] = f
-      setPresent((cur) => {
-        setPast((p) => [...p.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(cur)])
-        return cloneStudioSnapshot(target)
-      })
-      return rest
+    setHistory((h) => {
+      if (h.future.length === 0) return h
+      const [next, ...rest] = h.future
+      return {
+        past: [...h.past.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(h.present)],
+        present: cloneStudioSnapshot(next),
+        future: rest,
+      }
     })
   }, [])
 
   const discardDraft = useCallback(() => {
-    setPresent(cloneStudioSnapshot(original))
-    setPast([])
-    setFuture([])
+    setHistory({
+      past: [],
+      present: cloneStudioSnapshot(original),
+      future: [],
+    })
   }, [original])
 
   const refreshLibraries = useCallback(async () => {
@@ -123,6 +141,8 @@ export function useStudioDraft() {
     }
     setItemsByLibrary(grouped)
   }, [])
+
+  const present = history.present
 
   const diff: StudioDiffResult = useMemo(
     () => computeStudioDiff(original, present, effectiveDate),
@@ -170,7 +190,6 @@ export function useStudioDraft() {
     [present.qubits]
   )
 
-  // Mutations
   const createJar = useCallback(
     (input: JarDraftInput): Jar => {
       const now = Date.now()
@@ -219,12 +238,15 @@ export function useStudioDraft() {
 
   const retireJar = useCallback(
     (jarId: string) => {
+      const existed = original.jars.some((j) => j.id === jarId)
       commitChange((s) => ({
         ...s,
-        jars: s.jars.map((j) => (j.id === jarId ? { ...j, validTo: effectiveDate } : j)),
+        jars: existed
+          ? s.jars.map((j) => (j.id === jarId ? { ...j, validTo: effectiveDate } : j))
+          : s.jars.filter((j) => j.id !== jarId),
       }))
     },
-    [commitChange, effectiveDate]
+    [original.jars, commitChange, effectiveDate]
   )
 
   const restoreJar = useCallback(
@@ -247,6 +269,7 @@ export function useStudioDraft() {
         jarId,
         title,
         icon: 'Sparkles',
+        color: 'amber',
         order: maxOrder + 1,
         repeats: false,
         gated: false,
@@ -293,12 +316,15 @@ export function useStudioDraft() {
 
   const retireTrinket = useCallback(
     (trinketId: string) => {
+      const existed = original.trinkets.some((t) => t.id === trinketId)
       commitChange((s) => ({
         ...s,
-        trinkets: s.trinkets.map((t) => (t.id === trinketId ? { ...t, validTo: effectiveDate } : t)),
+        trinkets: existed
+          ? s.trinkets.map((t) => (t.id === trinketId ? { ...t, validTo: effectiveDate } : t))
+          : s.trinkets.filter((t) => t.id !== trinketId),
       }))
     },
-    [commitChange, effectiveDate]
+    [original.trinkets, commitChange, effectiveDate]
   )
 
   const restoreTrinket = useCallback(
@@ -357,35 +383,6 @@ export function useStudioDraft() {
     [commitChange]
   )
 
-  const retireAndReplaceQubit = useCallback(
-    (oldQubitId: string, replacement: Qubit): Qubit => {
-      const now = Date.now()
-      const origQ = original.qubits.find((q) => q.id === oldQubitId)
-      const newQ: Qubit = {
-        ...replacement,
-        id: generateUUIDv7(now + 1),
-        validFrom: effectiveDate,
-        validTo: null,
-        importKey: undefined,
-        createdAt: now,
-        updatedAt: now,
-      }
-      commitChange((s) => ({
-        ...s,
-        qubits: [
-          ...s.qubits.map((q) =>
-            q.id === oldQubitId
-              ? { ...(origQ ?? q), validTo: effectiveDate, updatedAt: now }
-              : q
-          ),
-          newQ,
-        ],
-      }))
-      return newQ
-    },
-    [original.qubits, effectiveDate, commitChange]
-  )
-
   const reorderQubits = useCallback(
     (trinketId: string, orderedIds: string[]) => {
       const rank = new Map(orderedIds.map((id, idx) => [id, idx + 1]))
@@ -401,12 +398,15 @@ export function useStudioDraft() {
 
   const retireQubit = useCallback(
     (qubitId: string) => {
+      const existed = original.qubits.some((q) => q.id === qubitId)
       commitChange((s) => ({
         ...s,
-        qubits: s.qubits.map((q) => (q.id === qubitId ? { ...q, validTo: effectiveDate } : q)),
+        qubits: existed
+          ? s.qubits.map((q) => (q.id === qubitId ? { ...q, validTo: effectiveDate } : q))
+          : s.qubits.filter((q) => q.id !== qubitId),
       }))
     },
-    [commitChange, effectiveDate]
+    [original.qubits, commitChange, effectiveDate]
   )
 
   const restoreQubit = useCallback(
@@ -444,8 +444,8 @@ export function useStudioDraft() {
     libraries,
     itemsByLibrary,
     cycleEnabled,
-    canUndo: past.length > 0,
-    canRedo: future.length > 0,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
     diff,
     meaningConflictById,
     undo,
@@ -465,7 +465,6 @@ export function useStudioDraft() {
     restoreTrinket,
     createQubit,
     updateQubit,
-    retireAndReplaceQubit,
     reorderQubits,
     retireQubit,
     restoreQubit,

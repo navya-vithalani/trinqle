@@ -16,7 +16,7 @@ import {
   type TrinketRatingConfig,
 } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
-import { formatDate } from '../../core/logicalDay'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
 import type { ColorKey } from '../../core/colors'
 import { LIMITS, clampText } from '../../core/limits'
 
@@ -28,12 +28,14 @@ export class QubitMeaningChangeError extends Error {
   }
 }
 
-function todayStr(): string {
-  return formatDate(new Date())
-}
-
 export class StudioRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
+
+  private async getLogicalTodayStr(): Promise<string> {
+    const rec = await this.db.settings.get('dayStartsAt')
+    const boundary = typeof rec?.value === 'string' ? rec.value : '03:00'
+    return logicalDateFromBoundary(new Date(), boundary)
+  }
 
   // --- JARS ---
 
@@ -71,6 +73,7 @@ export class StudioRepository {
     const now = Date.now()
     const existing = await this.getJars({ includeRetired: true })
     const maxOrder = existing.reduce((max, j) => Math.max(max, j.order), 0)
+    const validFrom = params.validFrom || (await this.getLogicalTodayStr())
     const jar: Jar = {
       id: params.id || generateUUIDv7(now),
       title: clampText(params.title.trim() || 'Untitled jar', LIMITS.SECTION_NAME),
@@ -80,7 +83,7 @@ export class StudioRepository {
       defaultView: params.defaultView ?? 'icons',
       showWhen: params.showWhen,
       importKey: params.importKey,
-      validFrom: params.validFrom || todayStr(),
+      validFrom,
       validTo: null,
       createdAt: now,
       updatedAt: now,
@@ -114,8 +117,9 @@ export class StudioRepository {
     })
   }
 
-  async retireJar(jarId: string, validTo: string = todayStr()): Promise<void> {
-    await this.db.jars.update(jarId, { validTo, updatedAt: Date.now() })
+  async retireJar(jarId: string, validTo?: string): Promise<void> {
+    const endDate = validTo || (await this.getLogicalTodayStr())
+    await this.db.jars.update(jarId, { validTo: endDate, updatedAt: Date.now() })
   }
 
   async restoreJar(jarId: string): Promise<void> {
@@ -203,12 +207,13 @@ export class StudioRepository {
     const now = Date.now()
     const existing = await this.getTrinkets(params.jarId, { includeRetired: true })
     const maxOrder = existing.reduce((max, t) => Math.max(max, t.order), 0)
+    const validFrom = params.validFrom || (await this.getLogicalTodayStr())
     const trinket: Trinket = {
       id: params.id || generateUUIDv7(now),
       jarId: params.jarId,
       title: clampText(params.title.trim() || 'Untitled trinket', LIMITS.QUESTION_LABEL),
       icon: params.icon,
-      color: params.color,
+      color: params.color ?? 'amber',
       order: params.order ?? maxOrder + 1,
       repeats: params.repeats ?? false,
       gated: params.gated ?? false,
@@ -219,7 +224,7 @@ export class StudioRepository {
       pinToCapture: params.pinToCapture ?? false,
       showWhen: params.showWhen,
       importKey: params.importKey,
-      validFrom: params.validFrom || todayStr(),
+      validFrom,
       validTo: null,
       createdAt: now,
       updatedAt: now,
@@ -274,8 +279,13 @@ export class StudioRepository {
     })
   }
 
-  async retireTrinket(trinketId: string, validTo: string = todayStr()): Promise<void> {
-    await this.db.trinkets.update(trinketId, { validTo, pinToCapture: false, updatedAt: Date.now() })
+  async retireTrinket(trinketId: string, validTo?: string): Promise<void> {
+    const endDate = validTo || (await this.getLogicalTodayStr())
+    await this.db.trinkets.update(trinketId, {
+      validTo: endDate,
+      pinToCapture: false,
+      updatedAt: Date.now(),
+    })
   }
 
   async restoreTrinket(trinketId: string): Promise<void> {
@@ -341,6 +351,7 @@ export class StudioRepository {
     const existing = await this.getQubits(params.trinketId, { includeRetired: true })
     const maxOrder = existing.reduce((max, q) => Math.max(max, q.order), 0)
     const defaultInherit = params.kind === 'time' || params.kind === 'library'
+    const validFrom = params.validFrom || (await this.getLogicalTodayStr())
     const qubit: Qubit = {
       id: params.id || generateUUIDv7(now),
       trinketId: params.trinketId,
@@ -354,7 +365,7 @@ export class StudioRepository {
       showOnCycle: params.showOnCycle,
       showWhen: params.showWhen,
       importKey: params.importKey,
-      validFrom: params.validFrom || todayStr(),
+      validFrom,
       validTo: null,
       createdAt: now,
       updatedAt: now,
@@ -440,15 +451,16 @@ export class StudioRepository {
       showOnCycle?: boolean
       showWhen?: ShowWhenRule
     },
-    effectiveDate: string = todayStr()
+    effectiveDate?: string
   ): Promise<{ retired: Qubit; created: Qubit }> {
+    const effDate = effectiveDate || (await this.getLogicalTodayStr())
     const oldQubit = await this.getQubitById(oldQubitId)
     if (!oldQubit) throw new Error(`Qubit ${oldQubitId} not found`)
 
     const now = Date.now()
     const retired: Qubit = {
       ...oldQubit,
-      validTo: effectiveDate,
+      validTo: effDate,
       importKey: undefined,
       updatedAt: now,
     }
@@ -464,7 +476,7 @@ export class StudioRepository {
       showInCalendar: replacement.showInCalendar ?? oldQubit.showInCalendar,
       showOnCycle: replacement.showOnCycle ?? oldQubit.showOnCycle,
       showWhen: replacement.showWhen,
-      validFrom: effectiveDate,
+      validFrom: effDate,
       validTo: null,
       createdAt: now,
       updatedAt: now,
@@ -487,8 +499,9 @@ export class StudioRepository {
     })
   }
 
-  async retireQubit(qubitId: string, validTo: string = todayStr()): Promise<void> {
-    await this.db.qubits.update(qubitId, { validTo, updatedAt: Date.now() })
+  async retireQubit(qubitId: string, validTo?: string): Promise<void> {
+    const endDate = validTo || (await this.getLogicalTodayStr())
+    await this.db.qubits.update(qubitId, { validTo: endDate, updatedAt: Date.now() })
   }
 
   async restoreQubit(qubitId: string): Promise<void> {

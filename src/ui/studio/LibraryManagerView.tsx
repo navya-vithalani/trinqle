@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Archive, Edit2, GitMerge, Plus, RotateCcw } from 'lucide-react'
+import { Archive, Edit2, GitMerge, Plus, RotateCcw, X } from 'lucide-react'
 import { LibraryRepository } from '../../data/repositories'
 import {
   WORDS_LIBRARY_ID,
@@ -7,8 +7,10 @@ import {
   type Library,
   type UnderlineStyle,
 } from '../../data/types'
-import { COLOR_SWATCHES, getColorSwatch, type ColorKey } from '../../core/colors'
+import { getColorSwatch, type ColorKey } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { useBackLayer } from '../hooks/useBackLayer'
+import { ColorDropdown } from './ColorDropdown'
 
 interface LibraryManagerViewProps {
   onChanged?: () => void
@@ -26,8 +28,16 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const [selectedLibId, setSelectedLibId] = useState<string>(initialLibraryId ?? WORDS_LIBRARY_ID)
   const [items, setItems] = useState<Item[]>([])
   const [retiredItems, setRetiredItems] = useState<Item[]>([])
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({})
+
+  // Add New Library modal
+  const [addModalOpen, setAddModalOpen] = useState(false)
   const [newLibName, setNewLibName] = useState('')
   const [newLibColor, setNewLibColor] = useState<ColorKey>('teal')
+  const [newLibUnderline, setNewLibUnderline] = useState<UnderlineStyle>('solid')
+  const [newLibAutoTag, setNewLibAutoTag] = useState(true)
+
+  // Item controls
   const [newItemName, setNewItemName] = useState('')
   const [newItemAliases, setNewItemAliases] = useState('')
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
@@ -36,6 +46,8 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null)
   const [mergeTargetId, setMergeTargetId] = useState<string>('')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  useBackLayer(addModalOpen, () => setAddModalOpen(false), { scrollLock: true })
 
   const loadData = useCallback(async () => {
     const repo = new LibraryRepository()
@@ -52,12 +64,14 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       : activeLibs[0]?.id ?? WORDS_LIBRARY_ID
     setSelectedLibId(resolvedId)
 
-    const [activeItems, retItems] = await Promise.all([
+    const [activeItems, retItems, counts] = await Promise.all([
       repo.getItems(resolvedId),
       repo.getRetiredItems(resolvedId),
+      repo.getItemUsageCounts(resolvedId),
     ])
     setItems(activeItems)
     setRetiredItems(retItems)
+    setUsageCounts(counts)
   }, [selectedLibId])
 
   useEffect(() => {
@@ -73,9 +87,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
     const created = await repo.createLibrary({
       name: newLibName.trim(),
       color: newLibColor,
-      underline: 'solid',
+      underline: newLibUnderline,
+      autoTag: newLibAutoTag,
     })
     setNewLibName('')
+    setAddModalOpen(false)
     setSelectedLibId(created.id)
     setStatusMsg(`Created library "${created.name}".`)
     await loadData()
@@ -157,18 +173,27 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         </div>
       )}
 
-      {/* Library selector pills */}
-      <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      {/* Header + Top-Right Add New Library Button + Horizontal Library Tabs */}
+      <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-2">
           <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
             Libraries
           </h3>
-          <span className="text-[11px] text-[var(--color-ink-soft)]">
-            Words stays built-in
-          </span>
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+          >
+            <Plus size={13} />
+            <span>Add New Library</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          role="tablist"
+          aria-label="Libraries"
+          className="flex items-center overflow-x-auto border-b border-[var(--color-line)] px-2 gap-1"
+        >
           {libraries.map((lib) => {
             const swatch = getColorSwatch(lib.color)
             const active = lib.id === selectedLibId
@@ -176,19 +201,21 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               <button
                 key={lib.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => {
                   setSelectedLibId(lib.id)
                   setEditingItemId(null)
                   setMergeSourceId(null)
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)] border-[var(--color-accent)]'
-                    : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
+                    ? 'border-[var(--color-accent)] text-[var(--color-ink)]'
+                    : 'border-transparent text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                 }`}
               >
                 <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[var(--color-line)]"
                   style={{ backgroundColor: swatch?.hex }}
                 />
                 <span>{lib.name}</span>
@@ -196,56 +223,30 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             )
           })}
         </div>
-
-        {/* New library quick create */}
-        <form onSubmit={(e) => void handleCreateLibrary(e)} className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]">
-          <input
-            type="text"
-            value={newLibName}
-            placeholder="New library name..."
-            onChange={(e) => setNewLibName(e.target.value)}
-            className="flex-1 min-w-[140px] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
-          />
-          <select
-            value={newLibColor}
-            onChange={(e) => setNewLibColor(e.target.value as ColorKey)}
-            aria-label="New library color"
-            className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-          >
-            {COLOR_SWATCHES.map((sw) => (
-              <option key={sw.key} value={sw.key}>
-                {sw.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            disabled={!newLibName.trim()}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-45"
-          >
-            <Plus size={13} />
-            <span>Add library</span>
-          </button>
-        </form>
       </div>
 
-      {/* Selected library settings & items */}
+      {/* Selected Library Tab Content: Details, Items & Usage Counts */}
       {selectedLib && (
         <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[var(--color-ink)]">{selectedLib.name}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">{selectedLib.name}</h3>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
+                  {items.length} item{items.length === 1 ? '' : 's'}
+                </span>
+              </div>
               <p className="text-[11px] text-[var(--color-ink-soft)]">
                 {selectedLib.id === WORDS_LIBRARY_ID
-                  ? 'Built-in Words vocabulary library (cannot be retired).'
-                  : 'Items stay readable on past days if retired.'}
+                  ? 'Built-in Words vocabulary library (cannot be retired or renamed).'
+                  : 'Past tags and entries remain intact if retired or merged.'}
               </p>
             </div>
             {selectedLib.id !== WORDS_LIBRARY_ID && (
               <button
                 type="button"
                 onClick={() => void handleRetireLibrary(selectedLib)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-danger)]"
               >
                 <Archive size={13} />
                 <span>Retire library</span>
@@ -264,22 +265,15 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                 className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] disabled:opacity-60"
               />
             </label>
-            <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-              Color
-              <select
+            <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+              <span className="block mb-1">Color</span>
+              <ColorDropdown
+                compact
+                label="Library color"
                 value={selectedLib.color}
-                onChange={(e) =>
-                  void handleUpdateSelectedLibrary({ color: e.target.value as ColorKey })
-                }
-                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-              >
-                {COLOR_SWATCHES.map((sw) => (
-                  <option key={sw.key} value={sw.key}>
-                    {sw.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(c) => void handleUpdateSelectedLibrary({ color: c })}
+              />
+            </div>
             <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
               Underline
               <select
@@ -300,8 +294,20 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             </label>
           </div>
 
+          <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
+            <input
+              type="checkbox"
+              checked={selectedLib.autoTag}
+              onChange={(e) => void handleUpdateSelectedLibrary({ autoTag: e.target.checked })}
+            />
+            <span>Highlight matching words/aliases while writing</span>
+          </label>
+
           {/* Add Item */}
-          <form onSubmit={(e) => void handleAddItem(e)} className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]">
+          <form
+            onSubmit={(e) => void handleAddItem(e)}
+            className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]"
+          >
             <input
               type="text"
               value={newItemName}
@@ -319,144 +325,156 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             <button
               type="submit"
               disabled={!newItemName.trim()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-45"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
             >
               <Plus size={13} />
               <span>Add item</span>
             </button>
           </form>
 
-          {/* Active Items */}
+          {/* Active Items with Usage Counts */}
           <div className="space-y-1.5">
             {items.length === 0 ? (
               <p className="text-xs text-[var(--color-ink-soft)]">No items in this library yet.</p>
             ) : (
-              items.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5 space-y-2"
-                >
-                  {editingItemId === item.id ? (
-                    <div className="flex flex-wrap gap-2 items-center">
-                      <input
-                        type="text"
-                        value={editingItemName}
-                        onChange={(e) => setEditingItemName(e.target.value)}
-                        className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                      />
-                      <input
-                        type="text"
-                        value={editingItemAliases}
-                        placeholder="Aliases"
-                        onChange={(e) => setEditingItemAliases(e.target.value)}
-                        className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveItemEdit(item.id)}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-semibold"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingItemId(null)}
-                        className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[var(--color-ink)]">{item.name}</p>
-                        {item.aliases.length > 0 && (
-                          <p className="text-[10px] text-[var(--color-ink-soft)]">
-                            Aliases: {item.aliases.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
+              items.map((item) => {
+                const uses = usageCounts[item.id] ?? 0
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5 space-y-2"
+                  >
+                    {editingItemId === item.id ? (
+                      <div className="flex flex-wrap gap-2 items-center">
+                        <input
+                          type="text"
+                          value={editingItemName}
+                          onChange={(e) => setEditingItemName(e.target.value)}
+                          className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                        />
+                        <input
+                          type="text"
+                          value={editingItemAliases}
+                          placeholder="Aliases"
+                          onChange={(e) => setEditingItemAliases(e.target.value)}
+                          className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                        />
                         <button
                           type="button"
-                          data-icon-id="studio_edit_item"
-                          aria-label={getIconAriaLabel('studio_edit_item', { subject: item.name })}
-                          onClick={() => {
-                            setEditingItemId(item.id)
-                            setEditingItemName(item.name)
-                            setEditingItemAliases(item.aliases.join(', '))
-                          }}
-                          className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                          onClick={() => void handleSaveItemEdit(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
                         >
-                          <Edit2 size={13} />
+                          Save
                         </button>
-                        {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingItemId(null)}
+                          className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                              {item.name}
+                            </p>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
+                              {uses} use{uses === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          {item.aliases.length > 0 && (
+                            <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
+                              Aliases: {item.aliases.join(', ')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            data-icon-id="library_merge_item"
-                            aria-label={getIconAriaLabel('library_merge_item', { subject: item.name })}
+                            data-icon-id="studio_edit_item"
+                            aria-label={getIconAriaLabel('studio_edit_item', { subject: item.name })}
                             onClick={() => {
-                              setMergeSourceId(item.id)
-                              const firstOther = items.find((i) => i.id !== item.id)
-                              setMergeTargetId(firstOther?.id ?? '')
+                              setEditingItemId(item.id)
+                              setEditingItemName(item.name)
+                              setEditingItemAliases(item.aliases.join(', '))
                             }}
                             className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                           >
-                            <GitMerge size={13} />
+                            <Edit2 size={13} />
                           </button>
-                        )}
+                          {items.length > 1 && (
+                            <button
+                              type="button"
+                              data-icon-id="library_merge_item"
+                              aria-label={getIconAriaLabel('library_merge_item', {
+                                subject: item.name,
+                              })}
+                              onClick={() => {
+                                setMergeSourceId(item.id)
+                                const firstOther = items.find((i) => i.id !== item.id)
+                                setMergeTargetId(firstOther?.id ?? '')
+                              }}
+                              className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                            >
+                              <GitMerge size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-icon-id="studio_retire"
+                            aria-label={getIconAriaLabel('studio_retire', { subject: item.name })}
+                            onClick={async () => {
+                              const repo = new LibraryRepository()
+                              await repo.retireItem(item.id)
+                              await loadData()
+                              onChanged?.()
+                            }}
+                            className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                          >
+                            <Archive size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {mergeSourceId === item.id && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--color-line)]">
+                        <span className="text-[11px] text-[var(--color-ink-soft)]">Merge into:</span>
+                        <select
+                          value={mergeTargetId}
+                          onChange={(e) => setMergeTargetId(e.target.value)}
+                          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                        >
+                          {items
+                            .filter((i) => i.id !== item.id)
+                            .map((other) => (
+                              <option key={other.id} value={other.id}>
+                                {other.name}
+                              </option>
+                            ))}
+                        </select>
                         <button
                           type="button"
-                          data-icon-id="studio_retire"
-                          aria-label={getIconAriaLabel('studio_retire', { subject: item.name })}
-                          onClick={async () => {
-                            const repo = new LibraryRepository()
-                            await repo.retireItem(item.id)
-                            await loadData()
-                            onChanged?.()
-                          }}
-                          className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                          onClick={() => void handleConfirmMerge()}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
                         >
-                          <Archive size={13} />
+                          Confirm merge
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMergeSourceId(null)}
+                          className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                        >
+                          Cancel
                         </button>
                       </div>
-                    </div>
-                  )}
-
-                  {mergeSourceId === item.id && (
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--color-line)]">
-                      <span className="text-[11px] text-[var(--color-ink-soft)]">Merge into:</span>
-                      <select
-                        value={mergeTargetId}
-                        onChange={(e) => setMergeTargetId(e.target.value)}
-                        className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                      >
-                        {items
-                          .filter((i) => i.id !== item.id)
-                          .map((other) => (
-                            <option key={other.id} value={other.id}>
-                              {other.name}
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => void handleConfirmMerge()}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-semibold"
-                      >
-                        Confirm merge
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMergeSourceId(null)}
-                        className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
+                    )}
+                  </div>
+                )
+              })
             )}
           </div>
 
@@ -514,6 +532,101 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Add New Library Modal */}
+      {addModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add new library"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAddModalOpen(false)
+          }}
+        >
+          <form
+            onSubmit={(e) => void handleCreateLibrary(e)}
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-[var(--color-surface)] border border-[var(--color-line)] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[var(--color-ink)]">Add New Library</h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setAddModalOpen(false)}
+                className="p-1.5 rounded-full border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+              Library name
+              <input
+                type="text"
+                required
+                value={newLibName}
+                placeholder="e.g. Places, People, Activities..."
+                onChange={(e) => setNewLibName(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-ink)]"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="text-xs font-semibold text-[var(--color-ink-soft)]">
+                <span className="block mb-1">Color</span>
+                <ColorDropdown
+                  value={newLibColor}
+                  onChange={setNewLibColor}
+                  label="New library color"
+                />
+              </div>
+
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Underline
+                <select
+                  value={newLibUnderline}
+                  onChange={(e) => setNewLibUnderline(e.target.value as UnderlineStyle)}
+                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                >
+                  {UNDERLINE_STYLES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
+              <input
+                type="checkbox"
+                checked={newLibAutoTag}
+                onChange={(e) => setNewLibAutoTag(e.target.checked)}
+              />
+              <span>Auto-tag items while writing</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!newLibName.trim()}
+                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+              >
+                Create library
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

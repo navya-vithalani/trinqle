@@ -263,7 +263,7 @@ export const JarModal: React.FC<JarModalProps> = ({
                 <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-1">
                   {visibleTrinkets.map((t) => {
                     const TIcon = resolveStudioIconComponent(t.icon)
-                    const swatch = getColorSwatch(t.color ?? jar.color)
+                    const swatch = getColorSwatch(t.color ?? 'amber')
                     const count = entriesOnDate.filter(
                       (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
                     ).length

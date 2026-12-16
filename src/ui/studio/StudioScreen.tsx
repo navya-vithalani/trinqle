@@ -12,15 +12,16 @@ import {
 import {
   SortableContext,
   arrayMove,
+  rectSortingStrategy,
   sortableKeyboardCoordinates,
+  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import {
-  Archive,
   ArrowLeft,
-  Check,
   Edit2,
-  FolderKanban,
+  GripVertical,
   LayoutGrid,
   List,
   Plus,
@@ -55,6 +56,74 @@ interface StudioScreenProps {
 
 type StudioTab = 'jars' | 'libraries' | 'retired'
 
+interface SortableJarTileProps {
+  jar: Jar
+  trinketCount: number
+  shapeClass: string
+  onOpen: () => void
+}
+
+const SortableJarAppTile: React.FC<SortableJarTileProps> = ({
+  jar,
+  trinketCount,
+  shapeClass,
+  onOpen,
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: `jar:${jar.id}`,
+    data: { type: 'jar', jarId: jar.id },
+  })
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.55 : 1,
+    zIndex: isDragging ? 20 : undefined,
+  }
+
+  const Icon = resolveStudioIconComponent(jar.icon)
+  const swatch = getColorSwatch(jar.color)
+
+  return (
+    <div ref={setNodeRef} style={style} className="flex flex-col items-center gap-1.5 relative">
+      <div className="relative flex flex-col items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+        >
+          <span
+            className={`w-14 h-14 ${shapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm`}
+            style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
+          >
+            <Icon size={24} className="text-[var(--color-ink)]" />
+          </span>
+          <span className="max-w-[96px]">
+            <span className="block text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2">
+              {jar.title}
+            </span>
+            <span className="block text-[10px] text-[var(--color-ink-soft)]">
+              {trinketCount} trinket{trinketCount === 1 ? '' : 's'}
+            </span>
+          </span>
+        </button>
+
+        {/* Subtle lift handle in top-right corner for reordering jars */}
+        <button
+          type="button"
+          data-icon-id="form_drag_reorder"
+          aria-label={`Reorder ${jar.title}`}
+          {...attributes}
+          {...listeners}
+          className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] flex items-center justify-center shadow-xs touch-none cursor-grab active:cursor-grabbing"
+        >
+          <GripVertical size={12} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export const StudioScreen: React.FC<StudioScreenProps> = ({
   onBack,
   initialTab = 'jars',
@@ -65,8 +134,9 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const draft = useStudioDraft()
 
   const [tab, setTab] = useState<StudioTab>(initialTab)
-  const [selectedJarId, setSelectedJarId] = useState<string>('')
-  const [jarViewMode, setJarViewMode] = useState<JarDefaultView>('form')
+  const [selectedJarId, setSelectedJarId] = useState<string | null>(null)
+  const [jarViewMode, setJarViewMode] = useState<JarDefaultView>('icons')
+  const [isolatedTrinketId, setIsolatedTrinketId] = useState<string | null>(null)
   const [selectedTrinketId, setSelectedTrinketId] = useState<string | null>(null)
   const [selectedQubitId, setSelectedQubitId] = useState<string | null>(null)
 
@@ -76,6 +146,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const [summaryModalOpen, setSummaryModalOpen] = useState(false)
   const [unsavedExitOpen, setUnsavedExitOpen] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
+  const [errorBanner, setErrorBanner] = useState<string | null>(null)
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -83,16 +154,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  // Keep selected Jar valid when activeJars load/change
   useEffect(() => {
-    if (draft.activeJars.length === 0) {
-      setSelectedJarId('')
-      return
-    }
-    if (!draft.activeJars.some((j) => j.id === selectedJarId)) {
-      const first = draft.activeJars[0]
-      setSelectedJarId(first.id)
-      setJarViewMode(first.defaultView === 'icons' ? 'icons' : 'form')
+    if (selectedJarId && !draft.activeJars.some((j) => j.id === selectedJarId)) {
+      setSelectedJarId(null)
+      setIsolatedTrinketId(null)
     }
   }, [draft.activeJars, selectedJarId])
 
@@ -103,13 +168,20 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   }, [banner])
 
   const selectedJar = useMemo(
-    () => draft.activeJars.find((j) => j.id === selectedJarId) ?? null,
+    () => (selectedJarId ? draft.activeJars.find((j) => j.id === selectedJarId) ?? null : null),
     [draft.activeJars, selectedJarId]
   )
 
   const jarTrinkets = useMemo(
-    () => draft.activeTrinkets.filter((t) => t.jarId === selectedJar?.id),
-    [draft.activeTrinkets, selectedJar?.id]
+    () =>
+      selectedJar ? draft.activeTrinkets.filter((t) => t.jarId === selectedJar.id) : [],
+    [draft.activeTrinkets, selectedJar]
+  )
+
+  const isolatedTrinket = useMemo(
+    () =>
+      isolatedTrinketId ? jarTrinkets.find((t) => t.id === isolatedTrinketId) ?? null : null,
+    [jarTrinkets, isolatedTrinketId]
   )
 
   const qubitsByTrinket = useMemo(() => {
@@ -149,6 +221,14 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setSelectedTrinketId(null)
       return
     }
+    if (tab === 'jars' && isolatedTrinketId) {
+      setIsolatedTrinketId(null)
+      return
+    }
+    if (tab === 'jars' && selectedJarId) {
+      setSelectedJarId(null)
+      return
+    }
     if (draft.diff.hasChanges) {
       setUnsavedExitOpen(true)
       return
@@ -163,7 +243,21 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   )
   useBackLayer(unsavedExitOpen, () => setUnsavedExitOpen(false), { scrollLock: true })
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleJarDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const activeJarId = (active.data.current as { jarId?: string } | undefined)?.jarId
+    const overJarId = (over.data.current as { jarId?: string } | undefined)?.jarId
+    if (!activeJarId || !overJarId) return
+    const ids = draft.activeJars.map((j) => j.id)
+    const oldIdx = ids.indexOf(activeJarId)
+    const newIdx = ids.indexOf(overJarId)
+    if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
+      draft.reorderJars(arrayMove(ids, oldIdx, newIdx))
+    }
+  }
+
+  const handleFormDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id || !selectedJar) return
 
@@ -207,8 +301,22 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     } else {
       const created = draft.createJar(input)
       setSelectedJarId(created.id)
-      setJarViewMode(created.defaultView === 'icons' ? 'icons' : 'form')
+      setJarViewMode(created.defaultView)
+      setIsolatedTrinketId(null)
       setBanner(`Added jar "${created.title}" to draft`)
+    }
+  }
+
+  const handleConfirmSummarySave = async () => {
+    setErrorBanner(null)
+    try {
+      await draft.applySave()
+      setSummaryModalOpen(false)
+      setSelectedQubitId(null)
+      setSelectedTrinketId(null)
+      setBanner('Studio changes saved.')
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to save studio changes.')
     }
   }
 
@@ -221,11 +329,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const sheetOpen = Boolean(selectedQubit || selectedTrinket)
 
   return (
-    <div
-      className={`space-y-4 ${
-        sheetOpen ? 'pb-80' : draft.diff.hasChanges ? 'pb-28' : 'pb-16'
-      }`}
-    >
+    <div className={`space-y-4 ${sheetOpen ? 'pb-80' : 'pb-24'}`}>
       {/* Top Studio Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -243,7 +347,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           <div className="min-w-0">
             <h1 className="text-lg font-bold text-[var(--color-ink)] truncate">Studio</h1>
             <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
-              Bento builder · Changes review in summary before saving
+              Edit layout cleanly · Past answers preserved
             </p>
           </div>
         </div>
@@ -288,12 +392,18 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         </div>
       )}
 
-      {/* Top Level Studio Tabs: Jars | Libraries | Retired */}
+      {errorBanner && (
+        <div className="rounded-2xl border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--color-danger)]">
+          {errorBanner}
+        </div>
+      )}
+
+      {/* Top Level Tabs: Jars | Libraries | Retired */}
       <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-1">
         {(
           [
-            { id: 'jars', label: `Jars (${draft.activeJars.length})`, icon: FolderKanban },
-            { id: 'libraries', label: `Libraries (${draft.libraries.length})`, icon: FolderKanban },
+            { id: 'jars', label: `Jars (${draft.activeJars.length})` },
+            { id: 'libraries', label: `Libraries (${draft.libraries.length})` },
             {
               id: 'retired',
               label: `Retired (${
@@ -301,7 +411,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 draft.retiredTrinkets.length +
                 draft.retiredQubits.length
               })`,
-              icon: Archive,
             },
           ] as const
         ).map((t) => (
@@ -324,92 +433,122 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         ))}
       </div>
 
-      {/* JARS BENTO STUDIO */}
+      {/* JARS VIEW */}
       {tab === 'jars' && (
         <div className="space-y-3">
-          {/* Jar Selector Strip */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {draft.activeJars.map((jar) => {
-              const Icon = resolveStudioIconComponent(jar.icon)
-              const swatch = getColorSwatch(jar.color)
-              const active = jar.id === selectedJar?.id
-              return (
-                <button
-                  key={jar.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedQubitId(null)
-                    setSelectedTrinketId(null)
-                    setSelectedJarId(jar.id)
-                    setJarViewMode(jar.defaultView === 'icons' ? 'icons' : 'form')
-                  }}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-colors ${
-                    active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
-                  }`}
-                >
-                  <span
-                    className="w-5 h-5 rounded-full border border-[var(--color-line)] flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: swatch?.hex }}
-                  >
-                    <Icon size={11} className="text-[var(--color-ink)]" />
-                  </span>
-                  <span>{jar.title}</span>
-                </button>
-              )
-            })}
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingJar(null)
-                setJarModalOpen(true)
-              }}
-              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
-            >
-              <Plus size={13} />
-              <span>Jar</span>
-            </button>
-          </div>
-
           {draft.loading ? (
             <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
               Loading Studio...
             </div>
           ) : !selectedJar ? (
-            <div className="sticker-card p-6 text-center space-y-3">
-              <p className="text-sm font-bold text-[var(--color-ink)]">No jars yet</p>
-              <p className="text-xs text-[var(--color-ink-soft)]">
-                Create your first Jar or import the Starter Studio pack to get started.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingJar(null)
-                    setJarModalOpen(true)
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-                >
-                  <Plus size={14} />
-                  <span>New Jar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
-                >
-                  <Upload size={14} />
-                  <span>Import Starter</span>
-                </button>
-              </div>
+            /* Home-Style App-Icon Jar Grid with Drag Reordering */
+            <div className="space-y-3">
+              {draft.activeJars.length === 0 ? (
+                <div className="sticker-card p-6 text-center space-y-3">
+                  <p className="text-sm font-bold text-[var(--color-ink)]">No jars yet</p>
+                  <p className="text-xs text-[var(--color-ink-soft)]">
+                    Create your first Jar or import the Starter Studio JSON.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingJar(null)
+                        setJarModalOpen(true)
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                    >
+                      <Plus size={14} />
+                      <span>New Jar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImportModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+                    >
+                      <Upload size={14} />
+                      <span>Import Starter</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3">
+                  <p className="text-[11px] text-[var(--color-ink-soft)]">
+                    Tap a jar to edit its trinkets, or lift via the corner handle to reorder jars.
+                  </p>
+
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleJarDragEnd}
+                  >
+                    <SortableContext
+                      items={draft.activeJars.map((j) => `jar:${j.id}`)}
+                      strategy={rectSortingStrategy}
+                    >
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
+                        {draft.activeJars.map((jar) => (
+                          <SortableJarAppTile
+                            key={jar.id}
+                            jar={jar}
+                            shapeClass={iconShapeClass}
+                            trinketCount={
+                              draft.activeTrinkets.filter((t) => t.jarId === jar.id).length
+                            }
+                            onOpen={() => {
+                              setSelectedQubitId(null)
+                              setSelectedTrinketId(null)
+                              setIsolatedTrinketId(null)
+                              setSelectedJarId(jar.id)
+                              setJarViewMode(jar.defaultView)
+                            }}
+                          />
+                        ))}
+
+                        {/* + Add New Jar Tile */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingJar(null)
+                            setJarModalOpen(true)
+                          }}
+                          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+                        >
+                          <span
+                            className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-dashed border-[var(--color-accent)] bg-[var(--color-bg)] text-[var(--color-accent)]`}
+                          >
+                            <Plus size={22} />
+                          </span>
+                          <span className="text-xs font-bold text-[var(--color-accent)]">
+                            Add jar
+                          </span>
+                        </button>
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                </div>
+              )}
             </div>
           ) : (
+            /* Selected Jar Editor View */
             <div className="space-y-3">
-              {/* Jar Header Bar: Jar Settings + Icons/Form Editor View Toggle */}
+              {/* Jar Header Bar */}
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    data-icon-id="back_arrow"
+                    onClick={() => {
+                      setSelectedQubitId(null)
+                      setSelectedTrinketId(null)
+                      setIsolatedTrinketId(null)
+                      setSelectedJarId(null)
+                    }}
+                    className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shrink-0"
+                    aria-label="Back to jars grid"
+                  >
+                    <ArrowLeft size={13} />
+                  </button>
                   <h2 className="text-sm font-bold text-[var(--color-ink)] truncate">
                     {selectedJar.title}
                   </h2>
@@ -421,14 +560,13 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       setEditingJar(selectedJar)
                       setJarModalOpen(true)
                     }}
-                    className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                    className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
                   >
                     <Edit2 size={12} />
                   </button>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {/* Icons | Form View Switch */}
                   <div className="flex items-center rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
                     <button
                       type="button"
@@ -436,6 +574,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       onClick={() => {
                         setSelectedQubitId(null)
                         setSelectedTrinketId(null)
+                        setIsolatedTrinketId(null)
                         setJarViewMode('icons')
                       }}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors ${
@@ -450,7 +589,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     <button
                       type="button"
                       aria-label="Studio form view"
-                      onClick={() => setJarViewMode('form')}
+                      onClick={() => {
+                        setIsolatedTrinketId(null)
+                        setJarViewMode('form')
+                      }}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors ${
                         jarViewMode === 'form'
                           ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
@@ -466,9 +608,11 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     type="button"
                     onClick={() => {
                       const created = draft.createTrinket(selectedJar.id)
-                      setJarViewMode('form')
                       setSelectedQubitId(null)
                       setSelectedTrinketId(created.id)
+                      if (jarViewMode === 'icons') {
+                        setIsolatedTrinketId(created.id)
+                      }
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                   >
@@ -478,7 +622,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 </div>
               </div>
 
-              {/* ICONS VIEW OR V2 BENTO FORM EDITOR VIEW */}
               {jarTrinkets.length === 0 ? (
                 <div className="sticker-card p-6 text-center space-y-2">
                   <p className="text-xs text-[var(--color-ink-soft)]">
@@ -488,7 +631,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     type="button"
                     onClick={() => {
                       const created = draft.createTrinket(selectedJar.id)
-                      setJarViewMode('form')
+                      setIsolatedTrinketId(created.id)
                       setSelectedTrinketId(created.id)
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
@@ -498,44 +641,93 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   </button>
                 </div>
               ) : jarViewMode === 'icons' ? (
-                <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-                  <p className="text-[11px] text-[var(--color-ink-soft)] mb-3">
-                    Tap any trinket icon to open and edit it in V2 Bento Form view.
-                  </p>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5">
-                    {jarTrinkets.map((t: Trinket) => {
-                      const TIcon = resolveStudioIconComponent(t.icon)
-                      const swatch = getColorSwatch(t.color ?? selectedJar.color)
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            setJarViewMode('form')
+                isolatedTrinket ? (
+                  /* Isolated Single Trinket Bento Editor (not dumped into full form list!) */
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedQubitId(null)
+                        setSelectedTrinketId(null)
+                        setIsolatedTrinketId(null)
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-accent)]"
+                    >
+                      <ArrowLeft size={13} />
+                      <span>All trinkets in {selectedJar.title}</span>
+                    </button>
+
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={handleFormDragEnd}
+                    >
+                      <SortableContext
+                        items={[`trinket:${isolatedTrinket.id}`]}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        <EditorTrinketBox
+                          trinket={isolatedTrinket}
+                          qubits={qubitsByTrinket.get(isolatedTrinket.id) ?? []}
+                          selectedTrinketId={selectedTrinketId}
+                          selectedQubitId={selectedQubitId}
+                          meaningConflictIds={meaningConflictIds}
+                          onSelectTrinket={(tId) => {
                             setSelectedQubitId(null)
-                            setSelectedTrinketId(t.id)
+                            setSelectedTrinketId((cur) => (cur === tId ? null : tId))
                           }}
-                          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
-                        >
-                          <span
-                            className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm`}
-                            style={{ backgroundColor: swatch?.hex }}
-                          >
-                            <TIcon size={24} className="text-[var(--color-ink)]" />
-                          </span>
-                          <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
-                            {t.title}
-                          </span>
-                        </button>
-                      )
-                    })}
+                          onSelectQubit={(qId) => {
+                            setSelectedTrinketId(null)
+                            setSelectedQubitId((cur) => (cur === qId ? null : qId))
+                          }}
+                          onAddQubit={(tId) => {
+                            const createdQ = draft.createQubit(tId, 'yesno')
+                            setSelectedTrinketId(null)
+                            setSelectedQubitId(createdQ.id)
+                          }}
+                        />
+                      </SortableContext>
+                    </DndContext>
                   </div>
-                </div>
+                ) : (
+                  /* Trinket App Icons Grid */
+                  <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5">
+                      {jarTrinkets.map((t: Trinket) => {
+                        const TIcon = resolveStudioIconComponent(t.icon)
+                        const swatch = getColorSwatch(t.color ?? 'amber')
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setIsolatedTrinketId(t.id)
+                              setSelectedQubitId(null)
+                              setSelectedTrinketId(t.id)
+                            }}
+                            className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+                          >
+                            <span
+                              className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm`}
+                              style={{ backgroundColor: swatch?.hex }}
+                            >
+                              <TIcon size={24} className="text-[var(--color-ink)]" />
+                            </span>
+                            <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
+                              {t.title}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
               ) : (
+                /* Form View: All Trinkets of Jar in Bento Editor */
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
+                  onDragEnd={handleFormDragEnd}
                 >
                   <SortableContext
                     items={jarTrinkets.map((t) => `trinket:${t.id}`)}
@@ -546,7 +738,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                         <EditorTrinketBox
                           key={t.id}
                           trinket={t}
-                          jarColorKey={selectedJar.color}
                           qubits={qubitsByTrinket.get(t.id) ?? []}
                           selectedTrinketId={selectedTrinketId}
                           selectedQubitId={selectedQubitId}
@@ -585,7 +776,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           draft.retiredTrinkets.length === 0 &&
           draft.retiredQubits.length === 0 ? (
             <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-              Nothing retired yet. Retiring sets an end date while keeping all historical answers.
+              Nothing retired yet. Retiring sets an end date while keeping historical answers.
             </div>
           ) : (
             <div className="space-y-2">
@@ -661,7 +852,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         </div>
       )}
 
-      {/* Non-blocking 1/3 Screen Bottom Sheets for Trinket & Qubit */}
+      {/* Non-Blocking Bottom-Anchored Sheets */}
       <TrinketSheet
         isOpen={Boolean(selectedTrinket)}
         trinket={selectedTrinket}
@@ -677,6 +868,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onRetire={(tId) => {
           draft.retireTrinket(tId)
           setSelectedTrinketId(null)
+          if (isolatedTrinketId === tId) setIsolatedTrinketId(null)
         }}
         onClose={() => setSelectedTrinketId(null)}
       />
@@ -705,11 +897,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           return lib
         }}
         onChange={draft.updateQubit}
-        onRetireAndReplace={(oldId, replacement) => {
-          const created = draft.retireAndReplaceQubit(oldId, replacement)
-          setSelectedQubitId(created.id)
-          setBanner('Created replacement qubit while retiring old one cleanly.')
-        }}
         onRetire={(qId) => {
           draft.retireQubit(qId)
           setSelectedQubitId(null)
@@ -717,33 +904,38 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onClose={() => setSelectedQubitId(null)}
       />
 
-      {/* Sticky Footer Draft Save / Discard Bar */}
-      {tab === 'jars' && draft.diff.hasChanges && (
-        <div className="fixed bottom-0 inset-x-0 z-30 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]/95 backdrop-blur-md px-4 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))]">
-          <div className="max-w-md mx-auto flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                draft.discardDraft()
-                setSelectedQubitId(null)
-                setSelectedTrinketId(null)
-                setBanner('Studio draft edits discarded.')
-              }}
-              className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink-soft)]"
-            >
-              Discard ({draft.diff.summaryLines.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSummaryModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold shadow-sm"
-            >
-              <Check size={14} />
-              <span>Save studio ({draft.diff.summaryLines.length})</span>
-            </button>
-          </div>
+      {/* Full-Width 50/50 Bottom Bar (replaces bottom Navbar inside Studio) */}
+      <footer className="fixed bottom-0 inset-x-0 z-30 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)] pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-[440px] mx-auto grid grid-cols-2">
+          <button
+            type="button"
+            disabled={!draft.diff.hasChanges}
+            onClick={() => {
+              draft.discardDraft()
+              setSelectedQubitId(null)
+              setSelectedTrinketId(null)
+              setErrorBanner(null)
+              setBanner('Draft edits discarded.')
+            }}
+            className="h-14 text-xs font-bold text-[var(--color-ink-soft)] border-r border-[var(--color-line)] disabled:opacity-45 hover:bg-[var(--color-bg)] transition-colors"
+          >
+            Discard
+          </button>
+
+          <button
+            type="button"
+            disabled={!draft.diff.hasChanges}
+            onClick={() => setSummaryModalOpen(true)}
+            className={`h-14 text-xs font-bold transition-colors disabled:opacity-45 ${
+              draft.diff.hasChanges
+                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                : 'text-[var(--color-ink-soft)]'
+            }`}
+          >
+            Save{draft.diff.hasChanges ? ` (${draft.diff.summaryLines.length + draft.diff.meaningChangeWarnings.length})` : ''}
+          </button>
         </div>
-      )}
+      </footer>
 
       {/* Jar Settings Modal */}
       {jarModalOpen && (
@@ -754,23 +946,23 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           showCycleOption={draft.cycleEnabled}
           onClose={() => setJarModalOpen(false)}
           onSave={handleSaveJarModal}
+          onRetire={(jId) => {
+            draft.retireJar(jId)
+            setSelectedJarId(null)
+          }}
         />
       )}
 
-      {/* Save Change Summary Modal */}
+      {/* Detailed Change Summary Modal */}
       <StudioChangeSummaryModal
         isOpen={summaryModalOpen}
         diff={draft.diff}
         isSaving={draft.saving}
-        onConfirmSave={async () => {
-          await draft.applySave()
-          setSummaryModalOpen(false)
-          setBanner('Studio changes saved.')
-        }}
+        onConfirmSave={() => void handleConfirmSummarySave()}
         onCancel={() => setSummaryModalOpen(false)}
       />
 
-      {/* Unsaved Exit Guard */}
+      {/* Unsaved Exit Prompt */}
       {unsavedExitOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
@@ -781,8 +973,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           <div className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
             <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved studio draft</h3>
             <p className="text-xs text-[var(--color-ink-soft)]">
-              You have {draft.diff.summaryLines.length} pending studio change(s). Review &amp;
-              save, or discard before leaving?
+              Review &amp; save your pending edits, or discard before leaving?
             </p>
             <div className="flex flex-col gap-1.5">
               <button

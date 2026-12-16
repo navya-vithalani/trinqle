@@ -50,18 +50,22 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
         </div>
 
         <p className="text-xs text-[var(--color-ink-soft)]">
-          Applies cleanly from{' '}
+          Applies from{' '}
           <strong className="text-[var(--color-ink)]">
             {formatDateForUser(diff.effectiveDate, { preset: dateFormat })}
           </strong>
           . Past logged days keep their historical structure.
         </p>
 
+        {/* Dedicated Orange Alert Banner strictly above/apart for Qubit Type/Kind/Unit changes */}
         {diff.meaningChangeWarnings.length > 0 && (
-          <div className="rounded-[var(--radius-m)] bg-[var(--color-warn)]/12 border-2 border-[var(--color-warn)]/50 p-3 space-y-1.5">
+          <div
+            role="alert"
+            className="rounded-[var(--radius-m)] bg-[var(--color-warn)]/15 border-2 border-[var(--color-warn)] p-3 space-y-1.5"
+          >
             <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-warn)]">
               <AlertTriangle size={14} className="shrink-0" />
-              <span>Will auto-retire &amp; create new qubit</span>
+              <span>Qubit type change — retires old &amp; creates new</span>
             </div>
             <ul className="space-y-1">
               {diff.meaningChangeWarnings.map((warning, i) => (
@@ -73,6 +77,7 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
           </div>
         )}
 
+        {/* Itemized General Changes */}
         {diff.summaryLines.length > 0 ? (
           <ul className="max-h-56 overflow-y-auto space-y-1.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
             {diff.summaryLines.map((line, i) => (
@@ -87,7 +92,7 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
           </ul>
         ) : diff.meaningChangeWarnings.length === 0 ? (
           <p className="text-xs text-[var(--color-ink-soft)] rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
-            Order or layout updated cleanly.
+            No pending changes to save.
           </p>
         ) : null}
 

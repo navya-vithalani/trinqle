@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Edit2, GitBranch, Plus, Star, X } from 'lucide-react'
+import { Bookmark, ChevronLeft, ChevronRight, Edit2, GitBranch, Plus, X } from 'lucide-react'
 import {
   AnswerRepository,
   EntryRepository,
@@ -281,22 +281,24 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                 </div>
 
                 {activeCard.entry.starred && (
-                  <Star
+                  <Bookmark
                     size={16}
-                    className="text-[var(--color-star)] fill-[var(--color-star)] shrink-0"
+                    className="text-[var(--color-accent)] fill-[var(--color-accent)] shrink-0"
                   />
                 )}
               </div>
 
               {activeCard.entry.rating !== undefined && trinket?.rating.mode === 'scale' && (
-                <ScaleWidget
-                  label="Rating"
-                  compact
-                  disabled
-                  value={activeCard.entry.rating}
-                  config={{ display: trinket.rating.display }}
-                  onChange={() => {}}
-                />
+                <div className="w-fit">
+                  <ScaleWidget
+                    label="Rating"
+                    compact
+                    disabled
+                    value={activeCard.entry.rating}
+                    config={{ display: trinket.rating.display }}
+                    onChange={() => {}}
+                  />
+                </div>
               )}
 
               <div className="space-y-1.5">

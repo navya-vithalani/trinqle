@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
+  Bookmark,
   ChevronRight,
   GitBranch,
   Link2,
-  Star,
   Trash2,
   X,
 } from 'lucide-react'
@@ -705,11 +705,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 onClick={() => patchCurrentNode((n) => ({ ...n, starred: !n.starred }))}
                 className={`p-1.5 rounded-full border transition-colors ${
                   currentNode.starred
-                    ? 'border-[var(--color-star)] bg-[var(--color-star)]/15 text-[var(--color-star)]'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                     : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
                 }`}
               >
-                <Star size={14} className={currentNode.starred ? 'fill-[var(--color-star)]' : ''} />
+                <Bookmark size={14} className={currentNode.starred ? 'fill-[var(--color-accent)]' : ''} />
               </button>
 
               {!readOnly && (currentNode.entryId || isChildView) && (
@@ -737,39 +737,43 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           </div>
 
           {currentTrinket.label.mode === 'text' && (
-            <input
-              type="text"
-              disabled={readOnly}
-              value={currentNode.labelText}
-              placeholder={`Add ${currentTrinket.title.toLowerCase()} label...`}
-              onChange={(e) =>
-                patchCurrentNode((n) => ({ ...n, labelText: e.target.value }))
-              }
-              className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold text-[var(--color-ink)] placeholder:font-normal placeholder:text-[var(--color-ink-soft)]"
-            />
+            <div className="pt-0.5 pb-1">
+              <input
+                type="text"
+                disabled={readOnly}
+                value={currentNode.labelText}
+                placeholder={`Untitled ${currentTrinket.title.toLowerCase()}...`}
+                onChange={(e) =>
+                  patchCurrentNode((n) => ({ ...n, labelText: e.target.value }))
+                }
+                className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55"
+              />
+            </div>
           )}
 
           {currentTrinket.label.mode === 'library' && (
-            <select
-              disabled={readOnly}
-              value={currentNode.labelItemId}
-              aria-label={`${currentTrinket.title} label`}
-              onChange={(e) =>
-                patchCurrentNode((n) => ({ ...n, labelItemId: e.target.value }))
-              }
-              className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-semibold text-[var(--color-ink)]"
-            >
-              <option value="">Choose {currentTrinket.title.toLowerCase()}...</option>
-              {labelItems.map((it) => (
-                <option key={it.id} value={it.id}>
-                  {it.name}
-                </option>
-              ))}
-            </select>
+            <div className="pt-0.5 pb-1">
+              <select
+                disabled={readOnly}
+                value={currentNode.labelItemId}
+                aria-label={`${currentTrinket.title} label`}
+                onChange={(e) =>
+                  patchCurrentNode((n) => ({ ...n, labelItemId: e.target.value }))
+                }
+                className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)]"
+              >
+                <option value="">Choose {currentTrinket.title.toLowerCase()}...</option>
+                {labelItems.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
           {currentTrinket.rating.mode === 'scale' && (
-            <div className="pt-0.5">
+            <div className="pt-1 w-fit">
               <ScaleWidget
                 label="Rating"
                 compact

@@ -75,23 +75,24 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /^Save changes$/i }).click()
 
     // Create an extra custom Jar -> Trinket -> Qubit via Bento Studio + Bottom Sheet
-    await page.getByRole('button', { name: /^Jar$/i }).click()
+    await page.getByRole('button', { name: /^Add jar$/i }).click()
     await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
     await page.getByRole('button', { name: /^Create jar$/i }).click()
 
-    await page.getByRole('button', { name: /Form/i }).first().click()
+    await page.getByRole('button', { name: /Studio form view/i }).click()
     await page.getByRole('button', { name: /Add first trinket/i }).click()
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
     await expect(page.getByRole('region', { name: /Qubit/i })).toBeVisible()
 
-    // Review & Save Studio batch draft
-    await page.getByRole('button', { name: /Save studio/i }).click()
+    // Review & Save Studio batch draft via 50/50 Save button
+    await page.getByRole('button', { name: /^Save\b/i }).click()
     await expect(page.getByText(/Save studio changes/i)).toBeVisible()
     await page.getByRole('button', { name: /^Save changes$/i }).click()
 
-    // Verify Libraries tab keeps Words protected
+    // Verify Libraries tab keeps Words protected and exposes Add New Library
     await page.getByRole('button', { name: /^Libraries/i }).click()
-    await expect(page.getByText(/Built-in Words vocabulary library/i)).toBeVisible()
+    await expect(page.getByRole('tab', { name: /Words/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Add New Library/i })).toBeVisible()
 
     // Return to Home Jar App-Icon Grid
     await page.locator('button[data-icon-id="back_arrow"]').first().click()

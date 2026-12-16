@@ -10,7 +10,6 @@ import { EditorQubitTile } from './EditorQubitTile'
 
 interface EditorTrinketBoxProps {
   trinket: Trinket
-  jarColorKey: Trinket['color']
   qubits: Qubit[]
   selectedTrinketId: string | null
   selectedQubitId: string | null
@@ -22,7 +21,6 @@ interface EditorTrinketBoxProps {
 
 export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
   trinket,
-  jarColorKey,
   qubits,
   selectedTrinketId,
   selectedQubitId,
@@ -43,7 +41,7 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
   }
 
   const TIcon = resolveStudioIconComponent(trinket.icon)
-  const swatch = getColorSwatch(trinket.color ?? jarColorKey)
+  const swatch = getColorSwatch(trinket.color ?? 'amber')
   const isSelected = selectedTrinketId === trinket.id
 
   return (

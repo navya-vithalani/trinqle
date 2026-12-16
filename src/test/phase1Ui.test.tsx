@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
 import { DraftRepository, EntryRepository, LibraryRepository, StudioRepository } from '../data/repositories'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
+import { logicalDateFromBoundary } from '../core/logicalDay'
 import { HomeScreen } from '../ui/screens/HomeScreen'
 import { JarModal } from '../ui/screens/JarModal'
 import { EntryModal } from '../ui/screens/EntryModal'
@@ -91,6 +92,13 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       })
       await waitFor(() => container.textContent?.includes('outside its active schedule'))
 
+      const closePromptBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Close'
+      )!
+      await act(async () => {
+        closePromptBtn.click()
+      })
+
       const dailyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.trim() === 'Daily'
       )!
@@ -108,6 +116,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
   }, 15_000)
 
   it('JarModal auto-saves Form View drafts, warns on dirty exit, and saves atomically', async () => {
+    const todayDate = logicalDateFromBoundary(new Date(), '03:00')
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({
       title: 'Habits',
@@ -138,9 +147,9 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
           <JarModal
             isOpen
             jarId={jar.id}
-            date="2026-12-16"
+            date={todayDate}
             dayBoundaryMinutes={180}
-            showWhenCtx={{ date: '2026-12-16' }}
+            showWhenCtx={{ date: todayDate }}
             onClose={onClose}
             onSelectJar={() => {}}
           />
@@ -161,7 +170,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       await waitFor(async () => undefined).catch(() => {})
       await flushUi(120)
 
-      const draft = await new DraftRepository().getDraft(jar.id, '2026-12-16')
+      const draft = await new DraftRepository().getDraft(jar.id, todayDate)
       expect(draft?.entries.length).toBe(1)
 
       const closeBtn = container.querySelector('button[data-icon-id="modal_close"]') as HTMLButtonElement
@@ -178,8 +187,8 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       })
 
       await waitFor(() => onClose.mock.calls.length > 0)
-      expect(await new DraftRepository().getDraft(jar.id, '2026-12-16')).toBeUndefined()
-      const savedEntries = await new EntryRepository().getEntriesForTrinketAndDate('2026-12-16', trinket.id)
+      expect(await new DraftRepository().getDraft(jar.id, todayDate)).toBeUndefined()
+      const savedEntries = await new EntryRepository().getEntriesForTrinketAndDate(todayDate, trinket.id)
       expect(savedEntries).toHaveLength(1)
       const savedAns = await db.answers.where('entryId').equals(savedEntries[0].id).toArray()
       expect(savedAns.find((a) => a.qubitId === qubit.id)?.value).toBe(3)
@@ -377,7 +386,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('StudioScreen edits via OverlayBottomSheet, warns on unit change, Retire & replaces, and saves via Summary modal', async () => {
+  it('StudioScreen opens Home-style Jar icons, edits via bottom drawer, shows orange alert for unit change, and commits cleanly', async () => {
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({ title: 'Run', color: 'sky', icon: 'Activity', defaultView: 'form' })
     const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Jog' })
@@ -397,6 +406,17 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(<StudioScreen />)
       })
 
+      // Opens Jar grid overview -> click Run jar tile
+      const runJarBtn = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Run')
+        )
+      )
+      await act(async () => {
+        runJarBtn.click()
+      })
+
+      // Tap Bento Qubit tile to open bottom sheet
       const qTileBtn = await waitFor(() =>
         Array.from(container.querySelectorAll('button')).find((b) =>
           b.textContent?.includes('Distance')
@@ -418,24 +438,20 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         unitInput.dispatchEvent(new Event('change', { bubbles: true }))
       })
 
-      const retireBtn = await waitFor(() =>
-        Array.from(container.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('Retire & create new')
-        )
-      )
-      await act(async () => {
-        retireBtn.click()
-      })
+      await waitFor(() => container.textContent?.includes('Retires old & creates new on Save'))
 
-      const reviewBtn = await waitFor(() =>
+      // Click bottom 50/50 Save button -> verifies separate orange alert banner in Summary
+      const saveBarBtn = await waitFor(() =>
         Array.from(container.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('Save studio')
+          /^Save\s*\(/.test(b.textContent?.trim() ?? '')
         )
       )
       await act(async () => {
-        reviewBtn.click()
+        saveBarBtn.click()
       })
-      await waitFor(() => container.textContent?.includes('Save studio changes'))
+      const alertBanner = await waitFor(() => container.querySelector('[role="alert"]'))
+      expect(alertBanner.textContent).toContain('Qubit type change')
+      expect(alertBanner.textContent).toContain('Retire "Distance"')
 
       const confirmSaveBtn = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Save changes'

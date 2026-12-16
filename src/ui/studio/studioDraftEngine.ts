@@ -1,10 +1,15 @@
 import type {
   Jar,
   LibraryQubitConfig,
+  MediaQubitConfig,
   NumberQubitConfig,
   Qubit,
+  ScaleQubitConfig,
+  ShowWhenRule,
+  TimeQubitConfig,
   Trinket,
 } from '../../data/types'
+import { describeShowWhenRule } from '../../core/showWhen'
 import { StudioRepository } from '../../data/repositories'
 
 export interface StudioSnapshot {
@@ -30,27 +35,31 @@ export function checkQubitDraftCompatibility(
   candidate: Qubit
 ): string | null {
   if (original.kind !== candidate.kind) {
-    return `Kind changed from "${original.kind}" to "${candidate.kind}". Use "Retire & create new" so historical answers remain valid.`
+    return `kind changed from "${original.kind}" to "${candidate.kind}"`
   }
   if (original.kind === 'library') {
     const oldLib = (original.config as Partial<LibraryQubitConfig>).libraryId
     const newLib = (candidate.config as Partial<LibraryQubitConfig>).libraryId
     if (oldLib !== newLib) {
-      return 'Library changed on existing qubit. Use "Retire & create new" to switch libraries.'
+      return 'library switched on existing qubit'
     }
   }
   if (original.kind === 'number') {
     const oldUnit = ((original.config as Partial<NumberQubitConfig>).unit ?? '').trim()
     const newUnit = ((candidate.config as Partial<NumberQubitConfig>).unit ?? '').trim()
     if (oldUnit !== newUnit) {
-      return `Unit changed from "${oldUnit || 'none'}" to "${newUnit || 'none'}". Use "Retire & create new" to change units.`
+      return `unit changed from "${oldUnit || 'none'}" to "${newUnit || 'none'}"`
     }
   }
   return null
 }
 
 function stableJson(val: unknown): string {
-  return JSON.stringify(val)
+  return JSON.stringify(val ?? null)
+}
+
+function describeRule(rule?: ShowWhenRule): string {
+  return rule ? describeShowWhenRule(rule) : 'Always shown'
 }
 
 export function computeStudioDiff(
@@ -65,83 +74,177 @@ export function computeStudioDiff(
   const origJars = new Map(original.jars.map((j) => [j.id, j]))
   const origTrinkets = new Map(original.trinkets.map((t) => [t.id, t]))
   const origQubits = new Map(original.qubits.map((q) => [q.id, q]))
+  const jarNames = new Map(draft.jars.map((j) => [j.id, j.title]))
+  const trinketNames = new Map(draft.trinkets.map((t) => [t.id, t.title]))
 
-  // Jars
+  // 1. Jars (detailed field changes)
   for (const j of draft.jars) {
     const prev = origJars.get(j.id)
     if (!prev) {
-      summaryLines.push(`New jar: ${j.title}`)
-    } else if (!prev.validTo && j.validTo) {
-      summaryLines.push(`Retired jar: ${j.title}`)
-    } else if (prev.validTo && !j.validTo) {
-      summaryLines.push(`Restored jar: ${j.title}`)
-    } else if (
-      prev.title !== j.title ||
-      prev.icon !== j.icon ||
-      prev.color !== j.color ||
-      prev.defaultView !== j.defaultView ||
-      prev.order !== j.order ||
-      stableJson(prev.showWhen) !== stableJson(j.showWhen)
-    ) {
-      summaryLines.push(`Updated jar: ${j.title}`)
+      if (!j.validTo) {
+        summaryLines.push(
+          `Added jar "${j.title}" (${j.icon}, ${j.color}, default ${j.defaultView})`
+        )
+      }
+      continue
+    }
+    if (!prev.validTo && j.validTo) {
+      summaryLines.push(`Retired jar "${prev.title}"`)
+      continue
+    }
+    if (prev.validTo && !j.validTo) {
+      summaryLines.push(`Restored jar "${j.title}"`)
+      continue
+    }
+
+    const details: string[] = []
+    if (prev.title !== j.title) details.push(`renamed "${prev.title}" -> "${j.title}"`)
+    if (prev.icon !== j.icon) details.push(`icon ${prev.icon} -> ${j.icon}`)
+    if (prev.color !== j.color) details.push(`color ${prev.color} -> ${j.color}`)
+    if (prev.defaultView !== j.defaultView) {
+      details.push(`default view ${prev.defaultView} -> ${j.defaultView}`)
+    }
+    if (prev.order !== j.order) details.push(`position #${prev.order} -> #${j.order}`)
+    if (stableJson(prev.showWhen) !== stableJson(j.showWhen)) {
+      details.push(`show-when "${describeRule(prev.showWhen)}" -> "${describeRule(j.showWhen)}"`)
+    }
+
+    if (details.length > 0) {
+      summaryLines.push(`Jar "${j.title}": ${details.join(', ')}`)
     }
   }
 
-  // Trinkets
+  // 2. Trinkets (detailed field changes)
   for (const t of draft.trinkets) {
     const prev = origTrinkets.get(t.id)
     if (!prev) {
-      summaryLines.push(`New trinket: ${t.title}`)
-    } else if (!prev.validTo && t.validTo) {
-      summaryLines.push(`Retired trinket: ${t.title}`)
-    } else if (prev.validTo && !t.validTo) {
-      summaryLines.push(`Restored trinket: ${t.title}`)
-    } else if (
-      prev.title !== t.title ||
-      prev.jarId !== t.jarId ||
-      prev.icon !== t.icon ||
-      prev.color !== t.color ||
-      prev.repeats !== t.repeats ||
-      prev.gated !== t.gated ||
-      prev.pinToCapture !== t.pinToCapture ||
-      prev.order !== t.order ||
-      stableJson(prev.label) !== stableJson(t.label) ||
-      stableJson(prev.rating) !== stableJson(t.rating) ||
-      stableJson(prev.children) !== stableJson(t.children) ||
-      stableJson(prev.showWhen) !== stableJson(t.showWhen)
-    ) {
-      summaryLines.push(`Updated trinket: ${t.title}`)
+      if (!t.validTo) {
+        summaryLines.push(
+          `Added trinket "${t.title}" in ${jarNames.get(t.jarId) ?? 'jar'}`
+        )
+      }
+      continue
+    }
+    if (!prev.validTo && t.validTo) {
+      summaryLines.push(`Retired trinket "${prev.title}"`)
+      continue
+    }
+    if (prev.validTo && !t.validTo) {
+      summaryLines.push(`Restored trinket "${t.title}"`)
+      continue
+    }
+
+    const details: string[] = []
+    if (prev.title !== t.title) details.push(`renamed "${prev.title}" -> "${t.title}"`)
+    if (prev.jarId !== t.jarId) {
+      details.push(
+        `moved jar "${jarNames.get(prev.jarId) ?? 'previous'}" -> "${jarNames.get(t.jarId) ?? 'new'}"`
+      )
+    }
+    if ((prev.icon ?? '') !== (t.icon ?? '')) {
+      details.push(`icon ${prev.icon ?? 'default'} -> ${t.icon ?? 'default'}`)
+    }
+    if ((prev.color ?? 'amber') !== (t.color ?? 'amber')) {
+      details.push(`color ${prev.color ?? 'amber'} -> ${t.color ?? 'amber'}`)
+    }
+    if (prev.repeats !== t.repeats) details.push(t.repeats ? 'repeats enabled' : 'repeats disabled')
+    if (prev.gated !== t.gated) details.push(t.gated ? 'gated enabled' : 'gated disabled')
+    if (Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture)) {
+      details.push(t.pinToCapture ? 'pinned to quick capture' : 'unpinned from quick capture')
+    }
+    if (stableJson(prev.label) !== stableJson(t.label)) {
+      details.push(`entry label -> ${t.label.mode}`)
+    }
+    if (stableJson(prev.rating) !== stableJson(t.rating)) {
+      details.push(
+        `rating -> ${t.rating.mode === 'scale' ? t.rating.display : 'none'}`
+      )
+    }
+    if (stableJson(prev.children) !== stableJson(t.children)) {
+      details.push(`allowed sub-entries updated (${t.children.length})`)
+    }
+    if (prev.order !== t.order) details.push(`position #${prev.order} -> #${t.order}`)
+    if (stableJson(prev.showWhen) !== stableJson(t.showWhen)) {
+      details.push(`show-when "${describeRule(prev.showWhen)}" -> "${describeRule(t.showWhen)}"`)
+    }
+
+    if (details.length > 0) {
+      summaryLines.push(`Trinket "${t.title}": ${details.join(', ')}`)
     }
   }
 
-  // Qubits
+  // 3. Qubits (separate type/meaning alerts cleanly from general details)
   for (const q of draft.qubits) {
     const prev = origQubits.get(q.id)
     if (!prev) {
-      summaryLines.push(`New qubit: ${q.title} (${q.kind})`)
-    } else if (!prev.validTo && q.validTo) {
-      summaryLines.push(`Retired qubit: ${q.title}`)
-    } else if (prev.validTo && !q.validTo) {
-      summaryLines.push(`Restored qubit: ${q.title}`)
-    } else {
-      const conflict = checkQubitDraftCompatibility(prev, q)
-      if (conflict) {
-        meaningConflicts.push({ oldQubitId: prev.id, oldTitle: prev.title, reason: conflict })
-        meaningChangeWarnings.push(`${q.title}: ${conflict}`)
+      if (!q.validTo) {
+        summaryLines.push(
+          `Added qubit "${q.title}" (${q.kind}) to ${trinketNames.get(q.trinketId) ?? 'trinket'}`
+        )
       }
-      if (
-        prev.title !== q.title ||
-        prev.trinketId !== q.trinketId ||
-        prev.level !== q.level ||
-        prev.inherit !== q.inherit ||
-        prev.showInCalendar !== q.showInCalendar ||
-        prev.showOnCycle !== q.showOnCycle ||
-        prev.order !== q.order ||
-        stableJson(prev.config) !== stableJson(q.config) ||
-        stableJson(prev.showWhen) !== stableJson(q.showWhen)
-      ) {
-        summaryLines.push(`Updated qubit: ${q.title}`)
+      continue
+    }
+    if (!prev.validTo && q.validTo) {
+      summaryLines.push(`Retired qubit "${prev.title}"`)
+      continue
+    }
+    if (prev.validTo && !q.validTo) {
+      summaryLines.push(`Restored qubit "${q.title}"`)
+      continue
+    }
+
+    const conflict = checkQubitDraftCompatibility(prev, q)
+    if (conflict) {
+      meaningConflicts.push({ oldQubitId: prev.id, oldTitle: prev.title, reason: conflict })
+      meaningChangeWarnings.push(
+        `Retire "${prev.title}" and create new "${q.title}" (${q.kind}): ${conflict}. Historical answers remain untouched.`
+      )
+      continue
+    }
+
+    const details: string[] = []
+    if (prev.title !== q.title) details.push(`renamed "${prev.title}" -> "${q.title}"`)
+    if (prev.level !== q.level) details.push(`level ${prev.level} -> ${q.level}`)
+    if (prev.inherit !== q.inherit) {
+      details.push(q.inherit ? 'inherit on' : 'inherit off')
+    }
+    if (Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar)) {
+      details.push(q.showInCalendar ? 'show in calendar on' : 'show in calendar off')
+    }
+    if (Boolean(prev.showOnCycle) !== Boolean(q.showOnCycle)) {
+      details.push(q.showOnCycle ? 'show on cycle on' : 'show on cycle off')
+    }
+    if (prev.order !== q.order) details.push(`position #${prev.order} -> #${q.order}`)
+
+    if (stableJson(prev.config) !== stableJson(q.config)) {
+      if (q.kind === 'scale') {
+        const oldD = (prev.config as Partial<ScaleQubitConfig>).display ?? 'slider'
+        const newD = (q.config as Partial<ScaleQubitConfig>).display ?? 'slider'
+        details.push(oldD !== newD ? `display ${oldD} -> ${newD}` : 'scale settings updated')
+      } else if (q.kind === 'time') {
+        const oldT = prev.config as Partial<TimeQubitConfig>
+        const newT = q.config as Partial<TimeQubitConfig>
+        if ((oldT.mode ?? 'range') !== (newT.mode ?? 'range')) {
+          details.push(`time mode ${oldT.mode ?? 'range'} -> ${newT.mode ?? 'range'}`)
+        }
+        if ((oldT.snapMinutes ?? 5) !== (newT.snapMinutes ?? 5)) {
+          details.push(`snap ${oldT.snapMinutes ?? 5}m -> ${newT.snapMinutes ?? 5}m`)
+        }
+      } else if (q.kind === 'media') {
+        const oldM = (prev.config as Partial<MediaQubitConfig>).allows ?? 'both'
+        const newM = (q.config as Partial<MediaQubitConfig>).allows ?? 'both'
+        if (oldM !== newM) details.push(`allows ${oldM} -> ${newM}`)
+      } else {
+        details.push('settings updated')
       }
+    }
+
+    if (stableJson(prev.showWhen) !== stableJson(q.showWhen)) {
+      details.push(`show-when "${describeRule(prev.showWhen)}" -> "${describeRule(q.showWhen)}"`)
+    }
+
+    if (details.length > 0) {
+      summaryLines.push(`Qubit "${q.title}": ${details.join(', ')}`)
     }
   }
 
@@ -168,6 +271,7 @@ export async function commitStudioDraft(
   for (const j of draft.jars) {
     const prev = origJars.get(j.id)
     if (!prev) {
+      if (j.validTo) continue
       await repo.createJar({
         id: j.id,
         title: j.title,
@@ -178,11 +282,11 @@ export async function commitStudioDraft(
         showWhen: j.showWhen,
         validFrom: j.validFrom,
       })
-      if (j.validTo) {
-        await repo.retireJar(j.id, j.validTo)
-      }
     } else {
-      if (!prev.validTo && j.validTo) await repo.retireJar(j.id, j.validTo)
+      if (!prev.validTo && j.validTo) {
+        await repo.retireJar(j.id, j.validTo)
+        continue
+      }
       if (prev.validTo && !j.validTo) await repo.restoreJar(j.id)
       if (
         prev.title !== j.title ||
@@ -208,6 +312,7 @@ export async function commitStudioDraft(
   for (const t of draft.trinkets) {
     const prev = origTrinkets.get(t.id)
     if (!prev) {
+      if (t.validTo) continue
       await repo.createTrinket({
         id: t.id,
         jarId: t.jarId,
@@ -221,14 +326,15 @@ export async function commitStudioDraft(
         label: t.label,
         rating: t.rating,
         children: t.children,
+        suggestOnTag: t.suggestOnTag,
         showWhen: t.showWhen,
         validFrom: t.validFrom,
       })
-      if (t.validTo) {
-        await repo.retireTrinket(t.id, t.validTo)
-      }
     } else {
-      if (!prev.validTo && t.validTo) await repo.retireTrinket(t.id, t.validTo)
+      if (!prev.validTo && t.validTo) {
+        await repo.retireTrinket(t.id, t.validTo)
+        continue
+      }
       if (prev.validTo && !t.validTo) await repo.restoreTrinket(t.id)
       if (
         prev.jarId !== t.jarId ||
@@ -238,7 +344,7 @@ export async function commitStudioDraft(
         prev.order !== t.order ||
         prev.repeats !== t.repeats ||
         prev.gated !== t.gated ||
-        prev.pinToCapture !== t.pinToCapture ||
+        Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture) ||
         stableJson(prev.label) !== stableJson(t.label) ||
         stableJson(prev.rating) !== stableJson(t.rating) ||
         stableJson(prev.children) !== stableJson(t.children) ||
@@ -266,6 +372,7 @@ export async function commitStudioDraft(
   for (const q of draft.qubits) {
     const prev = origQubits.get(q.id)
     if (!prev) {
+      if (q.validTo) continue
       await repo.createQubit({
         id: q.id,
         trinketId: q.trinketId,
@@ -280,11 +387,11 @@ export async function commitStudioDraft(
         showWhen: q.showWhen,
         validFrom: q.validFrom,
       })
-      if (q.validTo) {
-        await repo.retireQubit(q.id, q.validTo)
-      }
     } else {
-      if (!prev.validTo && q.validTo) await repo.retireQubit(q.id, q.validTo)
+      if (!prev.validTo && q.validTo) {
+        await repo.retireQubit(q.id, q.validTo)
+        continue
+      }
       if (prev.validTo && !q.validTo) await repo.restoreQubit(q.id)
 
       const conflict = checkQubitDraftCompatibility(prev, q)
@@ -304,13 +411,12 @@ export async function commitStudioDraft(
           effectiveDate
         )
       } else if (
-        prev.trinketId !== q.trinketId ||
         prev.title !== q.title ||
         prev.order !== q.order ||
         prev.level !== q.level ||
         prev.inherit !== q.inherit ||
-        prev.showInCalendar !== q.showInCalendar ||
-        prev.showOnCycle !== q.showOnCycle ||
+        Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar) ||
+        Boolean(prev.showOnCycle) !== Boolean(q.showOnCycle) ||
         stableJson(prev.config) !== stableJson(q.config) ||
         stableJson(prev.showWhen) !== stableJson(q.showWhen)
       ) {
