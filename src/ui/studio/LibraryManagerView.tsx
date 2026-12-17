@@ -15,6 +15,7 @@ import { ColorDropdown } from './ColorDropdown'
 interface LibraryManagerViewProps {
   onChanged?: () => void
   initialLibraryId?: string
+  readOnly?: boolean
 }
 
 const UNDERLINE_STYLES: UnderlineStyle[] = ['solid', 'dotted', 'dashed', 'wavy', 'double']
@@ -22,6 +23,7 @@ const UNDERLINE_STYLES: UnderlineStyle[] = ['solid', 'dotted', 'dashed', 'wavy',
 export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   onChanged,
   initialLibraryId,
+  readOnly = false,
 }) => {
   const [libraries, setLibraries] = useState<Library[]>([])
   const [retiredLibraries, setRetiredLibraries] = useState<Library[]>([])
@@ -179,14 +181,16 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
           <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
             Libraries
           </h3>
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-          >
-            <Plus size={13} />
-            <span>Add New Library</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+            >
+              <Plus size={13} />
+              <span>Add New Library</span>
+            </button>
+          )}
         </div>
 
         <div
@@ -242,7 +246,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                   : 'Past tags and entries remain intact if retired or merged.'}
               </p>
             </div>
-            {selectedLib.id !== WORDS_LIBRARY_ID && (
+            {!readOnly && selectedLib.id !== WORDS_LIBRARY_ID && (
               <button
                 type="button"
                 onClick={() => void handleRetireLibrary(selectedLib)}
@@ -254,83 +258,100 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-              Name
-              <input
-                type="text"
-                value={selectedLib.name}
-                disabled={selectedLib.id === WORDS_LIBRARY_ID}
-                onChange={(e) => void handleUpdateSelectedLibrary({ name: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] disabled:opacity-60"
-              />
-            </label>
-            <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-              <span className="block mb-1">Color</span>
-              <ColorDropdown
-                compact
-                label="Library color"
-                value={selectedLib.color}
-                onChange={(c) => void handleUpdateSelectedLibrary({ color: c })}
-              />
+          {readOnly ? (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--color-ink-soft)]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
+                <span
+                  className="w-2.5 h-2.5 rounded-full border border-[var(--color-line)]"
+                  style={{ backgroundColor: getColorSwatch(selectedLib.color)?.hex }}
+                />
+                <span>Underline: {selectedLib.underline}</span>
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)]">
+                {selectedLib.autoTag ? 'Auto-tag on while writing' : 'Manual tagging only'}
+              </span>
             </div>
-            <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-              Underline
-              <select
-                value={selectedLib.underline}
-                onChange={(e) =>
-                  void handleUpdateSelectedLibrary({
-                    underline: e.target.value as UnderlineStyle,
-                  })
-                }
-                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                  Name
+                  <input
+                    type="text"
+                    value={selectedLib.name}
+                    disabled={selectedLib.id === WORDS_LIBRARY_ID}
+                    onChange={(e) => void handleUpdateSelectedLibrary({ name: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] disabled:opacity-60"
+                  />
+                </label>
+                <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                  <span className="block mb-1">Color</span>
+                  <ColorDropdown
+                    compact
+                    label="Library color"
+                    value={selectedLib.color}
+                    onChange={(c) => void handleUpdateSelectedLibrary({ color: c })}
+                  />
+                </div>
+                <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                  Underline
+                  <select
+                    value={selectedLib.underline}
+                    onChange={(e) =>
+                      void handleUpdateSelectedLibrary({
+                        underline: e.target.value as UnderlineStyle,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                  >
+                    {UNDERLINE_STYLES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
+                <input
+                  type="checkbox"
+                  checked={selectedLib.autoTag}
+                  onChange={(e) => void handleUpdateSelectedLibrary({ autoTag: e.target.checked })}
+                />
+                <span>Highlight matching words/aliases while writing</span>
+              </label>
+
+              {/* Add Item */}
+              <form
+                onSubmit={(e) => void handleAddItem(e)}
+                className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]"
               >
-                {UNDERLINE_STYLES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
-            <input
-              type="checkbox"
-              checked={selectedLib.autoTag}
-              onChange={(e) => void handleUpdateSelectedLibrary({ autoTag: e.target.checked })}
-            />
-            <span>Highlight matching words/aliases while writing</span>
-          </label>
-
-          {/* Add Item */}
-          <form
-            onSubmit={(e) => void handleAddItem(e)}
-            className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-line)]"
-          >
-            <input
-              type="text"
-              value={newItemName}
-              placeholder="New item name..."
-              onChange={(e) => setNewItemName(e.target.value)}
-              className="flex-1 min-w-[130px] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
-            />
-            <input
-              type="text"
-              value={newItemAliases}
-              placeholder="Aliases (comma-separated)"
-              onChange={(e) => setNewItemAliases(e.target.value)}
-              className="flex-1 min-w-[140px] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
-            />
-            <button
-              type="submit"
-              disabled={!newItemName.trim()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
-            >
-              <Plus size={13} />
-              <span>Add item</span>
-            </button>
-          </form>
+                <input
+                  type="text"
+                  value={newItemName}
+                  placeholder="New item name..."
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  className="flex-1 min-w-[130px] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
+                />
+                <input
+                  type="text"
+                  value={newItemAliases}
+                  placeholder="Aliases (comma-separated)"
+                  onChange={(e) => setNewItemAliases(e.target.value)}
+                  className="flex-1 min-w-[140px] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1.5 text-xs text-[var(--color-ink)]"
+                />
+                <button
+                  type="submit"
+                  disabled={!newItemName.trim()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+                >
+                  <Plus size={13} />
+                  <span>Add item</span>
+                </button>
+              </form>
+            </>
+          )}
 
           {/* Active Items with Usage Counts */}
           <div className="space-y-1.5">
@@ -391,6 +412,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                             </p>
                           )}
                         </div>
+                        {!readOnly && (
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
@@ -437,6 +459,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                             <Archive size={13} />
                           </button>
                         </div>
+                        )}
                       </div>
                     )}
 
@@ -479,7 +502,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
           </div>
 
           {/* Retired Items */}
-          {retiredItems.length > 0 && (
+          {!readOnly && retiredItems.length > 0 && (
             <div className="pt-2 border-t border-[var(--color-line)] space-y-1.5">
               <p className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
                 Retired items in {selectedLib.name}
@@ -511,7 +534,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       )}
 
       {/* Retired Libraries */}
-      {retiredLibraries.length > 0 && (
+      {!readOnly && retiredLibraries.length > 0 && (
         <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-2">
           <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
             Retired libraries

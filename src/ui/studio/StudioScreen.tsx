@@ -12,18 +12,13 @@ import {
 import {
   SortableContext,
   arrayMove,
-  rectSortingStrategy,
   sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import {
+  Archive,
   ArrowLeft,
   Edit2,
-  GripVertical,
-  LayoutGrid,
-  List,
   Plus,
   Redo2,
   RotateCcw,
@@ -31,7 +26,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { LibraryRepository } from '../../data/repositories'
-import type { Jar, JarDefaultView, Qubit, Trinket } from '../../data/types'
+import type { Jar, Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -39,7 +34,6 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { EditorTrinketBox } from './EditorTrinketBox'
-import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { JarEditorModal, type JarDraftInput } from './JarEditorModal'
 import { LibraryManagerView } from './LibraryManagerView'
 import { QubitSheet } from './QubitSheet'
@@ -55,75 +49,7 @@ interface StudioScreenProps {
   initialSample?: 'starter' | 'analytic'
 }
 
-type StudioTab = 'jars' | 'libraries' | 'retired'
-
-interface SortableJarTileProps {
-  jar: Jar
-  trinketCount: number
-  shapeClass: string
-  onOpen: () => void
-}
-
-const SortableJarAppTile: React.FC<SortableJarTileProps> = ({
-  jar,
-  trinketCount,
-  shapeClass,
-  onOpen,
-}) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: `jar:${jar.id}`,
-    data: { type: 'jar', jarId: jar.id },
-  })
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.55 : 1,
-    zIndex: isDragging ? 20 : undefined,
-  }
-
-  const Icon = resolveStudioIconComponent(jar.icon)
-  const swatch = getColorSwatch(jar.color)
-
-  return (
-    <div ref={setNodeRef} style={style} className="flex flex-col items-center gap-1.5 relative">
-      <div className="relative flex flex-col items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
-        >
-          <span
-            className={`w-14 h-14 ${shapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm`}
-            style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
-          >
-            <Icon size={24} className="text-[var(--color-ink)]" />
-          </span>
-          <span className="max-w-[96px]">
-            <span className="block text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal">
-              {jar.title}
-            </span>
-            <span className="block text-[10px] text-[var(--color-ink-soft)]">
-              {trinketCount} trinket{trinketCount === 1 ? '' : 's'}
-            </span>
-          </span>
-        </button>
-
-        {/* Subtle lift handle in top-right corner for reordering jars */}
-        <button
-          type="button"
-          data-icon-id="form_drag_reorder"
-          aria-label={`Reorder ${jar.title}`}
-          {...attributes}
-          {...listeners}
-          className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] flex items-center justify-center shadow-xs touch-none cursor-grab active:cursor-grabbing"
-        >
-          <GripVertical size={12} />
-        </button>
-      </div>
-    </div>
-  )
-}
+type StudioTab = 'jars' | 'libraries'
 
 export const StudioScreen: React.FC<StudioScreenProps> = ({
   onBack,
@@ -134,10 +60,11 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const [themeId] = useSetting('themeId')
   const draft = useStudioDraft()
 
-  const [tab, setTab] = useState<StudioTab>(initialTab)
+  const [tab, setTab] = useState<StudioTab>(initialTab === 'libraries' ? 'libraries' : 'jars')
+  const [showRetiredView, setShowRetiredView] = useState<boolean>(initialTab === 'retired')
+  const [isEditMode, setIsEditMode] = useState<boolean>(false)
+
   const [selectedJarId, setSelectedJarId] = useState<string | null>(null)
-  const [jarViewMode, setJarViewMode] = useState<JarDefaultView>('icons')
-  const [isolatedTrinketId, setIsolatedTrinketId] = useState<string | null>(null)
   const [selectedTrinketId, setSelectedTrinketId] = useState<string | null>(null)
   const [selectedQubitId, setSelectedQubitId] = useState<string | null>(null)
 
@@ -156,9 +83,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   )
 
   useEffect(() => {
-    if (selectedJarId && !draft.activeJars.some((j) => j.id === selectedJarId)) {
+    if (draft.activeJars.length === 0) {
       setSelectedJarId(null)
-      setIsolatedTrinketId(null)
+      return
+    }
+    if (!selectedJarId || !draft.activeJars.some((j) => j.id === selectedJarId)) {
+      setSelectedJarId(draft.activeJars[0].id)
     }
   }, [draft.activeJars, selectedJarId])
 
@@ -174,15 +104,8 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   )
 
   const jarTrinkets = useMemo(
-    () =>
-      selectedJar ? draft.activeTrinkets.filter((t) => t.jarId === selectedJar.id) : [],
+    () => (selectedJar ? draft.activeTrinkets.filter((t) => t.jarId === selectedJar.id) : []),
     [draft.activeTrinkets, selectedJar]
-  )
-
-  const isolatedTrinket = useMemo(
-    () =>
-      isolatedTrinketId ? jarTrinkets.find((t) => t.id === isolatedTrinketId) ?? null : null,
-    [jarTrinkets, isolatedTrinketId]
   )
 
   const qubitsByTrinket = useMemo(() => {
@@ -216,6 +139,11 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     [draft.activeTrinkets, selectedQubit]
   )
 
+  const retiredCount =
+    draft.retiredJars.length + draft.retiredTrinkets.length + draft.retiredQubits.length
+
+  const showEditControls = isEditMode || draft.diff.hasChanges
+
   const handleExitToProfile = () => {
     if (draft.diff.hasChanges) {
       setUnsavedExitOpen(true)
@@ -230,12 +158,8 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setSelectedTrinketId(null)
       return
     }
-    if (tab === 'jars' && isolatedTrinketId) {
-      setIsolatedTrinketId(null)
-      return
-    }
-    if (tab === 'jars' && selectedJarId) {
-      setSelectedJarId(null)
+    if (showRetiredView) {
+      setShowRetiredView(false)
       return
     }
     handleExitToProfile()
@@ -247,20 +171,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     { scrollLock: false }
   )
   useBackLayer(unsavedExitOpen, () => setUnsavedExitOpen(false), { scrollLock: true })
-
-  const handleJarDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-    const activeJarId = (active.data.current as { jarId?: string } | undefined)?.jarId
-    const overJarId = (over.data.current as { jarId?: string } | undefined)?.jarId
-    if (!activeJarId || !overJarId) return
-    const ids = draft.activeJars.map((j) => j.id)
-    const oldIdx = ids.indexOf(activeJarId)
-    const newIdx = ids.indexOf(overJarId)
-    if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
-      draft.reorderJars(arrayMove(ids, oldIdx, newIdx))
-    }
-  }
 
   const handleFormDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
@@ -306,8 +216,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     } else {
       const created = draft.createJar(input)
       setSelectedJarId(created.id)
-      setJarViewMode(created.defaultView)
-      setIsolatedTrinketId(null)
       setBanner(`Added jar "${created.title}" to draft`)
     }
   }
@@ -319,10 +227,20 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setSummaryModalOpen(false)
       setSelectedQubitId(null)
       setSelectedTrinketId(null)
+      setIsEditMode(false)
       setBanner('Studio changes saved.')
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to save studio changes.')
     }
+  }
+
+  const handleDiscardEdits = () => {
+    draft.discardDraft()
+    setSelectedQubitId(null)
+    setSelectedTrinketId(null)
+    setErrorBanner(null)
+    setIsEditMode(false)
+    setBanner('Draft edits discarded.')
   }
 
   const iconShapeClass = getAppIconShapeClass(themeId)
@@ -332,63 +250,130 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   )
 
   const sheetOpen = Boolean(selectedQubit || selectedTrinket)
+  const changeCount = draft.diff.summaryLines.length + draft.diff.meaningChangeWarnings.length
 
   return (
-    <div className={`space-y-4 ${sheetOpen ? 'pb-80' : 'pb-24'}`}>
+    <div className={`space-y-3 ${sheetOpen ? 'pb-80' : 'pb-6'}`}>
       {/* Top Studio Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {onBack && (
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                data-icon-id="back_arrow"
+                aria-label={getIconAriaLabel('back_arrow')}
+                onClick={handleExitToProfile}
+                className="p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] shrink-0"
+              >
+                <ArrowLeft size={16} />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                Studio
+              </h1>
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                {showRetiredView
+                  ? 'Retired items · Past answers kept'
+                  : isEditMode
+                    ? 'Edit mode · Tap items to adjust'
+                    : 'Form overview · Read-only'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
-              data-icon-id="back_arrow"
-              aria-label={getIconAriaLabel('back_arrow')}
-              onClick={handleExitToProfile}
-              className="p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] shrink-0"
+              data-icon-id="form_import_pack"
+              onClick={() => setImportModalOpen(true)}
+              aria-label="Import or Export Studio"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
             >
-              <ArrowLeft size={16} />
+              <Upload size={13} />
+              <span>Import/Export</span>
             </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold text-[var(--color-ink)] break-words">Studio</h1>
-            <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
-              Edit layout cleanly · Past answers preserved
-            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedQubitId(null)
+                setSelectedTrinketId(null)
+                setShowRetiredView((v) => !v)
+              }}
+              aria-pressed={showRetiredView}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                showRetiredView
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                  : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+              }`}
+            >
+              <Archive size={13} />
+              <span>Retired ({retiredCount})</span>
+            </button>
+
+            {!isEditMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRetiredView(false)
+                  setIsEditMode(true)
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                <Edit2 size={13} />
+                <span>Edit Mode</span>
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-icon-id="form_undo"
-            disabled={!draft.canUndo}
-            aria-label={getIconAriaLabel('form_undo')}
-            onClick={draft.undo}
-            className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] disabled:opacity-35"
-          >
-            <Undo2 size={14} />
-          </button>
-          <button
-            type="button"
-            data-icon-id="form_redo"
-            disabled={!draft.canRedo}
-            aria-label={getIconAriaLabel('form_redo')}
-            onClick={draft.redo}
-            className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] disabled:opacity-35"
-          >
-            <Redo2 size={14} />
-          </button>
-          <button
-            type="button"
-            data-icon-id="form_import_pack"
-            onClick={() => setImportModalOpen(true)}
-            aria-label="Import or Export Studio"
-            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
-          >
-            <Upload size={13} />
-            <span className="hidden sm:inline">Import/Export</span>
-          </button>
-        </div>
+        {/* Top Edit Controls Bar (Undo / Redo / Discard / Save) — leaves bottom completely empty */}
+        {showEditControls && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-accent)]/40 bg-[var(--color-surface)] px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-icon-id="form_undo"
+                disabled={!draft.canUndo}
+                aria-label={getIconAriaLabel('form_undo')}
+                onClick={draft.undo}
+                className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35"
+              >
+                <Undo2 size={14} />
+              </button>
+              <button
+                type="button"
+                data-icon-id="form_redo"
+                disabled={!draft.canRedo}
+                aria-label={getIconAriaLabel('form_redo')}
+                onClick={draft.redo}
+                className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35"
+              >
+                <Redo2 size={14} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleDiscardEdits}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                disabled={!draft.diff.hasChanges}
+                onClick={() => setSummaryModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+              >
+                Save{draft.diff.hasChanges ? ` (${changeCount})` : ''}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {banner && (
@@ -403,52 +388,139 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         </div>
       )}
 
-      {/* Top Level Tabs: Jars | Libraries | Retired */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-1">
-        {(
-          [
-            { id: 'jars', label: `Jars (${draft.activeJars.length})` },
-            { id: 'libraries', label: `Libraries (${draft.libraries.length})` },
-            {
-              id: 'retired',
-              label: `Retired (${
-                draft.retiredJars.length +
-                draft.retiredTrinkets.length +
-                draft.retiredQubits.length
-              })`,
-            },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              setSelectedQubitId(null)
-              setSelectedTrinketId(null)
-              setTab(t.id)
-            }}
-            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
-              tab === t.id
-                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                : 'text-[var(--color-ink-soft)]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* JARS VIEW */}
-      {tab === 'jars' && (
+      {/* RETIRED ITEMS VIEW */}
+      {showRetiredView ? (
         <div className="space-y-3">
-          {draft.loading ? (
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[var(--color-ink)]">Retired Items</h2>
+            <button
+              type="button"
+              onClick={() => setShowRetiredView(false)}
+              className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-accent)]"
+            >
+              <ArrowLeft size={13} />
+              <span>Back to Studio</span>
+            </button>
+          </div>
+
+          {retiredCount === 0 ? (
             <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-              Loading Studio...
+              Nothing retired yet. Retiring sets an end date while keeping historical answers.
             </div>
-          ) : !selectedJar ? (
-            /* Home-Style App-Icon Jar Grid with Drag Reordering */
+          ) : (
+            <div className="space-y-2">
+              {draft.retiredJars.map((j) => (
+                <div
+                  key={j.id}
+                  className="sticker-card p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                      Jar: {j.title}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-ink-soft)]">Retired {j.validTo}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      draft.restoreJar(j.id)
+                      setIsEditMode(true)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)] shrink-0"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Restore</span>
+                  </button>
+                </div>
+              ))}
+              {draft.retiredTrinkets.map((t) => (
+                <div
+                  key={t.id}
+                  className="sticker-card p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                      Trinket: {t.title}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-ink-soft)]">Retired {t.validTo}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      draft.restoreTrinket(t.id)
+                      setIsEditMode(true)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)] shrink-0"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Restore</span>
+                  </button>
+                </div>
+              ))}
+              {draft.retiredQubits.map((q) => (
+                <div
+                  key={q.id}
+                  className="sticker-card p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                      Qubit: {q.title} ({q.kind})
+                    </p>
+                    <p className="text-[11px] text-[var(--color-ink-soft)]">Retired {q.validTo}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      draft.restoreQubit(q.id)
+                      setIsEditMode(true)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)] shrink-0"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Restore</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Two Top-Level Studio Toggles Only: Jars | Libraries */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-1">
+            {(
+              [
+                { id: 'jars', label: `Jars (${draft.activeJars.length})` },
+                { id: 'libraries', label: `Libraries (${draft.libraries.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setSelectedQubitId(null)
+                  setSelectedTrinketId(null)
+                  setTab(t.id)
+                }}
+                className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+                  tab === t.id
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                    : 'text-[var(--color-ink-soft)]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* JARS VIEW (Strict Form View with Horizontal Jar Tabs) */}
+          {tab === 'jars' && (
             <div className="space-y-3">
-              {draft.activeJars.length === 0 ? (
+              {draft.loading ? (
+                <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+                  Loading Studio...
+                </div>
+              ) : draft.activeJars.length === 0 ? (
                 <div className="sticker-card p-6 text-center space-y-3">
                   <p className="text-sm font-bold text-[var(--color-ink)]">No jars yet</p>
                   <p className="text-xs text-[var(--color-ink-soft)]">
@@ -458,6 +530,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        setIsEditMode(true)
                         setEditingJar(null)
                         setJarModalOpen(true)
                       }}
@@ -477,385 +550,192 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3">
-                  <p className="text-[11px] text-[var(--color-ink-soft)]">
-                    Tap a jar to edit its trinkets, or lift via the corner handle to reorder jars.
-                  </p>
-
-                  <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={handleJarDragEnd}
+                <>
+                  {/* Horizontal Jar Tabs */}
+                  <div
+                    role="tablist"
+                    aria-label="Jars"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-1"
                   >
-                    <SortableContext
-                      items={draft.activeJars.map((j) => `jar:${j.id}`)}
-                      strategy={rectSortingStrategy}
-                    >
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
-                        {draft.activeJars.map((jar) => (
-                          <SortableJarAppTile
-                            key={jar.id}
-                            jar={jar}
-                            shapeClass={iconShapeClass}
-                            trinketCount={
-                              draft.activeTrinkets.filter((t) => t.jarId === jar.id).length
-                            }
-                            onOpen={() => {
-                              setSelectedQubitId(null)
-                              setSelectedTrinketId(null)
-                              setIsolatedTrinketId(null)
-                              setSelectedJarId(jar.id)
-                              setJarViewMode(jar.defaultView)
-                            }}
-                          />
-                        ))}
-
-                        {/* + Add New Jar Tile */}
+                    {draft.activeJars.map((jar) => {
+                      const active = selectedJar?.id === jar.id
+                      const Icon = resolveStudioIconComponent(jar.icon)
+                      const swatch = getColorSwatch(jar.color)
+                      return (
                         <button
+                          key={jar.id}
                           type="button"
+                          role="tab"
+                          aria-selected={active}
                           onClick={() => {
-                            setEditingJar(null)
-                            setJarModalOpen(true)
+                            setSelectedQubitId(null)
+                            setSelectedTrinketId(null)
+                            setSelectedJarId(jar.id)
                           }}
-                          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs font-bold transition-colors ${
+                            active
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
+                              : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                          }`}
                         >
                           <span
-                            className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-dashed border-[var(--color-accent)] bg-[var(--color-bg)] text-[var(--color-accent)]`}
+                            className={`w-5 h-5 ${iconShapeClass} flex items-center justify-center border border-[var(--color-line)] shrink-0`}
+                            style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
                           >
-                            <Plus size={22} />
+                            <Icon size={11} className="text-[var(--color-ink)]" />
                           </span>
-                          <span className="text-xs font-bold text-[var(--color-accent)]">
-                            Add jar
-                          </span>
+                          <span className="whitespace-nowrap">{jar.title}</span>
                         </button>
-                      </div>
-                    </SortableContext>
-                  </DndContext>
-                </div>
-              )}
-            </div>
-          ) : (
-            /* Selected Jar Editor View */
-            <div className="space-y-3">
-              {/* Jar Header Bar */}
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    data-icon-id="back_arrow"
-                    onClick={() => {
-                      setSelectedQubitId(null)
-                      setSelectedTrinketId(null)
-                      setIsolatedTrinketId(null)
-                      setSelectedJarId(null)
-                    }}
-                    className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shrink-0"
-                    aria-label="Back to jars grid"
-                  >
-                    <ArrowLeft size={13} />
-                  </button>
-                  <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
-                    {selectedJar.title}
-                  </h2>
-                  <button
-                    type="button"
-                    data-icon-id="form_question_options"
-                    aria-label={`Edit ${selectedJar.title} jar`}
-                    onClick={() => {
-                      setEditingJar(selectedJar)
-                      setJarModalOpen(true)
-                    }}
-                    className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
-                  >
-                    <Edit2 size={12} />
-                  </button>
-                </div>
+                      )
+                    })}
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex items-center rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
-                    <button
-                      type="button"
-                      aria-label="Studio icons view"
-                      onClick={() => {
-                        setSelectedQubitId(null)
-                        setSelectedTrinketId(null)
-                        setIsolatedTrinketId(null)
-                        setJarViewMode('icons')
-                      }}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                        jarViewMode === 'icons'
-                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                          : 'text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      <LayoutGrid size={12} />
-                      <span>Icons</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Studio form view"
-                      onClick={() => {
-                        setIsolatedTrinketId(null)
-                        setJarViewMode('form')
-                      }}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                        jarViewMode === 'form'
-                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                          : 'text-[var(--color-ink-soft)]'
-                      }`}
-                    >
-                      <List size={12} />
-                      <span>Form</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const created = draft.createTrinket(selectedJar.id)
-                      setSelectedQubitId(null)
-                      setSelectedTrinketId(created.id)
-                      if (jarViewMode === 'icons') {
-                        setIsolatedTrinketId(created.id)
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-                  >
-                    <Plus size={13} />
-                    <span>Trinket</span>
-                  </button>
-                </div>
-              </div>
-
-              {jarTrinkets.length === 0 ? (
-                <div className="sticker-card p-6 text-center space-y-2">
-                  <p className="text-xs text-[var(--color-ink-soft)]">
-                    No trinkets in {selectedJar.title} yet.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const created = draft.createTrinket(selectedJar.id)
-                      setIsolatedTrinketId(created.id)
-                      setSelectedTrinketId(created.id)
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
-                  >
-                    <Plus size={13} />
-                    <span>Add first trinket</span>
-                  </button>
-                </div>
-              ) : jarViewMode === 'icons' ? (
-                isolatedTrinket ? (
-                  /* Isolated Single Trinket Bento Editor (not dumped into full form list!) */
-                  <div className="space-y-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedQubitId(null)
-                        setSelectedTrinketId(null)
-                        setIsolatedTrinketId(null)
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-accent)]"
-                    >
-                      <ArrowLeft size={13} />
-                      <span>All trinkets in {selectedJar.title}</span>
-                    </button>
-
-                    <DndContext
-                      sensors={sensors}
-                      collisionDetection={closestCenter}
-                      onDragEnd={handleFormDragEnd}
-                    >
-                      <SortableContext
-                        items={[`trinket:${isolatedTrinket.id}`]}
-                        strategy={verticalListSortingStrategy}
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingJar(null)
+                          setJarModalOpen(true)
+                        }}
+                        className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-2xl border border-dashed border-[var(--color-accent)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-accent)]"
                       >
-                        <EditorTrinketBox
-                          trinket={isolatedTrinket}
-                          qubits={qubitsByTrinket.get(isolatedTrinket.id) ?? []}
-                          selectedTrinketId={selectedTrinketId}
-                          selectedQubitId={selectedQubitId}
-                          meaningConflictIds={meaningConflictIds}
-                          onSelectTrinket={(tId) => {
-                            setSelectedQubitId(null)
-                            setSelectedTrinketId((cur) => (cur === tId ? null : tId))
-                          }}
-                          onSelectQubit={(qId) => {
-                            setSelectedTrinketId(null)
-                            setSelectedQubitId((cur) => (cur === qId ? null : qId))
-                          }}
-                          onAddQubit={(tId) => {
-                            const createdQ = draft.createQubit(tId, 'yesno')
-                            setSelectedTrinketId(null)
-                            setSelectedQubitId(createdQ.id)
-                          }}
-                        />
-                      </SortableContext>
-                    </DndContext>
+                        <Plus size={13} />
+                        <span>Add jar</span>
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  /* Trinket App Icons Grid */
-                  <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5">
-                      {jarTrinkets.map((t: Trinket) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            setIsolatedTrinketId(t.id)
-                            setSelectedQubitId(null)
-                            setSelectedTrinketId(t.id)
-                          }}
-                          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
-                        >
-                          <TrinketShapeTile
-                            shape={t.shape}
-                            color={t.color ?? 'amber'}
-                            icon={t.icon}
-                            size="lg"
-                          />
-                          <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
-                            {t.title}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )
-              ) : (
-                /* Form View: All Trinkets of Jar in Bento Editor */
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleFormDragEnd}
-                >
-                  <SortableContext
-                    items={jarTrinkets.map((t) => `trinket:${t.id}`)}
-                    strategy={verticalListSortingStrategy}
-                  >
+
+                  {/* Selected Jar Summary & Strictly Form View */}
+                  {selectedJar && (
                     <div className="space-y-3">
-                      {jarTrinkets.map((t) => (
-                        <EditorTrinketBox
-                          key={t.id}
-                          trinket={t}
-                          qubits={qubitsByTrinket.get(t.id) ?? []}
-                          selectedTrinketId={selectedTrinketId}
-                          selectedQubitId={selectedQubitId}
-                          meaningConflictIds={meaningConflictIds}
-                          onSelectTrinket={(tId) => {
-                            setSelectedQubitId(null)
-                            setSelectedTrinketId((cur) => (cur === tId ? null : tId))
-                          }}
-                          onSelectQubit={(qId) => {
-                            setSelectedTrinketId(null)
-                            setSelectedQubitId((cur) => (cur === qId ? null : qId))
-                          }}
-                          onAddQubit={(tId) => {
-                            const createdQ = draft.createQubit(tId, 'yesno')
-                            setSelectedTrinketId(null)
-                            setSelectedQubitId(createdQ.id)
-                          }}
-                        />
-                      ))}
+                      <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                              {selectedJar.title}
+                            </h2>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
+                              Opens in {selectedJar.defaultView === 'form' ? 'Form' : 'Icons'}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
+                              {jarTrinkets.length} trinket{jarTrinkets.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          {selectedJar.description && (
+                            <p className="text-[11px] text-[var(--color-ink-soft)] mt-0.5 break-words whitespace-normal">
+                              {selectedJar.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {isEditMode && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              data-icon-id="form_question_options"
+                              aria-label={`Edit ${selectedJar.title} jar`}
+                              onClick={() => {
+                                setEditingJar(selectedJar)
+                                setJarModalOpen(true)
+                              }}
+                              className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const created = draft.createTrinket(selectedJar.id)
+                                setSelectedQubitId(null)
+                                setSelectedTrinketId(created.id)
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                            >
+                              <Plus size={13} />
+                              <span>Trinket</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {jarTrinkets.length === 0 ? (
+                        <div className="sticker-card p-6 text-center space-y-2">
+                          <p className="text-xs text-[var(--color-ink-soft)]">
+                            No trinkets in {selectedJar.title} yet.
+                          </p>
+                          {isEditMode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const created = draft.createTrinket(selectedJar.id)
+                                setSelectedQubitId(null)
+                                setSelectedTrinketId(created.id)
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
+                            >
+                              <Plus size={13} />
+                              <span>Add first trinket</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <DndContext
+                          sensors={sensors}
+                          collisionDetection={closestCenter}
+                          onDragEnd={handleFormDragEnd}
+                        >
+                          <SortableContext
+                            items={jarTrinkets.map((t) => `trinket:${t.id}`)}
+                            strategy={verticalListSortingStrategy}
+                          >
+                            <div className="space-y-3">
+                              {jarTrinkets.map((t) => (
+                                <EditorTrinketBox
+                                  key={t.id}
+                                  trinket={t}
+                                  qubits={qubitsByTrinket.get(t.id) ?? []}
+                                  selectedTrinketId={isEditMode ? selectedTrinketId : null}
+                                  selectedQubitId={isEditMode ? selectedQubitId : null}
+                                  meaningConflictIds={meaningConflictIds}
+                                  readOnly={!isEditMode}
+                                  onSelectTrinket={(tId) => {
+                                    if (!isEditMode) return
+                                    setSelectedQubitId(null)
+                                    setSelectedTrinketId((cur) => (cur === tId ? null : tId))
+                                  }}
+                                  onSelectQubit={(qId) => {
+                                    if (!isEditMode) return
+                                    setSelectedTrinketId(null)
+                                    setSelectedQubitId((cur) => (cur === qId ? null : qId))
+                                  }}
+                                  onAddQubit={(tId) => {
+                                    if (!isEditMode) return
+                                    const createdQ = draft.createQubit(tId, 'yesno')
+                                    setSelectedTrinketId(null)
+                                    setSelectedQubitId(createdQ.id)
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </SortableContext>
+                        </DndContext>
+                      )}
                     </div>
-                  </SortableContext>
-                </DndContext>
+                  )}
+                </>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* LIBRARIES TAB */}
-      {tab === 'libraries' && <LibraryManagerView onChanged={draft.refreshLibraries} />}
-
-      {/* RETIRED TAB */}
-      {tab === 'retired' && (
-        <div className="space-y-3">
-          {draft.retiredJars.length === 0 &&
-          draft.retiredTrinkets.length === 0 &&
-          draft.retiredQubits.length === 0 ? (
-            <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-              Nothing retired yet. Retiring sets an end date while keeping historical answers.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {draft.retiredJars.map((j) => (
-                <div
-                  key={j.id}
-                  className="sticker-card p-3 flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-[var(--color-ink)]">Jar: {j.title}</p>
-                    <p className="text-[11px] text-[var(--color-ink-soft)]">
-                      Retired {j.validTo}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => draft.restoreJar(j.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
-                  >
-                    <RotateCcw size={12} />
-                    <span>Restore</span>
-                  </button>
-                </div>
-              ))}
-              {draft.retiredTrinkets.map((t) => (
-                <div
-                  key={t.id}
-                  className="sticker-card p-3 flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-[var(--color-ink)]">
-                      Trinket: {t.title}
-                    </p>
-                    <p className="text-[11px] text-[var(--color-ink-soft)]">
-                      Retired {t.validTo}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => draft.restoreTrinket(t.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
-                  >
-                    <RotateCcw size={12} />
-                    <span>Restore</span>
-                  </button>
-                </div>
-              ))}
-              {draft.retiredQubits.map((q) => (
-                <div
-                  key={q.id}
-                  className="sticker-card p-3 flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-[var(--color-ink)]">
-                      Qubit: {q.title} ({q.kind})
-                    </p>
-                    <p className="text-[11px] text-[var(--color-ink-soft)]">
-                      Retired {q.validTo}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => draft.restoreQubit(q.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
-                  >
-                    <RotateCcw size={12} />
-                    <span>Restore</span>
-                  </button>
-                </div>
-              ))}
-            </div>
+          {/* LIBRARIES TAB */}
+          {tab === 'libraries' && (
+            <LibraryManagerView readOnly={!isEditMode} onChanged={draft.refreshLibraries} />
           )}
-        </div>
+        </>
       )}
 
-      {/* Non-Blocking Bottom-Anchored Sheets */}
+      {/* Non-Blocking Bottom-Anchored Sheets (flush to bottom: 0 when open in Edit Mode) */}
       <TrinketSheet
-        isOpen={Boolean(selectedTrinket)}
+        isOpen={isEditMode && Boolean(selectedTrinket)}
         trinket={selectedTrinket}
         jars={draft.activeJars}
         allTrinkets={draft.activeTrinkets}
@@ -869,13 +749,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onRetire={(tId) => {
           draft.retireTrinket(tId)
           setSelectedTrinketId(null)
-          if (isolatedTrinketId === tId) setIsolatedTrinketId(null)
         }}
         onClose={() => setSelectedTrinketId(null)}
       />
 
       <QubitSheet
-        isOpen={Boolean(selectedQubit && selectedQubitTrinket)}
+        isOpen={isEditMode && Boolean(selectedQubit && selectedQubitTrinket)}
         qubit={selectedQubit}
         originalQubit={selectedQubit ? origQubitsById.get(selectedQubit.id) ?? null : null}
         meaningConflictReason={
@@ -904,39 +783,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         }}
         onClose={() => setSelectedQubitId(null)}
       />
-
-      {/* Full-Width 50/50 Bottom Bar (replaces bottom Navbar inside Studio) */}
-      <footer className="fixed bottom-0 inset-x-0 z-30 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)] pb-[env(safe-area-inset-bottom)]">
-        <div className="max-w-[440px] mx-auto grid grid-cols-2">
-          <button
-            type="button"
-            disabled={!draft.diff.hasChanges}
-            onClick={() => {
-              draft.discardDraft()
-              setSelectedQubitId(null)
-              setSelectedTrinketId(null)
-              setErrorBanner(null)
-              setBanner('Draft edits discarded.')
-            }}
-            className="h-14 text-xs font-bold text-[var(--color-ink-soft)] border-r border-[var(--color-line)] disabled:opacity-45 hover:bg-[var(--color-bg)] transition-colors"
-          >
-            Discard
-          </button>
-
-          <button
-            type="button"
-            disabled={!draft.diff.hasChanges}
-            onClick={() => setSummaryModalOpen(true)}
-            className={`h-14 text-xs font-bold transition-colors disabled:opacity-45 ${
-              draft.diff.hasChanges
-                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                : 'text-[var(--color-ink-soft)]'
-            }`}
-          >
-            Save{draft.diff.hasChanges ? ` (${draft.diff.summaryLines.length + draft.diff.meaningChangeWarnings.length})` : ''}
-          </button>
-        </div>
-      </footer>
 
       {/* Jar Settings Modal */}
       {jarModalOpen && (
@@ -992,6 +838,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 onClick={() => {
                   draft.discardDraft()
                   setUnsavedExitOpen(false)
+                  setIsEditMode(false)
                   onBack?.()
                 }}
                 className="w-full py-2 rounded-xl border border-[var(--color-danger)]/50 text-[var(--color-danger)] text-xs font-bold"

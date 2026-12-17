@@ -415,7 +415,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('StudioScreen opens Home-style Jar icons, edits via bottom drawer, shows orange alert for unit change, and commits cleanly', async () => {
+  it('StudioScreen opens in Read-only Form View with Jar tabs, switches to Edit Mode for bottom sheet edits, shows orange alert for unit change, and commits cleanly', async () => {
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({ title: 'Run', color: 'sky', icon: 'Activity', defaultView: 'form' })
     const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Jog' })
@@ -435,14 +435,20 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(<StudioScreen />)
       })
 
-      // Opens Jar grid overview -> click Run jar tile
-      const runJarBtn = await waitFor(() =>
-        Array.from(container.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('Run')
-        )
-      )
+      // Opens directly in Read-only Form View with Jar tabs (first Jar selected) and only 2 top toggles (Jars / Libraries) + Retired button
+      await waitFor(() => container.textContent?.includes('Distance'))
+      expect(container.textContent).toContain('Form overview · Read-only')
+      expect(container.textContent).toContain('Jars (1)')
+      expect(container.textContent).toContain('Libraries (1)')
+      expect(container.textContent).toContain('Retired (0)')
+      expect(container.querySelector('footer')).toBeNull()
+
+      // Enable Edit Mode from top bar
+      const editModeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Edit Mode')
+      )!
       await act(async () => {
-        runJarBtn.click()
+        editModeBtn.click()
       })
 
       // Tap Bento Qubit tile to open bottom sheet
@@ -469,7 +475,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
 
       await waitFor(() => container.textContent?.includes('Retires old & creates new on Save'))
 
-      // Click bottom 50/50 Save button -> verifies separate orange alert banner in Summary
+      // Click top Save button -> verifies separate orange alert banner in Summary
       const saveBarBtn = await waitFor(() =>
         Array.from(container.querySelectorAll('button')).find((b) =>
           /^Save\s*\(/.test(b.textContent?.trim() ?? '')
@@ -562,6 +568,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
   }, 15_000)
 
   it('EntriesModal shows entry timestamp and hides unanswered or showWhen-hidden qubits', async () => {
+    const todayDate = logicalDateFromBoundary(new Date(), '03:00')
     const studioRepo = new StudioRepository()
     const entryRepo = new EntryRepository()
     const answerRepo = new AnswerRepository()
@@ -595,7 +602,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     })
 
     const entry = await entryRepo.createEntry({
-      date: '2026-12-16',
+      date: todayDate,
       trinketId: trinket.id,
       label: { text: 'Morning pulse' },
     })
@@ -615,17 +622,17 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(
           <EntriesModal
             isOpen
-            date="2026-12-16"
+            date={todayDate}
             trinketId={trinket.id}
             dayBoundaryMinutes={180}
-            showWhenCtx={{ date: '2026-12-16' }}
+            showWhenCtx={{ date: todayDate }}
             onClose={() => {}}
             onOpenEntry={() => {}}
           />
         )
       })
 
-      await waitFor(() => container.textContent?.includes('Morning pulse'))
+      await waitFor(() => container.textContent?.includes('Feeling steady'))
       expect(container.textContent).toContain('Logged ')
       expect(container.textContent).toContain('Feeling steady')
       expect(container.textContent).not.toContain('Should stay hidden')
@@ -660,6 +667,34 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       expect(container.textContent).toContain('Mon, Wed')
       // Master checkbox only — condition pills do not render extra checkboxes beside them
       expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('HomeScreen omits duplicate cycle tracking block below CharacterStage even when cycle module is enabled', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <HomeScreen
+            appSettings={{
+              ...DEFAULT_APP_SETTINGS,
+              modules: { ...DEFAULT_APP_SETTINGS.modules, cycle: true },
+            }}
+            onOpenStudio={() => {}}
+            onOpenCyclePopup={() => {}}
+          />
+        )
+      })
+
+      await waitFor(() => container.querySelector('div[aria-label^="Chapter strip:"]'))
+      expect(container.textContent).not.toContain('Cycle tracking')
+      expect(container.textContent).not.toContain('Open Cycle')
     } finally {
       act(() => root.unmount())
       container.remove()

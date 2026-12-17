@@ -17,12 +17,14 @@ interface ProfileScreenProps {
   onOpenSettings?: () => void
   onSettingsChanged?: () => void
   initialOpenStudio?: boolean
+  onOpenStudio?: (options?: { openImport?: boolean; sample?: 'starter' | 'analytic' }) => void
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenSettings,
   onSettingsChanged,
   initialOpenStudio = false,
+  onOpenStudio,
 }) => {
   const [userName, setUserName] = useState('')
   const [selectedThemeId, setSelectedThemeId] = useState(DEFAULT_THEME_ID)
@@ -195,8 +197,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <button
             type="button"
             onClick={() => {
-              setStudioInitialImport(false)
-              setIsStudioOpen(true)
+              if (onOpenStudio) {
+                onOpenStudio({})
+              } else {
+                setStudioInitialImport(false)
+                setIsStudioOpen(true)
+              }
             }}
             className="py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
           >
@@ -205,8 +211,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <button
             type="button"
             onClick={() => {
-              setStudioInitialImport(true)
-              setIsStudioOpen(true)
+              if (onOpenStudio) {
+                onOpenStudio({ openImport: true })
+              } else {
+                setStudioInitialImport(true)
+                setIsStudioOpen(true)
+              }
             }}
             className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[var(--radius-pill)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
           >

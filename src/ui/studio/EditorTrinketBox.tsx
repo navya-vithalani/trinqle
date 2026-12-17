@@ -13,6 +13,7 @@ interface EditorTrinketBoxProps {
   selectedTrinketId: string | null
   selectedQubitId: string | null
   meaningConflictIds: Set<string>
+  readOnly?: boolean
   onSelectTrinket: (trinketId: string) => void
   onSelectQubit: (qubitId: string) => void
   onAddQubit: (trinketId: string) => void
@@ -24,6 +25,7 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
   selectedTrinketId,
   selectedQubitId,
   meaningConflictIds,
+  readOnly = false,
   onSelectTrinket,
   onSelectQubit,
   onAddQubit,
@@ -31,6 +33,7 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `trinket:${trinket.id}`,
     data: { type: 'trinket', trinketId: trinket.id, jarId: trinket.jarId },
+    disabled: readOnly,
   })
 
   const style: React.CSSProperties = {
@@ -55,21 +58,36 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
       {/* Trinket Title + Drag Handle + Controls */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <button
-            type="button"
-            data-icon-id="form_drag_reorder"
-            aria-label={`Drag ${trinket.title}`}
-            {...attributes}
-            {...listeners}
-            className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] touch-none cursor-grab active:cursor-grabbing shrink-0"
-          >
-            <GripVertical size={15} />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              data-icon-id="form_drag_reorder"
+              aria-label={`Drag ${trinket.title}`}
+              {...attributes}
+              {...listeners}
+              className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] touch-none cursor-grab active:cursor-grabbing shrink-0"
+            >
+              <GripVertical size={15} />
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => onSelectTrinket(trinket.id)}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left"
+          <div
+            role={readOnly ? undefined : 'button'}
+            tabIndex={readOnly ? undefined : 0}
+            onClick={readOnly ? undefined : () => onSelectTrinket(trinket.id)}
+            onKeyDown={
+              readOnly
+                ? undefined
+                : (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      onSelectTrinket(trinket.id)
+                    }
+                  }
+            }
+            className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
+              readOnly ? '' : 'cursor-pointer'
+            }`}
           >
             <TrinketShapeTile
               shape={trinket.shape}
@@ -89,6 +107,9 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
                   </span>
                 )}
                 {trinket.gated && <span>· Gated</span>}
+                {trinket.label.mode !== 'none' && (
+                  <span>· Label ({trinket.label.mode})</span>
+                )}
                 {trinket.pinToCapture && (
                   <span className="inline-flex items-center gap-0.5 text-[var(--color-accent)]">
                     <Pin size={9} />
@@ -96,45 +117,53 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
                   </span>
                 )}
                 {trinket.rating.mode === 'scale' && (
-                  <span>· {trinket.rating.display}</span>
+                  <span>· Rating ({trinket.rating.display})</span>
                 )}
+                {trinket.showWhen && <span>· Conditional</span>}
+                {trinket.children.length > 0 && <span>· Sub-entries ({trinket.children.length})</span>}
               </div>
             </div>
-          </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            data-icon-id="form_question_options"
-            aria-label={getIconAriaLabel('form_question_options')}
-            onClick={() => onSelectTrinket(trinket.id)}
-            className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-          >
-            <Edit2 size={12} />
-          </button>
-          <button
-            type="button"
-            data-icon-id="form_add_section"
-            aria-label={`Add qubit to ${trinket.title}`}
-            onClick={() => onAddQubit(trinket.id)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
-          >
-            <Plus size={12} />
-            <span>Qubit</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              data-icon-id="form_question_options"
+              aria-label={getIconAriaLabel('form_question_options')}
+              onClick={() => onSelectTrinket(trinket.id)}
+              className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+            >
+              <Edit2 size={12} />
+            </button>
+            <button
+              type="button"
+              data-icon-id="form_add_section"
+              aria-label={`Add qubit to ${trinket.title}`}
+              onClick={() => onAddQubit(trinket.id)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
+            >
+              <Plus size={12} />
+              <span>Qubit</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Bento 6-column Qubit Grid */}
       {qubits.length === 0 ? (
-        <button
-          type="button"
-          onClick={() => onAddQubit(trinket.id)}
-          className="w-full py-3 rounded-xl border-2 border-dashed border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-        >
-          + Add first qubit to {trinket.title}
-        </button>
+        readOnly ? (
+          <p className="text-[11px] text-[var(--color-ink-soft)] py-1">No qubits yet.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onAddQubit(trinket.id)}
+            className="w-full py-3 rounded-xl border-2 border-dashed border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+          >
+            + Add first qubit to {trinket.title}
+          </button>
+        )
       ) : (
         <SortableContext
           items={qubits.map((q) => `qubit:${q.id}`)}
@@ -146,8 +175,9 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
                 key={q.id}
                 qubit={q}
                 trinketId={trinket.id}
-                selected={selectedQubitId === q.id}
+                selected={!readOnly && selectedQubitId === q.id}
                 hasMeaningConflict={meaningConflictIds.has(q.id)}
+                readOnly={readOnly}
                 onSelect={onSelectQubit}
               />
             ))}

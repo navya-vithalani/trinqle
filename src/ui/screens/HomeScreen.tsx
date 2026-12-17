@@ -1,5 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Droplets, Inbox, Moon, Plus, Sparkles, Upload } from 'lucide-react'
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { Inbox, Moon, Plus, Sparkles, Upload } from 'lucide-react'
 import {
   ChapterRepository,
   CycleRepository,
@@ -25,15 +43,78 @@ interface HomeScreenProps {
   appSettings: AppSettings
   onOpenStudio: (options?: { openImport?: boolean; sample?: 'starter' | 'analytic' }) => void
   onOpenCyclePopup?: () => void
-  onOpenCyclePage?: () => void
+}
+
+interface SortableHomeJarTileProps {
+  jar: Jar
+  shapeClass: string
+  activeNow: boolean
+  count: number
+  onPress: () => void
+}
+
+const SortableHomeJarTile: React.FC<SortableHomeJarTileProps> = ({
+  jar,
+  shapeClass,
+  activeNow,
+  count,
+  onPress,
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: jar.id,
+  })
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 20 : undefined,
+  }
+
+  const Icon = resolveStudioIconComponent(jar.icon)
+  const swatch = getColorSwatch(jar.color)
+
+  return (
+    <button
+      ref={setNodeRef}
+      style={style}
+      type="button"
+      onClick={onPress}
+      {...attributes}
+      {...listeners}
+      className={`group flex flex-col items-center gap-1.5 text-center select-none touch-manipulation transition-all active:scale-95 ${
+        isDragging ? 'scale-105 opacity-65 cursor-grabbing' : 'cursor-pointer'
+      } ${activeNow ? '' : 'opacity-45 grayscale-[40%]'}`}
+    >
+      <div className="relative">
+        <span
+          className={`w-14 h-14 ${shapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm transition-transform group-hover:scale-105`}
+          style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
+        >
+          <Icon size={24} className="text-[var(--color-ink)]" />
+        </span>
+        {count > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
+            {count}
+          </span>
+        )}
+      </div>
+      <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
+        {jar.title}
+      </span>
+    </button>
+  )
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   appSettings,
   onOpenStudio,
   onOpenCyclePopup,
-  onOpenCyclePage,
 }) => {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
   const [openJarId, setOpenJarId] = useState<string | null>(null)
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
@@ -176,38 +257,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       </section>
 
-      {/* Cycle quick bar when module enabled */}
-      {appSettings.modules.cycle && (
-        <section className="sticker-card px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Droplets size={16} className="text-[var(--color-accent)] shrink-0" />
-            <span className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
-              {cycleActiveToday ? 'Period active today' : 'Cycle tracking'}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {onOpenCyclePopup && (
-              <button
-                type="button"
-                onClick={onOpenCyclePopup}
-                className="px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-semibold text-[var(--color-ink)]"
-              >
-                Quick log
-              </button>
-            )}
-            {onOpenCyclePage && (
-              <button
-                type="button"
-                onClick={onOpenCyclePage}
-                className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[11px] font-bold"
-              >
-                Open Cycle
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
       {/* Jar App-Icon Grid or Empty-Studio Starter */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -260,47 +309,45 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
-            {jars.map((jar) => {
-              const Icon = resolveStudioIconComponent(jar.icon)
-              const swatch = getColorSwatch(jar.color)
-              const activeNow = isJarActiveNow(jar, showWhenCtx)
-              const count = entryCountByJar.get(jar.id) ?? 0
-              return (
-                <button
-                  key={jar.id}
-                  type="button"
-                  onClick={() => {
-                    if (activeNow) {
-                      setOpenJarId(jar.id)
-                    } else {
-                      setInactiveJarPrompt(jar)
-                    }
-                  }}
-                  className={`group flex flex-col items-center gap-1.5 text-center transition-all active:scale-95 ${
-                    activeNow ? '' : 'opacity-45 grayscale-[40%]'
-                  }`}
-                >
-                  <div className="relative">
-                    <span
-                      className={`w-14 h-14 ${jarShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm transition-transform group-hover:scale-105`}
-                      style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
-                    >
-                      <Icon size={24} className="text-[var(--color-ink)]" />
-                    </span>
-                    {count > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
-                        {count}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
-                    {jar.title}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event: DragEndEvent) => {
+              const { active, over } = event
+              if (!over || active.id === over.id) return
+              const oldIndex = jars.findIndex((j) => j.id === String(active.id))
+              const newIndex = jars.findIndex((j) => j.id === String(over.id))
+              if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
+              const reordered = arrayMove(jars, oldIndex, newIndex)
+              setJars(reordered)
+              void new StudioRepository().reorderJars(reordered.map((j) => j.id))
+            }}
+          >
+            <SortableContext items={jars.map((j) => j.id)} strategy={rectSortingStrategy}>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
+                {jars.map((jar) => {
+                  const activeNow = isJarActiveNow(jar, showWhenCtx)
+                  const count = entryCountByJar.get(jar.id) ?? 0
+                  return (
+                    <SortableHomeJarTile
+                      key={jar.id}
+                      jar={jar}
+                      shapeClass={jarShapeClass}
+                      activeNow={activeNow}
+                      count={count}
+                      onPress={() => {
+                        if (activeNow) {
+                          setOpenJarId(jar.id)
+                        } else {
+                          setInactiveJarPrompt(jar)
+                        }
+                      }}
+                    />
+                  )
+                })}
+              </div>
+            </SortableContext>
+          </DndContext>
         )}
       </section>
 

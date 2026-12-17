@@ -369,6 +369,15 @@ export const ICON_REGISTRY = {
     where: 'Trinket settings tray in Studio',
     details: 'Each trinket keeps its chosen shape independently of the active theme jar shape.',
   },
+  studio_color_picker: {
+    id: 'studio_color_picker',
+    area: 'journaling',
+    iconName: 'ChevronDown',
+    label: 'Choose colour swatch',
+    meaning: 'Opens the visual swatch selector to pick an independent colour for a Jar, Trinket, or Library.',
+    where: 'Jar modal, Trinket tray header, and Library settings in Studio',
+    details: 'Displays compact visual swatches below the trigger without overriding other Studio items.',
+  },
   form_question_options: {
     id: 'form_question_options',
     area: 'journaling',

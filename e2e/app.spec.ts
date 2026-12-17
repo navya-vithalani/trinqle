@@ -82,26 +82,31 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Import Analytic Studio/i)).toBeVisible()
     await page.getByRole('button', { name: /^Save changes$/i }).click()
 
-    // Create an extra custom Jar -> Trinket -> Qubit via Bento Studio + Bottom Sheet
+    // Verify bottom Navbar is completely hidden inside Studio
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+
+    // Switch from Read-only Form View into Edit Mode -> add custom Jar -> Trinket -> Qubit
+    await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^Add jar$/i }).click()
     await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
     await page.getByRole('button', { name: /^Create jar$/i }).click()
 
-    await page.getByRole('button', { name: /Studio form view/i }).click()
     await page.getByRole('button', { name: /Add first trinket/i }).click()
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
     await expect(page.getByRole('region', { name: /Qubit/i })).toBeVisible()
     await expect(page.getByText(/Conditional display/i)).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Studio Qubit Sheet')
 
-    // Review & Save Studio batch draft via 50/50 Save button
-    await page.getByRole('button', { name: /^Save\b/i }).click()
+    // Review & Save Studio batch draft via top Edit toolbar Save button
+    await page.getByRole('button', { name: /^Save\s*\(/i }).click()
     await expect(page.getByText(/Save studio changes/i)).toBeVisible()
     await page.getByRole('button', { name: /^Save changes$/i }).click()
 
-    // Verify Libraries tab keeps Words protected and exposes Add New Library
+    // Verify Libraries tab keeps Words protected (Add New Library visible only in Edit Mode)
     await page.getByRole('button', { name: /^Libraries/i }).click()
     await expect(page.getByRole('tab', { name: /Words/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Add New Library/i })).toHaveCount(0)
+    await page.getByRole('button', { name: /Edit Mode/i }).click()
     await expect(page.getByRole('button', { name: /Add New Library/i })).toBeVisible()
 
     // Return to Home Jar App-Icon Grid

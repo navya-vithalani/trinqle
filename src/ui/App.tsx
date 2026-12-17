@@ -471,7 +471,7 @@ export const App: React.FC = () => {
                 </div>
               }
             >
-              <main className="flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] overflow-y-auto">
+              <main className="flex-1 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-y-auto">
                 <StudioScreen
                   initialOpenImport={studioOverlay.openImport}
                   initialSample={studioOverlay.sample}
@@ -557,11 +557,6 @@ export const App: React.FC = () => {
                           setIsCyclePopupOpen(true)
                         }
                       }}
-                      onOpenCyclePage={() => {
-                        if (appSettings.modules.cycle) {
-                          setIsCyclePageOpen(true)
-                        }
-                      }}
                     />
                   )}
 
@@ -573,6 +568,7 @@ export const App: React.FC = () => {
                     <ProfileScreen
                       onOpenSettings={() => setIsSettingsOpen(true)}
                       onSettingsChanged={refreshSettings}
+                      onOpenStudio={(opts) => setStudioOverlay(opts ?? {})}
                     />
                   )}
                 </Suspense>

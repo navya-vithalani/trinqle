@@ -1,8 +1,6 @@
 import React, { useState } from 'react'
 import { Archive, X } from 'lucide-react'
 import {
-  DEFAULT_TRINKET_SHAPE,
-  TRINKET_SHAPES,
   WORDS_LIBRARY_ID,
   type Item,
   type Jar,
@@ -10,16 +8,14 @@ import {
   type ScaleDisplayType,
   type Trinket,
   type TrinketRatingConfig,
-  type TrinketShape,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
-import { TRINKET_SHAPE_LABELS } from '../../core/appIconShape'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
-import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { ColorDropdown } from './ColorDropdown'
 import { IconPickerButton } from './IconPickerModal'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
+import { ShapeDropdown } from './ShapeDropdown'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
 interface TrinketSheetProps {
@@ -79,6 +75,11 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
               value={effectiveColor}
               onChange={(c) => patch({ color: c })}
             />
+            <ShapeDropdown
+              value={trinket.shape}
+              color={effectiveColor}
+              onChange={(shape) => patch({ shape })}
+            />
             <IconPickerButton
               iconOnly
               value={trinket.icon ?? 'Sparkles'}
@@ -123,38 +124,6 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
               ))}
             </select>
           )}
-        </div>
-
-        {/* Trinket Icon Shape Picker (no theme default — explicit shape per trinket) */}
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[var(--color-ink-soft)] shrink-0">Shape</span>
-          <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            {TRINKET_SHAPES.map((shapeKey) => {
-              const active = (trinket.shape ?? DEFAULT_TRINKET_SHAPE) === shapeKey
-              return (
-                <button
-                  key={shapeKey}
-                  type="button"
-                  data-icon-id="trinket_shape"
-                  aria-label={`Shape: ${TRINKET_SHAPE_LABELS[shapeKey]}`}
-                  aria-pressed={active}
-                  onClick={() => patch({ shape: shapeKey as TrinketShape })}
-                  className={`p-1 rounded-xl border transition-all ${
-                    active
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 ring-1 ring-[var(--color-accent)]'
-                      : 'border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]/60'
-                  }`}
-                >
-                  <TrinketShapeTile
-                    shape={shapeKey}
-                    color={effectiveColor}
-                    size="xs"
-                    previewOnly
-                  />
-                </button>
-              )
-            })}
-          </div>
         </div>
 
         {/* Compact Behavior Toggles */}
