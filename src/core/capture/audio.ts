@@ -1,0 +1,237 @@
+import { stopMediaStream } from './photo'
+import type { RecordedAudioResult } from './types'
+
+export const DEFAULT_AUDIO_MAX_SECONDS = 300
+export const DEFAULT_AUDIO_WARNING_SECONDS = 270
+
+const PREFERRED_AUDIO_MIMES = [
+  'audio/webm;codecs=opus',
+  'audio/ogg;codecs=opus',
+  'audio/webm',
+  'audio/mp4',
+]
+
+export function pickSupportedAudioMimeType(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return ''
+  }
+  for (const mime of PREFERRED_AUDIO_MIMES) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime
+    } catch {
+      // Ignore MIME check errors
+    }
+  }
+  return ''
+}
+
+export interface AudioRecordingSession {
+  stream: MediaStream
+  stop: () => Promise<RecordedAudioResult>
+  cancel: () => void
+  pause: () => void
+  resume: () => void
+}
+
+export interface RecordAudioOptions {
+  maxSeconds?: number
+  warningSeconds?: number
+  onTick?: (elapsedSec: number, remainingSec: number, warningReached: boolean) => void
+  onWarning?: (remainingSec: number) => void
+  onAutoStop?: (result: RecordedAudioResult) => void
+  onError?: (err: Error) => void
+}
+
+/**
+ * Starts recorded Opus audio capture from an already-open audio MediaStream.
+ */
+export function recordStreamAudio(
+  stream: MediaStream,
+  options: RecordAudioOptions & { stopStreamOnFinish?: boolean } = {}
+): AudioRecordingSession {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Audio recording is not supported on this device or browser.')
+  }
+
+  const maxSeconds = Math.max(5, options.maxSeconds ?? DEFAULT_AUDIO_MAX_SECONDS)
+  const warningSeconds = Math.min(
+    maxSeconds,
+    options.warningSeconds ?? DEFAULT_AUDIO_WARNING_SECONDS
+  )
+  const maxMs = maxSeconds * 1000
+  const shouldStopStream = options.stopStreamOnFinish !== false
+
+  const mimeType = pickSupportedAudioMimeType()
+  let recorder: MediaRecorder
+  try {
+    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+  } catch {
+    recorder = new MediaRecorder(stream)
+  }
+
+  const chunks: BlobPart[] = []
+  let activeMs = 0
+  let segmentStartMs: number | null = Date.now()
+  let paused = false
+  let settled = false
+  let cancelled = false
+  let warned = false
+
+  let resolveStop: ((res: RecordedAudioResult) => void) | null = null
+  let rejectStop: ((err: Error) => void) | null = null
+
+  const getElapsedMs = () => {
+    const running = !paused && segmentStartMs !== null ? Date.now() - segmentStartMs : 0
+    return Math.min(maxMs, Math.max(0, activeMs + running))
+  }
+
+  const finishStream = () => {
+    if (shouldStopStream) stopMediaStream(stream)
+  }
+
+  const clearTimers = () => {
+    window.clearInterval(tickTimer)
+  }
+
+  recorder.ondataavailable = (ev: BlobEvent) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data)
+  }
+
+  recorder.onerror = () => {
+    clearTimers()
+    finishStream()
+    if (!settled) {
+      settled = true
+      const err = new Error('Audio recording stopped unexpectedly.')
+      options.onError?.(err)
+      rejectStop?.(err)
+    }
+  }
+
+  recorder.onstop = () => {
+    clearTimers()
+    finishStream()
+    if (cancelled) return
+    const elapsedMs = getElapsedMs()
+    const finalMime = recorder.mimeType || mimeType || 'audio/webm'
+    const blob = new Blob(chunks, { type: finalMime })
+    const result: RecordedAudioResult = {
+      blob,
+      mimeType: finalMime,
+      durationMs: elapsedMs,
+      sizeBytes: blob.size,
+      elapsedMs,
+    }
+    if (!settled) {
+      settled = true
+      if (resolveStop) resolveStop(result)
+      else options.onAutoStop?.(result)
+    }
+  }
+
+  options.onTick?.(0, maxSeconds, false)
+  const tickTimer = window.setInterval(() => {
+    if (settled || cancelled) return
+    const elapsedMs = getElapsedMs()
+    const elapsedSec = Math.floor(elapsedMs / 1000)
+    const remainingSec = Math.max(0, maxSeconds - elapsedSec)
+    if (!warned && elapsedSec >= warningSeconds) {
+      warned = true
+      options.onWarning?.(remainingSec)
+    }
+    options.onTick?.(elapsedSec, remainingSec, warned)
+    if (elapsedMs >= maxMs && recorder.state !== 'inactive') {
+      try {
+        recorder.stop()
+      } catch {
+        finishStream()
+      }
+    }
+  }, 250)
+
+  recorder.start(250)
+
+  return {
+    stream,
+    pause: () => {
+      if (paused || recorder.state !== 'recording') return
+      try {
+        recorder.pause()
+        if (segmentStartMs !== null) {
+          activeMs += Date.now() - segmentStartMs
+          segmentStartMs = null
+        }
+        paused = true
+      } catch {
+        // Ignore pause errors on platforms lacking pause()
+      }
+    },
+    resume: () => {
+      if (!paused || recorder.state !== 'paused') return
+      try {
+        recorder.resume()
+        segmentStartMs = Date.now()
+        paused = false
+      } catch {
+        // Ignore resume errors
+      }
+    },
+    stop: () => {
+      if (cancelled) {
+        return Promise.reject(new Error('Audio recording was cancelled.'))
+      }
+      if (recorder.state === 'inactive') {
+        const finalMime = recorder.mimeType || mimeType || 'audio/webm'
+        const blob = new Blob(chunks, { type: finalMime })
+        const elapsedMs = getElapsedMs()
+        return Promise.resolve({
+          blob,
+          mimeType: finalMime,
+          durationMs: elapsedMs,
+          sizeBytes: blob.size,
+          elapsedMs,
+        })
+      }
+      return new Promise<RecordedAudioResult>((resolve, reject) => {
+        resolveStop = resolve
+        rejectStop = reject
+        try {
+          recorder.stop()
+        } catch (err) {
+          clearTimers()
+          finishStream()
+          reject(err instanceof Error ? err : new Error('Failed to stop audio recording.', { cause: err }))
+        }
+      })
+    },
+    cancel: () => {
+      if (cancelled) return
+      cancelled = true
+      settled = true
+      clearTimers()
+      try {
+        if (recorder.state !== 'inactive') recorder.stop()
+      } catch {
+        // Ignore stop errors
+      }
+      finishStream()
+      chunks.length = 0
+      rejectStop?.(new Error('Audio recording cancelled.'))
+    },
+  }
+}
+
+export async function recordAudio(
+  options: RecordAudioOptions = {}
+): Promise<AudioRecordingSession> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Microphone access is not supported in this environment.')
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  try {
+    return recordStreamAudio(stream, { ...options, stopStreamOnFinish: true })
+  } catch (err) {
+    stopMediaStream(stream)
+    throw err
+  }
+}

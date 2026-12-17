@@ -20,7 +20,7 @@
   - V2 Bento `StudioScreen.tsx` (`useStudioDraft.ts` 50-step Undo/Redo, Home-style draggable Jar App-Icon grid, Jar **Icons | Form** view switch with isolated single-Trinket view when tapped from Icons, `EditorTrinketBox.tsx`, `EditorQubitTile.tsx` 6-dot handles & dashed Bento spans, bottom-anchored `OverlayBottomSheet.tsx` trays `TrinketSheet` & standardized `QubitSheet` with Kind dropdown, compact Core/Extra & Time Mode cycle pills, `IconPickerModal` visual-only icon grid, independent `ColorDropdown`, master-gated `ShowWhenEditor` pop-ups, explicit **Retire** actions, full-width 50/50 **Discard | Save** bottom bar, itemized field diffs & dedicated orange alert for type changes in `StudioChangeSummaryModal`, Bookmark entry action with non-stretched ratings & heading-style Entry labels, and tabbed `LibraryManagerView.tsx` with **Add New Library** modal and item usage counts).
   - Clear `"Placeholder until phase X"` views on `DashboardScreen`, `InsightsScreen`, `ExploreScreen`, `ArchiveScreen`, `ProfileScreen` backups, and `CycleScreen` trends while preserving period logging, stats, Settings, Profile, Companion quick capture radial UI, and PIN lock.
 
-### Owner Manual Check Pending
+### Owner Manual Check complete
 - **Jar descriptions, Trinket shapes, inline sub-entries, save validation & clock dial fixes (`verified`):**
   - Added optional `Jar.description` and explicit per-Trinket `Trinket.shape` (`circle | square | triangle | star | hexagon | diamond | blob`) across core schema, repositories, studio JSON importer/exporter/validator, `STUDIO_SCHEMA_GUIDE.md`, `starter-studio.json`, `analytic-studio.json`, `JarEditorModal`, `TrinketSheet`, and `TrinketShapeTile`.
   - Updated `JarModal` (`h-[92vh]`, top `jar.description` banner, removed inter-Jar swipe/arrows/top `X`, 50/50 **Exit | Save** Form footer and compact bottom-left **Exit** Icons footer), `JarFormView` (anchored titles above real sliding card carousel for repeatables + scroll-and-pulse validation), `EntryModal` + `InlineSubEntryCard` (inline nested sub-entries + save blocking on enabled labels, ratings, unanswered gates, and visible core fields), `EntriesModal` (logged/edited timestamps + hides unanswered/`showWhen`-hidden qubits), and `TimeRangeWidget` `DualClockModal` (fixed `24:xx` AM/PM/Prev PM/Next AM bug and 12 o'clock drag wrap / overnight `endPhase` init).
@@ -31,3 +31,34 @@
   - Defaulted `StudioScreen` to Read-only Form View (`EditorTrinketBox readOnly` / `LibraryManagerView readOnly`), replaced Studio Jar grid & Icons switcher with horizontal scrollable Jar tabs and strict Form View, limited top toggles to **Jars** | **Libraries**, added **Retired (`N`)** and **Edit Mode** buttons beside **Import/Export** with top **Undo / Redo / Discard / Save** controls, removed Studio bottom footer, and routed Profile Studio launch through `App.tsx` so bottom `Navbar` hides cleanly and `OverlayBottomSheet` opens flush at `bottom: 0`.
   - Removed the duplicate Cycle tracking block below `CharacterStage` on `HomeScreen` and added long-press (`250ms`) drag reordering of Home Jar tiles (`StudioRepository.reorderJars`).
 - Visually verify empty starter -> Studio sample import -> Read-only Form View vs. Edit Mode -> Header Color/Shape/Icon pickers -> Home Chapter Strip & Storybook Builder UI -> Dashboard/Insights/Archive V2 UIs -> Home long-press Jar reordering -> JarModal Forms & Icons -> inline EntryModal sub-entries & save validation -> Entries viewer timestamps -> Time dial -> Radial Quick Capture -> Mobile layout (`390x844`) across PWA & Android APK.
+
+---
+
+## Phase 2: Capture, Media & Inbox — Complete
+
+### Delivered
+- **Out-of-DB Media Store & Capture Helpers (`src/core/media/`, `src/core/capture/`):**
+  - Implemented `MediaFileAdapter` (`WebIndexedDbMediaFileAdapter` `trinqle_media_blobs` on PWA, `NativeFilesystemMediaFileAdapter` in Capacitor `Directory.Data/media/` on Android, and `InMemoryMediaFileAdapter` for tests), `MediaRepository`, and `mediaService.ts` (`saveMedia` with photo compression + 320px thumbnail generation, `readMediaBlob`, `getMediaUrl`, `revokeMediaUrl`, reference-checked `deleteMedia`, `hardDeleteMedia`, `usage()` by kind, and `detectOrphanMedia()`).
+  - Added Opus `audio.ts` recorder (`DEFAULT_AUDIO_MAX_SECONDS = 300`, 4:30 warning, pause/resume/stop/cancel) and `gallery.ts` picker (`pickGalleryMedia`, `processPickedMediaFile`, rejecting videos over 30s).
+- **Captures, Links, Entry Drafts & Trash (`src/data/repositories/`):**
+  - Built `CaptureRepository` (`formatAutoCaptureLabel`, immutable raw `text`/`mediaId` preservation in `updateCapture`, `attachToEntry`, `moveUnfiledCaptureEntriesUnderParent` enforcing `MAX_ENTRY_NESTING_DEPTH = 3`, `detachLink` returning `'filed'` -> `'inbox'` when 0 links remain while leaving `'kept'` unchanged, `softDeleteCapture` preserving linked entries).
+  - Added Entry Draft persistence (`DraftRepository.saveEntryDraft` / `listEntryDrafts` / `deleteEntryDraft` / `getEntryDraftCount`) and permanent cleanup via `getTrashSummary()` + `emptyTrash()`.
+- **Single-Ring Quick Capture Radial Menu & Media Widgets (`src/ui/capture/`, `src/ui/widgets/`, `src/core/entryValidation.ts`):**
+  - Built `computeQuickCaptureRadialLayout` (`src/ui/capture/radialLayout.ts`) so the 3 fixed spheres (`Type`, `Voice`, `Media`) plus up to 3 `showWhen`-filtered `pinToCapture` trinkets arrange in one non-overlapping circle nudged cleanly away from screen edges; pinned trinkets open `EntryModal` directly.
+  - Wired `Type` straight to Inbox (reusing `DictationButton`), Opus `Voice` recording (5m cap), Camera (`1600px` photo / `30s` video + Gallery), Post-Save Label sheet (`Review now`, `Later`, `Delete`), live `MediaWidget` & `VoiceWidget`, and `core` validation on `voice` and `media` fields.
+- **Inbox, Structuring Screen, WordRangeSelector & Entry Drafts (`src/ui/inbox/`, `src/ui/components/WordRangeSelector.tsx`, `src/ui/screens/EntryModal.tsx`):**
+  - Added Home waiting Inbox banner (captures + saved Entry Drafts, hidden when `0`), `ArchiveScreen` **Captures & Inbox** button, and tabbed `InboxScreen` (`Waiting | Kept | Filed | All`).
+  - Built cursorless two-tap `WordRangeSelector` with colored range brackets and `CaptureStructuringScreen` supporting label edits, media playback/`PhotoViewer`, editable voice transcripts, **File as** (with optional movement of unfiled child entries inside the new parent), **Make entry** from word selection, **Attach to existing**, **Keep as is**, **Delete**, and **Unlink**.
+  - Added **Save draft** inside `EntryModal` (beside **Save** and inside missing-required/exit prompts) plus Attached Captures display & unlink actions.
+- **Backup v5, Safety Snapshots, Data Health & V2-Style Backup UI (`src/core/backupV5.ts`, `src/core/snapshots.ts`, `src/core/healthCheck.ts`, `src/core/zip.ts`, `src/core/native/autoBackup.ts`, `src/ui/profile/BackupDataCard.tsx`, `src/ui/home/HomeBackupBar.tsx`, `src/ui/settings/`):**
+  - Implemented Backup v5 **Data backup** (no media, JSON tables only) and **Full backup** (`data/` + `media/` streaming ZIP without fixed 100 MB cap), rejecting v2 backups cleanly (`Archive -> Import ZIP`), warning cleanly on missing media files, updating native `Documents/Trinqle/` daily auto-backups, porting `trinqle_snapshots_db` (`formatVersion: 5`, rolling weekly `3` + pre-destructive `5` snapshots), adding `runDataHealthCheck()` / `fixDataHealthIssues()`, restoring `BackupDataCard` on `ProfileScreen`, `HomeBackupBar` 14-day reminder on `HomeScreen`, and `AutoBackupSettingsCard` + `TrashStorageCard` (**Empty trash**) in `SettingsScreen`.
+
+### Verification & Next Manual Checks
+- Automated suites: `npm run lint`, `npx tsc --noEmit`, `npx vitest run` (including `phase2MediaCapture.test.ts`, `phase2BackupHealth.test.ts`, `phase2Ui.test.tsx`), `npm run build`, and Playwright mobile E2E (`390x844`) green.
+- **Owner manual checks (PWA + tagged Android APK):**
+  1. Two-tap capture of each type (Type, Voice, Photo/Video Camera & Gallery) with Companion button near corners/edges + up to 3 pinned trinkets (`0` overlap).
+  2. Post-Save Label sheet (**Review now** / **Later** / **Delete**) & Home waiting banner.
+  3. Ramble structuring (`File as` -> `Make entry` twice -> depth-3 nesting check -> `Capture` attachment & bracket click).
+  4. Voice capture playback + manual dictation/transcript -> filing; `Media` & `Voice` qubits inside entries.
+  5. Entry **Save draft** (beside Save & from validation warning) -> Home/Inbox resume -> final Save.
+  6. Full Backup v5 export -> **Delete all data** -> restore Full ZIP -> verify media bytes return; inspect Storage & **Empty trash** in Settings.

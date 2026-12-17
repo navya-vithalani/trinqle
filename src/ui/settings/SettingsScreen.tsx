@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowLeft, FolderArchive } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { isDevToolsEnabled, toggleDevToolsMode } from '../../core/devFlag'
 import { isNativePlatform } from '../../core/native/platform'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -14,7 +14,9 @@ import { NotificationsSettingsCard } from './NotificationsSettingsCard'
 import { VoiceCaptureSettingsCard } from './VoiceCaptureSettingsCard'
 import { StorybookSettingsCard } from './StorybookSettingsCard'
 import { AboutPrivacyCard } from './AboutPrivacyCard'
+import { AutoBackupSettingsCard } from './AutoBackupSettingsCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
+import { TrashStorageCard } from './TrashStorageCard'
 import { DevToolsCard } from './DevToolsCard'
 import { IconGuideModal } from './IconGuideModal'
 import { TermsPrivacyModal } from './TermsPrivacyModal'
@@ -97,16 +99,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <NotificationsSettingsCard showToast={showToast} />
           <VoiceCaptureSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           {isNativePlatform() && (
-            <div className="sticker-card p-4 space-y-2.5">
-              <div className="flex items-center space-x-2 pb-1 border-b border-[var(--color-line)]">
-                <FolderArchive size={16} className="text-[var(--color-accent)]" />
-                <h2 className="text-sm font-bold text-[var(--color-ink)]">Automatic Backups</h2>
-              </div>
-              <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-                Automatic backups &amp; restore: Placeholder until phase 2
-              </p>
-            </div>
+            <AutoBackupSettingsCard
+              onDataMutated={() => onSettingsChanged?.()}
+              showToast={showToast}
+            />
           )}
+          <TrashStorageCard
+            onDataMutated={() => onSettingsChanged?.()}
+            showToast={showToast}
+          />
           <PrivacySettingsCard showToast={showToast} />
           <AboutPrivacyCard
             onOpenGuide={() => setIsGuideOpen(true)}

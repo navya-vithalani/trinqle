@@ -17,7 +17,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
   }) => {
     await page.goto('/')
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText(/Placeholder until phase 2/i)).toBeVisible()
+    await expect(page.getByText(/Placeholder until phase 2/i)).toHaveCount(0)
     await expect(page.getByText(/Placeholder until phase 3/i)).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Home (empty studio)')
 
@@ -44,11 +44,13 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await page.getByRole('button', { name: 'Archive' }).click()
     await expect(page.getByText(/Placeholder until phase 3/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Captures & Inbox/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Archive placeholder')
 
     await page.getByRole('button', { name: 'Profile' }).click()
     await expect(page.getByText(/Your Studio/i)).toBeVisible()
-    await expect(page.getByText(/Placeholder until phase 2/i)).toBeVisible()
+    await expect(page.getByText(/Backup & Data/i)).toBeVisible()
+    await expect(page.getByText(/Placeholder until phase 2/i)).toHaveCount(0)
     await assertNoHorizontalOverflow(page, 'Profile tab')
 
     await page.getByRole('button', { name: /Change companion/i }).click()
@@ -128,11 +130,75 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     // Close JarModal via bottom Exit button
     await page.getByRole('button', { name: /^Exit$/i }).click()
 
-    // Verify Settings Day & time (dayStartsAt + Day Review 24/7)
+    // Verify Settings Day & time (dayStartsAt + Day Review 24/7) + Media Storage & Trash card
     await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('button', { name: /^Settings$/i }).click()
     await expect(page.getByText(/Day starts at/i).first()).toBeVisible()
+    await expect(page.getByText(/Media Storage & Trash/i)).toBeVisible()
     await page.getByLabel(/Open 24\/7/i).check()
     await assertNoHorizontalOverflow(page, 'Settings screen')
+  })
+
+  test('3. Quick Capture -> Post-Save Label -> Inbox Banner -> Structuring -> Entry Draft Resume & Backup Data Card', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
+
+    // Create 1 Jar + 1 Trinket + 1 Text Qubit quickly so Inbox structuring has a target
+    await page.getByRole('button', { name: /^Create in Studio$/i }).click()
+    await page.getByRole('button', { name: /Edit Mode/i }).click()
+    await page.getByRole('button', { name: /^New Jar$/i }).click()
+    await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Journal')
+    await page.getByRole('button', { name: /^Create jar$/i }).click()
+    await page.getByRole('button', { name: /Add first trinket/i }).click()
+    await page.getByRole('button', { name: /^Save\s*\(/i }).click()
+    await page.getByRole('button', { name: /^Save changes$/i }).click()
+    await page.getByRole('button', { name: /^Back$/i }).click()
+    await expect(page.getByRole('button', { name: /Journal/i })).toBeVisible()
+
+    // Tap Companion Quick capture -> Type -> Save straight to Inbox -> Label -> Later
+    await page.getByRole('button', { name: 'Quick capture' }).click()
+    await expect(page.getByRole('menu')).toBeVisible({ timeout: 5000 })
+    await page.getByRole('menuitem', { name: 'Type' }).click()
+    await page.getByLabel('Quick capture text').fill('Quiet sunset walk along the canal')
+    await page.getByRole('button', { name: /Save capture/i }).click()
+    await expect(page.getByText(/Saved to Inbox/i)).toBeVisible()
+    await page.getByLabel('Capture label').fill('Canal walk')
+    await page.getByRole('button', { name: /^Later$/i }).click()
+
+    // Home Inbox banner reflects 1 waiting item -> open Inbox -> tap capture
+    await expect(page.getByText(/1 item waiting in Inbox/i)).toBeVisible()
+    await page.getByText(/1 item waiting in Inbox/i).click()
+    await expect(page.getByText('Canal walk')).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Inbox screen')
+    await page.getByText('Canal walk').click()
+    await expect(page.getByRole('button', { name: /Back to Inbox/i })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Capture Structuring screen')
+
+    // WordRangeSelector two-tap span -> File as -> Save draft -> Resume from Inbox & Save
+    await page.getByRole('button', { name: 'sunset' }).click()
+    await page.getByRole('button', { name: 'walk' }).click()
+    await expect(page.getByText(/Selected:.*sunset walk/i)).toBeVisible()
+    await page.getByRole('button', { name: /^File as$/i }).click()
+    await page.getByRole('button', { name: /^Open entry$/i }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByRole('button', { name: /^Save draft$/i }).click()
+
+    await page.getByRole('button', { name: /Back to Inbox/i }).click()
+    await expect(page.getByText(/Saved Entry Drafts/i)).toBeVisible()
+    await page.getByRole('button', { name: /Unfinished entry/i }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText(/Saved Entry Drafts/i)).toHaveCount(0)
+    await page.getByRole('button', { name: /^Filed$/i }).click()
+    await expect(page.getByText('Canal walk')).toBeVisible()
+    await page.getByRole('button', { name: /^Back$/i }).click()
+
+    // Verify BackupDataCard & Data Health Check on Profile
+    await page.getByRole('button', { name: 'Profile' }).click()
+    await page.getByRole('button', { name: /^Health$/i }).click()
+    await expect(page.getByRole('dialog', { name: /Data Health Check/i })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Data Health modal')
   })
 })

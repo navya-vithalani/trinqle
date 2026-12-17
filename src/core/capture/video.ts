@@ -1,7 +1,7 @@
 import { openCameraStream, stopMediaStream } from './photo'
 import type { RecordedVideoResult } from './types'
 
-export const DEFAULT_VIDEO_MAX_SECONDS = 20
+export const DEFAULT_VIDEO_MAX_SECONDS = 30
 export const CAMERA_SCREEN_VIDEO_MAX_SECONDS = 30
 
 const PREFERRED_VIDEO_MIMES = [

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Camera,
+  Check,
+  Image as ImageIcon,
   RefreshCw,
   Trash2,
   Upload,
@@ -11,13 +13,16 @@ import {
   CAMERA_SCREEN_VIDEO_MAX_SECONDS,
   captureFrameFromVideo,
   openCameraStream,
+  pickGalleryMedia,
   pickPhoto,
   recordStreamVideo,
   stopMediaStream,
   type CapturedPhotoResult,
+  type GalleryPickResult,
   type RecordedVideoResult,
   type VideoRecordingSession,
 } from '../../core/capture'
+import type { MediaAllows } from '../../data/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 
@@ -28,12 +33,15 @@ export interface CameraCaptureModalProps {
   onClose: () => void
   initialFacingMode?: 'environment' | 'user'
   maxVideoSeconds?: number
+  allows?: MediaAllows
   openStreamImpl?: (opts: { facingMode?: 'environment' | 'user'; audio?: boolean }) => Promise<MediaStream>
   captureFrameImpl?: (videoEl: HTMLVideoElement, startedAtMs?: number) => Promise<CapturedPhotoResult>
   startVideoImpl?: typeof recordStreamVideo
   pickPhotoImpl?: typeof pickPhoto
+  pickGalleryMediaImpl?: typeof pickGalleryMedia
   onPhotoCaptured?: (res: CapturedPhotoResult) => void
   onVideoCaptured?: (res: RecordedVideoResult) => void
+  onConfirmMedia?: (item: GalleryPickResult) => Promise<void> | void
   onDiscardCapture?: (kind: 'photo' | 'video') => void
 }
 
@@ -57,12 +65,15 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   onClose,
   initialFacingMode = 'environment',
   maxVideoSeconds = CAMERA_SCREEN_VIDEO_MAX_SECONDS,
+  allows = 'both',
   openStreamImpl = openCameraStream,
   captureFrameImpl = captureFrameFromVideo,
   startVideoImpl = recordStreamVideo,
   pickPhotoImpl = pickPhoto,
+  pickGalleryMediaImpl = pickGalleryMedia,
   onPhotoCaptured,
   onVideoCaptured,
+  onConfirmMedia,
   onDiscardCapture,
 }) => {
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>(initialFacingMode)
@@ -273,23 +284,41 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
   }
 
+  const allowPhoto = allows === 'photo' || allows === 'both'
+  const allowVideo = allows === 'video' || allows === 'both'
+
   const handleShutterPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (!streamReady || busy || preview !== null) return
+    if (!allowPhoto && allowVideo) {
+      if (recording) {
+        void stopLongPressVideo()
+      } else {
+        longPressTriggeredRef.current = true
+        startLongPressVideo()
+      }
+      return
+    }
     pressActiveRef.current = true
     longPressTriggeredRef.current = false
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current)
     }
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null
-      if (!pressActiveRef.current) return
-      longPressTriggeredRef.current = true
-      startLongPressVideo()
-    }, LONG_PRESS_MS)
+    if (allowVideo) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null
+        if (!pressActiveRef.current) return
+        longPressTriggeredRef.current = true
+        startLongPressVideo()
+      }, LONG_PRESS_MS)
+    }
   }
 
   const handleShutterPointerUp = () => {
+    if (!allowPhoto && allowVideo) {
+      lastPointerHandledAtRef.current = Date.now()
+      return
+    }
     if (!pressActiveRef.current) return
     pressActiveRef.current = false
     if (longPressTimerRef.current !== null) {
@@ -300,7 +329,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     if (longPressTriggeredRef.current || videoSessionRef.current) {
       longPressTriggeredRef.current = false
       void stopLongPressVideo()
-    } else {
+    } else if (allowPhoto) {
       void capturePhotoNow()
     }
   }
@@ -320,17 +349,51 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   const handleShutterClickFallback = () => {
     // Handles keyboard activation (Enter/Space) and synthetic click() in tests without double-firing after pointerUp.
     if (Date.now() - lastPointerHandledAtRef.current < 400) return
-    if (!streamReady || busy || recording || preview !== null) return
-    void capturePhotoNow()
+    if (!streamReady || busy || preview !== null) return
+    if (!allowPhoto && allowVideo) {
+      if (recording) void stopLongPressVideo()
+      else {
+        longPressTriggeredRef.current = true
+        startLongPressVideo()
+      }
+      return
+    }
+    if (!recording && allowPhoto) void capturePhotoNow()
   }
 
   const handlePickPhotoFallback = async () => {
     setBusy(true)
+    setStreamError(null)
     try {
-      const res = await pickPhotoImpl({ capture: facingMode })
-      showCapturedPhoto(res)
+      if (onConfirmMedia) {
+        const picked = await pickGalleryMediaImpl({ allows, maxVideoSeconds })
+        if (picked.kind === 'photo') showCapturedPhoto(picked.result)
+        else showCapturedVideo(picked.result)
+      } else {
+        const res = await pickPhotoImpl({ capture: facingMode })
+        showCapturedPhoto(res)
+      }
     } catch (err: unknown) {
-      setStreamError(err instanceof Error ? err.message : 'Unable to select photo.')
+      setStreamError(err instanceof Error ? err.message : 'Unable to select media.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleConfirmPreview = async () => {
+    if (!preview || !onConfirmMedia || busy) return
+    setBusy(true)
+    try {
+      const payload: GalleryPickResult =
+        preview.kind === 'photo'
+          ? { kind: 'photo', result: preview.result }
+          : { kind: 'video', result: preview.result }
+      await onConfirmMedia(payload)
+      revokePreviewUrl()
+      setPreview(null)
+      onClose()
+    } catch (err: unknown) {
+      setStreamError(err instanceof Error ? err.message : 'Failed to save capture.')
     } finally {
       setBusy(false)
     }
@@ -452,45 +515,65 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
             <div className="flex flex-col items-center gap-2 pb-1">
               <p className="text-[11px] text-[var(--color-ink-soft)] text-center">
                 {recording
-                  ? `Recording video (${remainingSec}s left of ${maxVideoSeconds}s) — release to finish`
-                  : `Tap to take photo · Hold up to ${maxVideoSeconds}s for video · Double-click for selfie`}
+                  ? `Recording video (${remainingSec}s left of ${maxVideoSeconds}s)${allowPhoto ? ' — release to finish' : ''}`
+                  : allowPhoto && allowVideo
+                    ? `Tap to take photo · Hold up to ${maxVideoSeconds}s for video · Double-click for selfie`
+                    : allowPhoto
+                      ? 'Tap to take photo · Double-click for selfie'
+                      : `Tap to record video (max ${maxVideoSeconds}s)`}
               </p>
 
-              <button
-                type="button"
-                disabled={!streamReady || busy}
-                onPointerDown={handleShutterPointerDown}
-                onPointerUp={handleShutterPointerUp}
-                onPointerCancel={handleShutterPointerCancel}
-                onClick={handleShutterClickFallback}
-                onContextMenu={(e) => e.preventDefault()}
-                aria-label={
-                  recording
-                    ? `Recording video, ${remainingSec} seconds remaining`
-                    : 'Capture photo or hold for video'
-                }
-                className={`w-[68px] h-[68px] rounded-full border-4 flex items-center justify-center transition-transform select-none touch-none disabled:opacity-40 ${
-                  recording
-                    ? 'border-[var(--color-danger)] bg-[var(--color-danger)]/20 scale-105'
-                    : 'border-[var(--color-accent)] bg-[var(--color-bg)] active:scale-95'
-                }`}
-              >
-                <span
-                  className={`block transition-all ${
+              <div className="w-full flex items-center justify-center gap-4">
+                {onConfirmMedia && (
+                  <button
+                    type="button"
+                    disabled={busy || recording}
+                    onClick={() => void handlePickPhotoFallback()}
+                    className="min-h-[44px] px-3.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center gap-1.5 disabled:opacity-40"
+                  >
+                    <ImageIcon size={14} className="text-[var(--color-accent)]" />
+                    <span>Gallery</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!streamReady || busy}
+                  onPointerDown={handleShutterPointerDown}
+                  onPointerUp={handleShutterPointerUp}
+                  onPointerCancel={handleShutterPointerCancel}
+                  onClick={handleShutterClickFallback}
+                  onContextMenu={(e) => e.preventDefault()}
+                  aria-label={
                     recording
-                      ? 'w-7 h-7 rounded-[var(--radius-s)] bg-[var(--color-danger)]'
-                      : 'w-12 h-12 rounded-full bg-[var(--color-accent)]'
+                      ? `Recording video, ${remainingSec} seconds remaining`
+                      : 'Capture photo or hold for video'
+                  }
+                  className={`w-[68px] h-[68px] rounded-full border-4 flex items-center justify-center transition-transform select-none touch-none disabled:opacity-40 ${
+                    recording
+                      ? 'border-[var(--color-danger)] bg-[var(--color-danger)]/20 scale-105'
+                      : 'border-[var(--color-accent)] bg-[var(--color-bg)] active:scale-95'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`block transition-all ${
+                      recording
+                        ? 'w-7 h-7 rounded-[var(--radius-s)] bg-[var(--color-danger)]'
+                        : 'w-12 h-12 rounded-full bg-[var(--color-accent)]'
+                    }`}
+                  />
+                </button>
+
+                {onConfirmMedia && <div className="w-[82px]" aria-hidden="true" />}
+              </div>
             </div>
           </div>
         ) : (
           <div className="p-4 space-y-3 overflow-y-auto">
             <p className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
               {preview.kind === 'photo'
-                ? `${preview.result.width}x${preview.result.height} · ${formatBytes(preview.result.rawBytes)} -> ${formatBytes(preview.result.compressedBytes)} · ${preview.result.elapsedMs}ms (not saved)`
-                : `${(preview.result.durationMs / 1000).toFixed(1)}s (${preview.result.mimeType}) · ${formatBytes(preview.result.sizeBytes)} (not saved)`}
+                ? `${preview.result.width}x${preview.result.height} · ${formatBytes(preview.result.rawBytes)} -> ${formatBytes(preview.result.compressedBytes)} · ${preview.result.elapsedMs}ms${onConfirmMedia ? '' : ' (not saved)'}`
+                : `${(preview.result.durationMs / 1000).toFixed(1)}s (${preview.result.mimeType}) · ${formatBytes(preview.result.sizeBytes)}${onConfirmMedia ? '' : ' (not saved)'}`}
             </p>
 
             {preview.kind === 'photo' ? (
@@ -508,14 +591,37 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
               />
             )}
 
-            <button
-              type="button"
-              onClick={handleDiscardTestCapture}
-              className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-            >
-              <Trash2 size={14} />
-              <span>Discard test capture</span>
-            </button>
+            {onConfirmMedia ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleDiscardTestCapture}
+                  className="min-h-[48px] px-4 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink-soft)] inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Discard</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleConfirmPreview()}
+                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Check size={14} />
+                  <span>{busy ? 'Saving...' : 'Use capture'}</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDiscardTestCapture}
+                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 size={14} />
+                <span>Discard test capture</span>
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { CloudRain, FolderArchive, Image as ImageIcon, Search, Star, Upload, X } from 'lucide-react'
+import { CloudRain, FolderArchive, Image as ImageIcon, Inbox, Search, Star, Upload, X } from 'lucide-react'
 import { ChapterRepository, DayRepository } from '../../data/repositories'
 import type { Chapter, Day } from '../../data/types'
 import { getTheme } from '../../themes/registry'
@@ -13,7 +13,11 @@ type SourceFilter = 'all' | 'text' | 'library' | 'day_header' | 'reflections'
  * Exact V2 Archive UI shell preserved cleanly over the v3 schema.
  * Storybook rendering, Chapter ZIP import & full-text archive search activate in Phase 3 & Phase 6.
  */
-export const ArchiveScreen: React.FC = () => {
+interface ArchiveScreenProps {
+  onOpenInbox?: () => void
+}
+
+export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [exactPhrase, setExactPhrase] = useState(false)
@@ -48,16 +52,26 @@ export const ArchiveScreen: React.FC = () => {
               Storybooks, Great &amp; Tough days, and history search
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              setNotice('Chapter ZIP / Legacy chapter import arrives cleanly in Phase 6.')
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] shrink-0"
-          >
-            <Upload size={13} />
-            <span>Import ZIP</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenInbox?.()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] shrink-0"
+            >
+              <Inbox size={13} />
+              <span>Captures &amp; Inbox</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setNotice('Chapter ZIP / Legacy chapter import arrives cleanly in Phase 6.')
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] shrink-0"
+            >
+              <Upload size={13} />
+              <span>Import ZIP</span>
+            </button>
+          </div>
         </div>
 
         <div className="relative">

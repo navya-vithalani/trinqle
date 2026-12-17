@@ -2,6 +2,8 @@ import type { TrinqleDB } from './db'
 import { db as defaultDb } from './db'
 import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
 import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
+import { getDefaultMediaFileAdapter, type MediaFileAdapter } from '../core/media'
+import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from '../core/snapshots'
 
 function clearTrinqleLocalStorage(): void {
   try {
@@ -29,12 +31,22 @@ function clearTrinqleLocalStorage(): void {
 
 export async function deleteAllData(
   confirmation: string,
-  db: TrinqleDB = defaultDb
+  db: TrinqleDB = defaultDb,
+  options: { fileAdapter?: MediaFileAdapter; snapshotsDb?: SnapshotsDB; skipSnapshot?: boolean } = {}
 ): Promise<void> {
   if (confirmation !== 'DELETE') {
     throw new Error('Confirmation string must be "DELETE"')
   }
 
+  if (!options.skipSnapshot) {
+    await createSafetySnapshot('before_delete_all', 'Before Delete All Data', {
+      db,
+      snapshotsDb: options.snapshotsDb ?? defaultSnapshotsDb,
+    })
+  }
+
+  const fileAdapter = options.fileAdapter ?? getDefaultMediaFileAdapter()
+  await fileAdapter.clearAll?.()
   await db.deleteAllData()
   clearTrinqleLocalStorage()
 

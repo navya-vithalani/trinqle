@@ -228,8 +228,6 @@ export function validateEntryFields(params: {
 
   for (const q of visibleQubits) {
     if (q.level !== 'core') continue
-    // Phase 2 media/voice capture is currently a stub in Phase 1; do not permanently block saves on stub fields.
-    if (q.kind === 'voice' || q.kind === 'media') continue
 
     const effectiveVal = answers[q.id] !== undefined ? answers[q.id] : inheritedValues?.get(q.id)
     if (isAnswerMissingForQubit(q, effectiveVal)) {

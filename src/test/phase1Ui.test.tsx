@@ -398,20 +398,21 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         expect.objectContaining({ start: '09:00', end: '09:00' })
       )
 
-      // MediaWidget photo-only disables video option
+      // MediaWidget photo-only exposes Camera + Gallery without video-only labels
       const mediaTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Snap')
+        b.textContent?.includes('Tap to add media')
       )!
       await act(async () => {
         mediaTrigger.click()
       })
-      const videoBtn = await waitFor(() =>
+      const galleryBtn = await waitFor(() =>
         Array.from(container.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('Record video')
+          b.textContent?.includes('Gallery')
         ) as HTMLButtonElement | undefined
       )
-      expect(videoBtn.disabled).toBe(true)
-      expect(container.textContent).toContain('placeholder until phase 2')
+      expect(galleryBtn.disabled).toBe(false)
+      expect(container.textContent).toContain('Photo')
+      expect(container.textContent).not.toContain('Photo & Video')
     } finally {
       act(() => root.unmount())
       container.remove()

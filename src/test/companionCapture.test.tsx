@@ -182,16 +182,15 @@ describe('Companion Capture Button & Motion Engine', () => {
       expect(menuItems.map((el) => el.textContent)).toEqual(['Type', 'Voice', 'Media'])
       expect(quickCaptureBtn.getAttribute('data-motion-phase')).toBe('frozen_menu')
 
-      // Selecting Type renders a transient textbox with Back, Copy, and Discard controls
+      // Selecting Type opens Inbox-backed quick note composer with Back and Save capture controls
       await act(async () => {
         ;(menuItems[0] as HTMLButtonElement).click()
       })
       await flushUi()
       const quickTextarea = container.querySelector('textarea[aria-label="Quick capture text"]') as HTMLTextAreaElement
       expect(quickTextarea).not.toBeNull()
-      expect(container.textContent).toContain('Transient note (not saved)')
-      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Copy'))).toBe(true)
-      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Discard'))).toBe(true)
+      expect(container.textContent).toContain('Saved straight to Inbox')
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Save capture'))).toBe(true)
       expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Back'))).toBe(true)
 
       // Dismiss menu and verify focus returns to Quick capture button

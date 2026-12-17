@@ -15,12 +15,15 @@ import { ensureNativeBackButtonListener, registerRootBackHandler } from './hooks
 import { isNativeAndroid, isNativePlatform } from '../core/native/platform'
 import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
+import { maybeCreateWeeklySnapshot } from '../core/snapshots'
 import { syncNativeWidget } from '../core/native/widget'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
+import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
+import type { AnswerValue, EntryDraftPayload } from '../data/types'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -43,9 +46,15 @@ const CycleScreen = lazy(() =>
 const StudioScreen = lazy(() =>
   import('./studio/StudioScreen').then((m) => ({ default: m.StudioScreen }))
 )
+const InboxScreen = lazy(() =>
+  import('./inbox/InboxScreen').then((m) => ({ default: m.InboxScreen }))
+)
+const EntryModal = lazy(() =>
+  import('./screens/EntryModal').then((m) => ({ default: m.EntryModal }))
+)
 
 import { applyThemeById } from '../themes/registry'
-import { ChapterRepository, LibraryRepository } from '../data/repositories'
+import { ChapterRepository, CycleRepository, LibraryRepository } from '../data/repositories'
 import {
   DEFAULT_APP_SETTINGS,
   formatHeaderLogicalDate,
@@ -107,6 +116,13 @@ export const App: React.FC = () => {
     openImport?: boolean
     sample?: 'starter' | 'analytic'
   } | null>(null)
+  const [inboxOverlay, setInboxOverlay] = useState<{
+    initialCaptureId?: string | null
+  } | null>(null)
+  const [standaloneEntryReq, setStandaloneEntryReq] = useState<
+    (OpenEntryFromCaptureRequest & { resumeDraft?: EntryDraftPayload }) | null
+  >(null)
+  const [cycleActiveToday, setCycleActiveToday] = useState(false)
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
   const companionBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -126,6 +142,7 @@ export const App: React.FC = () => {
   )
   const bootLockResolved = useRef(false)
   const bootNotifSyncedRef = useRef(false)
+  const bootWeeklySnapCheckedRef = useRef(false)
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
@@ -237,7 +254,12 @@ export const App: React.FC = () => {
   }, [settingsLoaded, appSettings.ceremonyTime, appSettings.dayStartsAt])
 
   useEffect(() => {
-    if (!settingsLoaded || isLocked || !isNativePlatform()) return
+    if (!settingsLoaded || isLocked) return
+    if (!bootWeeklySnapCheckedRef.current) {
+      bootWeeklySnapCheckedRef.current = true
+      void maybeCreateWeeklySnapshot().catch(() => {})
+    }
+    if (!isNativePlatform()) return
     void runNativeAutoBackup({ trigger: 'app_open' })
     const listenerPromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
@@ -248,6 +270,27 @@ export const App: React.FC = () => {
       void listenerPromise.then((h) => h.remove()).catch(() => {})
     }
   }, [settingsLoaded, isLocked])
+
+  useEffect(() => {
+    if (!settingsLoaded || isLocked) return
+    let cancelled = false
+    void new CycleRepository()
+      .getAllCycles()
+      .then((allCycles) => {
+        if (cancelled) return
+        const active = allCycles.some(
+          (c) =>
+            !c.deletedAt &&
+            c.startDate <= todayLogicalStr &&
+            (!c.endDate || c.endDate >= todayLogicalStr)
+        )
+        setCycleActiveToday(active)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [settingsLoaded, isLocked, todayLogicalStr, refreshTick])
 
   useEffect(() => {
     if (!isNativePlatform()) return
@@ -381,7 +424,9 @@ export const App: React.FC = () => {
       !isLocked &&
       !isSettingsOpen &&
       !isCyclePageOpen &&
-      !studioOverlay,
+      !studioOverlay &&
+      !inboxOverlay &&
+      !standaloneEntryReq,
     handleTabBack
   )
   useBackLayer(Boolean(studioOverlay), () => {
@@ -557,12 +602,15 @@ export const App: React.FC = () => {
                           setIsCyclePopupOpen(true)
                         }
                       }}
+                      onOpenInbox={() => setInboxOverlay({})}
                     />
                   )}
 
                   {activeTab === 'dashboard' && <DashboardScreen />}
                   {activeTab === 'insights' && <InsightsScreen />}
-                  {activeTab === 'archive' && <ArchiveScreen />}
+                  {activeTab === 'archive' && (
+                    <ArchiveScreen onOpenInbox={() => setInboxOverlay({})} />
+                  )}
 
                   {activeTab === 'profile' && (
                     <ProfileScreen
@@ -620,6 +668,8 @@ export const App: React.FC = () => {
             isSettingsOpen ||
               isCyclePageOpen ||
               studioOverlay ||
+              inboxOverlay ||
+              standaloneEntryReq ||
               isCyclePopupOpen ||
               isIconGuideOpen ||
               isTermsOpen ||
@@ -630,10 +680,98 @@ export const App: React.FC = () => {
 
         <QuickCaptureSheet
           isOpen={quickCaptureOpen}
+          showWhenCtx={{
+            date: todayLogicalStr,
+            now: new Date(),
+            dayStartsAt: appSettings.dayStartsAt,
+            cycleActive: cycleActiveToday,
+          }}
           onClose={() => setQuickCaptureOpen(false)}
+          onCaptured={() => setRefreshTick((t) => t + 1)}
+          onOpenStructuring={(captureId) => {
+            setQuickCaptureOpen(false)
+            setInboxOverlay({ initialCaptureId: captureId })
+          }}
+          onOpenPinnedTrinket={(req) => {
+            setQuickCaptureOpen(false)
+            setStandaloneEntryReq(req)
+          }}
           onOpenVoiceSettings={() => setVoiceSettingsOverlayOpen(true)}
           returnFocusToRef={companionBtnRef}
         />
+
+        {inboxOverlay && (
+          <div className="fixed inset-0 z-[45] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
+            <div className="w-full max-w-[440px] h-full bg-[var(--color-bg)] overflow-y-auto shadow-2xl">
+              <ErrorBoundary compact fallbackLabel="Unable to open Inbox">
+                <Suspense
+                  fallback={
+                    <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                      Loading…
+                    </div>
+                  }
+                >
+                  <InboxScreen
+                    initialCaptureId={inboxOverlay.initialCaptureId ?? null}
+                    refreshKey={refreshTick}
+                    onBack={() => {
+                      setInboxOverlay(null)
+                      setRefreshTick((t) => t + 1)
+                    }}
+                    onOpenEntry={(req) => setStandaloneEntryReq(req)}
+                    onChanged={() => setRefreshTick((t) => t + 1)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </div>
+        )}
+
+        {standaloneEntryReq && (
+          <div className="relative z-[75]">
+            <ErrorBoundary compact fallbackLabel="Unable to open entry">
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                    Loading…
+                  </div>
+                }
+              >
+                <EntryModal
+                  isOpen
+                  date={standaloneEntryReq.date}
+                  trinketId={standaloneEntryReq.trinketId}
+                  entryId={standaloneEntryReq.entryId}
+                  parentEntryId={standaloneEntryReq.parentEntryId}
+                  initialLabelText={standaloneEntryReq.initialLabelText}
+                  initialAnswers={
+                    standaloneEntryReq.initialAnswers as Record<string, AnswerValue> | undefined
+                  }
+                  captureAttachContext={standaloneEntryReq.captureAttachContext}
+                  resumeDraft={standaloneEntryReq.resumeDraft}
+                  showWhenCtx={{
+                    date: standaloneEntryReq.date,
+                    now: new Date(),
+                    dayStartsAt: appSettings.dayStartsAt,
+                    cycleActive: cycleActiveToday,
+                  }}
+                  onClose={() => {
+                    setStandaloneEntryReq(null)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onSaved={() => {
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onOpenLinkedEntry={(nextReq) => setStandaloneEntryReq(nextReq)}
+                  onOpenCapture={(captureId) => {
+                    setStandaloneEntryReq(null)
+                    setInboxOverlay({ initialCaptureId: captureId })
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
 
         {voiceSettingsOverlayOpen && (
           <div className="fixed inset-0 z-[85] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">

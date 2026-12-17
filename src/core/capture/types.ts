@@ -29,6 +29,14 @@ export interface RecordedVideoResult {
   elapsedMs: number
 }
 
+export interface RecordedAudioResult {
+  blob: Blob
+  mimeType: string
+  durationMs: number
+  sizeBytes: number
+  elapsedMs: number
+}
+
 export interface StorageDiagnosticResult {
   nativeFilesystemTested: boolean
   nativeWriteReadDeleteOk: boolean | null

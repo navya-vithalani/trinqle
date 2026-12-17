@@ -1,6 +1,11 @@
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import { SettingsRepository } from '../../data/repositories'
+import { buildBackupV5ZipBytes, restoreBackupV5Zip } from '../backupV5'
+import { formatDate } from '../logicalDay'
+import { base64ToUint8Array } from '../media/mediaFileStore'
+import { loadAppSettings } from '../settings'
 import { isNativePlatform } from './platform'
 
 export const NATIVE_AUTO_BACKUP_DIR = 'Trinqle'
@@ -20,6 +25,16 @@ export interface NativeAutoBackupStatus {
   lastAutoBackupFile: string | null
   lastError: string | null
   folderLabel: string
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const slice = bytes.subarray(i, i + chunk)
+    binary += String.fromCharCode(...slice)
+  }
+  return btoa(binary)
 }
 
 export async function getNativeAutoBackupStatus(
@@ -52,14 +67,113 @@ export async function setNativeAutoBackupEnabled(
   await settingsRepo.setSetting(SETTING_AUTO_BACKUP_ENABLED, enabled)
 }
 
+export async function listNativeAutoBackups(): Promise<
+  Array<{ name: string; mtime?: number; size?: number }>
+> {
+  if (!isNativePlatform()) return []
+  try {
+    const res = await Filesystem.readdir({
+      directory: Directory.Documents,
+      path: NATIVE_AUTO_BACKUP_DIR,
+    })
+    return res.files
+      .filter((f) => f.name.endsWith('.zip'))
+      .map((f) => ({ name: f.name, mtime: f.mtime, size: f.size }))
+      .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
+  } catch {
+    return []
+  }
+}
+
+export async function restoreNativeAutoBackupFile(
+  filename: string,
+  db: TrinqleDB = defaultDb
+): Promise<void> {
+  if (!isNativePlatform()) {
+    throw new Error('Native automatic backup restore is available in the Android app.')
+  }
+  const cleanName = filename.replace(/[/\\]/g, '')
+  const res = await Filesystem.readFile({
+    directory: Directory.Documents,
+    path: `${NATIVE_AUTO_BACKUP_DIR}/${cleanName}`,
+  })
+  const bytes =
+    res.data instanceof Blob
+      ? new Uint8Array(await res.data.arrayBuffer())
+      : base64ToUint8Array(String(res.data || ''))
+  await restoreBackupV5Zip(bytes, { db })
+}
+
+/**
+ * Runs Backup v5 Data Backup (no media; small & fast) to Android `Documents/Trinqle/`.
+ */
 export async function runNativeAutoBackup(
-  _options: {
+  options: {
     trigger?: NativeAutoBackupTrigger
     db?: TrinqleDB
     logicalDateStr?: string
     force?: boolean
   } = {}
 ): Promise<{ backedUp: boolean; skippedReason?: string; filename?: string; error?: string }> {
-  // Placeholder until phase 2 (Backup v5)
-  return { backedUp: false, skippedReason: 'Placeholder until phase 2' }
+  const db = options.db ?? defaultDb
+  if (!isNativePlatform()) {
+    return { backedUp: false, skippedReason: 'Not running in native Android app' }
+  }
+
+  const settingsRepo = new SettingsRepository(db)
+  const appSettings = await loadAppSettings(db)
+  if (!options.force && appSettings.backupSchedule === 'off') {
+    return { backedUp: false, skippedReason: 'Backup schedule is off' }
+  }
+
+  const enabled = await settingsRepo.getSetting<boolean>(SETTING_AUTO_BACKUP_ENABLED, true)
+  if (!options.force && enabled === false) {
+    return { backedUp: false, skippedReason: 'Automatic backup disabled' }
+  }
+
+  const dateSlug = options.logicalDateStr || formatDate(new Date())
+  const lastDate = await settingsRepo.getSetting<string | null>(SETTING_AUTO_BACKUP_LAST_DATE, null)
+  if (!options.force && options.trigger !== 'manual' && lastDate === dateSlug) {
+    return { backedUp: false, skippedReason: 'Already backed up today' }
+  }
+
+  const filename = `trinqle-auto-${dateSlug}.zip`
+  try {
+    const built = await buildBackupV5ZipBytes({
+      includeMedia: false,
+      db,
+      stampLastBackupAt: false,
+    })
+
+    await Filesystem.writeFile({
+      directory: Directory.Documents,
+      path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
+      data: uint8ToBase64(built.bytes),
+      encoding: undefined,
+      recursive: true,
+    }).catch(async () => {
+      // Fallback via base64 write without encoding param
+      await Filesystem.writeFile({
+        directory: Directory.Documents,
+        path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
+        data: uint8ToBase64(built.bytes),
+        recursive: true,
+      })
+    })
+    void Encoding
+
+    const now = Date.now()
+    await Promise.all([
+      settingsRepo.setSetting(SETTING_AUTO_BACKUP_LAST_AT, now),
+      settingsRepo.setSetting(SETTING_AUTO_BACKUP_LAST_DATE, dateSlug),
+      settingsRepo.setSetting(SETTING_AUTO_BACKUP_LAST_FILE, filename),
+      settingsRepo.setSetting(SETTING_AUTO_BACKUP_ERROR, null),
+    ])
+
+    return { backedUp: true, filename }
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Auto-backup failed'
+    await settingsRepo.setSetting(SETTING_AUTO_BACKUP_ERROR, message).catch(() => {})
+    return { backedUp: false, error: message }
+  }
 }

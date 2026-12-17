@@ -1,145 +1,365 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Camera, Copy, Mic, Square, Trash2, Type, X } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  Camera,
+  Check,
+  Mic,
+  Pause,
+  Play,
+  Square,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react'
 import { CameraCaptureModal } from './CameraCaptureModal'
 import {
-  startDeviceSpeechListening,
-  type DeviceSpeechSession,
-} from '../../core/voice'
+  DEFAULT_AUDIO_MAX_SECONDS,
+  DEFAULT_AUDIO_WARNING_SECONDS,
+  recordAudio,
+  type AudioRecordingSession,
+  type GalleryPickResult,
+} from '../../core/capture'
+import { saveMedia } from '../../core/media'
+import { CaptureRepository, EntryRepository, StudioRepository } from '../../data/repositories'
+import type { Capture, Jar, Trinket } from '../../data/types'
+import { getColorSwatch } from '../../core/colors'
+import { resolveStudioIconComponent } from '../../core/questionIcons'
+import { isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { LIMITS } from '../../core/limits'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { DictationButton } from '../voice/DictationButton'
+import {
+  computeQuickCaptureRadialLayout,
+  type RadialPoint,
+  type RadialRingLayout,
+} from './radialLayout'
+
+export type { RadialPoint, RadialRingLayout }
+
+function formatSecClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return `${m}:${String(rem).padStart(2, '0')}`
+}
 
 interface QuickCaptureSheetProps {
   isOpen: boolean
+  showWhenCtx?: ShowWhenContext
   onClose: () => void
+  onCaptured?: (capture: Capture) => void
+  onOpenStructuring?: (captureId: string) => void
+  onOpenPinnedTrinket?: (req: { date: string; trinketId: string; entryId?: string }) => void
   onOpenVoiceSettings?: () => void
   returnFocusToRef?: React.RefObject<HTMLElement | null>
 }
 
 type ActiveFlow =
   | { kind: 'menu' }
-  | { kind: 'voice_recording' }
-  | { kind: 'voice_transcribing' }
-  | { kind: 'voice_result'; text: string; engine: string }
   | { kind: 'text_note' }
+  | { kind: 'voice_recording'; elapsedSec: number; remainingSec: number; warningReached: boolean; paused: boolean }
+  | { kind: 'saving'; label: string }
+  | { kind: 'post_save'; capture: Capture }
   | { kind: 'error'; message: string }
 
 export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   isOpen,
+  showWhenCtx,
   onClose,
-  onOpenVoiceSettings,
+  onCaptured,
+  onOpenStructuring,
+  onOpenPinnedTrinket,
   returnFocusToRef,
 }) => {
-  const [voiceMode] = useSetting('voiceMode')
+  const [dayStartsAt] = useSetting('dayStartsAt')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
   const [textDraft, setTextDraft] = useState('')
+  const [postSaveLabel, setPostSaveLabel] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [pinnedTrinkets, setPinnedTrinkets] = useState<Array<{ trinket: Trinket; jar?: Jar }>>([])
 
-  const deviceSpeechRef = useRef<DeviceSpeechSession | null>(null)
+  const audioSessionRef = useRef<AudioRecordingSession | null>(null)
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const firstMenuItemRef = useRef<HTMLButtonElement | null>(null)
   const wasOpenRef = useRef(false)
 
   const cleanupMedia = useCallback(() => {
-    deviceSpeechRef.current?.cancel()
-    deviceSpeechRef.current = null
+    audioSessionRef.current?.cancel()
+    audioSessionRef.current = null
   }, [])
 
-  useBackLayer(isOpen && !cameraOpen, () => {
-    cleanupMedia()
-    setFlow({ kind: 'menu' })
-    setTextDraft('')
-    onClose()
-  }, { scrollLock: true })
+  useBackLayer(
+    isOpen && !cameraOpen,
+    () => {
+      cleanupMedia()
+      setFlow({ kind: 'menu' })
+      setTextDraft('')
+      setPostSaveLabel('')
+      onClose()
+    },
+    { scrollLock: true }
+  )
 
   useEffect(() => {
-    if (isOpen) {
-      wasOpenRef.current = true
-      const timer = window.setTimeout(() => {
-        firstMenuItemRef.current?.focus()
-      }, 0)
-      return () => {
-        window.clearTimeout(timer)
+    if (!isOpen) {
+      cleanupMedia()
+      setFlow({ kind: 'menu' })
+      setTextDraft('')
+      setPostSaveLabel('')
+      setCameraOpen(false)
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        const target = returnFocusToRef?.current
+        if (target && typeof target.focus === 'function') {
+          target.focus()
+        }
       }
+      return
     }
-    cleanupMedia()
-    setFlow({ kind: 'menu' })
-    setTextDraft('')
-    setCameraOpen(false)
-    setCopied(false)
-    if (wasOpenRef.current) {
-      wasOpenRef.current = false
-      const target = returnFocusToRef?.current
-      if (target && typeof target.focus === 'function') {
-        target.focus()
-      }
+
+    wasOpenRef.current = true
+    const timer = window.setTimeout(() => {
+      firstMenuItemRef.current?.focus()
+    }, 0)
+
+    let cancelled = false
+    const ctxDate = showWhenCtx?.date ?? logicalDateFromBoundary(new Date(), dayStartsAt || '03:00')
+    const ctxDayStartsAt = showWhenCtx?.dayStartsAt ?? (dayStartsAt || '03:00')
+    const ctxCycleActive = showWhenCtx?.cycleActive
+    const effectiveCtx: ShowWhenContext = {
+      date: ctxDate,
+      now: new Date(),
+      dayStartsAt: ctxDayStartsAt,
+      cycleActive: ctxCycleActive,
     }
+
+    void Promise.all([
+      new StudioRepository().getJars(),
+      new StudioRepository().getTrinkets(),
+    ])
+      .then(([jars, trinkets]) => {
+        if (cancelled) return
+        const jarById = new Map(jars.map((j) => [j.id, j]))
+        const visiblePinned = trinkets
+          .filter(
+            (t) =>
+              Boolean(t.pinToCapture) &&
+              isTrinketVisible(t, jarById.get(t.jarId), effectiveCtx)
+          )
+          .slice(0, 3)
+          .map((trinket) => ({ trinket, jar: jarById.get(trinket.jarId) }))
+        setPinnedTrinkets(visiblePinned)
+      })
+      .catch(() => {
+        if (!cancelled) setPinnedTrinkets([])
+      })
+
     return () => {
+      cancelled = true
+      window.clearTimeout(timer)
       cleanupMedia()
     }
-  }, [isOpen, cleanupMedia, returnFocusToRef])
+  }, [
+    isOpen,
+    showWhenCtx?.date,
+    showWhenCtx?.dayStartsAt,
+    showWhenCtx?.cycleActive,
+    dayStartsAt,
+    cleanupMedia,
+    returnFocusToRef,
+  ])
+
+  const effectiveLogicalDate = useMemo(
+    () => showWhenCtx?.date ?? logicalDateFromBoundary(new Date(), dayStartsAt || '03:00'),
+    [showWhenCtx?.date, dayStartsAt]
+  )
 
   if (!isOpen) return null
 
-  const handleDiscard = () => {
+  const handleDiscardAndMenu = () => {
     cleanupMedia()
-    setCopied(false)
     setTextDraft('')
+    setPostSaveLabel('')
     setFlow({ kind: 'menu' })
   }
 
-  const startDeviceSpeechQuickCapture = async () => {
-    const session = startDeviceSpeechListening({ preferOffline: true })
-    deviceSpeechRef.current = session
-    setFlow({ kind: 'voice_recording' })
+  const finishCaptureSave = (saved: Capture) => {
+    setPostSaveLabel('')
+    setFlow({ kind: 'post_save', capture: saved })
+    onCaptured?.(saved)
+  }
+
+  const handleSaveTextCapture = async () => {
+    const trimmed = textDraft.trim()
+    if (!trimmed) return
+    setFlow({ kind: 'saving', label: 'Saving note...' })
     try {
-      const text = await session.promise
-      if (deviceSpeechRef.current !== session) return
-      deviceSpeechRef.current = null
-      setFlow({ kind: 'voice_result', text, engine: 'device' })
+      const saved = await new CaptureRepository().createCapture({
+        type: 'text',
+        text: trimmed,
+        date: effectiveLogicalDate,
+      })
+      setTextDraft('')
+      finishCaptureSave(saved)
     } catch (err: unknown) {
-      if (deviceSpeechRef.current !== session) return
-      deviceSpeechRef.current = null
       setFlow({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Device speech failed.',
+        message: err instanceof Error ? err.message : 'Unable to save text capture.',
       })
     }
   }
 
-  const handleVoiceAction = async () => {
-    if (voiceMode === 'off') {
-      if (onOpenVoiceSettings) onOpenVoiceSettings()
-      else window.dispatchEvent(new CustomEvent('trinqle:open-voice-settings'))
-      onClose()
+  const handleStartVoiceCapture = async () => {
+    setFlow({
+      kind: 'voice_recording',
+      elapsedSec: 0,
+      remainingSec: DEFAULT_AUDIO_MAX_SECONDS,
+      warningReached: false,
+      paused: false,
+    })
+    try {
+      const session = await recordAudio({
+        maxSeconds: DEFAULT_AUDIO_MAX_SECONDS,
+        warningSeconds: DEFAULT_AUDIO_WARNING_SECONDS,
+        onTick: (elapsedSec, remainingSec, warningReached) => {
+          setFlow((cur) =>
+            cur.kind === 'voice_recording'
+              ? { ...cur, elapsedSec, remainingSec, warningReached }
+              : cur
+          )
+        },
+        onAutoStop: async (res) => {
+          audioSessionRef.current = null
+          setFlow({ kind: 'saving', label: 'Saving voice recording...' })
+          try {
+            const media = await saveMedia({
+              kind: 'audio',
+              blob: res.blob,
+              mime: res.mimeType,
+              durationSec: Math.max(1, Math.round(res.durationMs / 1000)),
+              source: 'recorder',
+            })
+            const saved = await new CaptureRepository().createCapture({
+              type: 'voice',
+              mediaId: media.id,
+              date: effectiveLogicalDate,
+            })
+            finishCaptureSave(saved)
+          } catch (err: unknown) {
+            setFlow({
+              kind: 'error',
+              message: err instanceof Error ? err.message : 'Unable to save voice capture.',
+            })
+          }
+        },
+        onError: (err) => {
+          audioSessionRef.current = null
+          setFlow({ kind: 'error', message: err.message })
+        },
+      })
+      audioSessionRef.current = session
+    } catch (err: unknown) {
+      audioSessionRef.current = null
+      setFlow({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Microphone capture is unavailable.',
+      })
+    }
+  }
+
+  const handleStopAndSaveVoice = async () => {
+    const session = audioSessionRef.current
+    if (!session) return
+    audioSessionRef.current = null
+    setFlow({ kind: 'saving', label: 'Saving voice recording...' })
+    try {
+      const res = await session.stop()
+      const media = await saveMedia({
+        kind: 'audio',
+        blob: res.blob,
+        mime: res.mimeType,
+        durationSec: Math.max(1, Math.round(res.durationMs / 1000)),
+        source: 'recorder',
+      })
+      const saved = await new CaptureRepository().createCapture({
+        type: 'voice',
+        mediaId: media.id,
+        date: effectiveLogicalDate,
+      })
+      finishCaptureSave(saved)
+    } catch (err: unknown) {
+      setFlow({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to save voice recording.',
+      })
+    }
+  }
+
+  const handleSaveMediaCapture = async (picked: GalleryPickResult) => {
+    setFlow({ kind: 'saving', label: 'Saving media...' })
+    if (picked.kind === 'photo') {
+      const media = await saveMedia({
+        kind: 'photo',
+        blob: picked.result.blob,
+        mime: picked.result.blob.type || 'image/jpeg',
+        width: picked.result.width,
+        height: picked.result.height,
+        source: picked.result.source,
+      })
+      const saved = await new CaptureRepository().createCapture({
+        type: 'photo',
+        mediaId: media.id,
+        date: effectiveLogicalDate,
+      })
+      finishCaptureSave(saved)
       return
     }
-    await startDeviceSpeechQuickCapture()
+    const media = await saveMedia({
+      kind: 'video',
+      blob: picked.result.blob,
+      mime: picked.result.mimeType,
+      durationSec: Math.max(1, Math.round(picked.result.durationMs / 1000)),
+      source: 'camera',
+    })
+    const saved = await new CaptureRepository().createCapture({
+      type: 'video',
+      mediaId: media.id,
+      date: effectiveLogicalDate,
+    })
+    finishCaptureSave(saved)
   }
 
-  const handleStopVoice = async () => {
-    const activeDevice = deviceSpeechRef.current
-    if (!activeDevice) return
-    deviceSpeechRef.current = null
-    setFlow({ kind: 'voice_transcribing' })
+  const handleTapPinnedTrinket = async (t: Trinket) => {
     try {
-      const text = await activeDevice.stop()
-      setFlow({ kind: 'voice_result', text, engine: 'device' })
-    } catch (err: unknown) {
-      setFlow({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Device speech failed.',
+      const existing = t.repeats
+        ? []
+        : await new EntryRepository().getEntriesForTrinketAndDate(effectiveLogicalDate, t.id)
+      const entryId = !t.repeats && existing.length > 0 ? existing[0].id : undefined
+      handleDiscardAndMenu()
+      onClose()
+      onOpenPinnedTrinket?.({
+        date: effectiveLogicalDate,
+        trinketId: t.id,
+        entryId,
       })
+    } catch {
+      onClose()
+      onOpenPinnedTrinket?.({ date: effectiveLogicalDate, trinketId: t.id })
     }
   }
 
-  const handleCameraAction = () => {
-    setCameraOpen(true)
-  }
-
-  const handleTextAction = () => {
-    setTextDraft('')
-    setFlow({ kind: 'text_note' })
+  const applyPostSaveLabelIfAny = async (capture: Capture): Promise<Capture> => {
+    const trimmed = postSaveLabel.trim()
+    if (!trimmed) return capture
+    const updated = await new CaptureRepository().updateCapture(capture.id, {
+      label: trimmed,
+      labelAuto: false,
+    })
+    onCaptured?.(updated)
+    return updated
   }
 
   const anchorPos = (() => {
@@ -153,57 +373,61 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     return { x: Math.round(w * 0.5), y: Math.max(180, h - 120), width: w, height: h }
   })()
 
-  const centerX = Math.max(36, Math.min(anchorPos.width - 36, Math.round(anchorPos.x)))
-  const centerY = Math.max(36, Math.min(anchorPos.height - 80, Math.round(anchorPos.y)))
-  const fanDown = centerY < 160
-  const nearLeft = centerX < 136
-  const nearRight = centerX > anchorPos.width - 136
-  const radialRadius = nearLeft || nearRight ? 100 : 96
-  const [typeDeg, voiceDeg, mediaDeg] = fanDown
-    ? nearLeft
-      ? [0, 45, 90]
-      : nearRight
-        ? [180, 135, 90]
-        : [145, 90, 35]
-    : nearLeft
-      ? [0, -45, -90]
-      : nearRight
-        ? [-180, -135, -90]
-        : [-145, -90, -35]
-  const polarOffset = (deg: number, r: number) => ({
-    dx: Math.round(Math.cos((deg * Math.PI) / 180) * r),
-    dy: Math.round(Math.sin((deg * Math.PI) / 180) * r),
-  })
-
-  const radialSphereOffsets = [
+  const fixedActions = [
     {
       id: 'type',
       label: 'Type',
       iconId: 'capture_type',
-      ...polarOffset(typeDeg, radialRadius),
       icon: Type,
-      onClick: handleTextAction,
+      onClick: () => {
+        setTextDraft('')
+        setFlow({ kind: 'text_note' })
+      },
       ref: firstMenuItemRef,
+      pinned: false,
+      colorHex: undefined as string | undefined,
     },
     {
       id: 'voice',
       label: 'Voice',
       iconId: 'capture_voice',
-      ...polarOffset(voiceDeg, radialRadius),
       icon: Mic,
-      onClick: () => void handleVoiceAction(),
+      onClick: () => void handleStartVoiceCapture(),
       ref: undefined,
+      pinned: false,
+      colorHex: undefined as string | undefined,
     },
     {
       id: 'media',
       label: 'Media',
       iconId: 'capture_media',
-      ...polarOffset(mediaDeg, radialRadius),
       icon: Camera,
-      onClick: handleCameraAction,
+      onClick: () => setCameraOpen(true),
       ref: undefined,
+      pinned: false,
+      colorHex: undefined as string | undefined,
     },
   ]
+
+  const pinnedActions = pinnedTrinkets.map(({ trinket, jar }) => ({
+    id: `pinned_${trinket.id}`,
+    label: trinket.title,
+    iconId: 'trinket_shape',
+    icon: resolveStudioIconComponent(trinket.icon ?? jar?.icon),
+    onClick: () => void handleTapPinnedTrinket(trinket),
+    ref: undefined,
+    pinned: true,
+    colorHex: getColorSwatch(trinket.color ?? jar?.color ?? 'amber')?.hex,
+  }))
+
+  const allRadialActions = [...fixedActions, ...pinnedActions]
+  const radialLayout = computeQuickCaptureRadialLayout({
+    anchorX: anchorPos.x,
+    anchorY: anchorPos.y,
+    viewportW: anchorPos.width,
+    viewportH: anchorPos.height,
+    itemCount: allRadialActions.length,
+  })
 
   if (flow.kind === 'menu' && !cameraOpen) {
     return (
@@ -215,22 +439,15 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
           aria-label="Quick capture menu"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              handleDiscard()
+              handleDiscardAndMenu()
               onClose()
             }
           }}
         >
-          <div role="menu" aria-label="Quick capture actions">
-            {radialSphereOffsets.map((opt) => {
+          <div role="menu" aria-label="Quick capture actions" className="fixed inset-0 pointer-events-none">
+            {allRadialActions.map((opt, idx) => {
               const Icon = opt.icon
-              const clampedX = Math.max(
-                38,
-                Math.min(anchorPos.width - 38, centerX + opt.dx)
-              )
-              const clampedY = Math.max(
-                38,
-                Math.min(anchorPos.height - 80, centerY + opt.dy)
-              )
+              const pt = radialLayout.items[idx] ?? radialLayout.center
               return (
                 <button
                   key={opt.id}
@@ -240,14 +457,25 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                   data-icon-id={opt.iconId}
                   onClick={opt.onClick}
                   style={{
-                    left: `${clampedX}px`,
-                    top: `${clampedY}px`,
+                    left: `${pt.x}px`,
+                    top: `${pt.y}px`,
                     transform: 'translate(-50%, -50%)',
+                    backgroundColor: opt.pinned ? opt.colorHex ?? 'var(--color-surface)' : undefined,
                   }}
-                  className="fixed w-16 h-16 rounded-full border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)] shadow-2xl flex flex-col items-center justify-center gap-0.5 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  className={`fixed pointer-events-auto rounded-full border-2 shadow-2xl flex flex-col items-center justify-center gap-0.5 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                    opt.pinned
+                      ? 'w-[54px] h-[54px] border-[var(--color-line)] text-[var(--color-ink)] px-1'
+                      : 'w-16 h-16 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                  }`}
                 >
-                  <Icon size={18} className="text-[var(--color-accent)]" />
-                  <span className="text-[11px] font-bold leading-none">{opt.label}</span>
+                  <Icon size={opt.pinned ? 15 : 18} className={opt.pinned ? 'text-[var(--color-ink)]' : 'text-[var(--color-accent)]'} />
+                  <span
+                    className={`font-bold leading-none text-center max-w-full break-words whitespace-normal px-0.5 ${
+                      opt.pinned ? 'text-[9px]' : 'text-[11px]'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
                 </button>
               )
             })}
@@ -257,15 +485,15 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               data-icon-id="modal_close"
               aria-label={getIconAriaLabel('modal_close', { subject: 'Quick capture' })}
               onClick={() => {
-                handleDiscard()
+                handleDiscardAndMenu()
                 onClose()
               }}
               style={{
-                left: `${centerX}px`,
-                top: `${centerY}px`,
+                left: `${radialLayout.center.x}px`,
+                top: `${radialLayout.center.y}px`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="fixed w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center"
+              className="fixed pointer-events-auto w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center"
             >
               <X size={18} />
             </button>
@@ -275,6 +503,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
         <CameraCaptureModal
           isOpen={cameraOpen}
           onClose={() => setCameraOpen(false)}
+          onConfirmMedia={handleSaveMediaCapture}
           onDiscardCapture={() => {
             setFlow({ kind: 'menu' })
           }}
@@ -291,8 +520,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
         aria-modal="true"
         aria-label="Quick capture menu"
         onClick={(e) => {
-          if (e.target === e.currentTarget) {
-            handleDiscard()
+          if (e.target === e.currentTarget && flow.kind !== 'saving') {
+            handleDiscardAndMenu()
             onClose()
           }
         }}
@@ -309,7 +538,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               data-icon-id="modal_close"
               aria-label={getIconAriaLabel('modal_close', { subject: 'Quick capture' })}
               onClick={() => {
-                handleDiscard()
+                handleDiscardAndMenu()
                 onClose()
               }}
               className="p-1 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
@@ -320,29 +549,34 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
 
           {flow.kind === 'text_note' && (
             <div className="space-y-2.5">
-              <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-                Transient note (not saved)
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                  Saved straight to Inbox
+                </p>
+                <DictationButton
+                  targetRef={textAreaRef}
+                  value={textDraft}
+                  multiline
+                  maxLength={LIMITS.LONG_TEXT}
+                  onInsertText={setTextDraft}
+                />
+              </div>
               <textarea
+                ref={textAreaRef}
                 autoFocus
                 rows={4}
+                maxLength={LIMITS.LONG_TEXT}
                 aria-label="Quick capture text"
                 value={textDraft}
-                onChange={(e) => {
-                  setCopied(false)
-                  setTextDraft(e.target.value)
-                }}
+                onChange={(e) => setTextDraft(e.target.value)}
                 placeholder="Write a quick note..."
                 className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)] resize-y"
               />
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCopied(false)
-                    setFlow({ kind: 'menu' })
-                  }}
-                  className="min-h-[48px] px-3.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] inline-flex items-center justify-center gap-1"
+                  onClick={() => setFlow({ kind: 'menu' })}
+                  className="min-h-[44px] px-3.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] inline-flex items-center justify-center gap-1"
                 >
                   <ArrowLeft size={13} />
                   <span>Back</span>
@@ -350,47 +584,72 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                 <button
                   type="button"
                   disabled={!textDraft.trim()}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard?.writeText(textDraft)
-                      setCopied(true)
-                    } catch {
-                      // Ignore clipboard errors
-                    }
-                  }}
-                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5 disabled:opacity-45"
+                  onClick={() => void handleSaveTextCapture()}
+                  className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-45"
                 >
-                  <Copy size={13} />
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDiscard}
-                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 size={13} />
-                  <span>Discard</span>
+                  <Check size={14} />
+                  <span>Save capture</span>
                 </button>
               </div>
             </div>
           )}
 
           {flow.kind === 'voice_recording' && (
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold text-[var(--color-ink)]">Recording voice...</p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--color-ink)] flex items-center gap-1.5">
+                  <Mic size={14} className="text-[var(--color-accent)]" />
+                  <span>{flow.paused ? 'Recording paused' : 'Recording audio...'}</span>
+                </span>
+                <span className="text-xs font-extrabold tabular-nums text-[var(--color-accent)]">
+                  {formatSecClock(flow.elapsedSec)} / {formatSecClock(DEFAULT_AUDIO_MAX_SECONDS)}
+                </span>
+              </div>
+
+              {flow.warningReached && (
+                <div className="rounded-xl border border-[var(--color-warn)]/50 bg-[var(--color-warn)]/15 px-3 py-1.5 text-[11px] font-semibold text-[var(--color-ink)]">
+                  Nearing 5-minute limit ({flow.remainingSec}s remaining)
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => void handleStopVoice()}
-                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  onClick={() => {
+                    const sess = audioSessionRef.current
+                    if (!sess) return
+                    if (flow.paused) {
+                      sess.resume()
+                      setFlow((cur) =>
+                        cur.kind === 'voice_recording' ? { ...cur, paused: false } : cur
+                      )
+                    } else {
+                      sess.pause()
+                      setFlow((cur) =>
+                        cur.kind === 'voice_recording' ? { ...cur, paused: true } : cur
+                      )
+                    }
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center gap-1"
                 >
-                  <Square size={11} fill="currentColor" />
-                  <span>Stop</span>
+                  {flow.paused ? <Play size={12} /> : <Pause size={12} />}
+                  <span>{flow.paused ? 'Resume' : 'Pause'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={handleDiscard}
-                  className="min-h-[48px] px-4 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                  onClick={() => void handleStopAndSaveVoice()}
+                  className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Square size={11} fill="currentColor" />
+                  <span>Save</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleDiscardAndMenu()
+                    onClose()
+                  }}
+                  className="min-h-[44px] px-3 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
                 >
                   Cancel
                 </button>
@@ -398,43 +657,69 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
             </div>
           )}
 
-          {flow.kind === 'voice_transcribing' && (
-            <p className="text-xs text-[var(--color-ink-soft)] py-3 text-center">
-              Transcribing speech...
+          {flow.kind === 'saving' && (
+            <p className="text-xs text-[var(--color-ink-soft)] py-4 text-center font-semibold">
+              {flow.label}
             </p>
           )}
 
-          {flow.kind === 'voice_result' && (
+          {flow.kind === 'post_save' && (
             <div className="space-y-2.5">
-              <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-                Transient preview ({flow.engine}, not saved)
-              </p>
-              <p className="p-2.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-xs text-[var(--color-ink)] leading-relaxed">
-                {flow.text || '(No speech detected)'}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--color-success)]">
+                  Saved to Inbox
+                </span>
+                <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                  {flow.capture.label}
+                </span>
+              </div>
+
+              <input
+                type="text"
+                maxLength={LIMITS.SHORT_TEXT}
+                aria-label="Capture label"
+                value={postSaveLabel}
+                onChange={(e) => setPostSaveLabel(e.target.value)}
+                placeholder="Optional label (blank uses auto label)"
+                className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
+              />
+
               <div className="flex gap-2">
                 <button
                   type="button"
+                  data-icon-id="entry_delete"
+                  aria-label="Delete capture"
                   onClick={async () => {
-                    try {
-                      await navigator.clipboard?.writeText(flow.text)
-                      setCopied(true)
-                    } catch {
-                      // Ignore clipboard errors
-                    }
+                    await new CaptureRepository().softDeleteCapture(flow.capture.id)
+                    handleDiscardAndMenu()
+                    onClose()
                   }}
-                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5"
+                  className="min-h-[44px] px-3 rounded-[var(--radius-pill)] border border-[var(--color-danger)]/40 text-[var(--color-danger)] text-xs font-bold inline-flex items-center justify-center"
                 >
-                  <Copy size={13} />
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                  <Trash2 size={14} />
                 </button>
                 <button
                   type="button"
-                  onClick={handleDiscard}
-                  className="min-h-[48px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  onClick={async () => {
+                    await applyPostSaveLabelIfAny(flow.capture)
+                    handleDiscardAndMenu()
+                    onClose()
+                  }}
+                  className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
                 >
-                  <Trash2 size={13} />
-                  <span>Discard</span>
+                  Later
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const updated = await applyPostSaveLabelIfAny(flow.capture)
+                    handleDiscardAndMenu()
+                    onClose()
+                    onOpenStructuring?.(updated.id)
+                  }}
+                  className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                >
+                  Review now
                 </button>
               </div>
             </div>
@@ -445,8 +730,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               <p className="text-xs text-[var(--color-danger)] font-medium">{flow.message}</p>
               <button
                 type="button"
-                onClick={handleDiscard}
-                className="min-h-[48px] w-full rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+                onClick={handleDiscardAndMenu}
+                className="min-h-[44px] w-full rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
               >
                 Back
               </button>
@@ -458,6 +743,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       <CameraCaptureModal
         isOpen={cameraOpen}
         onClose={() => setCameraOpen(false)}
+        onConfirmMedia={handleSaveMediaCapture}
         onDiscardCapture={() => {
           setFlow({ kind: 'menu' })
         }}

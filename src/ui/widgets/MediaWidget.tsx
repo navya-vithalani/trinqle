@@ -1,13 +1,22 @@
-import React, { useState } from 'react'
-import { Camera, Image, Video, X } from 'lucide-react'
-import type { MediaAnswerValue, MediaQubitConfig } from '../../data/types'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Camera, Image as ImageIcon, Play, Video, X } from 'lucide-react'
+import type { MediaAnswerValue, MediaQubitConfig, MediaRecord } from '../../data/types'
+import { MediaRepository } from '../../data/repositories'
+import {
+  pickGalleryMedia,
+  type GalleryPickResult,
+} from '../../core/capture'
+import { deleteMedia, getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { CameraCaptureModal } from '../capture/CameraCaptureModal'
+import { PhotoViewer, type PhotoViewerItem } from '../components/PhotoViewer'
 
 interface MediaWidgetProps {
   label: string
   value: MediaAnswerValue | undefined
   config?: MediaQubitConfig
+  onChange?: (val: MediaAnswerValue | undefined) => void
   disabled?: boolean
   isCore?: boolean
   isPulsing?: boolean
@@ -17,25 +26,158 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   label,
   value,
   config,
+  onChange,
   disabled,
   isCore,
   isPulsing,
 }) => {
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [modeNote, setModeNote] = useState<string | null>(null)
-  useBackLayer(sheetOpen, () => setSheetOpen(false), { scrollLock: true })
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [viewerIdx, setViewerIdx] = useState<number | null>(null)
+  const [videoPreviewId, setVideoPreviewId] = useState<string | null>(null)
+  const [records, setRecords] = useState<MediaRecord[]>([])
+  const [urlsById, setUrlsById] = useState<Record<string, string>>({})
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const urlRegistryRef = useRef<string[]>([])
+
+  useBackLayer(sheetOpen && !cameraOpen, () => setSheetOpen(false), { scrollLock: true })
+  useBackLayer(viewerIdx !== null, () => setViewerIdx(null), { scrollLock: true })
+  useBackLayer(videoPreviewId !== null, () => setVideoPreviewId(null), { scrollLock: true })
 
   const allows = config?.allows ?? 'both'
   const allowPhoto = allows === 'photo' || allows === 'both'
   const allowVideo = allows === 'video' || allows === 'both'
-  const count = value?.mediaIds?.length ?? 0
+  const maxVideoSeconds = Math.min(30, config?.maxSeconds ?? 30)
+  const maxPhotos = config?.maxPhotos
+  const mediaIds = useMemo(() => value?.mediaIds ?? [], [value?.mediaIds])
+
+  const cleanupUrls = useCallback(() => {
+    for (const u of urlRegistryRef.current) revokeMediaUrl(u)
+    urlRegistryRef.current = []
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    if (mediaIds.length === 0) {
+      cleanupUrls()
+      setRecords([])
+      setUrlsById({})
+      return
+    }
+    void new MediaRepository()
+      .getByIds(mediaIds)
+      .then(async (recs) => {
+        if (cancelled) return
+        setRecords(recs)
+        const nextUrls: Record<string, string> = {}
+        const created: string[] = []
+        for (const r of recs) {
+          const u = await getMediaUrl(r.id, { preferThumb: r.kind === 'photo' })
+          if (u) {
+            created.push(u)
+            nextUrls[r.id] = u
+          }
+        }
+        if (cancelled) {
+          for (const u of created) revokeMediaUrl(u)
+          return
+        }
+        cleanupUrls()
+        urlRegistryRef.current = created
+        setUrlsById(nextUrls)
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [mediaIds, cleanupUrls])
+
+  useEffect(() => {
+    return () => cleanupUrls()
+  }, [cleanupUrls])
+
+  const photoCount = records.filter((r) => r.kind === 'photo').length
+  const photoLimitReached = typeof maxPhotos === 'number' && photoCount >= maxPhotos
+
+  const appendSavedPick = async (picked: GalleryPickResult) => {
+    setErrorMsg(null)
+    setBusy(true)
+    try {
+      if (picked.kind === 'photo') {
+        if (photoLimitReached) {
+          setErrorMsg(`Limit of ${maxPhotos} photos reached.`)
+          return
+        }
+        const saved = await saveMedia({
+          kind: 'photo',
+          blob: picked.result.blob,
+          mime: picked.result.blob.type || 'image/jpeg',
+          width: picked.result.width,
+          height: picked.result.height,
+          source: picked.result.source,
+        })
+        onChange?.({ mediaIds: [...mediaIds, saved.id] })
+      } else {
+        const saved = await saveMedia({
+          kind: 'video',
+          blob: picked.result.blob,
+          mime: picked.result.mimeType,
+          durationSec: Math.max(1, Math.round(picked.result.durationMs / 1000)),
+          source: 'camera',
+        })
+        onChange?.({ mediaIds: [...mediaIds, saved.id] })
+      }
+      setSheetOpen(false)
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save media.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleGalleryBrowse = async () => {
+    setErrorMsg(null)
+    setBusy(true)
+    try {
+      const effectiveAllows = photoLimitReached && allowVideo ? 'video' : allows
+      const picked = await pickGalleryMedia({
+        allows: effectiveAllows,
+        maxVideoSeconds,
+      })
+      await appendSavedPick(picked)
+    } catch (err: unknown) {
+      if (err instanceof Error && /cancelled/i.test(err.message)) return
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to pick from gallery.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveItem = async (id: string) => {
+    if (disabled) return
+    const nextIds = mediaIds.filter((x) => x !== id)
+    onChange?.(nextIds.length > 0 ? { mediaIds: nextIds } : undefined)
+    void deleteMedia(id).catch(() => {})
+  }
 
   const badgeText =
     allows === 'photo'
-      ? 'Photo only'
+      ? `Photo${maxPhotos ? ` (max ${maxPhotos})` : ''}`
       : allows === 'video'
-        ? `Video only (max ${config?.maxSeconds ?? 30}s)`
-        : `Photo & Video (max ${config?.maxSeconds ?? 30}s)`
+        ? `Video (max ${maxVideoSeconds}s)`
+        : `Photo & Video (max ${maxVideoSeconds}s)`
+
+  const photoRecords = records.filter((r) => r.kind === 'photo')
+  const photoViewerItems: PhotoViewerItem[] = photoRecords
+    .map((r) => ({
+      id: r.id,
+      url: urlsById[r.id] || '',
+      caption: r.caption,
+    }))
+    .filter((p) => Boolean(p.url))
 
   const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
@@ -43,33 +185,76 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          setModeNote(null)
-          setSheetOpen(true)
-        }}
-        className="w-full h-full min-h-[7.5rem] p-2.5 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 hover:border-[var(--color-accent)]/60 flex flex-col justify-between text-left transition-all active:scale-[0.98]"
-      >
+      <div className="w-full h-full min-h-[7.5rem] p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col justify-between gap-2">
         <div className="flex items-start justify-between gap-1">
           <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
-            {count > 0 ? `${count} item${count === 1 ? '' : 's'}` : badgeText}
+            {mediaIds.length > 0 ? `${mediaIds.length} attached` : badgeText}
           </span>
         </div>
 
-        <div className="flex-1 flex flex-col items-center justify-center gap-1 py-2 text-[var(--color-ink-soft)]">
-          <div className="flex items-center gap-2 text-[var(--color-accent)]">
-            {allowPhoto && <Camera size={18} />}
-            {allowVideo && <Video size={18} />}
+        {records.length > 0 && (
+          <div className="grid grid-cols-3 gap-1.5">
+            {records.map((rec) => {
+              const url = urlsById[rec.id]
+              return (
+                <div
+                  key={rec.id}
+                  className="relative aspect-square rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (rec.kind === 'photo') {
+                        const idx = photoRecords.findIndex((p) => p.id === rec.id)
+                        if (idx >= 0) setViewerIdx(idx)
+                      } else {
+                        setVideoPreviewId(rec.id)
+                      }
+                    }}
+                    className="w-full h-full flex items-center justify-center"
+                  >
+                    {rec.kind === 'photo' && url ? (
+                      <img src={url} alt={rec.caption || label} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-[var(--color-accent)]">
+                        <Play size={16} />
+                        <span>{rec.durationSec ? `${rec.durationSec}s` : 'Video'}</span>
+                      </div>
+                    )}
+                  </button>
+                  {!disabled && (
+                    <button
+                      type="button"
+                      data-icon-id="tag_remove"
+                      aria-label="Remove media"
+                      onClick={() => void handleRemoveItem(rec.id)}
+                      className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-[var(--color-surface)]/90 border border-[var(--color-line)] text-[var(--color-ink)] flex items-center justify-center"
+                    >
+                      <X size={10} />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           </div>
-          <span className="text-[11px] font-semibold">Tap for gallery or live capture</span>
-          <span className="text-[10px] text-[var(--color-ink-soft)]">
-            Media saving placeholder until phase 2
-          </span>
-        </div>
-      </button>
+        )}
+
+        {!disabled && (
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null)
+              setSheetOpen(true)
+            }}
+            className="w-full py-2 px-2.5 rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-surface)]/80 hover:border-[var(--color-accent)] flex items-center justify-center gap-2 text-xs font-bold text-[var(--color-ink)]"
+          >
+            {allowPhoto && <Camera size={14} className="text-[var(--color-accent)]" />}
+            {allowVideo && <Video size={14} className="text-[var(--color-accent)]" />}
+            <span>{records.length > 0 ? 'Add photo or video' : 'Tap to add media'}</span>
+          </button>
+        )}
+      </div>
 
       {sheetOpen && (
         <div
@@ -95,67 +280,78 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
-                Live capture
+            {errorMsg && (
+              <p role="alert" className="text-xs font-semibold text-[var(--color-danger)]">
+                {errorMsg}
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={!allowPhoto}
-                  onClick={() =>
-                    setModeNote('Live photo capture & saving placeholder until phase 2.')
-                  }
-                  className="flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-40"
-                >
-                  <Camera size={18} className="text-[var(--color-accent)]" />
-                  <span>Take photo</span>
-                  {!allowPhoto && (
-                    <span className="text-[10px] font-normal text-[var(--color-ink-soft)]">
-                      Blocked (video only)
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={!allowVideo}
-                  onClick={() =>
-                    setModeNote('Live 30s video recording placeholder until phase 2.')
-                  }
-                  className="flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-40"
-                >
-                  <Video size={18} className="text-[var(--color-accent)]" />
-                  <span>Record video</span>
-                  {!allowVideo && (
-                    <span className="text-[10px] font-normal text-[var(--color-ink-soft)]">
-                      Blocked (photo only)
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
+            )}
 
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
-                Scroll gallery
-              </p>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  setModeNote(
-                    `Gallery picker (${badgeText}) placeholder until phase 2 media store.`
-                  )
-                }
-                className="w-full flex items-center justify-center gap-2 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+                disabled={busy || (!allowPhoto && !allowVideo) || (allows === 'photo' && photoLimitReached)}
+                onClick={() => setCameraOpen(true)}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-40"
               >
-                <Image size={16} className="text-[var(--color-accent)]" />
-                <span>Browse gallery ({badgeText.toLowerCase()})</span>
+                <Camera size={18} className="text-[var(--color-accent)]" />
+                <span>Camera</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy || (allows === 'photo' && photoLimitReached)}
+                onClick={() => void handleGalleryBrowse()}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-40"
+              >
+                <ImageIcon size={18} className="text-[var(--color-accent)]" />
+                <span>Gallery</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
 
-            {modeNote && (
-              <p className="text-xs text-[var(--color-accent)] font-semibold">{modeNote}</p>
-            )}
+      <CameraCaptureModal
+        isOpen={cameraOpen}
+        allows={photoLimitReached && allowVideo ? 'video' : allows}
+        maxVideoSeconds={maxVideoSeconds}
+        onClose={() => setCameraOpen(false)}
+        onConfirmMedia={appendSavedPick}
+      />
+
+      {viewerIdx !== null && photoViewerItems.length > 0 && (
+        <PhotoViewer
+          isOpen
+          photos={photoViewerItems}
+          initialIndex={viewerIdx}
+          onClose={() => setViewerIdx(null)}
+        />
+      )}
+
+      {videoPreviewId && urlsById[videoPreviewId] && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[var(--color-ink)]/75"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Video preview"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setVideoPreviewId(null)}
+                className="p-1.5 rounded-full border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <video
+              src={urlsById[videoPreviewId]}
+              controls
+              playsInline
+              className="w-full max-h-[60vh] rounded-xl bg-[var(--color-ink)]"
+            />
           </div>
         </div>
       )}

@@ -9,7 +9,9 @@ import {
 } from 'lucide-react'
 import {
   AnswerRepository,
+  CaptureRepository,
   ChapterRepository,
+  DraftRepository,
   EntryLinkRepository,
   EntryRepository,
   LibraryRepository,
@@ -20,7 +22,11 @@ import {
   MAX_ENTRY_NESTING_DEPTH,
   type Answer,
   type AnswerValue,
+  type Capture,
+  type CaptureAttachContext,
+  type CaptureLink,
   type Entry,
+  type EntryDraftPayload,
   type EntryLabelValue,
   type Item,
   type Qubit,
@@ -58,11 +64,16 @@ interface EntryModalProps {
   trinketId: string
   entryId?: string
   parentEntryId?: string
+  initialLabelText?: string
+  initialAnswers?: Record<string, AnswerValue>
+  captureAttachContext?: CaptureAttachContext
+  resumeDraft?: EntryDraftPayload
   readOnly?: boolean
   showWhenCtx: ShowWhenContext
   onClose: () => void
   onSaved?: (msg: string) => void
   onOpenLinkedEntry?: (req: OpenEntryRequest) => void
+  onOpenCapture?: (captureId: string) => void
 }
 
 function getNodeAtPath(root: EntryDraftNode, path: number[]): EntryDraftNode {
@@ -107,11 +118,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   trinketId,
   entryId,
   parentEntryId,
+  initialLabelText,
+  initialAnswers,
+  captureAttachContext,
+  resumeDraft,
   readOnly = false,
   showWhenCtx,
   onClose,
   onSaved,
   onOpenLinkedEntry,
+  onOpenCapture,
 }) => {
   const [dateFormat] = useSetting('dateFormat')
   const [allTrinkets, setAllTrinkets] = useState<Trinket[]>([])
@@ -124,11 +140,19 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [relatedByEntryId, setRelatedByEntryId] = useState<Map<string, RelatedEntrySummary[]>>(
     new Map()
   )
+  const [captureAttachments, setCaptureAttachments] = useState<
+    Array<{ link: CaptureLink; capture: Capture }>
+  >([])
+  const [pendingCaptureMeta, setPendingCaptureMeta] = useState<Capture | null>(null)
   const [baseDepth, setBaseDepth] = useState<number>(1)
   const [externalParentLabel, setExternalParentLabel] = useState<string>('')
   const [isPracticeMode, setIsPracticeMode] = useState<boolean>(false)
 
   const [rootDraft, setRootDraft] = useState<EntryDraftNode | null>(null)
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null)
+  const [activeAttachCtx, setActiveAttachCtx] = useState<CaptureAttachContext | undefined>(
+    undefined
+  )
   const [initialSnapshot, setInitialSnapshot] = useState<string>('')
 
   const [addInsidePath, setAddInsidePath] = useState<number[] | null>(null)
@@ -193,6 +217,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const linkRepo = new EntryLinkRepository()
     const libRepo = new LibraryRepository()
     const chapterRepo = new ChapterRepository()
+    const capRepo = new CaptureRepository()
+
+    const resolvedAttachCtx = resumeDraft?.captureAttachContext ?? captureAttachContext
+    setActiveAttachCtx(resolvedAttachCtx)
+    setActiveDraftId(resumeDraft?.draftId ?? null)
 
     const [
       everyTrinket,
@@ -203,6 +232,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       allItems,
       loadedEntry,
       openChapter,
+      capLinks,
+      pendingCap,
     ] = await Promise.all([
       studioRepo.getTrinkets(undefined, { includeRetired: true }),
       studioRepo.getQubits(undefined, { includeRetired: true }),
@@ -212,8 +243,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       libRepo.getAllItems(),
       entryId ? entryRepo.getEntryById(entryId) : Promise.resolve(undefined),
       chapterRepo.getOpenChapter(),
+      entryId ? capRepo.getLinksForEntry(entryId) : Promise.resolve([]),
+      resolvedAttachCtx ? capRepo.getCaptureById(resolvedAttachCtx.captureId) : Promise.resolve(undefined),
     ])
     setIsPracticeMode(!openChapter)
+    setPendingCaptureMeta(pendingCap ?? null)
+
+    const attList: Array<{ link: CaptureLink; capture: Capture }> = []
+    for (const l of capLinks) {
+      const cap = await capRepo.getCaptureById(l.captureId)
+      if (cap) attList.push({ link: l, capture: cap })
+    }
+    setCaptureAttachments(attList)
 
     setAllTrinkets(everyTrinket)
     setAllQubits(everyQubit)
@@ -288,7 +329,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     let nextRoot: EntryDraftNode
-    if (loadedEntry) {
+    if (resumeDraft) {
+      nextRoot = resumeDraft.node
+      if (loadedEntry) {
+        await buildNodeFromPersisted(loadedEntry)
+      }
+    } else if (loadedEntry) {
       nextRoot = await buildNodeFromPersisted(loadedEntry)
     } else {
       const targetTr = trMap.get(trinketId)
@@ -297,9 +343,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         trinketId,
         starred: false,
         gatedOn: targetTr?.gated ? undefined : true,
-        labelText: '',
+        labelText: initialLabelText ?? '',
         labelItemId: '',
-        answers: {},
+        answers: initialAnswers ? { ...initialAnswers } : {},
         linksToAdd: [],
         linksToRemove: [],
         children: [],
@@ -310,13 +356,24 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setAnswersByEntryId(aMap)
     setRelatedByEntryId(relMap)
     setRootDraft(nextRoot)
-    setInitialSnapshot(JSON.stringify(nextRoot))
+    setInitialSnapshot(resumeDraft ? '' : JSON.stringify(nextRoot))
     setAddInsidePath(null)
     setLinkPickerPath(null)
     setDiscardPromptOpen(false)
     setConfirmDeleteOpen(false)
     clearPulse()
-  }, [isOpen, date, trinketId, entryId, parentEntryId, clearPulse])
+  }, [
+    isOpen,
+    date,
+    trinketId,
+    entryId,
+    parentEntryId,
+    initialLabelText,
+    initialAnswers,
+    captureAttachContext,
+    resumeDraft,
+    clearPulse,
+  ])
 
   useEffect(() => {
     void loadData()
@@ -560,12 +617,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     answerRepo: AnswerRepository,
     linkRepo: EntryLinkRepository,
     trMap: Map<string, Trinket>
-  ): Promise<void> => {
+  ): Promise<string | undefined> => {
     if (node.deleted) {
       if (node.entryId) {
         await entryRepo.softDeleteEntry(node.entryId)
       }
-      return
+      return undefined
     }
 
     const tr = trMap.get(node.trinketId)
@@ -573,7 +630,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       if (node.entryId) {
         await entryRepo.softDeleteEntry(node.entryId)
       }
-      return
+      return undefined
     }
 
     let label: EntryLabelValue | undefined
@@ -630,6 +687,34 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         await saveTreeRecursive(child, saved.id, entryRepo, answerRepo, linkRepo, trMap)
       }
     }
+    return saved.id
+  }
+
+  const handleSaveEntryDraft = async () => {
+    if (!rootDraft || readOnly || saving) return
+    setSaving(true)
+    clearPulse()
+    try {
+      const draftId = activeDraftId ?? generateUUIDv7()
+      await new DraftRepository().saveEntryDraft({
+        draftId,
+        date,
+        trinketId: rootDraft.trinketId,
+        entryId: rootDraft.entryId,
+        parentEntryId,
+        captureAttachContext: activeAttachCtx,
+        node: rootDraft,
+        updatedAt: Date.now(),
+      })
+      setActiveDraftId(draftId)
+      setDiscardPromptOpen(false)
+      onSaved?.('Draft saved to Inbox')
+      onClose()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save draft')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleSaveRoot = async () => {
@@ -654,6 +739,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         if (rootDraft.entryId) {
           await new EntryRepository().softDeleteEntry(rootDraft.entryId)
         }
+        if (activeDraftId) {
+          await new DraftRepository().deleteEntryDraft(activeDraftId)
+        }
         setDiscardPromptOpen(false)
         onSaved?.(`Marked ${rootTrinket.title} as No`)
         onClose()
@@ -671,8 +759,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const entryRepo = new EntryRepository()
       const answerRepo = new AnswerRepository()
       const linkRepo = new EntryLinkRepository()
+      let savedRootId: string | undefined
       await entryRepo.runWriteTransaction(async () => {
-        await saveTreeRecursive(
+        savedRootId = await saveTreeRecursive(
           rootDraft,
           parentEntryId,
           entryRepo,
@@ -681,6 +770,31 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           trinketsById
         )
       })
+      if (savedRootId && activeAttachCtx) {
+        const capRepo = new CaptureRepository()
+        const usedQId = activeAttachCtx.usedMediaQubitId || activeAttachCtx.usedTextQubitId
+        let usedAnswerId: string | undefined
+        if (usedQId) {
+          const ansList = await answerRepo.getAnswersForEntry(savedRootId)
+          usedAnswerId = ansList.find((a) => a.qubitId === usedQId)?.id
+        }
+        await capRepo.attachToEntry({
+          captureId: activeAttachCtx.captureId,
+          entryId: savedRootId,
+          usedAnswerId,
+          range: activeAttachCtx.range,
+          markFiled: activeAttachCtx.mode === 'file',
+        })
+        if (activeAttachCtx.mode === 'file' && activeAttachCtx.moveExistingChildren) {
+          await capRepo.moveUnfiledCaptureEntriesUnderParent(
+            activeAttachCtx.captureId,
+            savedRootId
+          )
+        }
+      }
+      if (activeDraftId) {
+        await new DraftRepository().deleteEntryDraft(activeDraftId)
+      }
       setDiscardPromptOpen(false)
       onSaved?.('Entry saved')
       onClose()
@@ -1035,9 +1149,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-xl border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--color-danger)]"
+              className="rounded-xl border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/10 px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-[var(--color-danger)]"
             >
-              {errorMsg}
+              <span className="min-w-0 flex-1">{errorMsg}</span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveEntryDraft()}
+                  className="shrink-0 underline font-bold text-[var(--color-accent)]"
+                >
+                  Save as draft
+                </button>
+              )}
             </div>
           )}
 
@@ -1219,6 +1342,58 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
+          {/* Attached Captures */}
+          {(captureAttachments.length > 0 || pendingCaptureMeta) && (
+            <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
+                Attached captures
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {captureAttachments.map(({ link, capture: cap }) => {
+                  const sourceText = cap.type === 'text' ? cap.text ?? '' : cap.transcript ?? ''
+                  const excerpt = link.range ? sourceText.slice(link.range.start, link.range.end) : ''
+                  return (
+                    <div
+                      key={link.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenCapture?.(cap.id)}
+                        className="font-semibold text-[var(--color-ink)] hover:text-[var(--color-accent)] text-left break-words whitespace-normal"
+                      >
+                        {cap.label}
+                        {excerpt ? ` · "${excerpt}"` : ''}
+                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          data-icon-id="entry_unlink"
+                          aria-label="Detach capture"
+                          onClick={async () => {
+                            await new CaptureRepository().detachLink(link.id)
+                            setCaptureAttachments((prev) =>
+                              prev.filter((item) => item.link.id !== link.id)
+                            )
+                          }}
+                          className="text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+
+                {pendingCaptureMeta && !captureAttachments.some((a) => a.capture.id === pendingCaptureMeta.id) && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-accent)]/50 bg-[var(--color-accent)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--color-ink)]">
+                    Attaching: {pendingCaptureMeta.label}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Root Inline Add-Inside & Link Pickers */}
           {renderInlinePickers([], baseDepth)}
 
@@ -1359,14 +1534,24 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
 
             {!readOnly && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveRoot()}
-                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold shadow-xs disabled:opacity-45 active:scale-95"
-              >
-                {saving ? 'Saving...' : 'Save'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveEntryDraft()}
+                  className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-45"
+                >
+                  Save draft
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveRoot()}
+                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold shadow-xs disabled:opacity-45 active:scale-95"
+                >
+                  {saving ? 'Saving...' : 'Save'}
+                </button>
+              </div>
             )}
           </div>
         </footer>
@@ -1393,6 +1578,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 Save changes
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveEntryDraft()}
+                className="w-full py-2 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-bg)] text-[var(--color-accent)] text-xs font-bold"
+              >
+                Save as draft
               </button>
               <button
                 type="button"

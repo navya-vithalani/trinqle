@@ -1,0 +1,180 @@
+import Dexie, { type Table } from 'dexie'
+import { db as defaultDb, type TrinqleDB } from '../data/db'
+import { generateUUIDv7 } from './ids'
+import {
+  BACKUP_V5_FORMAT,
+  BACKUP_V5_VERSION,
+  buildBackupV5ZipBytes,
+  restoreBackupV5Zip,
+} from './backupV5'
+
+export const MAX_SAFETY_SNAPSHOTS = 5
+export const MAX_WEEKLY_SNAPSHOTS = 3
+export const WEEKLY_SNAPSHOT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
+
+export type SnapshotReason =
+  | 'before_delete_all'
+  | 'before_import_replace'
+  | 'before_chapter_close'
+  | 'before_health_fix'
+  | 'before_schema_upgrade'
+  | 'weekly_auto'
+  | 'manual'
+
+export interface SafetySnapshotRecord {
+  id: string
+  format?: string
+  formatVersion?: number
+  reason: SnapshotReason
+  label: string
+  createdAt: number
+  chaptersCount: number
+  daysCount: number
+  entriesCount?: number
+  capturesCount?: number
+  answersCount: number
+  sizeBytes: number
+  payload: Uint8Array
+}
+
+export type SafetySnapshotSummary = Omit<SafetySnapshotRecord, 'payload'>
+
+export class SnapshotsDB extends Dexie {
+  snapshots!: Table<SafetySnapshotRecord, string>
+
+  constructor(name = 'trinqle_snapshots_db') {
+    super(name)
+    this.version(1).stores({
+      snapshots: 'id, createdAt, reason',
+    })
+  }
+}
+
+export const defaultSnapshotsDb = new SnapshotsDB()
+
+async function pruneSnapshots(snapshotDb: SnapshotsDB): Promise<void> {
+  const ordered = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
+  const v3Only = ordered.filter((s) => s.formatVersion === BACKUP_V5_VERSION)
+  const weekly = v3Only.filter((s) => s.reason === 'weekly_auto')
+  const safety = v3Only.filter((s) => s.reason !== 'weekly_auto')
+
+  const staleIds: string[] = []
+  if (weekly.length > MAX_WEEKLY_SNAPSHOTS) {
+    staleIds.push(...weekly.slice(MAX_WEEKLY_SNAPSHOTS).map((s) => s.id))
+  }
+  if (safety.length > MAX_SAFETY_SNAPSHOTS) {
+    staleIds.push(...safety.slice(MAX_SAFETY_SNAPSHOTS).map((s) => s.id))
+  }
+  if (staleIds.length > 0) {
+    await snapshotDb.snapshots.bulkDelete(staleIds)
+  }
+}
+
+/**
+ * Deletes only v2-format snapshots from `trinqle_snapshots_db`, keeping all v3 snapshots intact.
+ */
+export async function pruneLegacyV2Snapshots(
+  snapshotDb: SnapshotsDB = defaultSnapshotsDb
+): Promise<number> {
+  const all = await snapshotDb.snapshots.toArray()
+  const legacyIds = all
+    .filter((s) => s.formatVersion !== BACKUP_V5_VERSION)
+    .map((s) => s.id)
+  if (legacyIds.length > 0) {
+    await snapshotDb.snapshots.bulkDelete(legacyIds)
+  }
+  return legacyIds.length
+}
+
+/**
+ * Writes an automatic data-only safety snapshot before destructive actions or weekly rotation.
+ * Snapshots never hold media files.
+ */
+export async function createSafetySnapshot(
+  reason: SnapshotReason,
+  label: string,
+  options: { db?: TrinqleDB; snapshotsDb?: SnapshotsDB } = {}
+): Promise<SafetySnapshotSummary> {
+  const db = options.db ?? defaultDb
+  const snapshotDb = options.snapshotsDb ?? defaultSnapshotsDb
+
+  const built = await buildBackupV5ZipBytes({
+    includeMedia: false,
+    db,
+    stampLastBackupAt: false,
+  })
+
+  const record: SafetySnapshotRecord = {
+    id: generateUUIDv7(),
+    format: BACKUP_V5_FORMAT,
+    formatVersion: BACKUP_V5_VERSION,
+    reason,
+    label,
+    createdAt: built.manifest.createdAt,
+    chaptersCount: built.manifest.counts.chapters,
+    daysCount: built.manifest.counts.days,
+    entriesCount: built.manifest.counts.entries,
+    capturesCount: built.manifest.counts.captures,
+    answersCount: built.manifest.counts.answers,
+    sizeBytes: built.bytes.byteLength,
+    payload: built.bytes,
+  }
+
+  await snapshotDb.snapshots.put(record)
+  await pruneSnapshots(snapshotDb)
+
+  const { payload: _omit, ...summary } = record
+  return summary
+}
+
+export async function listSafetySnapshots(
+  snapshotDb: SnapshotsDB = defaultSnapshotsDb,
+  options: { includeLegacy?: boolean } = {}
+): Promise<SafetySnapshotSummary[]> {
+  const all = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
+  const filtered = options.includeLegacy
+    ? all
+    : all.filter((s) => s.formatVersion === BACKUP_V5_VERSION)
+  return filtered.map(({ payload: _omit, ...rest }) => rest)
+}
+
+export async function maybeCreateWeeklySnapshot(
+  options: { db?: TrinqleDB; snapshotsDb?: SnapshotsDB } = {}
+): Promise<SafetySnapshotSummary | null> {
+  const db = options.db ?? defaultDb
+  const snapshotDb = options.snapshotsDb ?? defaultSnapshotsDb
+
+  const [entriesCount, capturesCount, daysCount] = await Promise.all([
+    db.entries.count(),
+    db.captures.count(),
+    db.days.count(),
+  ])
+  if (entriesCount + capturesCount + daysCount === 0) return null
+
+  const existing = (await listSafetySnapshots(snapshotDb)).filter(
+    (s) => s.reason === 'weekly_auto'
+  )
+  const latest = existing[0]
+  if (latest && Date.now() - latest.createdAt < WEEKLY_SNAPSHOT_INTERVAL_MS) {
+    return null
+  }
+
+  return createSafetySnapshot('weekly_auto', 'Weekly auto snapshot', options)
+}
+
+export async function restoreSafetySnapshot(
+  snapshotId: string,
+  options: { db?: TrinqleDB; snapshotsDb?: SnapshotsDB } = {}
+): Promise<void> {
+  const snapshotDb = options.snapshotsDb ?? defaultSnapshotsDb
+  const rec = await snapshotDb.snapshots.get(snapshotId)
+  if (!rec) throw new Error('Snapshot not found.')
+  if (rec.formatVersion !== BACKUP_V5_VERSION) {
+    throw new Error('Cannot restore legacy v2 snapshot inside v3.')
+  }
+  await restoreBackupV5Zip(rec.payload, {
+    db: options.db ?? defaultDb,
+    snapshotsDb: snapshotDb,
+    skipSnapshot: false,
+  })
+}

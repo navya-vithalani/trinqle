@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { FolderArchive, Settings, Sparkles, Upload, User } from 'lucide-react'
+import { Settings, Sparkles, Upload, User } from 'lucide-react'
 import { DEFAULT_THEME_ID, themeRegistry, applyThemeById } from '../../themes/registry'
 import { CHARACTERS } from '../../characters/registry'
+import { getBackupStatus, type BackupStatusInfo } from '../../core/backupV5'
 import { loadAppSettings, saveAppSetting } from '../../core/settings'
 import { isStoragePersisted } from '../../core/export'
 import { LIMITS } from '../../core/limits'
@@ -11,6 +12,7 @@ import {
   StudioRepository,
 } from '../../data/repositories'
 import { AppearanceCard } from '../profile/AppearanceCard'
+import { BackupDataCard } from '../profile/BackupDataCard'
 import { StudioScreen } from '../studio/StudioScreen'
 
 interface ProfileScreenProps {
@@ -31,6 +33,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [selectedCharacterId, setSelectedCharacterId] = useState('white-cat')
   const [studioCounts, setStudioCounts] = useState({ jars: 0, trinkets: 0, qubits: 0, libs: 0 })
   const [isPersisted, setIsPersisted] = useState(false)
+  const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [isStudioOpen, setIsStudioOpen] = useState(initialOpenStudio)
   const [studioInitialImport, setStudioInitialImport] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -44,13 +47,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const loadProfileData = useCallback(async () => {
     const studioRepo = new StudioRepository()
     const libRepo = new LibraryRepository()
-    const [loaded, jars, trinkets, qubits, libs, persisted] = await Promise.all([
+    const [loaded, jars, trinkets, qubits, libs, persisted, bStatus] = await Promise.all([
       loadAppSettings(),
       studioRepo.getJars(),
       studioRepo.getTrinkets(),
       studioRepo.getQubits(),
       libRepo.getLibraries(),
       isStoragePersisted(),
+      getBackupStatus().catch(() => null),
     ])
     setUserName(loaded.userName)
     setSelectedThemeId(loaded.themeId)
@@ -62,6 +66,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       libs: libs.length,
     })
     setIsPersisted(persisted)
+    setBackupStatus(bStatus)
   }, [])
 
   useEffect(() => {
@@ -234,24 +239,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         onSelectCharacter={(id) => void handleCharacterChange(id)}
       />
 
-      {/* Full Backup Placeholder (Phase 2) */}
-      <div className="sticker-card p-4 space-y-2 border-dashed">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FolderArchive size={16} className="text-[var(--color-accent)]" />
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">Backups &amp; Export</h2>
-          </div>
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[var(--color-line)] text-[var(--color-ink-soft)]">
-            {isPersisted ? 'Storage persisted' : 'Best-effort storage'}
-          </span>
-        </div>
-        <p className="text-xs font-semibold text-[var(--color-accent)]">
-          Placeholder until phase 2
-        </p>
-        <p className="text-xs text-[var(--color-ink-soft)]">
-          Encrypted &amp; JSON full backups and media zip restore arrive in Phase 2. Studio JSON import/export works above today.
-        </p>
-      </div>
+      {/* Backup & Data (v5 ZIP, Data Health, Snapshots & Storage) */}
+      <BackupDataCard
+        backupStatus={backupStatus}
+        isPersisted={isPersisted}
+        onPersistedChange={setIsPersisted}
+        onDataMutated={() => {
+          void loadProfileData()
+          onSettingsChanged?.()
+        }}
+        showToast={showToast}
+      />
     </div>
   )
 }

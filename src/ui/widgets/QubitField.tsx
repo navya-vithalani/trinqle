@@ -1,5 +1,4 @@
 import React from 'react'
-import { Mic } from 'lucide-react'
 import type {
   AnswerValue,
   Item,
@@ -12,6 +11,7 @@ import type {
   ScaleQubitConfig,
   TextQubitConfig,
   TimeQubitConfig,
+  VoiceQubitConfig,
 } from '../../data/types'
 import { deriveTimeValue, type TimeValue } from '../../core/timeValue'
 import { formatTimeByPreference } from '../../core/settings'
@@ -24,6 +24,7 @@ import { LibraryWidget } from './LibraryWidget'
 import { TimeRangeWidget } from './TimeRangeWidget'
 import { LinkWidget } from './LinkWidget'
 import { MediaWidget } from './MediaWidget'
+import { VoiceWidget } from './VoiceWidget'
 
 interface QubitFieldProps {
   qubit: Qubit
@@ -68,6 +69,11 @@ function formatInheritedPreview(
   if (qubit.kind === 'link') {
     const lv = val as LinkAnswerValue
     return lv.title || lv.url
+  }
+  if (qubit.kind === 'media' || qubit.kind === 'voice') {
+    const mv = val as MediaAnswerValue
+    const n = Array.isArray(mv?.mediaIds) ? mv.mediaIds.length : 0
+    return n > 0 ? `${n} ${qubit.kind === 'voice' ? 'clip' : 'item'}${n === 1 ? '' : 's'}` : undefined
   }
   return String(val)
 }
@@ -185,26 +191,21 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             isCore={isCore}
             isPulsing={isPulsing}
             disabled={disabled}
+            onChange={(v) => onChange(v)}
           />
         )
 
       case 'voice':
         return (
-          <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
-              <Mic size={15} className="text-[var(--color-accent)] shrink-0" />
-              <span
-                className={`${isCore ? 'core-label-glow' : 'font-semibold'} ${
-                  isPulsing ? 'core-label-nudge' : ''
-                }`}
-              >
-                {qubit.title}
-              </span>
-            </div>
-            <span className="text-[10px] text-[var(--color-ink-soft)] text-right">
-              Placeholder until phase 2
-            </span>
-          </div>
+          <VoiceWidget
+            label={qubit.title}
+            value={(value as MediaAnswerValue | undefined) ?? undefined}
+            config={qubit.config as VoiceQubitConfig}
+            isCore={isCore}
+            isPulsing={isPulsing}
+            disabled={disabled}
+            onChange={(v) => onChange(v)}
+          />
         )
 
       case 'link':

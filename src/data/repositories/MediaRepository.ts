@@ -1,0 +1,102 @@
+import type { TrinqleDB } from '../db'
+import { db as defaultDb } from '../db'
+import type { AnswerValue, MediaAnswerValue, MediaKind, MediaRecord } from '../types'
+
+function extractMediaIds(val: AnswerValue | undefined): string[] {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return []
+  if ('mediaIds' in val && Array.isArray((val as MediaAnswerValue).mediaIds)) {
+    return (val as MediaAnswerValue).mediaIds.filter((id) => typeof id === 'string' && id.length > 0)
+  }
+  return []
+}
+
+export class MediaRepository {
+  constructor(private db: TrinqleDB = defaultDb) {}
+
+  async getById(id: string): Promise<MediaRecord | undefined> {
+    const rec = await this.db.media.get(id)
+    return rec && !rec.deletedAt ? rec : undefined
+  }
+
+  async getByIds(ids: string[]): Promise<MediaRecord[]> {
+    if (ids.length === 0) return []
+    const recs = await this.db.media.bulkGet(ids)
+    return recs.filter((r): r is MediaRecord => Boolean(r && !r.deletedAt))
+  }
+
+  async listAll(options: { includeDeleted?: boolean } = {}): Promise<MediaRecord[]> {
+    const all = await this.db.media.orderBy('takenAt').reverse().toArray()
+    return options.includeDeleted ? all : all.filter((m) => !m.deletedAt)
+  }
+
+  async putRecord(record: MediaRecord): Promise<MediaRecord> {
+    await this.db.media.put(record)
+    return record
+  }
+
+  async updateCaption(mediaId: string, caption: string | undefined): Promise<MediaRecord | undefined> {
+    const existing = await this.getById(mediaId)
+    if (!existing) return undefined
+    const updated: MediaRecord = {
+      ...existing,
+      caption: caption?.trim() || undefined,
+      updatedAt: Date.now(),
+    }
+    await this.db.media.put(updated)
+    return updated
+  }
+
+  async softDeleteRecord(mediaId: string): Promise<void> {
+    const existing = await this.db.media.get(mediaId)
+    if (!existing || existing.deletedAt) return
+    const now = Date.now()
+    await this.db.media.update(mediaId, { deletedAt: now, updatedAt: now })
+  }
+
+  async hardDeleteRecord(mediaId: string): Promise<void> {
+    await this.db.media.delete(mediaId)
+  }
+
+  /**
+   * Collects every MediaRecord ID still referenced by live captures or answers.
+   */
+  async getReferencedMediaIds(): Promise<Set<string>> {
+    const [captures, answers] = await Promise.all([
+      this.db.captures.filter((c) => !c.deletedAt && Boolean(c.mediaId)).toArray(),
+      this.db.answers.filter((a) => !a.deletedAt).toArray(),
+    ])
+    const refs = new Set<string>()
+    for (const c of captures) {
+      if (c.mediaId) refs.add(c.mediaId)
+    }
+    for (const a of answers) {
+      for (const mId of extractMediaIds(a.value)) refs.add(mId)
+    }
+    return refs
+  }
+
+  async isMediaReferenced(mediaId: string): Promise<boolean> {
+    const refs = await this.getReferencedMediaIds()
+    return refs.has(mediaId)
+  }
+
+  async getUsageStats(): Promise<{
+    totalBytes: number
+    byKind: Record<MediaKind, { bytes: number; count: number }>
+  }> {
+    const live = await this.listAll()
+    const byKind: Record<MediaKind, { bytes: number; count: number }> = {
+      photo: { bytes: 0, count: 0 },
+      video: { bytes: 0, count: 0 },
+      audio: { bytes: 0, count: 0 },
+    }
+    let totalBytes = 0
+    for (const rec of live) {
+      const b = Math.max(0, rec.bytes || 0)
+      totalBytes += b
+      byKind[rec.kind].bytes += b
+      byKind[rec.kind].count += 1
+    }
+    return { totalBytes, byKind }
+  }
+}

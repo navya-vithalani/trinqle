@@ -500,11 +500,48 @@ export interface JarFormDraftEntry {
   deleted?: boolean
 }
 
+export interface CaptureAttachContext {
+  captureId: string
+  mode: 'file' | 'make' | 'attach'
+  range?: { start: number; end: number }
+  usedTextQubitId?: string
+  usedMediaQubitId?: string
+  moveExistingChildren?: boolean
+}
+
+export interface EntryDraftNodeSnapshot {
+  localId: string
+  entryId?: string
+  trinketId: string
+  starred: boolean
+  gatedOn?: boolean
+  labelText: string
+  labelItemId: string
+  rating?: number
+  answers: Record<string, AnswerValue>
+  linksToAdd: Array<{ targetEntryId: string; label?: string }>
+  linksToRemove?: string[]
+  deleted?: boolean
+  children: EntryDraftNodeSnapshot[]
+}
+
+export interface EntryDraftPayload {
+  draftId: string
+  date: string
+  trinketId: string
+  entryId?: string
+  parentEntryId?: string
+  captureAttachContext?: CaptureAttachContext
+  node: EntryDraftNodeSnapshot
+  updatedAt: number
+}
+
 export interface JarFormDraft {
   id: string // `${jarId}::${date}`
   jarId: string
   date: string
   entries: JarFormDraftEntry[]
+  entryDraft?: EntryDraftPayload
   updatedAt: number
 }
 

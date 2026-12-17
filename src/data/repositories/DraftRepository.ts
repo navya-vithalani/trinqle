@@ -5,6 +5,7 @@ import type {
   AnswerLink,
   AnswerValue,
   Entry,
+  EntryDraftPayload,
   JarFormDraft,
   JarFormDraftEntry,
   LibraryQubitConfig,
@@ -24,11 +25,53 @@ function isEmptyAnswer(val: AnswerValue | undefined): boolean {
   return false
 }
 
+export const ENTRY_DRAFT_PREFIX = '__entry__::'
+
 export class DraftRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
 
   static makeDraftId(jarId: string, date: string): string {
     return `${jarId}::${date}`
+  }
+
+  static makeEntryDraftKey(draftId: string): string {
+    return `${ENTRY_DRAFT_PREFIX}${draftId}`
+  }
+
+  async saveEntryDraft(payload: EntryDraftPayload): Promise<EntryDraftPayload> {
+    const key = DraftRepository.makeEntryDraftKey(payload.draftId)
+    const saved: EntryDraftPayload = { ...payload, updatedAt: Date.now() }
+    await this.db.drafts.put({
+      id: key,
+      jarId: key,
+      date: payload.date,
+      entries: [],
+      entryDraft: saved,
+      updatedAt: saved.updatedAt,
+    })
+    return saved
+  }
+
+  async getEntryDraft(draftId: string): Promise<EntryDraftPayload | undefined> {
+    const key = DraftRepository.makeEntryDraftKey(draftId)
+    const row = await this.db.drafts.get(key)
+    return row?.entryDraft
+  }
+
+  async deleteEntryDraft(draftId: string): Promise<void> {
+    const key = DraftRepository.makeEntryDraftKey(draftId)
+    await this.db.drafts.delete(key)
+  }
+
+  async listEntryDrafts(): Promise<EntryDraftPayload[]> {
+    const rows = await this.db.drafts.orderBy('updatedAt').reverse().toArray()
+    return rows
+      .filter((r) => r.jarId.startsWith(ENTRY_DRAFT_PREFIX) && Boolean(r.entryDraft))
+      .map((r) => r.entryDraft!)
+  }
+
+  async getEntryDraftCount(): Promise<number> {
+    return this.db.drafts.filter((r) => r.jarId.startsWith(ENTRY_DRAFT_PREFIX) && Boolean(r.entryDraft)).count()
   }
 
   async getDraft(jarId: string, date: string): Promise<JarFormDraft | undefined> {

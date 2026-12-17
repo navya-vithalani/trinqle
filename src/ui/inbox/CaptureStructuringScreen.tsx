@@ -1,0 +1,968 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  BookmarkCheck,
+  Camera,
+  Check,
+  FileText,
+  GitBranch,
+  Link2,
+  Mic,
+  Plus,
+  Trash2,
+  Video,
+  X,
+} from 'lucide-react'
+import {
+  CaptureRepository,
+  EntryRepository,
+  MediaRepository,
+  StudioRepository,
+} from '../../data/repositories'
+import {
+  MAX_ENTRY_NESTING_DEPTH,
+  type Capture,
+  type CaptureAttachContext,
+  type CaptureLink,
+  type Entry,
+  type Jar,
+  type MediaRecord,
+  type Qubit,
+  type Trinket,
+} from '../../data/types'
+import { getMediaUrl, revokeMediaUrl } from '../../core/media'
+import { getColorSwatch } from '../../core/colors'
+import { formatDateTimeForUser, formatDateForUser } from '../../core/settings'
+import { getIconAriaLabel } from '../../core/iconRegistry'
+import { LIMITS } from '../../core/limits'
+import { isActiveOnDate } from '../../core/effectiveDating'
+import { useBackLayer } from '../hooks/useBackLayer'
+import { PhotoViewer } from '../components/PhotoViewer'
+import {
+  WordRangeSelector,
+  type RangeBracket,
+  type RangeSelection,
+} from '../components/WordRangeSelector'
+import { DictationButton } from '../voice/DictationButton'
+
+export interface OpenEntryFromCaptureRequest {
+  date: string
+  trinketId: string
+  entryId?: string
+  parentEntryId?: string
+  initialLabelText?: string
+  initialAnswers?: Record<string, unknown>
+  captureAttachContext?: CaptureAttachContext
+}
+
+interface CaptureStructuringScreenProps {
+  captureId: string
+  refreshKey?: number
+  onBack: () => void
+  onOpenEntry: (req: OpenEntryFromCaptureRequest) => void
+  onChanged?: () => void
+}
+
+function formatDurationSec(sec?: number): string {
+  const s = Math.max(0, Math.round(sec ?? 0))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return `${m}:${String(r).padStart(2, '0')}`
+}
+
+export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> = ({
+  captureId,
+  refreshKey = 0,
+  onBack,
+  onOpenEntry,
+  onChanged,
+}) => {
+  const [capture, setCapture] = useState<Capture | null>(null)
+  const [mediaRec, setMediaRec] = useState<MediaRecord | null>(null)
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null)
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
+
+  const [links, setLinks] = useState<CaptureLink[]>([])
+  const [linkedEntriesById, setLinkedEntriesById] = useState<Map<string, Entry>>(new Map())
+  const [dayEntries, setDayEntries] = useState<Entry[]>([])
+  const [depthByEntryId, setDepthByEntryId] = useState<Map<string, number>>(new Map())
+  const [jars, setJars] = useState<Jar[]>([])
+  const [trinkets, setTrinkets] = useState<Trinket[]>([])
+  const [qubits, setQubits] = useState<Qubit[]>([])
+
+  const [labelInput, setLabelInput] = useState('')
+  const [transcriptInput, setTranscriptInput] = useState('')
+  const [textTab, setTextTab] = useState<'select' | 'edit'>('select')
+  const [selectedRange, setSelectedRange] = useState<RangeSelection | null>(null)
+
+  const [fileModalMode, setFileModalMode] = useState<'file' | 'make' | null>(null)
+  const [pickedTrinketId, setPickedTrinketId] = useState('')
+  const [pickedParentId, setPickedParentId] = useState('')
+  const [useTextQubitId, setUseTextQubitId] = useState('')
+  const [useMediaQubitId, setUseMediaQubitId] = useState('')
+  const [moveExistingChildren, setMoveExistingChildren] = useState(true)
+
+  const [attachModalOpen, setAttachModalOpen] = useState(false)
+  const [attachDate, setAttachDate] = useState('')
+  const [attachCandidates, setAttachCandidates] = useState<Entry[]>([])
+
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  const transcriptAreaRef = useRef<HTMLTextAreaElement | null>(null)
+  const currentUrlRef = useRef<string | null>(null)
+
+  useBackLayer(photoViewerOpen, () => setPhotoViewerOpen(false), { scrollLock: true })
+  useBackLayer(fileModalMode !== null, () => setFileModalMode(null), { scrollLock: true })
+  useBackLayer(attachModalOpen, () => setAttachModalOpen(false), { scrollLock: true })
+  useBackLayer(confirmDeleteOpen, () => setConfirmDeleteOpen(false), { scrollLock: true })
+  useBackLayer(
+    !photoViewerOpen && fileModalMode === null && !attachModalOpen && !confirmDeleteOpen,
+    onBack
+  )
+
+  const cleanupMediaUrl = useCallback(() => {
+    if (currentUrlRef.current) {
+      revokeMediaUrl(currentUrlRef.current)
+      currentUrlRef.current = null
+    }
+    setMediaUrl(null)
+  }, [])
+
+  const loadData = useCallback(async () => {
+    const capRepo = new CaptureRepository()
+    const entryRepo = new EntryRepository()
+    const studioRepo = new StudioRepository()
+    const mediaRepo = new MediaRepository()
+
+    const cap = await capRepo.getCaptureById(captureId)
+    if (!cap) {
+      setCapture(null)
+      return
+    }
+    setCapture(cap)
+    setLabelInput(cap.labelAuto ? '' : cap.label)
+    setTranscriptInput(cap.transcript ?? '')
+    if (cap.type !== 'text' && !cap.transcript) {
+      setTextTab('edit')
+    }
+    setAttachDate((prev) => prev || cap.date)
+
+    const [capLinks, allJars, allTrinkets, allQubits, entriesOnCapDate, mRec] = await Promise.all([
+      capRepo.getLinksForCapture(cap.id),
+      studioRepo.getJars(),
+      studioRepo.getTrinkets(),
+      studioRepo.getQubits(),
+      entryRepo.getEntriesForDate(cap.date),
+      cap.mediaId ? mediaRepo.getById(cap.mediaId) : Promise.resolve(undefined),
+    ])
+
+    setLinks(capLinks)
+    setJars(allJars)
+    setTrinkets(allTrinkets)
+    setQubits(allQubits)
+    setDayEntries(entriesOnCapDate)
+
+    const entMap = new Map<string, Entry>()
+    for (const e of entriesOnCapDate) entMap.set(e.id, e)
+    for (const l of capLinks) {
+      if (!entMap.has(l.entryId)) {
+        const fetched = await entryRepo.getEntryById(l.entryId)
+        if (fetched) entMap.set(fetched.id, fetched)
+      }
+    }
+    setLinkedEntriesById(entMap)
+
+    const depthMap = new Map<string, number>()
+    for (const e of entriesOnCapDate) {
+      depthMap.set(e.id, await entryRepo.getEntryDepth(e.id).catch(() => 1))
+    }
+    setDepthByEntryId(depthMap)
+
+    cleanupMediaUrl()
+    setMediaRec(mRec ?? null)
+    if (mRec) {
+      const url = await getMediaUrl(mRec.id)
+      if (url) {
+        currentUrlRef.current = url
+        setMediaUrl(url)
+      }
+    }
+  }, [captureId, cleanupMediaUrl])
+
+  useEffect(() => {
+    void refreshKey
+    void loadData()
+    return () => cleanupMediaUrl()
+  }, [loadData, cleanupMediaUrl, refreshKey])
+
+  useEffect(() => {
+    if (!attachModalOpen || !attachDate) return
+    void new EntryRepository()
+      .getEntriesForDate(attachDate)
+      .then(setAttachCandidates)
+      .catch(() => setAttachCandidates([]))
+  }, [attachModalOpen, attachDate])
+
+  useEffect(() => {
+    if (!statusMsg) return
+    const t = window.setTimeout(() => setStatusMsg(null), 2600)
+    return () => window.clearTimeout(t)
+  }, [statusMsg])
+
+  const jarById = useMemo(() => new Map(jars.map((j) => [j.id, j])), [jars])
+  const trinketById = useMemo(() => new Map(trinkets.map((t) => [t.id, t])), [trinkets])
+
+  const primaryLink = useMemo(() => links.find((l) => !l.range), [links])
+  const primaryEntry = primaryLink ? linkedEntriesById.get(primaryLink.entryId) : undefined
+  const unfiledTopLevelCount = useMemo(() => {
+    if (!capture) return 0
+    return links.filter((l) => {
+      const e = linkedEntriesById.get(l.entryId)
+      return Boolean(e && !e.parentEntryId && e.date === capture.date && !primaryLink)
+    }).length
+  }, [links, linkedEntriesById, capture, primaryLink])
+
+  if (!capture) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
+        >
+          <ArrowLeft size={15} />
+          <span>Back</span>
+        </button>
+        <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+          Capture not found or deleted.
+        </div>
+      </div>
+    )
+  }
+
+  const workingText = capture.type === 'text' ? capture.text ?? '' : capture.transcript ?? ''
+  const activeTrinkets = trinkets.filter((t) => isActiveOnDate(t, capture.date))
+  const selectedTrinket = trinketById.get(pickedTrinketId)
+  const selectedTrinketQubits = qubits.filter(
+    (q) => q.trinketId === pickedTrinketId && isActiveOnDate(q, capture.date)
+  )
+  const compatibleTextQubits = selectedTrinketQubits.filter((q) => q.kind === 'text')
+  const compatibleMediaQubits = selectedTrinketQubits.filter((q) => {
+    if (capture.type === 'voice') return q.kind === 'voice'
+    if (capture.type === 'photo' || capture.type === 'video') {
+      if (q.kind !== 'media') return false
+      const allows = (q.config as { allows?: string }).allows ?? 'both'
+      return allows === 'both' || allows === capture.type
+    }
+    return false
+  })
+
+  const saveLabel = async () => {
+    const updated = await new CaptureRepository().updateCapture(capture.id, {
+      label: labelInput,
+      labelAuto: !labelInput.trim(),
+    })
+    setCapture(updated)
+    setStatusMsg('Label saved')
+    onChanged?.()
+  }
+
+  const saveTranscript = async () => {
+    const updated = await new CaptureRepository().updateCapture(capture.id, {
+      transcript: transcriptInput,
+    })
+    setCapture(updated)
+    setStatusMsg('Text version saved')
+    onChanged?.()
+  }
+
+  const handleKeepAsIs = async () => {
+    const updated = await new CaptureRepository().updateCapture(capture.id, {
+      status: 'kept',
+    })
+    setCapture(updated)
+    setStatusMsg('Kept in archive')
+    onChanged?.()
+  }
+
+  const openFileOrMakeModal = (mode: 'file' | 'make') => {
+    const defaultTr = activeTrinkets[0]
+    setPickedTrinketId(defaultTr?.id ?? '')
+    if (mode === 'make' && primaryEntry) {
+      const pDepth = depthByEntryId.get(primaryEntry.id) ?? 1
+      setPickedParentId(pDepth < MAX_ENTRY_NESTING_DEPTH ? primaryEntry.id : '')
+    } else {
+      setPickedParentId('')
+    }
+    setMoveExistingChildren(true)
+
+    const defaultQubits = defaultTr
+      ? qubits.filter((q) => q.trinketId === defaultTr.id && isActiveOnDate(q, capture.date))
+      : []
+    const firstTextQ = defaultQubits.find((q) => q.kind === 'text')
+    const firstMediaQ = defaultQubits.find((q) => {
+      if (capture.type === 'voice') return q.kind === 'voice'
+      if (capture.type === 'photo' || capture.type === 'video') return q.kind === 'media'
+      return false
+    })
+    setUseTextQubitId(workingText.trim() && firstTextQ ? firstTextQ.id : '')
+    setUseMediaQubitId(capture.mediaId && firstMediaQ ? firstMediaQ.id : '')
+    setFileModalMode(mode)
+  }
+
+  const handleProceedToEntry = () => {
+    if (!selectedTrinket || !fileModalMode) return
+    const initialAnswers: Record<string, unknown> = {}
+    const sourceText =
+      fileModalMode === 'make' && selectedRange ? selectedRange.quote : workingText.trim()
+    if (useTextQubitId && sourceText) {
+      initialAnswers[useTextQubitId] = sourceText
+    }
+    if (useMediaQubitId && capture.mediaId) {
+      initialAnswers[useMediaQubitId] = { mediaIds: [capture.mediaId] }
+    }
+
+    const initialLabelText =
+      fileModalMode === 'file' && !capture.labelAuto && selectedTrinket.label.mode === 'text'
+        ? capture.label
+        : fileModalMode === 'make' && selectedRange && selectedTrinket.label.mode === 'text'
+          ? selectedRange.quote.slice(0, LIMITS.SHORT_TEXT)
+          : undefined
+
+    const mode = fileModalMode
+    const range = mode === 'make' && selectedRange ? { start: selectedRange.start, end: selectedRange.end } : undefined
+    setFileModalMode(null)
+
+    onOpenEntry({
+      date: capture.date,
+      trinketId: selectedTrinket.id,
+      parentEntryId: pickedParentId || undefined,
+      initialLabelText,
+      initialAnswers: Object.keys(initialAnswers).length > 0 ? initialAnswers : undefined,
+      captureAttachContext: {
+        captureId: capture.id,
+        mode,
+        range,
+        usedTextQubitId: useTextQubitId || undefined,
+        usedMediaQubitId: useMediaQubitId || undefined,
+        moveExistingChildren: mode === 'file' ? moveExistingChildren : false,
+      },
+    })
+  }
+
+  const brackets: RangeBracket[] = links
+    .filter((l): l is CaptureLink & { range: { start: number; end: number } } => Boolean(l.range))
+    .map((l) => {
+      const ent = linkedEntriesById.get(l.entryId)
+      const tr = ent ? trinketById.get(ent.trinketId) : undefined
+      const jar = tr ? jarById.get(tr.jarId) : undefined
+      return {
+        id: l.id,
+        start: l.range.start,
+        end: l.range.end,
+        label: tr?.title ?? 'Entry',
+        colorHex: getColorSwatch(tr?.color ?? jar?.color ?? 'amber')?.hex,
+        onClick: ent
+          ? () => onOpenEntry({ date: ent.date, trinketId: ent.trinketId, entryId: ent.id })
+          : undefined,
+      }
+    })
+
+  const TypeIcon =
+    capture.type === 'text'
+      ? FileText
+      : capture.type === 'voice'
+        ? Mic
+        : capture.type === 'photo'
+          ? Camera
+          : Video
+
+  return (
+    <div className="space-y-4 pb-20">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)] hover:text-[var(--color-accent)]"
+        >
+          <ArrowLeft size={16} />
+          <span>Back to Inbox</span>
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]">
+            {capture.status}
+          </span>
+          <button
+            type="button"
+            data-icon-id="entry_delete"
+            aria-label={getIconAriaLabel('entry_delete')}
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-danger)]"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {statusMsg && (
+        <div
+          role="status"
+          className="rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 px-3 py-2 text-xs font-semibold text-[var(--color-accent)]"
+        >
+          {statusMsg}
+        </div>
+      )}
+
+      {/* Label & Metadata Card */}
+      <div className="sticker-card p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-ink-soft)]">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
+            <TypeIcon size={14} className="text-[var(--color-accent)]" />
+            <span className="capitalize">{capture.type} capture</span>
+          </span>
+          <span>{formatDateTimeForUser(capture.at)}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            maxLength={LIMITS.SHORT_TEXT}
+            aria-label="Capture label"
+            value={labelInput}
+            placeholder={capture.label}
+            onChange={(e) => setLabelInput(e.target.value)}
+            onBlur={() => void saveLabel()}
+            className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-bold text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
+          />
+          <button
+            type="button"
+            onClick={() => void saveLabel()}
+            className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)]"
+          >
+            Save label
+          </button>
+        </div>
+      </div>
+
+      {/* Media Viewer Card (photo / video / voice player) */}
+      {capture.mediaId && (
+        <div className="sticker-card p-4 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-[var(--color-ink)]">
+              {capture.type === 'voice'
+                ? 'Recorded audio'
+                : capture.type === 'photo'
+                  ? 'Captured photo'
+                  : 'Captured video'}
+            </span>
+            {mediaRec?.durationSec !== undefined && (
+              <span className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                {formatDurationSec(mediaRec.durationSec)}
+              </span>
+            )}
+          </div>
+
+          {!mediaUrl ? (
+            <p className="text-xs text-[var(--color-ink-soft)] italic">
+              Media file unavailable.
+            </p>
+          ) : capture.type === 'photo' ? (
+            <button
+              type="button"
+              onClick={() => setPhotoViewerOpen(true)}
+              className="w-full rounded-[var(--radius-m)] overflow-hidden border border-[var(--color-line)] bg-[var(--color-bg)]"
+            >
+              <img
+                src={mediaUrl}
+                alt={capture.label}
+                className="w-full max-h-64 object-contain"
+              />
+            </button>
+          ) : capture.type === 'video' ? (
+            <video
+              src={mediaUrl}
+              controls
+              playsInline
+              className="w-full max-h-64 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-ink)]"
+            />
+          ) : (
+            <audio src={mediaUrl} controls className="w-full" />
+          )}
+        </div>
+      )}
+
+      {/* Capture Text / Transcript + Two-Tap Word Range Selector */}
+      <div className="sticker-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[var(--color-ink)]">
+            {capture.type === 'text' ? 'Original note (read-only)' : 'Text version'}
+          </span>
+
+          {capture.type !== 'text' && (
+            <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
+              {(['edit', 'select'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={textTab === tab}
+                  onClick={() => setTextTab(tab)}
+                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                    textTab === tab
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                      : 'text-[var(--color-ink-soft)]'
+                  }`}
+                >
+                  {tab === 'edit' ? 'Edit text' : 'Select words'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {capture.type !== 'text' && textTab === 'edit' ? (
+          <div className="space-y-2">
+            <div className="flex justify-end">
+              <DictationButton
+                targetRef={transcriptAreaRef}
+                value={transcriptInput}
+                multiline
+                maxLength={LIMITS.LONG_TEXT}
+                onInsertText={setTranscriptInput}
+              />
+            </div>
+            <textarea
+              ref={transcriptAreaRef}
+              rows={4}
+              maxLength={LIMITS.LONG_TEXT}
+              value={transcriptInput}
+              onChange={(e) => setTranscriptInput(e.target.value)}
+              placeholder="Write or dictate a text version..."
+              className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5 text-xs text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
+            />
+            <button
+              type="button"
+              onClick={() => void saveTranscript()}
+              className="px-3.5 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+            >
+              Save text version
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <WordRangeSelector
+              text={workingText}
+              selectedRange={selectedRange}
+              brackets={brackets}
+              onSelectRange={setSelectedRange}
+            />
+            {selectedRange && (
+              <button
+                type="button"
+                onClick={() => openFileOrMakeModal('make')}
+                className="w-full py-2 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus size={14} />
+                <span>Make entry from selection</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Primary Structuring Actions */}
+      <div className="sticker-card p-4 space-y-2.5">
+        <span className="text-xs font-bold text-[var(--color-ink)] block">Actions</span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => openFileOrMakeModal('file')}
+            className="py-2.5 px-3 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          >
+            <GitBranch size={13} />
+            <span>File as</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAttachModalOpen(true)}
+            className="py-2.5 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5"
+          >
+            <Link2 size={13} />
+            <span>Attach to existing</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={capture.status === 'kept'}
+            onClick={() => void handleKeepAsIs()}
+            className="py-2.5 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <BookmarkCheck size={13} />
+            <span>{capture.status === 'kept' ? 'Kept' : 'Keep as is'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Linked Entries */}
+      <div className="sticker-card p-4 space-y-2.5">
+        <span className="text-xs font-bold text-[var(--color-ink)] block">
+          Entries from this capture ({links.length})
+        </span>
+
+        {links.length === 0 ? (
+          <p className="text-xs text-[var(--color-ink-soft)] italic">
+            No entries attached yet. File this capture, attach it, or select text to make an entry.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {links.map((l) => {
+              const ent = linkedEntriesById.get(l.entryId)
+              const tr = ent ? trinketById.get(ent.trinketId) : undefined
+              const quote = l.range ? workingText.slice(l.range.start, l.range.end) : null
+              return (
+                <div
+                  key={l.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
+                >
+                  <button
+                    type="button"
+                    disabled={!ent}
+                    onClick={() => {
+                      if (ent) onOpenEntry({ date: ent.date, trinketId: ent.trinketId, entryId: ent.id })
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="font-bold text-[var(--color-ink)] block truncate">
+                      {tr?.title ?? 'Entry'}{' '}
+                      <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                        ({l.range ? 'Excerpt' : 'Primary'})
+                      </span>
+                    </span>
+                    {quote && (
+                      <span className="text-[11px] text-[var(--color-ink-soft)] block truncate">
+                        &ldquo;{quote}&rdquo;
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-icon-id="entry_unlink"
+                    aria-label={getIconAriaLabel('entry_unlink')}
+                    onClick={async () => {
+                      await new CaptureRepository().detachLink(l.id)
+                      await loadData()
+                      onChanged?.()
+                    }}
+                    className="p-1 text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] shrink-0"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* File as / Make entry Modal */}
+      {fileModalMode && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={fileModalMode === 'file' ? 'File capture as entry' : 'Make entry from selection'}
+        >
+          <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                {fileModalMode === 'file' ? 'File capture as entry' : 'Make entry from selection'}
+              </h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setFileModalMode(null)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-semibold text-[var(--color-ink-soft)]">
+                Choose trinket
+                <select
+                  aria-label="Choose trinket"
+                  value={pickedTrinketId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setPickedTrinketId(nextId)
+                    const nextQubits = qubits.filter(
+                      (q) => q.trinketId === nextId && isActiveOnDate(q, capture.date)
+                    )
+                    const tq = nextQubits.find((q) => q.kind === 'text')
+                    const mq = nextQubits.find((q) =>
+                      capture.type === 'voice' ? q.kind === 'voice' : q.kind === 'media'
+                    )
+                    setUseTextQubitId(workingText.trim() && tq ? tq.id : '')
+                    setUseMediaQubitId(capture.mediaId && mq ? mq.id : '')
+                  }}
+                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                >
+                  {activeTrinkets.map((t) => {
+                    const j = jarById.get(t.jarId)
+                    return (
+                      <option key={t.id} value={t.id}>
+                        {j ? `${j.title} · ` : ''}{t.title}
+                      </option>
+                    )
+                  })}
+                </select>
+              </label>
+
+              {!(fileModalMode === 'make' && primaryEntry) && (
+                <label className="block font-semibold text-[var(--color-ink-soft)]">
+                  Inside parent entry (optional)
+                  <select
+                    aria-label="Parent entry"
+                    value={pickedParentId}
+                    onChange={(e) => setPickedParentId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                  >
+                    <option value="">None (top-level entry)</option>
+                    {dayEntries.map((ent) => {
+                      const d = depthByEntryId.get(ent.id) ?? 1
+                      const atLimit = d >= MAX_ENTRY_NESTING_DEPTH
+                      const tr = trinketById.get(ent.trinketId)
+                      return (
+                        <option key={ent.id} value={ent.id} disabled={atLimit}>
+                          {tr?.title ?? 'Entry'}{atLimit ? ' (Depth 3 limit reached)' : ` (Level ${d})`}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </label>
+              )}
+
+              {fileModalMode === 'make' && primaryEntry && (
+                <p className="text-[11px] font-semibold text-[var(--color-accent)]">
+                  {(depthByEntryId.get(primaryEntry.id) ?? 1) < MAX_ENTRY_NESTING_DEPTH
+                    ? `Will nest inside primary entry "${trinketById.get(primaryEntry.trinketId)?.title ?? 'Entry'}".`
+                    : 'Primary entry is already at depth 3; created at top level.'}
+                </p>
+              )}
+
+              {compatibleTextQubits.length > 0 && workingText.trim().length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(useTextQubitId)}
+                      onChange={(e) =>
+                        setUseTextQubitId(e.target.checked ? compatibleTextQubits[0].id : '')
+                      }
+                    />
+                    <span>Use text into qubit</span>
+                  </label>
+                  {useTextQubitId && (
+                    <select
+                      aria-label="Target text qubit"
+                      value={useTextQubitId}
+                      onChange={(e) => setUseTextQubitId(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                    >
+                      {compatibleTextQubits.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {compatibleMediaQubits.length > 0 && capture.mediaId && (
+                <div className="space-y-1 pt-1">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(useMediaQubitId)}
+                      onChange={(e) =>
+                        setUseMediaQubitId(e.target.checked ? compatibleMediaQubits[0].id : '')
+                      }
+                    />
+                    <span>Use media into qubit (shared, not copied)</span>
+                  </label>
+                  {useMediaQubitId && (
+                    <select
+                      aria-label="Target media qubit"
+                      value={useMediaQubitId}
+                      onChange={(e) => setUseMediaQubitId(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                    >
+                      {compatibleMediaQubits.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {fileModalMode === 'file' && unfiledTopLevelCount > 0 && (
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-ink)] pt-1">
+                  <input
+                    type="checkbox"
+                    checked={moveExistingChildren}
+                    onChange={(e) => setMoveExistingChildren(e.target.checked)}
+                  />
+                  <span>
+                    Move {unfiledTopLevelCount} unfiled excerpt {unfiledTopLevelCount === 1 ? 'entry' : 'entries'} inside
+                  </span>
+                </label>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-line)]">
+              <button
+                type="button"
+                onClick={() => setFileModalMode(null)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!selectedTrinket}
+                onClick={handleProceedToEntry}
+                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-45"
+              >
+                <Check size={13} />
+                <span>Open entry</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Attach to existing entry Modal */}
+      {attachModalOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Attach capture to existing entry"
+        >
+          <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Attach to entry</h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setAttachModalOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <label className="text-xs font-semibold text-[var(--color-ink-soft)]">
+              Date ({attachDate ? formatDateForUser(attachDate) : ''})
+              <input
+                type="date"
+                value={attachDate}
+                onChange={(e) => setAttachDate(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+              />
+            </label>
+
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
+              {attachCandidates.length === 0 ? (
+                <p className="text-xs text-[var(--color-ink-soft)] italic py-4 text-center">
+                  No entries on this date.
+                </p>
+              ) : (
+                attachCandidates.map((ent) => {
+                  const tr = trinketById.get(ent.trinketId)
+                  const alreadyLinked = links.some((l) => l.entryId === ent.id && !l.range)
+                  return (
+                    <button
+                      key={ent.id}
+                      type="button"
+                      disabled={alreadyLinked}
+                      onClick={async () => {
+                        await new CaptureRepository().attachToEntry({
+                          captureId: capture.id,
+                          entryId: ent.id,
+                        })
+                        setAttachModalOpen(false)
+                        await loadData()
+                        onChanged?.()
+                      }}
+                      className="w-full text-left rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-45"
+                    >
+                      {tr?.title ?? 'Entry'}
+                      {alreadyLinked ? ' (Already attached)' : ''}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete confirmation */}
+      {confirmDeleteOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete capture confirmation"
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Delete this capture?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)]">
+              Removes the capture and its attachment links only. Entries already made from it stay intact.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await new CaptureRepository().softDeleteCapture(capture.id)
+                  setConfirmDeleteOpen(false)
+                  onChanged?.()
+                  onBack()
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+              >
+                Move to Trash
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {photoViewerOpen && mediaUrl && capture.type === 'photo' && (
+        <PhotoViewer
+          isOpen={photoViewerOpen}
+          photos={[{ id: capture.id, url: mediaUrl, caption: capture.label, date: capture.date }]}
+          onClose={() => setPhotoViewerOpen(false)}
+        />
+      )}
+    </div>
+  )
+}

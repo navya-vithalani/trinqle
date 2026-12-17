@@ -226,10 +226,18 @@ export function readZipArchive(data: Uint8Array): ExtractedZipFile[] {
   return files
 }
 
-export const MAX_ZIP_ENTRIES = 2000
-export const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
-export const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+export const MAX_ZIP_ENTRIES = 10000
+export const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+export const MAX_ZIP_MEDIA_ENTRY_BYTES = 250 * 1024 * 1024
+export const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 export const MAX_ZIP_COMPRESSION_RATIO = 50
+
+export interface ReadZipOptions {
+  maxEntries?: number
+  maxEntryBytes?: number
+  maxMediaEntryBytes?: number
+  maxTotalBytes?: number
+}
 
 async function inflateRawBytes(
   compressed: Uint8Array,
@@ -279,13 +287,22 @@ async function inflateRawBytes(
 }
 
 /**
- * Async ZIP reader supporting both Store (method 0) and Deflate (method 8),
- * with zip-bomb limits on entry count, per-entry size, total inflated bytes, and ratio.
+ * Streams through ZIP archive entries one-by-one without holding all inflated media
+ * blobs simultaneously in memory. Enforces path safety, entry count, per-entry limits,
+ * and zip-bomb compression ratio guards.
  */
-export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZipFile[]> {
+export async function iterateZipArchiveAsync(
+  data: Uint8Array,
+  onEntry: (file: ExtractedZipFile) => Promise<void> | void,
+  options: ReadZipOptions = {}
+): Promise<void> {
   const decoder = new TextDecoder()
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
-  const files: ExtractedZipFile[] = []
+
+  const maxEntries = options.maxEntries ?? MAX_ZIP_ENTRIES
+  const maxEntryBytes = options.maxEntryBytes ?? MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES
+  const maxMediaBytes = options.maxMediaEntryBytes ?? MAX_ZIP_MEDIA_ENTRY_BYTES
+  const maxTotalBytes = options.maxTotalBytes ?? MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
 
   let eocdOffset = -1
   for (let i = data.length - 22; i >= 0; i--) {
@@ -301,8 +318,8 @@ export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZi
 
   const totalEntries = view.getUint16(eocdOffset + 10, true)
   const cdOffset = view.getUint32(eocdOffset + 16, true)
-  if (totalEntries > MAX_ZIP_ENTRIES) {
-    throw new Error(`ZIP archive exceeds maximum allowed entry count (${MAX_ZIP_ENTRIES})`)
+  if (totalEntries > maxEntries) {
+    throw new Error(`ZIP archive exceeds maximum allowed entry count (${maxEntries})`)
   }
 
   let totalUncompressedBytes = 0
@@ -333,8 +350,13 @@ export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZi
       throw new Error(`Unsafe ZIP entry path rejected: ${filename}`)
     }
 
-    if (cdUncompSize > MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES) {
-      throw new Error(`ZIP entry ${filename} exceeds 25 MB limit`)
+    const isMediaEntry = filename.startsWith('media/')
+    const entryCap = isMediaEntry ? maxMediaBytes : maxEntryBytes
+
+    if (cdUncompSize > entryCap) {
+      throw new Error(
+        `ZIP entry ${filename} exceeds ${Math.round(entryCap / (1024 * 1024))} MB limit`
+      )
     }
 
     if (localOffset + 30 <= data.length && view.getUint32(localOffset, true) === 0x04034b50) {
@@ -354,25 +376,31 @@ export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZi
       if (compMethod === 0) {
         fileBytes = rawBytes
       } else if (compMethod === 8) {
-        fileBytes = await inflateRawBytes(rawBytes, MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES)
+        fileBytes = await inflateRawBytes(rawBytes, entryCap)
       } else {
         throw new Error(`Unsupported ZIP compression method (${compMethod}) for ${filename}`)
       }
 
-      if (fileBytes.length > MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES) {
-        throw new Error(`ZIP entry ${filename} inflated beyond 25 MB limit`)
+      if (fileBytes.length > entryCap) {
+        throw new Error(
+          `ZIP entry ${filename} inflated beyond ${Math.round(entryCap / (1024 * 1024))} MB limit`
+        )
       }
 
-      if (compMethod === 8 && fileBytes.length > Math.max(4096, rawBytes.length * MAX_ZIP_COMPRESSION_RATIO)) {
+      if (
+        !isMediaEntry &&
+        compMethod === 8 &&
+        fileBytes.length > Math.max(4096, rawBytes.length * MAX_ZIP_COMPRESSION_RATIO)
+      ) {
         throw new Error(`Suspicious compression ratio (zip bomb guard) for ${filename}`)
       }
 
       totalUncompressedBytes += fileBytes.length
-      if (totalUncompressedBytes > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES) {
-        throw new Error('ZIP archive exceeds 100 MB total uncompressed limit')
+      if (totalUncompressedBytes > maxTotalBytes) {
+        throw new Error('ZIP archive exceeds maximum total uncompressed limit')
       }
 
-      files.push({
+      await onEntry({
         name: filename,
         content: fileBytes,
         text: () => decoder.decode(fileBytes),
@@ -381,6 +409,23 @@ export async function readZipArchiveAsync(data: Uint8Array): Promise<ExtractedZi
 
     cursor += 46 + nameLen + extraLen + commentLen
   }
+}
 
+/**
+ * Async ZIP reader supporting both Store (method 0) and Deflate (method 8),
+ * with zip-bomb limits on entry count, per-entry size, total inflated bytes, and ratio.
+ */
+export async function readZipArchiveAsync(
+  data: Uint8Array,
+  options: ReadZipOptions = {}
+): Promise<ExtractedZipFile[]> {
+  const files: ExtractedZipFile[] = []
+  await iterateZipArchiveAsync(
+    data,
+    (file) => {
+      files.push(file)
+    },
+    options
+  )
   return files
 }
