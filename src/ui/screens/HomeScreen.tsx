@@ -232,6 +232,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           todayLogicalDate={todayDate}
           ceremonyTimeLabel={ceremonyTimeLabel}
           isPreCloseDismissed={preCloseDismissed}
+          isPracticeMode={!openChapter}
           cycleBanner={
             appSettings.modules.cycle
               ? {

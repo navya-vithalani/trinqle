@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
-import { EntryRepository, StudioRepository } from '../../data/repositories'
+import { ChapterRepository, EntryRepository, StudioRepository } from '../../data/repositories'
 import type { Entry, Jar, JarDefaultView, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
@@ -45,6 +45,7 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
   const [activeEntryReq, setActiveEntryReq] = useState<OpenEntryRequest | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [isPracticeMode, setIsPracticeMode] = useState(false)
 
   const formHandleRef = useRef<JarFormViewHandle | null>(null)
 
@@ -52,14 +53,17 @@ export const JarModal: React.FC<JarModalProps> = ({
     if (!isOpen || !jarId) return
     const studioRepo = new StudioRepository()
     const entryRepo = new EntryRepository()
-    const [allJars, jarTrinkets, dayEntries] = await Promise.all([
+    const chapterRepo = new ChapterRepository()
+    const [allJars, jarTrinkets, dayEntries, openChapter] = await Promise.all([
       studioRepo.getJars(),
       studioRepo.getTrinkets(jarId),
       entryRepo.getEntriesForDate(date),
+      chapterRepo.getOpenChapter(),
     ])
     setJars(allJars)
     setTrinkets(jarTrinkets)
     setEntriesOnDate(dayEntries)
+    setIsPracticeMode(!openChapter)
 
     const currentJar = allJars.find((j) => j.id === jarId)
     if (currentJar) {
@@ -144,9 +148,19 @@ export const JarModal: React.FC<JarModalProps> = ({
                 </span>
               )}
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
-                  {jar?.title ?? 'Jar'}
-                </h2>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                    {jar?.title ?? 'Jar'}
+                  </h2>
+                  {isPracticeMode && (
+                    <span
+                      title="No active chapter yet — saved as Practice until Phase 3"
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)] shrink-0"
+                    >
+                      Practice
+                    </span>
+                  )}
+                </div>
                 <p className="text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
                   {visibleTrinkets.length} trinket{visibleTrinkets.length === 1 ? '' : 's'}
                   {readOnly ? ' · Read-only' : ''}
@@ -213,15 +227,18 @@ export const JarModal: React.FC<JarModalProps> = ({
               ) : (
                 <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-1">
                   {visibleTrinkets.map((t) => {
-                    const count = entriesOnDate.filter(
+                    const tEntries = entriesOnDate.filter(
                       (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
-                    ).length
+                    )
+                    const count = tEntries.length
                     return (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => {
-                          if (count > 0) {
+                          if (!t.repeats && count === 1) {
+                            setActiveEntryReq({ date, trinketId: t.id, entryId: tEntries[0].id })
+                          } else if (count > 0) {
                             setActiveEntriesTrinketId(t.id)
                           } else {
                             setActiveEntryReq({ date, trinketId: t.id })

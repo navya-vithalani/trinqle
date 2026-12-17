@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import {
   AnswerRepository,
+  ChapterRepository,
   EntryLinkRepository,
   EntryRepository,
   LibraryRepository,
@@ -34,6 +35,7 @@ import {
 } from '../../core/entryValidation'
 import { getEntryDisplayLabel } from '../../core/inheritance'
 import { type ShowWhenContext } from '../../core/showWhen'
+import { isActiveOnDate } from '../../core/effectiveDating'
 import { formatDateForUser } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
@@ -42,6 +44,7 @@ import { useSetting } from '../hooks/useSetting'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { QubitField } from '../widgets/QubitField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
+import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 import {
   InlineSubEntryCard,
   type OpenEntryRequestLink,
@@ -123,6 +126,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   )
   const [baseDepth, setBaseDepth] = useState<number>(1)
   const [externalParentLabel, setExternalParentLabel] = useState<string>('')
+  const [isPracticeMode, setIsPracticeMode] = useState<boolean>(false)
 
   const [rootDraft, setRootDraft] = useState<EntryDraftNode | null>(null)
   const [initialSnapshot, setInitialSnapshot] = useState<string>('')
@@ -188,17 +192,28 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const answerRepo = new AnswerRepository()
     const linkRepo = new EntryLinkRepository()
     const libRepo = new LibraryRepository()
+    const chapterRepo = new ChapterRepository()
 
-    const [everyTrinket, everyQubit, dayEntries, recent, dayAnswers, allItems, loadedEntry] =
-      await Promise.all([
-        studioRepo.getTrinkets(undefined, { includeRetired: true }),
-        studioRepo.getQubits(undefined, { includeRetired: true }),
-        entryRepo.getEntriesForDate(date),
-        entryRepo.getRecentEntries(60),
-        answerRepo.getAnswersForDate(date),
-        libRepo.getAllItems(),
-        entryId ? entryRepo.getEntryById(entryId) : Promise.resolve(undefined),
-      ])
+    const [
+      everyTrinket,
+      everyQubit,
+      dayEntries,
+      recent,
+      dayAnswers,
+      allItems,
+      loadedEntry,
+      openChapter,
+    ] = await Promise.all([
+      studioRepo.getTrinkets(undefined, { includeRetired: true }),
+      studioRepo.getQubits(undefined, { includeRetired: true }),
+      entryRepo.getEntriesForDate(date),
+      entryRepo.getRecentEntries(60),
+      answerRepo.getAnswersForDate(date),
+      libRepo.getAllItems(),
+      entryId ? entryRepo.getEntryById(entryId) : Promise.resolve(undefined),
+      chapterRepo.getOpenChapter(),
+    ])
+    setIsPracticeMode(!openChapter)
 
     setAllTrinkets(everyTrinket)
     setAllQubits(everyQubit)
@@ -267,6 +282,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         rating: ent.rating,
         answers: valMap,
         linksToAdd: [],
+        linksToRemove: [],
         children: childNodes,
       }
     }
@@ -285,6 +301,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         labelItemId: '',
         answers: {},
         linksToAdd: [],
+        linksToRemove: [],
         children: [],
       }
     }
@@ -309,9 +326,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const rootQubits = useMemo(
     () =>
       (rootDraft ? qubitsByTrinket.get(rootDraft.trinketId) ?? [] : []).filter(
-        (q) => !q.validTo && !q.deletedAt
+        (q) =>
+          !q.deletedAt &&
+          (isActiveOnDate(q, date) || (rootDraft ? q.id in rootDraft.answers : false))
       ),
-    [rootDraft, qubitsByTrinket]
+    [rootDraft, qubitsByTrinket, date]
   )
 
   const canNestOnRoot = baseDepth < MAX_ENTRY_NESTING_DEPTH
@@ -418,14 +437,22 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const usedToday = new Set(entriesOnDate.filter((e) => !e.deletedAt).map((e) => e.trinketId))
       collectDraftTrinketIds(rootDraft, usedToday)
 
-      const allowedIds = targetTr.children.length > 0 ? new Set(targetTr.children) : null
-      return allTrinkets.filter((cand) => {
-        if (cand.validTo || cand.deletedAt) return false
-        if (cand.id === targetTr.id) return false
-        if (allowedIds && !allowedIds.has(cand.id)) return false
-        if (!cand.repeats && usedToday.has(cand.id)) return false
-        return true
-      })
+      const suggestedOrder = new Map(targetTr.children.map((id, idx) => [id, idx]))
+      return allTrinkets
+        .filter((cand) => {
+          if (cand.validTo || cand.deletedAt) return false
+          if (cand.id === targetTr.id) return false
+          if (!cand.repeats && usedToday.has(cand.id)) return false
+          return true
+        })
+        .sort((a, b) => {
+          const aIdx = suggestedOrder.get(a.id)
+          const bIdx = suggestedOrder.get(b.id)
+          if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx
+          if (aIdx !== undefined) return -1
+          if (bIdx !== undefined) return 1
+          return a.order - b.order
+        })
     },
     [rootDraft, trinketsById, entriesOnDate, allTrinkets]
   )
@@ -542,7 +569,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     const tr = trMap.get(node.trinketId)
-    if (!node.entryId && tr?.gated && node.gatedOn === false) {
+    if (tr?.gated && node.gatedOn === false) {
+      if (node.entryId) {
+        await entryRepo.softDeleteEntry(node.entryId)
+      }
       return
     }
 
@@ -583,6 +613,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
     await answerRepo.replaceEntryAnswers(saved.id, valuesByQubitId)
 
+    for (const rmId of node.linksToRemove ?? []) {
+      await linkRepo.unlinkEntries(rmId)
+    }
+
     for (const l of node.linksToAdd) {
       await linkRepo.linkEntries({
         fromEntryId: saved.id,
@@ -613,10 +647,21 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       return
     }
 
-    if (!rootDraft.entryId && rootTrinket.gated && rootDraft.gatedOn === false) {
-      setDiscardPromptOpen(false)
-      onSaved?.(`Marked ${rootTrinket.title} as No`)
-      onClose()
+    if (rootTrinket.gated && rootDraft.gatedOn === false) {
+      setSaving(true)
+      clearPulse()
+      try {
+        if (rootDraft.entryId) {
+          await new EntryRepository().softDeleteEntry(rootDraft.entryId)
+        }
+        setDiscardPromptOpen(false)
+        onSaved?.(`Marked ${rootTrinket.title} as No`)
+        onClose()
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to save entry')
+      } finally {
+        setSaving(false)
+      }
       return
     }
 
@@ -626,14 +671,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const entryRepo = new EntryRepository()
       const answerRepo = new AnswerRepository()
       const linkRepo = new EntryLinkRepository()
-      await saveTreeRecursive(
-        rootDraft,
-        parentEntryId,
-        entryRepo,
-        answerRepo,
-        linkRepo,
-        trinketsById
-      )
+      await entryRepo.runWriteTransaction(async () => {
+        await saveTreeRecursive(
+          rootDraft,
+          parentEntryId,
+          entryRepo,
+          answerRepo,
+          linkRepo,
+          trinketsById
+        )
+      })
       setDiscardPromptOpen(false)
       onSaved?.('Entry saved')
       onClose()
@@ -662,6 +709,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       labelItemId: '',
       answers: {},
       linksToAdd: [],
+      linksToRemove: [],
       children: [],
     }
     patchNode(targetPath, (node) => ({
@@ -687,18 +735,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setLinkPickerPath(null)
   }
 
-  const handleUnlinkPersisted = async (targetEntryId: string, linkId: string) => {
-    setRelatedByEntryId((prev) => {
-      const next = new Map(prev)
-      const existing = next.get(targetEntryId) ?? []
-      next.set(
-        targetEntryId,
-        existing.filter((x) => x.link.id !== linkId)
-      )
-      return next
-    })
-  }
-
   if (!isOpen || !rootDraft || !rootTrinket) return null
 
   const labelCfg = rootTrinket.label
@@ -714,7 +750,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     .filter(({ child }) => !child.deleted)
 
   const persistedRelated = rootDraft.entryId
-    ? relatedByEntryId.get(rootDraft.entryId) ?? []
+    ? (relatedByEntryId.get(rootDraft.entryId) ?? []).filter(
+        ({ link }) => !(rootDraft.linksToRemove ?? []).includes(link.id)
+      )
     : []
 
   const hasLabelInput = rootTrinket.label.mode !== 'none'
@@ -853,15 +891,25 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           )}
 
           <div className="flex items-center justify-between gap-2">
-            {hasLabelInput ? (
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] break-words whitespace-normal">
-                {rootTrinket.title}
-              </span>
-            ) : (
-              <h2 className="text-base font-bold text-[var(--color-ink)] break-words whitespace-normal">
-                {rootTrinket.title}
-              </h2>
-            )}
+            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+              {hasLabelInput ? (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] break-words whitespace-normal">
+                  {rootTrinket.title}
+                </span>
+              ) : (
+                <h2 className="text-base font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                  {rootTrinket.title}
+                </h2>
+              )}
+              {isPracticeMode && (
+                <span
+                  title="No active chapter yet — saved as Practice until Phase 3"
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)] shrink-0"
+                >
+                  Practice
+                </span>
+              )}
+            </div>
 
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -920,26 +968,25 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
-          {isRootGateOpen && rootTrinket.label.mode === 'library' && (
+          {isRootGateOpen && labelCfg.mode === 'library' && (
             <div id={`entry-field-${rootLabelTargetKey}`} className="pt-0.5 pb-1">
-              <select
-                disabled={readOnly}
+              <SearchableLibrarySelect
+                libraryId={labelCfg.libraryId}
+                items={labelItems}
                 value={rootDraft.labelItemId}
-                aria-label={`${rootTrinket.title} label`}
-                onChange={(e) => patchNode([], (n) => ({ ...n, labelItemId: e.target.value }))}
-                className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)] ${
-                  pulsingKey === rootLabelTargetKey
-                    ? 'border-[var(--color-danger)] core-label-nudge'
-                    : 'border-[var(--color-line)]'
-                }`}
-              >
-                <option value="">Choose {rootTrinket.title.toLowerCase()}...</option>
-                {labelItems.map((it) => (
-                  <option key={it.id} value={it.id}>
-                    {it.name}
-                  </option>
-                ))}
-              </select>
+                placeholder={`Choose ${rootTrinket.title.toLowerCase()}...`}
+                ariaLabel={`${rootTrinket.title} label`}
+                disabled={readOnly}
+                pulsing={pulsingKey === rootLabelTargetKey}
+                onChange={(itemId) => patchNode([], (n) => ({ ...n, labelItemId: itemId }))}
+                onItemCreated={(created) =>
+                  setItemsById((prev) => {
+                    const next = new Map(prev)
+                    next.set(created.id, created)
+                    return next
+                  })
+                }
+              />
             </div>
           )}
 
@@ -1120,10 +1167,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                           type="button"
                           data-icon-id="entry_unlink"
                           aria-label={getIconAriaLabel('entry_unlink')}
-                          onClick={async () => {
-                            await new EntryLinkRepository().unlinkEntries(link.id)
-                            await handleUnlinkPersisted(rootDraft.entryId!, link.id)
-                          }}
+                          onClick={() =>
+                            patchNode([], (n) => ({
+                              ...n,
+                              linksToRemove: n.linksToRemove?.includes(link.id)
+                                ? n.linksToRemove
+                                : [...(n.linksToRemove ?? []), link.id],
+                            }))
+                          }
                           className="text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
                         >
                           <X size={11} />
@@ -1209,8 +1260,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     if (!linkTargetId && linkables[0]) setLinkTargetId(linkables[0].id)
                     setLinkPickerPath((cur) => (pathsEqual(cur, p) ? null : p))
                   }}
-                  onUnlinkPersisted={handleUnlinkPersisted}
                   onOpenLinkedEntry={onOpenLinkedEntry}
+                  onLibraryItemCreated={(created) =>
+                    setItemsById((prev) => {
+                      const next = new Map(prev)
+                      next.set(created.id, created)
+                      return next
+                    })
+                  }
                   renderPickerSlot={renderInlinePickers}
                 />
               ))}

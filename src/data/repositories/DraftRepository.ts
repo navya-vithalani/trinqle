@@ -11,6 +11,7 @@ import type {
 } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
+import { softDeleteEntryCascadeInTx } from './entryCascade'
 
 function isEmptyAnswer(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return true
@@ -106,32 +107,14 @@ export class DraftRepository {
             throw new Error(`Trinket ${item.trinketId} does not belong to jar ${jarId}`)
           }
 
-          if (item.deleted) {
+          if (item.deleted || (trinket.gated && item.gatedOn === false)) {
             if (item.entryId) {
-              const existing = await this.db.entries.get(item.entryId)
-              if (existing && !existing.deletedAt) {
-                await this.db.entries.update(item.entryId, { deletedAt: now, updatedAt: now })
-                const ans = await this.db.answers.where('entryId').equals(item.entryId).toArray()
-                for (const a of ans) {
-                  if (!a.deletedAt) {
-                    await this.db.answers.update(a.id, { deletedAt: now, updatedAt: now })
-                    const links = await this.db.answerLinks.where('answerId').equals(a.id).toArray()
-                    for (const l of links) {
-                      if (!l.deletedAt) {
-                        await this.db.answerLinks.update(l.id, { deletedAt: now, updatedAt: now })
-                      }
-                    }
-                  }
-                }
-              }
+              await softDeleteEntryCascadeInTx(this.db, item.entryId, now)
             }
             continue
           }
 
-          // Skip explicit gated-No unsaved cards or completely empty non-existing entries
-          if (item.gatedOn === false && !item.entryId) {
-            continue
-          }
+          // Skip completely empty non-existing entries
           const hasAnyAnswer = Object.values(item.answers).some((v) => !isEmptyAnswer(v))
           const hasLabel = Boolean(
             item.label &&

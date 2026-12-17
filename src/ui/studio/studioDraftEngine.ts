@@ -379,7 +379,10 @@ export async function commitStudioDraft(
     }
   }
 
-  // 3. Qubits
+  // 3. Qubits (replace meaning-conflicting ones first, then clean dependent showWhen rules)
+  const replacedOldQubitIds = new Set<string>()
+  const siblingUpdates: Qubit[] = []
+
   for (const q of draft.qubits) {
     const prev = origQubits.get(q.id)
     if (!prev) {
@@ -407,6 +410,7 @@ export async function commitStudioDraft(
 
       const conflict = checkQubitDraftCompatibility(prev, q)
       if (conflict) {
+        replacedOldQubitIds.add(q.id)
         await repo.retireAndCreateNewQubit(
           q.id,
           {
@@ -421,27 +425,40 @@ export async function commitStudioDraft(
           },
           effectiveDate
         )
-      } else if (
-        prev.title !== q.title ||
-        prev.order !== q.order ||
-        prev.level !== q.level ||
-        prev.inherit !== q.inherit ||
-        Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar) ||
-        Boolean(prev.showOnCycle) !== Boolean(q.showOnCycle) ||
-        stableJson(prev.config) !== stableJson(q.config) ||
-        stableJson(prev.showWhen) !== stableJson(q.showWhen)
-      ) {
-        await repo.updateQubit(q.id, {
-          title: q.title,
-          level: q.level,
-          config: q.config,
-          inherit: q.inherit,
-          showInCalendar: q.showInCalendar,
-          showOnCycle: q.showOnCycle,
-          showWhen: q.showWhen,
-          order: q.order,
-        })
+      } else {
+        siblingUpdates.push(q)
       }
+    }
+  }
+
+  for (const q of siblingUpdates) {
+    const prev = origQubits.get(q.id)!
+    let nextShowWhen = q.showWhen
+    if (nextShowWhen?.answer && replacedOldQubitIds.has(nextShowWhen.answer.qubitId)) {
+      const rest: ShowWhenRule = { ...nextShowWhen }
+      delete rest.answer
+      nextShowWhen = Object.keys(rest).length > 0 ? rest : undefined
+    }
+    if (
+      prev.title !== q.title ||
+      prev.order !== q.order ||
+      prev.level !== q.level ||
+      prev.inherit !== q.inherit ||
+      Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar) ||
+      Boolean(prev.showOnCycle) !== Boolean(q.showOnCycle) ||
+      stableJson(prev.config) !== stableJson(q.config) ||
+      stableJson(prev.showWhen) !== stableJson(nextShowWhen)
+    ) {
+      await repo.updateQubit(q.id, {
+        title: q.title,
+        level: q.level,
+        config: q.config,
+        inherit: q.inherit,
+        showInCalendar: q.showInCalendar,
+        showOnCycle: q.showOnCycle,
+        showWhen: nextShowWhen,
+        order: q.order,
+      })
     }
   }
 }

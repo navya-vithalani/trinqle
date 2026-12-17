@@ -145,7 +145,11 @@ export function passesShowWhenRule(
     if (rule.answer.op === 'truthy') {
       if (!isAnswerTruthy(val)) return false
     } else if (rule.answer.op === 'eq') {
-      if (val !== rule.answer.value) return false
+      if (Array.isArray(val)) {
+        if (val.length !== 1 || val[0] !== rule.answer.value) return false
+      } else if (val !== rule.answer.value) {
+        return false
+      }
     } else if (rule.answer.op === 'in' && Array.isArray(rule.answer.value)) {
       if (Array.isArray(val)) {
         if (!val.some((entry) => (rule.answer!.value as unknown[]).includes(entry))) return false
@@ -204,6 +208,15 @@ export function describeShowWhenRule(rule: ShowWhenRule | undefined): string {
     parts.push('Only while a period is active')
   } else if (rule.cycleActive === false) {
     parts.push('Only when no period is active')
+  }
+  if (rule.answer) {
+    if (rule.answer.op === 'truthy') {
+      parts.push('When referenced answer is filled')
+    } else if (rule.answer.op === 'eq') {
+      parts.push(`When referenced answer equals ${String(rule.answer.value)}`)
+    } else if (rule.answer.op === 'in' && Array.isArray(rule.answer.value)) {
+      parts.push(`When referenced answer matches (${rule.answer.value.length})`)
+    }
   }
   return parts.length > 0 ? parts.join(' · ') : 'Conditional rule'
 }

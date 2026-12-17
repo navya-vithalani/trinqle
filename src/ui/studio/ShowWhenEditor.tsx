@@ -19,7 +19,20 @@ interface ShowWhenEditorProps {
   onChange: (rule: ShowWhenRule | undefined) => void
 }
 
-type RulePopupKind = 'weekdays' | 'timeWindow' | 'monthDays' | 'chapterDay' | 'answer' | null
+type RulePopupKind =
+  | 'weekdays'
+  | 'timeWindow'
+  | 'monthDays'
+  | 'chapterDay'
+  | 'exactDate'
+  | 'yearDate'
+  | 'answer'
+  | null
+
+const MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+]
 
 const WEEKDAYS = [
   { idx: 1, short: 'Mon' },
@@ -66,6 +79,9 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   const [draftMonthDaysText, setDraftMonthDaysText] = useState('')
   const [draftChapterFrom, setDraftChapterFrom] = useState<'start' | 'end'>('start')
   const [draftChapterDaysText, setDraftChapterDaysText] = useState('')
+  const [draftExactDate, setDraftExactDate] = useState('')
+  const [draftYearMonth, setDraftYearMonth] = useState<number>(1)
+  const [draftYearDay, setDraftYearDay] = useState<number>(1)
   const [draftAnsQubitId, setDraftAnsQubitId] = useState('')
   const [draftAnsOp, setDraftAnsOp] = useState<ShowWhenOp>('truthy')
   const [draftAnsVal, setDraftAnsVal] = useState<string>('')
@@ -103,6 +119,11 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
     } else if (kind === 'chapterDay') {
       setDraftChapterFrom(value?.chapterDay?.from ?? 'start')
       setDraftChapterDaysText((value?.chapterDay?.days ?? [1]).join(', '))
+    } else if (kind === 'exactDate') {
+      setDraftExactDate(value?.date ?? '')
+    } else if (kind === 'yearDate') {
+      setDraftYearMonth(value?.yearDate?.month ?? 1)
+      setDraftYearDay(value?.yearDate?.day ?? 1)
     } else if (kind === 'answer') {
       if (sameTrinketCandidates.length === 0) return
       const firstId = value?.answer?.qubitId ?? sameTrinketCandidates[0]?.id ?? ''
@@ -131,6 +152,15 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
       const parsed = parseNumberList(draftChapterDaysText, 1, 45)
       patchRule({
         chapterDay: parsed.length > 0 ? { from: draftChapterFrom, days: parsed } : undefined,
+      })
+    } else if (popup === 'exactDate') {
+      patchRule({ date: draftExactDate.trim() || undefined })
+    } else if (popup === 'yearDate') {
+      patchRule({
+        yearDate: {
+          month: Math.min(12, Math.max(1, draftYearMonth)),
+          day: Math.min(31, Math.max(1, draftYearDay)),
+        },
       })
     } else if (popup === 'answer' && draftAnsQubitId) {
       const targetQ = sameTrinketCandidates.find((q) => q.id === draftAnsQubitId)
@@ -166,6 +196,8 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
     else if (popup === 'timeWindow') patchRule({ timeWindow: undefined })
     else if (popup === 'monthDays') patchRule({ monthDays: undefined })
     else if (popup === 'chapterDay') patchRule({ chapterDay: undefined })
+    else if (popup === 'exactDate') patchRule({ date: undefined })
+    else if (popup === 'yearDate') patchRule({ yearDate: undefined })
     else if (popup === 'answer') patchRule({ answer: undefined })
     setPopup(null)
   }
@@ -184,6 +216,10 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
     value?.monthDays && value.monthDays.length > 0 ? value.monthDays.join(', ') : null
   const chapterSummary = value?.chapterDay
     ? `Day ${value.chapterDay.days.join(', ')} from ${value.chapterDay.from}`
+    : null
+  const exactDateSummary = value?.date ? value.date : null
+  const yearDateSummary = value?.yearDate
+    ? `${MONTHS[(value.yearDate.month - 1) % 12] ?? value.yearDate.month} ${value.yearDate.day}`
     : null
   const answerSummary = (() => {
     if (!value?.answer) return null
@@ -283,13 +319,42 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
             onClick: () => openPopup('chapterDay'),
           })}
 
+          {renderConditionPill({
+            label: 'Exact date',
+            active: Boolean(exactDateSummary),
+            summary: exactDateSummary,
+            onClick: () => openPopup('exactDate'),
+          })}
+
+          {renderConditionPill({
+            label: 'Annual date',
+            active: Boolean(yearDateSummary),
+            summary: yearDateSummary,
+            onClick: () => openPopup('yearDate'),
+          })}
+
           {showCycleOption &&
             renderConditionPill({
-              label: 'Cycle active',
-              active: Boolean(value?.cycleActive),
-              summary: value?.cycleActive ? 'Only during cycle days' : null,
+              label:
+                value?.cycleActive === false
+                  ? 'No period active'
+                  : 'Cycle active',
+              active: value?.cycleActive !== undefined,
+              summary:
+                value?.cycleActive === true
+                  ? 'Only during cycle days'
+                  : value?.cycleActive === false
+                    ? 'Only when no period is active'
+                    : null,
               onClick: () =>
-                patchRule({ cycleActive: value?.cycleActive ? undefined : true }),
+                patchRule({
+                  cycleActive:
+                    value?.cycleActive === undefined
+                      ? true
+                      : value.cycleActive === true
+                        ? false
+                        : undefined,
+                }),
             })}
 
           {targetKind === 'qubit' &&
@@ -329,7 +394,11 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                       ? 'Day of month'
                       : popup === 'chapterDay'
                         ? 'Chapter day'
-                        : 'When answer'}
+                        : popup === 'exactDate'
+                          ? 'Exact date'
+                          : popup === 'yearDate'
+                            ? 'Annual date'
+                            : 'When answer'}
               </h4>
               <button
                 type="button"
@@ -449,6 +518,49 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
               </div>
             )}
 
+            {popup === 'exactDate' && (
+              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                Show only on date
+                <input
+                  type="date"
+                  value={draftExactDate}
+                  onChange={(e) => setDraftExactDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                />
+              </label>
+            )}
+
+            {popup === 'yearDate' && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label className="font-semibold text-[var(--color-ink-soft)]">
+                  Month
+                  <select
+                    aria-label="Annual month"
+                    value={draftYearMonth}
+                    onChange={(e) => setDraftYearMonth(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs text-[var(--color-ink)]"
+                  >
+                    {MONTHS.map((m, idx) => (
+                      <option key={m} value={idx + 1}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="font-semibold text-[var(--color-ink-soft)]">
+                  Day
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={draftYearDay}
+                    onChange={(e) => setDraftYearDay(Number(e.target.value || 1))}
+                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                  />
+                </label>
+              </div>
+            )}
+
             {popup === 'answer' && (
               <div className="space-y-2 text-xs">
                 <select
@@ -491,19 +603,52 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                 </div>
                 {draftAnsOp !== 'truthy' &&
                   (selectedRefLibItems.length > 0 ? (
-                    <select
-                      aria-label="Expected item"
-                      value={draftAnsVal}
-                      onChange={(e) => setDraftAnsVal(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                    >
-                      <option value="">Choose item...</option>
-                      {selectedRefLibItems.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
+                    draftAnsOp === 'in' ? (
+                      <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2">
+                        {selectedRefLibItems.map((it) => {
+                          const selectedSet = new Set(
+                            draftAnsVal
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                          )
+                          const checked = selectedSet.has(it.id)
+                          return (
+                            <button
+                              key={it.id}
+                              type="button"
+                              aria-pressed={checked}
+                              onClick={() => {
+                                if (checked) selectedSet.delete(it.id)
+                                else selectedSet.add(it.id)
+                                setDraftAnsVal(Array.from(selectedSet).join(', '))
+                              }}
+                              className={`px-2 py-1 rounded-full border text-[11px] font-semibold ${
+                                checked
+                                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                                  : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                              }`}
+                            >
+                              {it.name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <select
+                        aria-label="Expected item"
+                        value={draftAnsVal}
+                        onChange={(e) => setDraftAnsVal(e.target.value)}
+                        className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                      >
+                        <option value="">Choose item...</option>
+                        {selectedRefLibItems.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {it.name}
+                          </option>
+                        ))}
+                      </select>
+                    )
                   ) : selectedRefQ?.kind === 'yesno' ? (
                     <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
                       {(

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Archive, X } from 'lucide-react'
+import { Archive, ChevronDown, ChevronRight, X } from 'lucide-react'
 import {
   WORDS_LIBRARY_ID,
   type Item,
@@ -46,6 +46,7 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
   onClose,
 }) => {
   const [subEntriesModalOpen, setSubEntriesModalOpen] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
   useBackLayer(subEntriesModalOpen, () => setSubEntriesModalOpen(false), { scrollLock: true })
 
   if (!trinket) return null
@@ -266,8 +267,32 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           </div>
         )}
 
-        {/* Master Conditional Display */}
-        <div className="pt-2 border-t border-[var(--color-line)]">
+        {/* Advanced settings + Master Conditional Display */}
+        <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
+          <div>
+            <button
+              type="button"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+            >
+              {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              <span>Advanced settings</span>
+            </button>
+            {showAdvanced && (
+              <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 text-xs">
+                <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                  <input
+                    type="checkbox"
+                    checked={trinket.suggestOnTag}
+                    onChange={(e) => patch({ suggestOnTag: e.target.checked })}
+                  />
+                  <span>Suggest this trinket when its tags appear in free text</span>
+                </label>
+              </div>
+            )}
+          </div>
+
           <ShowWhenEditor
             value={trinket.showWhen}
             targetKind="trinket"

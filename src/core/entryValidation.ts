@@ -23,6 +23,7 @@ export interface EntryDraftNode {
   rating?: number
   answers: Record<string, AnswerValue>
   linksToAdd: Array<{ targetEntryId: string; label?: string }>
+  linksToRemove?: string[]
   deleted?: boolean
   children: EntryDraftNode[]
 }
@@ -160,7 +161,9 @@ export function isAnswerMissingForQubit(
         : typeof value !== 'string' || value.trim().length === 0
     case 'time':
       return deriveTimeValue(value as TimeValue).shape === 'empty'
-    case 'media': {
+    case 'media':
+    case 'voice': {
+      if (typeof value === 'string') return value.trim().length === 0
       const mv = value as MediaAnswerValue
       return typeof mv !== 'object' || !Array.isArray(mv.mediaIds) || mv.mediaIds.length === 0
     }
@@ -168,8 +171,6 @@ export function isAnswerMissingForQubit(
       if (typeof value !== 'object' || !('url' in value)) return true
       return !String(value.url ?? '').trim()
     }
-    case 'voice':
-      return typeof value === 'string' ? value.trim().length === 0 : !value
     default:
       return false
   }

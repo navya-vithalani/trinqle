@@ -287,7 +287,7 @@ export function useStudioDraft() {
         label: { mode: 'none' },
         rating: { mode: 'none' },
         children: [],
-        suggestOnTag: false,
+        suggestOnTag: true,
         validFrom: effectiveDate,
         validTo: null,
         createdAt: now,

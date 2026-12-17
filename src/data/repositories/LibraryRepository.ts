@@ -344,7 +344,9 @@ export class LibraryRepository {
 
     const [aLinks, spans, entries, days] = await Promise.all([
       this.db.answerLinks.where('libraryId').equals(libraryId).toArray(),
-      this.db.spans.where('libraryId').equals(libraryId).toArray(),
+      itemIdSet.size > 0
+        ? this.db.spans.where('itemId').anyOf(Array.from(itemIdSet)).toArray()
+        : Promise.resolve([]),
       this.db.entries.filter((e) => !e.deletedAt).toArray(),
       libraryId === WORDS_LIBRARY_ID
         ? this.db.days.filter((d) => !d.deletedAt && Boolean(d.wordItemId)).toArray()

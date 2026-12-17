@@ -14,6 +14,7 @@ import {
 } from '../data/repositories'
 import { resolveEffectiveAnswersForEntry } from '../core/inheritance'
 import { isJarActiveNow, isQubitVisible, isTrinketVisible } from '../core/showWhen'
+import { isAnswerMissingForQubit } from '../core/entryValidation'
 import { WORDS_LIBRARY_ID } from '../data/types'
 import { deleteAllData } from '../data/reset'
 
@@ -368,5 +369,140 @@ describe('Trinqle v3 Database & Repositories', () => {
     // deleteAllData resets cleanly and preserves Words library
     await deleteAllData('DELETE', db)
     expect(await libRepo.getLibraryById(WORDS_LIBRARY_ID)).toBeDefined()
+  })
+
+  it('LibraryRepository.getItemUsageCounts resolves spans by itemId without crashing, showWhen eq matches string[] library values, voice validates mediaIds, and JarForm delete cascades', async () => {
+    const peopleLib = await libRepo.createLibrary({ name: 'People' })
+    const alice = await libRepo.createItem(peopleLib.id, 'Alice')
+
+    const jar = await studioRepo.createJar({
+      title: 'Social',
+      icon: 'Sparkles',
+      color: 'amber',
+      validFrom: '2026-12-01',
+    })
+    const talkTr = await studioRepo.createTrinket({
+      jarId: jar.id,
+      title: 'Talk',
+      validFrom: '2026-12-01',
+    })
+    const noteTr = await studioRepo.createTrinket({
+      jarId: jar.id,
+      title: 'Note',
+      validFrom: '2026-12-01',
+    })
+
+    const qWho = await studioRepo.createQubit({
+      trinketId: talkTr.id,
+      kind: 'library',
+      title: 'Who',
+      config: { libraryId: peopleLib.id, multi: false, creatable: true },
+      validFrom: '2026-12-01',
+    })
+    const qWhenAlice = await studioRepo.createQubit({
+      trinketId: talkTr.id,
+      kind: 'text',
+      title: 'Follow-up for Alice',
+      showWhen: { answer: { qubitId: qWho.id, op: 'eq', value: alice.id } },
+      validFrom: '2026-12-01',
+    })
+    const qVoice = await studioRepo.createQubit({
+      trinketId: talkTr.id,
+      kind: 'voice',
+      title: 'Voice memo',
+      level: 'core',
+      validFrom: '2026-12-01',
+    })
+
+    await db.spans.add({
+      id: 'span-1',
+      sourceType: 'answer',
+      sourceId: 'ans-fake',
+      date: '2026-12-10',
+      start: 0,
+      end: 5,
+      quote: 'Alice',
+      itemId: alice.id,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const counts = await libRepo.getItemUsageCounts(peopleLib.id)
+    expect(counts[alice.id]).toBe(1)
+
+    expect(
+      isQubitVisible(qWhenAlice, {
+        date: '2026-12-10',
+        answers: [
+          {
+            id: 'a-who',
+            entryId: 'e-who',
+            date: '2026-12-10',
+            trinketId: talkTr.id,
+            qubitId: qWho.id,
+            value: [alice.id],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      })
+    ).toBe(true)
+
+    expect(isAnswerMissingForQubit(qVoice, { mediaIds: [] })).toBe(true)
+    expect(isAnswerMissingForQubit(qVoice, { mediaIds: ['m-1'] })).toBe(false)
+
+    // Cascade delete through saveJarFormDraftAtomic removes child entries and entryLinks
+    const parent = await entryRepo.createEntry({ date: '2026-12-10', trinketId: talkTr.id })
+    const child = await entryRepo.createEntry({
+      date: '2026-12-10',
+      trinketId: noteTr.id,
+      parentEntryId: parent.id,
+    })
+    const link = await entryLinkRepo.linkEntries({ fromEntryId: parent.id, toEntryId: child.id })
+
+    await draftRepo.saveJarFormDraftAtomic(jar.id, '2026-12-10', [
+      { localId: parent.id, entryId: parent.id, trinketId: talkTr.id, answers: {}, deleted: true },
+    ])
+
+    expect(await entryRepo.getEntryById(parent.id)).toBeUndefined()
+    expect(await entryRepo.getEntryById(child.id)).toBeUndefined()
+    const deletedLink = await db.entryLinks.get(link.id)
+    expect(deletedLink?.deletedAt).toBeDefined()
+
+    // Gated entry switched to No soft-deletes existing row in saveJarFormDraftAtomic
+    const gatedTr = await studioRepo.createTrinket({
+      jarId: jar.id,
+      title: 'Vitamin',
+      gated: true,
+      validFrom: '2026-12-01',
+    })
+    const gatedEntry = await entryRepo.createEntry({ date: '2026-12-10', trinketId: gatedTr.id })
+    await draftRepo.saveJarFormDraftAtomic(jar.id, '2026-12-10', [
+      { localId: gatedEntry.id, entryId: gatedEntry.id, trinketId: gatedTr.id, gatedOn: false, answers: {} },
+    ])
+    expect(await entryRepo.getEntryById(gatedEntry.id)).toBeUndefined()
+
+    // retireAndCreateNewQubit clears dependent sibling showWhen.answer while preserving weekdays
+    const qBase = await studioRepo.createQubit({
+      trinketId: gatedTr.id,
+      kind: 'number',
+      title: 'Amount',
+      config: { unit: 'ml' },
+      validFrom: '2026-12-01',
+    })
+    const qDependent = await studioRepo.createQubit({
+      trinketId: gatedTr.id,
+      kind: 'text',
+      title: 'Notes',
+      showWhen: { weekdays: [1, 3], answer: { qubitId: qBase.id, op: 'truthy' } },
+      validFrom: '2026-12-01',
+    })
+    await studioRepo.retireAndCreateNewQubit(
+      qBase.id,
+      { kind: 'number', title: 'Amount', config: { unit: 'drops' } },
+      '2026-12-11'
+    )
+    const updatedSibling = await studioRepo.getQubitById(qDependent.id)
+    expect(updatedSibling?.showWhen).toEqual({ weekdays: [1, 3] })
   })
 })

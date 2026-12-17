@@ -1,9 +1,6 @@
 import React, { useMemo } from 'react'
 import { Bookmark, GitBranch, Link2, Trash2, X } from 'lucide-react'
-import {
-  EntryLinkRepository,
-  type RelatedEntrySummary,
-} from '../../data/repositories'
+import { type RelatedEntrySummary } from '../../data/repositories'
 import {
   MAX_ENTRY_NESTING_DEPTH,
   type Answer,
@@ -19,11 +16,13 @@ import {
 } from '../../core/entryValidation'
 import { getEntryDisplayLabel } from '../../core/inheritance'
 import { type ShowWhenContext } from '../../core/showWhen'
+import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { QubitField } from '../widgets/QubitField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
+import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
 export interface OpenEntryRequestLink {
   date: string
@@ -53,8 +52,8 @@ interface InlineSubEntryCardProps {
   onRemoveNode: (path: number[]) => void
   onOpenAddInside: (path: number[]) => void
   onOpenLinkPicker: (path: number[]) => void
-  onUnlinkPersisted: (entryId: string, linkId: string) => Promise<void>
   onOpenLinkedEntry?: (req: OpenEntryRequestLink) => void
+  onLibraryItemCreated?: (item: Item) => void
   renderPickerSlot?: (path: number[], depth: number) => React.ReactNode
 }
 
@@ -79,15 +78,18 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
   onRemoveNode,
   onOpenAddInside,
   onOpenLinkPicker,
-  onUnlinkPersisted,
   onOpenLinkedEntry,
+  onLibraryItemCreated,
   renderPickerSlot,
 }) => {
   const trinket = trinketsById.get(node.trinketId)
 
   const currentQubits = useMemo(
-    () => (qubitsByTrinket.get(node.trinketId) ?? []).filter((q) => !q.validTo && !q.deletedAt),
-    [node.trinketId, qubitsByTrinket]
+    () =>
+      (qubitsByTrinket.get(node.trinketId) ?? []).filter(
+        (q) => !q.deletedAt && (isActiveOnDate(q, date) || q.id in node.answers)
+      ),
+    [node.trinketId, node.answers, qubitsByTrinket, date]
   )
 
   const inheritedMap = useMemo(
@@ -140,7 +142,11 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
         )
       : []
 
-  const persistedRelated = node.entryId ? relatedByEntryId.get(node.entryId) ?? [] : []
+  const persistedRelated = node.entryId
+    ? (relatedByEntryId.get(node.entryId) ?? []).filter(
+        ({ link }) => !(node.linksToRemove ?? []).includes(link.id)
+      )
+    : []
   const visibleChildren = node.children
     .map((child, idx) => ({ child, idx }))
     .filter(({ child }) => !child.deleted)
@@ -275,26 +281,20 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
 
           {trinket.label.mode === 'library' && (
             <div id={`entry-field-${labelTargetKey}`}>
-              <select
-                disabled={readOnly}
+              <SearchableLibrarySelect
+                compact
+                libraryId={trinket.label.libraryId}
+                items={labelItems}
                 value={node.labelItemId}
-                aria-label={`${trinket.title} label`}
-                onChange={(e) =>
-                  onPatchNode(path, (n) => ({ ...n, labelItemId: e.target.value }))
+                placeholder={`Choose ${trinket.title.toLowerCase()}...`}
+                ariaLabel={`${trinket.title} label`}
+                disabled={readOnly}
+                pulsing={pulsingKey === labelTargetKey}
+                onChange={(itemId) =>
+                  onPatchNode(path, (n) => ({ ...n, labelItemId: itemId }))
                 }
-                className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-sm font-bold text-[var(--color-ink)] ${
-                  pulsingKey === labelTargetKey
-                    ? 'border-[var(--color-danger)] core-label-nudge'
-                    : 'border-[var(--color-line)]'
-                }`}
-              >
-                <option value="">Choose {trinket.title.toLowerCase()}...</option>
-                {labelItems.map((it) => (
-                  <option key={it.id} value={it.id}>
-                    {it.name}
-                  </option>
-                ))}
-              </select>
+                onItemCreated={onLibraryItemCreated}
+              />
             </div>
           )}
 
@@ -380,10 +380,14 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                         type="button"
                         data-icon-id="entry_unlink"
                         aria-label={getIconAriaLabel('entry_unlink')}
-                        onClick={async () => {
-                          await new EntryLinkRepository().unlinkEntries(link.id)
-                          await onUnlinkPersisted(node.entryId!, link.id)
-                        }}
+                        onClick={() =>
+                          onPatchNode(path, (n) => ({
+                            ...n,
+                            linksToRemove: n.linksToRemove?.includes(link.id)
+                              ? n.linksToRemove
+                              : [...(n.linksToRemove ?? []), link.id],
+                          }))
+                        }
                         className="text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
                       >
                         <X size={10} />
@@ -452,7 +456,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                   onRemoveNode={onRemoveNode}
                   onOpenAddInside={onOpenAddInside}
                   onOpenLinkPicker={onOpenLinkPicker}
-                  onUnlinkPersisted={onUnlinkPersisted}
                   onOpenLinkedEntry={onOpenLinkedEntry}
                   renderPickerSlot={renderPickerSlot}
                 />

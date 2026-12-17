@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Archive, BookOpen, Plus } from 'lucide-react'
+import { Archive, BookOpen, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type {
   Item,
   Library,
@@ -11,13 +11,16 @@ import type {
   Qubit,
   QubitConfig,
   QubitKind,
+  QubitTracking,
   ScaleDisplayType,
   ScaleQubitConfig,
   TextQubitConfig,
+  TimeAcceptField,
   TimeQubitConfig,
   TimeQubitMode,
   Trinket,
   VoiceQubitConfig,
+  YesNoQubitConfig,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
@@ -71,6 +74,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   const [creatingLib, setCreatingLib] = useState(false)
   const [newLibName, setNewLibName] = useState('')
   const [savingLib, setSavingLib] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
 
   if (!qubit || !trinket) return null
 
@@ -88,7 +92,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
     else if (nextKind === 'time') nextCfg = { mode: 'range', snapMinutes: 5 }
     else if (nextKind === 'media') nextCfg = { allows: 'both', maxSeconds: 30 }
     else if (nextKind === 'voice') nextCfg = { maxSeconds: 300 }
-    else if (nextKind === 'text') nextCfg = { multiline: true, tags: false }
+    else if (nextKind === 'text') nextCfg = { multiline: true, tags: true }
     else if (nextKind === 'library') {
       nextCfg = {
         libraryId: libraries[0]?.id ?? '',
@@ -110,6 +114,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   const libCfg = qubit.config as Partial<LibraryQubitConfig>
   const textCfg = qubit.config as Partial<TextQubitConfig>
   const voiceCfg = qubit.config as Partial<VoiceQubitConfig>
+  const yesNoCfg = qubit.config as Partial<YesNoQubitConfig>
+  const trackingCfg = (qubit.config as { tracking?: QubitTracking }).tracking
 
   const headerActions = (
     <div className="flex items-center gap-1.5">
@@ -185,7 +191,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
       {meaningConflictReason && originalQubit && (
         <div className="rounded-xl border border-[var(--color-warn)]/60 bg-[var(--color-warn)]/12 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
           <span className="font-semibold text-[var(--color-ink)] break-words min-w-0 flex-1">
-            Retires old &amp; creates new on Save
+            Retires old &amp; creates new on Save (clears dependent rules)
           </span>
           <button
             type="button"
@@ -198,7 +204,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
       )}
 
       {/* Divider: Kind-specific settings */}
-      {qubit.kind !== 'yesno' && qubit.kind !== 'link' && (
+      {qubit.kind !== 'link' && (
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
           {qubit.kind === 'scale' && (
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -460,7 +466,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                   checked={Boolean(textCfg.tags)}
                   onChange={(e) => patchConfig({ tags: e.target.checked })}
                 />
-                <span>Tag Words library</span>
+                <span>Auto-tag library items</span>
               </label>
             </div>
           )}
@@ -480,6 +486,284 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                 }
                 className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
               />
+            </div>
+          )}
+
+          {qubit.kind !== 'voice' && (
+            <div className="pt-1">
+              <button
+                type="button"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                <span>Advanced settings</span>
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2 text-xs">
+                  {qubit.kind === 'text' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--color-ink-soft)]">Max characters</span>
+                      <input
+                        type="number"
+                        min={10}
+                        max={LIMITS.LONG_TEXT}
+                        value={textCfg.maxLength ?? ''}
+                        placeholder="Default"
+                        onChange={(e) =>
+                          patchConfig({
+                            maxLength: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                      />
+                    </div>
+                  )}
+
+                  {qubit.kind === 'media' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--color-ink-soft)]">Max photos per entry</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={mediaCfg.maxPhotos ?? ''}
+                        placeholder="Unlimited"
+                        onChange={(e) =>
+                          patchConfig({
+                            maxPhotos: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                      />
+                    </div>
+                  )}
+
+                  {qubit.kind === 'library' && (
+                    <div className="space-y-2">
+                      <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                        <input
+                          type="checkbox"
+                          checked={libCfg.creatable !== false}
+                          onChange={(e) => patchConfig({ creatable: e.target.checked })}
+                        />
+                        <span>Allow creating new items inline</span>
+                      </label>
+                      {libCfg.multi && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--color-ink-soft)]">Max selections</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={libCfg.max ?? ''}
+                            placeholder="Unlimited"
+                            onChange={(e) =>
+                              patchConfig({
+                                max: e.target.value ? Number(e.target.value) : undefined,
+                              })
+                            }
+                            className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {qubit.kind === 'number' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-ink-soft)]">Step increment</span>
+                        <input
+                          type="number"
+                          step="any"
+                          min={0.01}
+                          value={numberCfg.step ?? ''}
+                          placeholder="Any"
+                          onChange={(e) =>
+                            patchConfig({
+                              step: e.target.value ? Number(e.target.value) : undefined,
+                            })
+                          }
+                          className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                        />
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(numberCfg.zeroOnSavedDay)}
+                          onChange={(e) => patchConfig({ zeroOnSavedDay: e.target.checked })}
+                        />
+                        <span>Treat unfilled saved day as 0 in aggregates</span>
+                      </label>
+                    </div>
+                  )}
+
+                  {qubit.kind === 'time' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-ink-soft)]">Day anchor</span>
+                        <select
+                          aria-label="Time anchor"
+                          value={timeCfg.anchor ?? 'startsOnDay'}
+                          onChange={(e) =>
+                            patchConfig({ anchor: e.target.value as 'startsOnDay' | 'endsOnDay' })
+                          }
+                          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                        >
+                          <option value="startsOnDay">Starts on day</option>
+                          <option value="endsOnDay">Ends on day</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="font-semibold text-[var(--color-ink-soft)] block">Accepted inputs</span>
+                        <div className="flex flex-wrap gap-2">
+                          {(['start', 'end', 'duration', 'at'] as TimeAcceptField[]).map((fld) => {
+                            const current = timeCfg.accepts ?? []
+                            const checked = current.includes(fld)
+                            return (
+                              <label key={fld} className="inline-flex items-center gap-1 text-[11px] capitalize">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    const next = e.target.checked
+                                      ? [...current, fld]
+                                      : current.filter((f) => f !== fld)
+                                    patchConfig({ accepts: next.length > 0 ? next : undefined })
+                                  }}
+                                />
+                                <span>{fld}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {(qubit.kind === 'yesno' ||
+                    qubit.kind === 'scale' ||
+                    qubit.kind === 'number' ||
+                    qubit.kind === 'time') && (
+                    <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
+                      <span className="font-semibold text-[var(--color-ink-soft)] block">
+                        Optional target (off by default)
+                      </span>
+                      {qubit.kind === 'yesno' && (
+                        <select
+                          aria-label="Yes/No target"
+                          value={yesNoCfg.tracking?.mode === 'yesno' ? yesNoCfg.tracking.want : ''}
+                          onChange={(e) =>
+                            patchConfig({
+                              tracking: e.target.value
+                                ? { mode: 'yesno', want: e.target.value as 'yes' | 'no' }
+                                : undefined,
+                            })
+                          }
+                          className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                        >
+                          <option value="">No target</option>
+                          <option value="yes">Aim for Yes</option>
+                          <option value="no">Aim for No</option>
+                        </select>
+                      )}
+                      {(qubit.kind === 'scale' || qubit.kind === 'number') && (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label="Comparison operator"
+                            value={trackingCfg?.mode === 'compare' ? trackingCfg.op : ''}
+                            onChange={(e) => {
+                              const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                              patchConfig({
+                                tracking: op
+                                  ? {
+                                      mode: 'compare',
+                                      op,
+                                      value:
+                                        trackingCfg?.mode === 'compare' ? trackingCfg.value : 1,
+                                    }
+                                  : undefined,
+                              })
+                            }}
+                            className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                          >
+                            <option value="">No target</option>
+                            <option value="gte">At least (≥)</option>
+                            <option value="lte">At most (≤)</option>
+                            <option value="eq">Equals (=)</option>
+                          </select>
+                          {trackingCfg?.mode === 'compare' && (
+                            <input
+                              type="number"
+                              aria-label="Target value"
+                              value={trackingCfg.value}
+                              onChange={(e) =>
+                                patchConfig({
+                                  tracking: {
+                                    mode: 'compare',
+                                    op: trackingCfg.op,
+                                    value: Number(e.target.value || 0),
+                                  },
+                                })
+                              }
+                              className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                            />
+                          )}
+                        </div>
+                      )}
+                      {qubit.kind === 'time' && (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label="Time duration operator"
+                            value={trackingCfg?.mode === 'duration' ? trackingCfg.op : ''}
+                            onChange={(e) => {
+                              const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                              patchConfig({
+                                tracking: op
+                                  ? {
+                                      mode: 'duration',
+                                      op,
+                                      minutes:
+                                        trackingCfg?.mode === 'duration' ? trackingCfg.minutes : 60,
+                                    }
+                                  : undefined,
+                              })
+                            }}
+                            className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                          >
+                            <option value="">No duration target</option>
+                            <option value="gte">At least (≥ min)</option>
+                            <option value="lte">At most (≤ min)</option>
+                            <option value="eq">Equals (= min)</option>
+                          </select>
+                          {trackingCfg?.mode === 'duration' && (
+                            <input
+                              type="number"
+                              min={1}
+                              max={1440}
+                              aria-label="Target minutes"
+                              value={trackingCfg.minutes}
+                              onChange={(e) =>
+                                patchConfig({
+                                  tracking: {
+                                    mode: 'duration',
+                                    op: trackingCfg.op,
+                                    minutes: Number(e.target.value || 0),
+                                  },
+                                })
+                              }
+                              className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@ import {
 } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
+import { softDeleteEntryCascadeInTx } from './entryCascade'
 
 function sanitizeLabel(label?: EntryLabelValue): EntryLabelValue | undefined {
   if (!label) return undefined
@@ -194,6 +195,27 @@ export class EntryRepository {
   }
 
   /**
+   * Executes a multi-table entry tree write inside a single atomic Dexie transaction.
+   */
+  async runWriteTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.transaction(
+      'rw',
+      [
+        this.db.trinkets,
+        this.db.qubits,
+        this.db.entries,
+        this.db.answers,
+        this.db.answerLinks,
+        this.db.entryLinks,
+        this.db.captureLinks,
+        this.db.captures,
+        this.db.chapters,
+      ],
+      fn
+    )
+  }
+
+  /**
    * Soft-deletes an entry and cascades to descendants, answers, answerLinks,
    * entryLinks, and captureLinks (returning newly unlinked filed captures to Inbox).
    */
@@ -202,88 +224,8 @@ export class EntryRepository {
     if (!root) return
 
     const now = Date.now()
-    await this.db.transaction(
-      'rw',
-      [
-        this.db.entries,
-        this.db.answers,
-        this.db.answerLinks,
-        this.db.entryLinks,
-        this.db.captureLinks,
-        this.db.captures,
-      ],
-      async () => {
-        // BFS to collect entry and all live descendants
-        const toDeleteIds = new Set<string>([entryId])
-        const queue = [entryId]
-        while (queue.length > 0) {
-          const cur = queue.shift()!
-          const children = await this.db.entries.where('parentEntryId').equals(cur).toArray()
-          for (const child of children) {
-            if (!child.deletedAt && !toDeleteIds.has(child.id)) {
-              toDeleteIds.add(child.id)
-              queue.push(child.id)
-            }
-          }
-        }
-
-        const entryIdList = Array.from(toDeleteIds)
-        for (const id of entryIdList) {
-          await this.db.entries.update(id, { deletedAt: now, updatedAt: now })
-        }
-
-        // Cascade to answers & answerLinks
-        const answers = await this.db.answers.where('entryId').anyOf(entryIdList).toArray()
-        const answerIds: string[] = []
-        for (const ans of answers) {
-          if (!ans.deletedAt) {
-            answerIds.push(ans.id)
-            await this.db.answers.update(ans.id, { deletedAt: now, updatedAt: now })
-          }
-        }
-        if (answerIds.length > 0) {
-          const aLinks = await this.db.answerLinks.where('answerId').anyOf(answerIds).toArray()
-          for (const link of aLinks) {
-            if (!link.deletedAt) {
-              await this.db.answerLinks.update(link.id, { deletedAt: now, updatedAt: now })
-            }
-          }
-        }
-
-        // Cascade to entryLinks referencing any deleted entry
-        const [outLinks, inLinks] = await Promise.all([
-          this.db.entryLinks.where('fromEntryId').anyOf(entryIdList).toArray(),
-          this.db.entryLinks.where('toEntryId').anyOf(entryIdList).toArray(),
-        ])
-        for (const l of [...outLinks, ...inLinks]) {
-          if (!l.deletedAt) {
-            await this.db.entryLinks.update(l.id, { deletedAt: now, updatedAt: now })
-          }
-        }
-
-        // Remove captureLinks & return filed captures without remaining links to Inbox
-        const cLinks = await this.db.captureLinks.where('entryId').anyOf(entryIdList).toArray()
-        const affectedCaptureIds = new Set<string>()
-        for (const link of cLinks) {
-          if (!link.deletedAt) {
-            affectedCaptureIds.add(link.captureId)
-            await this.db.captureLinks.update(link.id, { deletedAt: now, updatedAt: now })
-          }
-        }
-        for (const capId of affectedCaptureIds) {
-          const remaining = await this.db.captureLinks
-            .where('captureId')
-            .equals(capId)
-            .filter((l) => !l.deletedAt)
-            .count()
-          if (remaining === 0) {
-            const cap = await this.db.captures.get(capId)
-            if (cap && !cap.deletedAt && cap.status === 'filed') {
-              await this.db.captures.update(capId, { status: 'inbox', updatedAt: now })
-            }
-          }
-        }
-      }
-    )
+    await this.runWriteTransaction(async () => {
+      await softDeleteEntryCascadeInTx(this.db, entryId, now)
+    })
   }
 }

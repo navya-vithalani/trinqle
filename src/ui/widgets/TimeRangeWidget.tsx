@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { Clock, Check, X } from 'lucide-react'
-import type { TimeQubitConfig } from '../../data/types'
-import { deriveTimeValue, fillNow, type TimeValue } from '../../core/timeValue'
+import type { TimeAcceptField, TimeQubitConfig } from '../../data/types'
+import { deriveTimeValue, fillNow, type TimeAnchor, type TimeValue } from '../../core/timeValue'
 import { formatTimeByPreference, triggerHapticIfEnabled } from '../../core/settings'
 import {
   timeToMinutes,
@@ -38,16 +38,23 @@ function getCurrentHHMM(snapMinutes = 5): string {
   return filled?.start || '12:00'
 }
 
+type ModalInputMode = 'range' | 'point' | 'duration' | 'at'
+
 interface DualClockModalProps {
   isOpen: boolean
   label: string
   mode: 'range' | 'point'
+  accepts?: TimeAcceptField[]
+  anchor?: TimeAnchor
   date?: string
   timeFormat: '12h' | '24h'
   snapMinutes: number
   initialStart: string
   initialEnd: string
-  onConfirm: (start: string, end: string) => void
+  initialDurationMin?: number
+  initialValueShape?: 'empty' | 'point' | 'duration' | 'range'
+  initialHasAt?: boolean
+  onConfirmValue: (val: TimeValue) => void
   onClose: () => void
 }
 
@@ -55,15 +62,25 @@ function getPhaseForClockHour(
   hhmm: string,
   target: 'start' | 'end',
   mode: 'range' | 'point',
-  otherClock?: string
+  otherClock?: string,
+  anchor?: TimeAnchor
 ): 'prev_pm' | 'today_am' | 'today_pm' | 'next_am' {
   const mins = timeToMinutes(hhmm)
   if (target === 'start') {
+    if (
+      mode === 'range' &&
+      anchor === 'endsOnDay' &&
+      mins >= 720 &&
+      otherClock &&
+      timeToMinutes(otherClock) < 720
+    ) {
+      return 'prev_pm'
+    }
     return mins >= 720 ? 'today_pm' : 'today_am'
   }
   if (mins >= 720) return 'today_pm'
   if (mode === 'range' && otherClock && mins <= timeToMinutes(otherClock)) {
-    return 'next_am'
+    return anchor === 'endsOnDay' ? 'today_am' : 'next_am'
   }
   return 'today_am'
 }
@@ -79,22 +96,65 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
   isOpen,
   label,
   mode,
+  accepts,
+  anchor,
   date,
   timeFormat,
   snapMinutes,
   initialStart,
   initialEnd,
-  onConfirm,
+  initialDurationMin,
+  initialValueShape,
+  initialHasAt,
+  onConfirmValue,
   onClose,
 }) => {
   useBackLayer(isOpen, onClose, { scrollLock: true })
+  const supportedModes: ModalInputMode[] = (() => {
+    if (!accepts || accepts.length === 0) return [mode]
+    const list: ModalInputMode[] = []
+    if (accepts.includes('start') || accepts.includes('end')) {
+      list.push(mode === 'point' ? 'point' : 'range')
+    }
+    if (accepts.includes('duration')) list.push('duration')
+    if (accepts.includes('at') && !list.includes('point')) list.push('at')
+    return list.length > 0 ? list : [mode]
+  })()
+
+  const resolveInitialInputMode = (): ModalInputMode => {
+    if (initialHasAt && supportedModes.includes('at')) return 'at'
+    if (initialValueShape === 'duration' && supportedModes.includes('duration')) return 'duration'
+    if (initialValueShape === 'point' && supportedModes.includes('at')) return 'at'
+    return supportedModes[0]
+  }
+
+  const [inputMode, setInputMode] = useState<ModalInputMode>(resolveInitialInputMode)
+  const effectiveClockMode: 'range' | 'point' =
+    inputMode === 'point' || inputMode === 'at' ? 'point' : 'range'
+
   const [start, setStart] = useState(initialStart)
   const [end, setEnd] = useState(initialEnd)
+  const [durationHours, setDurationHours] = useState(() =>
+    Math.floor((initialDurationMin ?? 60) / 60)
+  )
+  const [durationMins, setDurationMins] = useState(() => (initialDurationMin ?? 60) % 60)
   const [startPhase, setStartPhase] = useState<'prev_pm' | 'today_am' | 'today_pm'>(() =>
-    getPhaseForClockHour(initialStart, 'start', mode) as 'prev_pm' | 'today_am' | 'today_pm'
+    getPhaseForClockHour(
+      initialStart,
+      'start',
+      mode,
+      initialEnd,
+      anchor
+    ) as 'prev_pm' | 'today_am' | 'today_pm'
   )
   const [endPhase, setEndPhase] = useState<'today_am' | 'today_pm' | 'next_am'>(() =>
-    getPhaseForClockHour(initialEnd, 'end', mode, initialStart) as 'today_am' | 'today_pm' | 'next_am'
+    getPhaseForClockHour(
+      initialEnd,
+      'end',
+      mode,
+      initialStart,
+      anchor
+    ) as 'today_am' | 'today_pm' | 'next_am'
   )
 
   const startClockRef = useRef<SVGSVGElement>(null)
@@ -121,29 +181,36 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
   useEffect(() => {
     const nextStart = initialStart
     const nextEnd = mode === 'point' ? initialStart : initialEnd
-    const initStartPhase = getPhaseForClockHour(nextStart, 'start', mode) as
+    const initStartPhase = getPhaseForClockHour(nextStart, 'start', mode, nextEnd, anchor) as
       | 'prev_pm'
       | 'today_am'
       | 'today_pm'
-    const initEndPhase = getPhaseForClockHour(nextEnd, 'end', mode, nextStart) as
+    const initEndPhase = getPhaseForClockHour(nextEnd, 'end', mode, nextStart, anchor) as
       | 'today_am'
       | 'today_pm'
       | 'next_am'
     setStart(nextStart)
     setEnd(nextEnd)
+    setInputMode(resolveInitialInputMode())
+    setDurationHours(Math.floor((initialDurationMin ?? 60) / 60))
+    setDurationMins((initialDurationMin ?? 60) % 60)
     startPhaseRef.current = initStartPhase
     endPhaseRef.current = initEndPhase
     setStartPhase(initStartPhase)
     setEndPhase(initEndPhase)
     prevHandMinRef.current = { start: null, end: null }
     draggingRef.current = null
-  }, [initialStart, initialEnd, mode, isOpen])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialStart, initialEnd, mode, anchor, initialDurationMin, initialValueShape, initialHasAt, isOpen])
 
   const startOffset = startPhase === 'prev_pm' ? -1 : 0
+  const totalDurationInputMin = Math.max(0, Math.min(1440, durationHours * 60 + durationMins))
   const { durationMinutes } =
-    mode === 'point'
-      ? { durationMinutes: 0 }
-      : calculateTimeRangeDuration(start, end, startOffset)
+    inputMode === 'duration'
+      ? { durationMinutes: totalDurationInputMin }
+      : effectiveClockMode === 'point'
+        ? { durationMinutes: 0 }
+        : calculateTimeRangeDuration(start, end, startOffset)
 
   const getDialPointer = (
     e: React.PointerEvent<SVGSVGElement>,
@@ -289,6 +356,89 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
           </button>
         </div>
 
+        {/* Optional Input Mode Switch when qubit accepts multiple representations */}
+        {supportedModes.length > 1 && (
+          <div className="flex items-center justify-center rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 gap-0.5">
+            {supportedModes.map((m) => {
+              const active = inputMode === m
+              const text =
+                m === 'range'
+                  ? 'Start – End'
+                  : m === 'duration'
+                    ? 'Duration only'
+                    : m === 'at'
+                      ? 'Exact time'
+                      : 'Point'
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setInputMode(m)}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                      : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {text}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {inputMode === 'duration' ? (
+          <div className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] p-4 space-y-3">
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="font-semibold text-[var(--color-ink-soft)]">
+                Hours
+                <input
+                  type="number"
+                  min={0}
+                  max={24}
+                  aria-label="Duration hours"
+                  value={durationHours}
+                  onChange={(e) =>
+                    setDurationHours(Math.max(0, Math.min(24, Number(e.target.value || 0))))
+                  }
+                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm font-bold text-center text-[var(--color-ink)]"
+                />
+              </label>
+              <label className="font-semibold text-[var(--color-ink-soft)]">
+                Minutes
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  step={Math.max(1, snapMinutes)}
+                  aria-label="Duration minutes"
+                  value={durationMins}
+                  onChange={(e) =>
+                    setDurationMins(Math.max(0, Math.min(59, Number(e.target.value || 0))))
+                  }
+                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm font-bold text-center text-[var(--color-ink)]"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-1.5 justify-center">
+              {[15, 30, 45, 60, 120, 480].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setDurationHours(Math.floor(preset / 60))
+                    setDurationMins(preset % 60)
+                  }}
+                  className="px-2.5 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
+                >
+                  {formatMinutesToHours(preset)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Timestamp Readout */}
         <div className="flex items-center justify-around px-3 py-2 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]">
           <div
@@ -299,16 +449,16 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             onPointerLeave={cancelLongPressNow}
           >
             <span className="text-[10px] text-[var(--color-accent)] uppercase">
-              {mode === 'point' ? 'Time (hold = Now)' : startDayLabel}
+              {effectiveClockMode === 'point' ? 'Time (hold = Now)' : startDayLabel}
             </span>
             <input
               type="time"
-              aria-label={mode === 'point' ? 'Point time' : 'Start time'}
+              aria-label={effectiveClockMode === 'point' ? 'Point time' : 'Start time'}
               value={start}
               onChange={(e) => {
                 if (!e.target.value) return
                 setStart(e.target.value)
-                if (mode === 'point') setEnd(e.target.value)
+                if (effectiveClockMode === 'point') setEnd(e.target.value)
                 const m = timeToMinutes(e.target.value)
                 updateStartPhase(m >= 720 ? 'today_pm' : 'today_am')
               }}
@@ -319,7 +469,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             </span>
           </div>
 
-          {mode === 'range' && (
+          {effectiveClockMode === 'range' && (
             <>
               <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">to</div>
               <div
@@ -355,7 +505,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
         </div>
 
         {/* Clock Dial(s) */}
-        <div className={mode === 'point' ? 'flex justify-center pt-1' : 'grid grid-cols-2 gap-3 pt-1'}>
+        <div className={effectiveClockMode === 'point' ? 'flex justify-center pt-1' : 'grid grid-cols-2 gap-3 pt-1'}>
           {/* Start / Point Clock */}
           <div className="flex flex-col items-center space-y-1.5">
             <div className="flex items-center gap-1.5">
@@ -499,7 +649,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             </div>
           </div>
 
-          {mode === 'range' && (
+          {effectiveClockMode === 'range' && (
             <div className="flex flex-col items-center space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider">
@@ -636,15 +786,17 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             </div>
           )}
         </div>
+        </>
+        )}
 
         {/* Footer */}
         <div className="flex items-center justify-between pt-2 border-t border-[var(--color-line)]">
           <div className="space-y-0.5">
             <span className="text-[10px] text-[var(--color-ink-soft)] block">
-              {mode === 'point' ? 'Selected time' : 'Total Duration'}
+              {effectiveClockMode === 'point' && inputMode !== 'duration' ? 'Selected time' : 'Total Duration'}
             </span>
             <span className="text-sm font-extrabold text-[var(--color-accent)]">
-              {mode === 'point'
+              {effectiveClockMode === 'point' && inputMode !== 'duration'
                 ? formatTimeByPreference(start, timeFormat)
                 : formatMinutesToHours(durationMinutes)}
             </span>
@@ -654,7 +806,18 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             type="button"
             onClick={() => {
               triggerHapticIfEnabled(15, 'medium')
-              onConfirm(start, mode === 'point' ? start : end)
+              if (inputMode === 'duration') {
+                onConfirmValue({
+                  durationMin: totalDurationInputMin,
+                  editOrder: ['durationMin'],
+                })
+              } else if (inputMode === 'at') {
+                onConfirmValue({ at: start })
+              } else if (mode === 'point') {
+                onConfirmValue({ start, end: start, editOrder: ['start', 'end'] })
+              } else {
+                onConfirmValue({ start, end, editOrder: ['start', 'end'] })
+              }
               onClose()
             }}
             className="py-2 px-6 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center space-x-1.5 active:scale-95"
@@ -684,6 +847,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   dimmedPlaceholder,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
+  const [dayStartsAt] = useSetting('dayStartsAt')
   const mode: 'range' | 'point' = config?.mode === 'point' ? 'point' : 'range'
   const snapMinutes = config?.snapMinutes ?? 5
 
@@ -692,6 +856,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   const start = derived.start || derived.pointClock || '16:00'
   const end = derived.end || derived.start || derived.pointClock || '18:00'
   const isPoint = mode === 'point' || derived.shape === 'point'
+  const isDurationOnly = derived.shape === 'duration'
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const longPressRef = useRef<number | null>(null)
@@ -699,7 +864,9 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
 
   const durationMinutes = isPoint
     ? 0
-    : calculateTimeRangeDuration(start, end, 0).durationMinutes
+    : isDurationOnly
+      ? derived.durationMin ?? 0
+      : calculateTimeRangeDuration(start, end, 0).durationMinutes
 
   const triggerLongPressNow = () => {
     if (disabled) return
@@ -726,8 +893,9 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   }
 
   const sMin = timeToMinutes(start)
-  let axisStartMin = 180
-  if (hasValue && sMin < 180) axisStartMin = Math.floor(sMin / 60) * 60
+  const dayStartMin = timeToMinutes(dayStartsAt || '03:00')
+  let axisStartMin = dayStartMin
+  if (hasValue && sMin < dayStartMin) axisStartMin = Math.floor(sMin / 60) * 60
   let normStartMin = sMin - axisStartMin
   if (normStartMin < 0) normStartMin += 1440
   const topPct = (normStartMin / 1440) * 100
@@ -817,20 +985,31 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
           </div>
 
           <div className="flex-1 h-24 flex flex-col justify-between min-w-0 text-[10px] leading-tight">
-            <div>
-              <span className="text-[var(--color-ink-soft)] block">
-                {String(Math.floor(axisStartMin / 60)).padStart(2, '0')}:00
-              </span>
-              <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
-                {formatTimeByPreference(start, timeFormat)}
-              </span>
-            </div>
-            {!isPoint && (
-              <div>
-                <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
-                  {formatTimeByPreference(end, timeFormat)}
+            {isDurationOnly ? (
+              <div className="my-auto">
+                <span className="text-[var(--color-ink-soft)] block">Duration</span>
+                <span className="font-bold text-xs text-[var(--color-ink)] block break-words whitespace-normal">
+                  {formatMinutesToHours(durationMinutes)}
                 </span>
               </div>
+            ) : (
+              <>
+                <div>
+                  <span className="text-[var(--color-ink-soft)] block">
+                    {String(Math.floor(axisStartMin / 60)).padStart(2, '0')}:00
+                  </span>
+                  <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
+                    {formatTimeByPreference(start, timeFormat)}
+                  </span>
+                </div>
+                {!isPoint && (
+                  <div>
+                    <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
+                      {formatTimeByPreference(end, timeFormat)}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </button>
@@ -841,18 +1020,17 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
           isOpen={isModalOpen}
           label={label}
           mode={mode}
+          accepts={config?.accepts}
+          anchor={config?.anchor}
           date={date}
           timeFormat={timeFormat}
           snapMinutes={snapMinutes}
           initialStart={start}
           initialEnd={end}
-          onConfirm={(newStart, newEnd) => {
-            onChange({
-              start: newStart,
-              end: mode === 'point' ? newStart : newEnd,
-              editOrder: ['start', 'end'],
-            })
-          }}
+          initialDurationMin={derived.durationMin}
+          initialValueShape={derived.shape}
+          initialHasAt={Boolean(value?.at)}
+          onConfirmValue={(nextVal) => onChange(nextVal)}
           onClose={() => setIsModalOpen(false)}
         />
       )}

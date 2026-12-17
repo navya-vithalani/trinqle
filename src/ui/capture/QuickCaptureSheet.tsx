@@ -153,15 +153,34 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     return { x: Math.round(w * 0.5), y: Math.max(180, h - 120), width: w, height: h }
   })()
 
-  const fanRight = anchorPos.x < anchorPos.width / 2
-  const fanDown = anchorPos.y < 150
+  const centerX = Math.max(36, Math.min(anchorPos.width - 36, Math.round(anchorPos.x)))
+  const centerY = Math.max(36, Math.min(anchorPos.height - 80, Math.round(anchorPos.y)))
+  const fanDown = centerY < 160
+  const nearLeft = centerX < 136
+  const nearRight = centerX > anchorPos.width - 136
+  const radialRadius = nearLeft || nearRight ? 100 : 96
+  const [typeDeg, voiceDeg, mediaDeg] = fanDown
+    ? nearLeft
+      ? [0, 45, 90]
+      : nearRight
+        ? [180, 135, 90]
+        : [145, 90, 35]
+    : nearLeft
+      ? [0, -45, -90]
+      : nearRight
+        ? [-180, -135, -90]
+        : [-145, -90, -35]
+  const polarOffset = (deg: number, r: number) => ({
+    dx: Math.round(Math.cos((deg * Math.PI) / 180) * r),
+    dy: Math.round(Math.sin((deg * Math.PI) / 180) * r),
+  })
+
   const radialSphereOffsets = [
     {
       id: 'type',
       label: 'Type',
       iconId: 'capture_type',
-      dx: fanRight ? 74 : -74,
-      dy: fanDown ? 26 : -26,
+      ...polarOffset(typeDeg, radialRadius),
       icon: Type,
       onClick: handleTextAction,
       ref: firstMenuItemRef,
@@ -170,8 +189,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       id: 'voice',
       label: 'Voice',
       iconId: 'capture_voice',
-      dx: 0,
-      dy: fanDown ? 86 : -86,
+      ...polarOffset(voiceDeg, radialRadius),
       icon: Mic,
       onClick: () => void handleVoiceAction(),
       ref: undefined,
@@ -180,8 +198,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       id: 'media',
       label: 'Media',
       iconId: 'capture_media',
-      dx: fanRight ? 54 : -54,
-      dy: fanDown ? 68 : -68,
+      ...polarOffset(mediaDeg, radialRadius),
       icon: Camera,
       onClick: handleCameraAction,
       ref: undefined,
@@ -207,12 +224,12 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
             {radialSphereOffsets.map((opt) => {
               const Icon = opt.icon
               const clampedX = Math.max(
-                44,
-                Math.min(anchorPos.width - 44, Math.round(anchorPos.x + opt.dx))
+                38,
+                Math.min(anchorPos.width - 38, centerX + opt.dx)
               )
               const clampedY = Math.max(
-                44,
-                Math.min(anchorPos.height - 96, Math.round(anchorPos.y + opt.dy))
+                38,
+                Math.min(anchorPos.height - 80, centerY + opt.dy)
               )
               return (
                 <button
@@ -244,8 +261,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                 onClose()
               }}
               style={{
-                left: `${Math.max(36, Math.min(anchorPos.width - 36, Math.round(anchorPos.x)))}px`,
-                top: `${Math.max(36, Math.min(anchorPos.height - 80, Math.round(anchorPos.y)))}px`,
+                left: `${centerX}px`,
+                top: `${centerY}px`,
                 transform: 'translate(-50%, -50%)',
               }}
               className="fixed w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center"

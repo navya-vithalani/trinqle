@@ -504,6 +504,24 @@ export class StudioRepository {
     await this.db.transaction('rw', this.db.qubits, async () => {
       await this.db.qubits.put(retired)
       await this.db.qubits.put(created)
+
+      const siblings = await this.db.qubits
+        .where('trinketId')
+        .equals(oldQubit.trinketId)
+        .filter((q) => !q.deletedAt && !q.validTo && q.id !== oldQubitId)
+        .toArray()
+
+      for (const sib of siblings) {
+        if (sib.showWhen?.answer?.qubitId === oldQubitId) {
+          const restRule: ShowWhenRule = { ...sib.showWhen }
+          delete restRule.answer
+          const nextShowWhen = Object.keys(restRule).length > 0 ? restRule : undefined
+          await this.db.qubits.update(sib.id, {
+            showWhen: nextShowWhen,
+            updatedAt: now,
+          })
+        }
+      }
     })
 
     return { retired, created }

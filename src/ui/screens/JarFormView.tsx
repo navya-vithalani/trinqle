@@ -24,6 +24,7 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { QubitField } from '../widgets/QubitField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
+import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
 export interface JarFormViewHandle {
   isDirty: boolean
@@ -148,18 +149,91 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     setQubitsByTrinket(qMap)
     setItemsById(new Map(allItems.map((i) => [i.id, i])))
 
-    if (existingDraft && existingDraft.entries.length > 0 && !readOnly) {
-      setDraftEntries(existingDraft.entries)
-      setRestoredFromCrashDraft(true)
-      markDirty(true)
-      return
-    }
-
     const answerByEntry = new Map<string, Record<string, AnswerValue>>()
     for (const ans of dayAnswers as Answer[]) {
       const rec = answerByEntry.get(ans.entryId) ?? {}
       rec[ans.qubitId] = ans.value
       answerByEntry.set(ans.entryId, rec)
+    }
+
+    const visibleTrinketById = new Map(visibleTrinkets.map((t) => [t.id, t]))
+    const dayEntryById = new Map(
+      (dayEntries as Entry[]).filter((e) => !e.deletedAt).map((e) => [e.id, e])
+    )
+
+    if (existingDraft && existingDraft.entries.length > 0 && !readOnly) {
+      const reconciled: JarFormDraftEntry[] = []
+      const seenEntryIds = new Set<string>()
+      const coveredTrinkets = new Set<string>()
+
+      for (const draftItem of existingDraft.entries) {
+        const trinket = visibleTrinketById.get(draftItem.trinketId)
+        if (!trinket) continue
+
+        if (draftItem.entryId) {
+          const liveEntry = dayEntryById.get(draftItem.entryId)
+          if (!liveEntry) {
+            // Entry was deleted outside Jar Form -> drop stale card
+            continue
+          }
+          seenEntryIds.add(liveEntry.id)
+          coveredTrinkets.add(trinket.id)
+          if (liveEntry.updatedAt > existingDraft.updatedAt && !draftItem.deleted) {
+            // External edit is newer than crash draft -> prefer fresh DB entry
+            reconciled.push({
+              localId: liveEntry.id,
+              entryId: liveEntry.id,
+              trinketId: trinket.id,
+              gatedOn: trinket.gated ? true : undefined,
+              label: liveEntry.label,
+              rating: liveEntry.rating,
+              starred: liveEntry.starred,
+              answers: { ...(answerByEntry.get(liveEntry.id) ?? {}) },
+            })
+          } else {
+            reconciled.push(draftItem)
+          }
+        } else {
+          coveredTrinkets.add(trinket.id)
+          reconciled.push(draftItem)
+        }
+      }
+
+      // Append any visible saved entries created after the draft or missing from draft
+      for (const t of visibleTrinkets) {
+        const savedList = (dayEntries as Entry[]).filter(
+          (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
+        )
+        for (const e of savedList) {
+          if (!seenEntryIds.has(e.id)) {
+            seenEntryIds.add(e.id)
+            coveredTrinkets.add(t.id)
+            reconciled.push({
+              localId: e.id,
+              entryId: e.id,
+              trinketId: t.id,
+              gatedOn: t.gated ? true : undefined,
+              label: e.label,
+              rating: e.rating,
+              starred: e.starred,
+              answers: { ...(answerByEntry.get(e.id) ?? {}) },
+            })
+          }
+        }
+        if (!coveredTrinkets.has(t.id)) {
+          reconciled.push({
+            localId: generateUUIDv7(),
+            trinketId: t.id,
+            gatedOn: t.gated ? undefined : true,
+            answers: {},
+          })
+        }
+      }
+
+      setDraftEntries(reconciled)
+      setRestoredFromCrashDraft(true)
+      markDirty(true)
+      return
     }
 
     const built: JarFormDraftEntry[] = []
@@ -653,35 +727,32 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                 </div>
                               )}
 
-                              {trinket.label.mode === 'library' && (
+                              {trLabel.mode === 'library' && (
                                 <div id={`jar-form-${labelTargetKey}`} className="pt-0.5 pb-1">
-                                  <select
-                                    disabled={readOnly}
+                                  <SearchableLibrarySelect
+                                    compact
+                                    libraryId={trLabel.libraryId}
+                                    items={libItemsForLabel}
                                     value={
                                       card.label && 'itemId' in card.label ? card.label.itemId : ''
                                     }
-                                    onChange={(e) =>
+                                    placeholder={`Choose ${trinket.title.toLowerCase()}...`}
+                                    ariaLabel={`${trinket.title} label`}
+                                    disabled={readOnly}
+                                    pulsing={pulsingKey === labelTargetKey}
+                                    onChange={(itemId) =>
                                       patchCard(card.localId, {
-                                        label: e.target.value
-                                          ? { itemId: e.target.value }
-                                          : undefined,
+                                        label: itemId ? { itemId } : undefined,
                                       })
                                     }
-                                    className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] ${
-                                      pulsingKey === labelTargetKey
-                                        ? 'border-[var(--color-danger)] core-label-nudge'
-                                        : 'border-[var(--color-line)]'
-                                    }`}
-                                  >
-                                    <option value="">
-                                      Choose {trinket.title.toLowerCase()}...
-                                    </option>
-                                    {libItemsForLabel.map((it) => (
-                                      <option key={it.id} value={it.id}>
-                                        {it.name}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    onItemCreated={(created) =>
+                                      setItemsById((prev) => {
+                                        const next = new Map(prev)
+                                        next.set(created.id, created)
+                                        return next
+                                      })
+                                    }
+                                  />
                                 </div>
                               )}
 

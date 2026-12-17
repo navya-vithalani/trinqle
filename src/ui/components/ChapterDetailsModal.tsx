@@ -114,7 +114,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
         </div>
 
         <div className="rounded-xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] font-semibold text-[var(--color-accent)]">
-          Placeholder until phase 6 — Storybook ceremony and chapter freeze mechanics activate in Phase 6.
+          Placeholder until phase 6 — {isPreviewOnly ? 'Entries are saved in Practice mode until Phase 3 chapters launch, and closing ceremony time is ignored until Phase 3 / Phase 6.' : 'Storybook ceremony, ceremony time & chapter freeze mechanics activate in Phase 6.'}
         </div>
 
         <div className="space-y-2.5">

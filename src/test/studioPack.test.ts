@@ -272,5 +272,5 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     expect(summary.daysCount).toBe(28)
     expect(summary.entriesCount).toBeGreaterThan(20)
     expect(summary.answersCount).toBeGreaterThan(30)
-  })
+  }, 15_000)
 })

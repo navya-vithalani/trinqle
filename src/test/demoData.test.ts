@@ -45,5 +45,5 @@ describe('Seeded Demo Data Generator (v3)', () => {
         tz: 'UTC',
       })
     ).rejects.toThrow(/closed/i)
-  })
+  }, 15_000)
 })

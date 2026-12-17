@@ -17,6 +17,9 @@ import { TimeRangeWidget } from '../ui/widgets/TimeRangeWidget'
 import { MediaWidget } from '../ui/widgets/MediaWidget'
 import { ShowWhenEditor } from '../ui/studio/ShowWhenEditor'
 import { StudioScreen } from '../ui/studio/StudioScreen'
+import { SearchableLibrarySelect } from '../ui/widgets/SearchableLibrarySelect'
+import { QuickCaptureSheet } from '../ui/capture/QuickCaptureSheet'
+import { StorybookSettingsCard } from '../ui/settings/StorybookSettingsCard'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -729,6 +732,146 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       })
       await waitFor(() => container.textContent?.includes('Storybook Builder'))
       expect(container.textContent).toContain('Placeholder until phase 6')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('SearchableLibrarySelect filters existing items and creates unmatched items inline, while QuickCaptureSheet spaces radial buttons without overlapping', async () => {
+    const libRepo = new LibraryRepository()
+    const peopleLib = await libRepo.createLibrary({ name: 'People' })
+    const sam = await libRepo.createItem(peopleLib.id, 'Sam')
+    await libRepo.createItem(peopleLib.id, 'Maya')
+
+    let selectedId = ''
+    let items = [sam, ...(await libRepo.getItems(peopleLib.id)).filter((i) => i.id !== sam.id)]
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <SearchableLibrarySelect
+            libraryId={peopleLib.id}
+            items={items}
+            value={selectedId}
+            ariaLabel="Person label"
+            onChange={(id) => {
+              selectedId = id
+            }}
+            onItemCreated={(created) => {
+              items = [...items, created]
+            }}
+          />
+        )
+      })
+
+      const input = container.querySelector('input[role="combobox"]') as HTMLInputElement
+      await act(async () => {
+        input.focus()
+      })
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+        setter.call(input, 'Jordan')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+
+      const createBtn = await waitFor(() =>
+        Array.from(document.body.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Create “Jordan”') || b.textContent?.includes('Create "Jordan"')
+        )
+      )
+      await act(async () => {
+        createBtn.click()
+      })
+
+      await waitFor(() => selectedId.length > 0)
+      const persisted = (await libRepo.getItems(peopleLib.id)).find((i) => i.id === selectedId)
+      expect(persisted?.name).toBe('Jordan')
+
+      // Check QuickCaptureSheet radial geometry has zero overlap (center-to-center >= 64px for 64px spheres)
+      await act(async () => {
+        root.render(<QuickCaptureSheet isOpen onClose={() => {}} />)
+      })
+      const menuButtons = Array.from(
+        container.querySelectorAll('[role="menu"] button[role="menuitem"]')
+      ) as HTMLButtonElement[]
+      expect(menuButtons).toHaveLength(3)
+      const centers = menuButtons.map((btn) => ({
+        x: parseFloat(btn.style.left),
+        y: parseFloat(btn.style.top),
+      }))
+      for (let i = 0; i < centers.length; i++) {
+        for (let j = i + 1; j < centers.length; j++) {
+          const dist = Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y)
+          expect(dist).toBeGreaterThanOrEqual(68)
+        }
+      }
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('Practice & ceremony alerts render cleanly, and TimeRangeWidget supports Duration mode via accepts config', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(<HomeScreen appSettings={DEFAULT_APP_SETTINGS} onOpenStudio={() => {}} />)
+      })
+      await waitFor(() => container.textContent?.includes('Practice · until Phase 3'))
+
+      await act(async () => {
+        root.render(<StorybookSettingsCard showToast={() => {}} />)
+      })
+      expect(container.textContent).toContain('Closing ceremony time')
+      expect(container.textContent).toContain('ignored until Chapters')
+
+      const onTimeChange = vi.fn()
+      await act(async () => {
+        root.render(
+          <TimeRangeWidget
+            label="Session window"
+            config={{ accepts: ['start', 'end', 'duration', 'at'], anchor: 'startsOnDay' }}
+            date="2026-12-16"
+            onChange={onTimeChange}
+          />
+        )
+      })
+      const openBtn = container.querySelector('button[aria-label="Set range for Session window"]') as HTMLButtonElement
+      await act(async () => {
+        openBtn.click()
+      })
+      const durTab = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Duration only')
+        )
+      )
+      await act(async () => {
+        durTab.click()
+      })
+      const presetBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '1h'
+      )!
+      await act(async () => {
+        presetBtn.click()
+      })
+      const okBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'OK'
+      )!
+      await act(async () => {
+        okBtn.click()
+      })
+      expect(onTimeChange).toHaveBeenCalledWith({
+        durationMin: 60,
+        editOrder: ['durationMin'],
+      })
     } finally {
       act(() => root.unmount())
       container.remove()

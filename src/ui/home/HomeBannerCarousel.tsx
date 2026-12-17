@@ -16,6 +16,7 @@ interface HomeBannerCarouselProps {
   ceremonyTimeLabel?: string
   previewsRemaining?: number
   isPreCloseDismissed: boolean
+  isPracticeMode?: boolean
   cycleBanner?: CycleBannerData | null
   onDismissPreClose: () => void
   onOpenChapterDetails: () => void
@@ -34,6 +35,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   ceremonyTimeLabel = formatTimeByPreference('09:00', '12h'),
   previewsRemaining = 3,
   isPreCloseDismissed,
+  isPracticeMode = false,
   cycleBanner,
   onDismissPreClose,
   onOpenChapterDetails,
@@ -99,7 +101,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                 </h4>
                 <p className="text-xs opacity-90 mt-0.5 break-words">
                   Preview is open now — build your storybook before the closing ceremony locks at{' '}
-                  {ceremonyTimeLabel}.
+                  {ceremonyTimeLabel} (ceremony time ignored until Phase 3 / Phase 6).
                 </p>
               </div>
             </div>
@@ -200,6 +202,11 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
 
             <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words whitespace-normal leading-snug">
               {chapterWorkingName}
+              {isPracticeMode && (
+                <span className="ml-1.5 inline-block align-middle text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)]">
+                  Practice · until Phase 3
+                </span>
+              )}
             </span>
 
             <span
