@@ -436,123 +436,122 @@ export async function restoreBackupV5Zip(
     }
   }
 
-  // Write restored tables inside bypass / clean clear so closed-chapter records restore intact
-  await db.deleteAllData()
+  // Write restored tables inside bypass so closed-chapter records restore intact,
+  // then refreshChapterGuardCache() re-arms write protection immediately on exit.
+  await db.runBypassingClosedGuard(async () => {
+    await db.deleteAllData()
 
-  const importedSettings = ((parsedTables.get('settings') ?? []) as Setting[]).filter(
-    (s) => !isDeviceLocalSettingKey(s.key)
-  )
+    const importedSettings = ((parsedTables.get('settings') ?? []) as Setting[]).filter(
+      (s) => !isDeviceLocalSettingKey(s.key)
+    )
 
-  const putTable = async (name: BackupTableName) => {
-    const rows = parsedTables.get(name) ?? []
-    if (rows.length === 0) return
-    switch (name) {
-      case 'jars':
-        await db.jars.bulkPut(rows as never[])
-        break
-      case 'trinkets':
-        await db.trinkets.bulkPut(rows as never[])
-        break
-      case 'qubits':
-        await db.qubits.bulkPut(rows as never[])
-        break
-      case 'libraries':
-        await db.libraries.bulkPut(rows as never[])
-        break
-      case 'items':
-        await db.items.bulkPut(rows as never[])
-        break
-      case 'entries':
-        await db.entries.bulkPut(rows as never[])
-        break
-      case 'entryLinks':
-        await db.entryLinks.bulkPut(rows as never[])
-        break
-      case 'answers':
-        await db.answers.bulkPut(rows as never[])
-        break
-      case 'answerLinks':
-        await db.answerLinks.bulkPut(rows as never[])
-        break
-      case 'captures':
-        await db.captures.bulkPut(rows as never[])
-        break
-      case 'captureLinks':
-        await db.captureLinks.bulkPut(rows as never[])
-        break
-      case 'media':
-        await db.media.bulkPut(rows as never[])
-        break
-      case 'spans':
-        await db.spans.bulkPut(rows as never[])
-        break
-      case 'days':
-        await db.days.bulkPut(rows as never[])
-        break
-      case 'chapters':
-        await db.chapters.bulkPut(rows as never[])
-        break
-      case 'chapterFrozen':
-        await db.chapterFrozen.bulkPut(rows as never[])
-        break
-      case 'chapterPhotos':
-        await db.chapterPhotos.bulkPut(rows as never[])
-        break
-      case 'bookPicks':
-        await db.bookPicks.bulkPut(rows as never[])
-        break
-      case 'cycles':
-        await db.cycles.bulkPut(rows as never[])
-        break
-      case 'stickers':
-        await db.stickers.bulkPut(rows as never[])
-        break
-      case 'insights':
-        await db.insights.bulkPut(rows as never[])
-        break
-      case 'runs':
-        await db.runs.bulkPut(rows as never[])
-        break
-      case 'savedCharts':
-        await db.savedCharts.bulkPut(rows as never[])
-        break
-      case 'settings':
-        break
+    const putTable = async (name: BackupTableName) => {
+      const rows = parsedTables.get(name) ?? []
+      if (rows.length === 0) return
+      switch (name) {
+        case 'jars':
+          await db.jars.bulkPut(rows as never[])
+          break
+        case 'trinkets':
+          await db.trinkets.bulkPut(rows as never[])
+          break
+        case 'qubits':
+          await db.qubits.bulkPut(rows as never[])
+          break
+        case 'libraries':
+          await db.libraries.bulkPut(rows as never[])
+          break
+        case 'items':
+          await db.items.bulkPut(rows as never[])
+          break
+        case 'entries':
+          await db.entries.bulkPut(rows as never[])
+          break
+        case 'entryLinks':
+          await db.entryLinks.bulkPut(rows as never[])
+          break
+        case 'answers':
+          await db.answers.bulkPut(rows as never[])
+          break
+        case 'answerLinks':
+          await db.answerLinks.bulkPut(rows as never[])
+          break
+        case 'captures':
+          await db.captures.bulkPut(rows as never[])
+          break
+        case 'captureLinks':
+          await db.captureLinks.bulkPut(rows as never[])
+          break
+        case 'media':
+          await db.media.bulkPut(rows as never[])
+          break
+        case 'spans':
+          await db.spans.bulkPut(rows as never[])
+          break
+        case 'days':
+          await db.days.bulkPut(rows as never[])
+          break
+        case 'chapters':
+          await db.chapters.bulkPut(rows as never[])
+          break
+        case 'chapterFrozen':
+          await db.chapterFrozen.bulkPut(rows as never[])
+          break
+        case 'chapterPhotos':
+          await db.chapterPhotos.bulkPut(rows as never[])
+          break
+        case 'bookPicks':
+          await db.bookPicks.bulkPut(rows as never[])
+          break
+        case 'cycles':
+          await db.cycles.bulkPut(rows as never[])
+          break
+        case 'stickers':
+          await db.stickers.bulkPut(rows as never[])
+          break
+        case 'insights':
+          await db.insights.bulkPut(rows as never[])
+          break
+        case 'runs':
+          await db.runs.bulkPut(rows as never[])
+          break
+        case 'savedCharts':
+          await db.savedCharts.bulkPut(rows as never[])
+          break
+        case 'settings':
+          break
+      }
     }
-  }
 
-  await db.refreshChapterGuardCache()
-  // Chapters must be put cleanly, while closed chapters stay put-safe if inserted before refresh
-  await putTable('chapters')
-  for (const table of BACKUP_TABLES) {
-    if (table !== 'chapters' && table !== 'settings') {
-      await putTable(table)
+    await putTable('chapters')
+    for (const table of BACKUP_TABLES) {
+      if (table !== 'chapters' && table !== 'settings') {
+        await putTable(table)
+      }
     }
-  }
 
-  const libs = await db.libraries.get(WORDS_LIBRARY_ID)
-  if (!libs) {
-    const now = Date.now()
-    await db.libraries.put({
-      id: WORDS_LIBRARY_ID,
-      name: 'Words',
-      color: 'slate',
-      underline: 'solid',
-      autoTag: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-  }
+    const libs = await db.libraries.get(WORDS_LIBRARY_ID)
+    if (!libs) {
+      const now = Date.now()
+      await db.libraries.put({
+        id: WORDS_LIBRARY_ID,
+        name: 'Words',
+        color: 'slate',
+        underline: 'solid',
+        autoTag: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
 
-  const mergedSettings = new Map<string, unknown>()
-  for (const s of importedSettings) mergedSettings.set(s.key, s.value)
-  for (const s of localSettings) mergedSettings.set(s.key, s.value)
-  mergedSettings.set(SETTING_DB_KEYS.schemaVersion, CURRENT_SCHEMA_VERSION)
-  await db.settings.bulkPut(
-    Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
-  )
-
-  await db.refreshChapterGuardCache()
+    const mergedSettings = new Map<string, unknown>()
+    for (const s of importedSettings) mergedSettings.set(s.key, s.value)
+    for (const s of localSettings) mergedSettings.set(s.key, s.value)
+    mergedSettings.set(SETTING_DB_KEYS.schemaVersion, CURRENT_SCHEMA_VERSION)
+    await db.settings.bulkPut(
+      Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
+    )
+  })
 
   return {
     manifest,

@@ -1,10 +1,10 @@
 /**
  * Logical day and time calculation utilities.
  *
- * Rules (PRD 5.1 & TRD 4):
- * - Default nightly window: 21:00 to 03:00 (editable).
- * - If local hour < windowEndHour, entry belongs to the PREVIOUS calendar date.
- * - Backfill: only the last 3 days (today-3 .. today-1), only within the open chapter.
+ * Rules (architecture section 14):
+ * - Day starts at boundary (default 03:00, editable independently of Day Review window).
+ * - If local time < boundary, entry belongs to the PREVIOUS calendar date.
+ * - Backfill: any past day from the open chapter's start date up to yesterday.
  */
 
 export interface FormWindowHours {
@@ -182,8 +182,8 @@ export function isWindowOpen(
 }
 
 /**
- * Determines whether a target date is eligible for backfill.
- * Allowed for today-3 .. today-1, strictly inside the open chapter.
+ * Determines whether a target date is eligible for backfill under v3 rules (architecture 14.5):
+ * any past day from the open chapter's start date up to yesterday (no 3-day cap).
  */
 export function canBackfill(
   targetDate: string,
@@ -200,9 +200,7 @@ export function canBackfill(
   // Must not exceed planned chapter end date if provided
   if (chapterPlannedEndDate && targetDate > chapterPlannedEndDate) return false
 
-  // Check 3-day window
-  const earliestAllowed = addDays(todayLogicalDate, -3)
-  return targetDate >= earliestAllowed
+  return true
 }
 
 /**

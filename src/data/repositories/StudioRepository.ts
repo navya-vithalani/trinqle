@@ -18,6 +18,7 @@ import {
 } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
+import { SETTING_DB_KEYS } from '../../core/settings'
 import type { ColorKey } from '../../core/colors'
 import { LIMITS, clampText } from '../../core/limits'
 
@@ -33,7 +34,7 @@ export class StudioRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
 
   private async getLogicalTodayStr(): Promise<string> {
-    const rec = await this.db.settings.get('dayStartsAt')
+    const rec = await this.db.settings.get(SETTING_DB_KEYS.dayStartsAt)
     const boundary = typeof rec?.value === 'string' ? rec.value : '03:00'
     return logicalDateFromBoundary(new Date(), boundary)
   }

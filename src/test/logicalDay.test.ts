@@ -74,30 +74,24 @@ describe('Logical Day & Form Window', () => {
     expect(logicalDate(new Date(2026, 10, 28, 3, 30, 0), 'UTC', '03:30', '21:30')).toBe('2026-11-28')
   })
 
-  it('enforces backfill rules strictly (last 3 days within open chapter)', () => {
+  it('enforces v3 backfill rules (any past day within open chapter up to yesterday)', () => {
     const today = '2026-10-10'
     const chapterStart = '2026-10-01'
 
-    // Today is not a backfill (it is tonight)
+    // Today is not a backfill (it is today)
     expect(canBackfill('2026-10-10', today, chapterStart)).toBe(false)
 
-    // Yesterday (today-1)
+    // Yesterday (today-1) and earlier days in the open chapter are eligible
     expect(canBackfill('2026-10-09', today, chapterStart)).toBe(true)
-
-    // Two days ago (today-2)
-    expect(canBackfill('2026-10-08', today, chapterStart)).toBe(true)
-
-    // Three days ago (today-3)
     expect(canBackfill('2026-10-07', today, chapterStart)).toBe(true)
+    expect(canBackfill('2026-10-06', today, chapterStart)).toBe(true)
+    expect(canBackfill('2026-10-01', today, chapterStart)).toBe(true)
 
-    // Four days ago (today-4) -> outside 3-day window
-    expect(canBackfill('2026-10-06', today, chapterStart)).toBe(false)
+    // Date before chapter start is forbidden
+    expect(canBackfill('2026-09-30', today, chapterStart)).toBe(false)
 
-    // Date before chapter start is forbidden even if within 3 days
-    const earlyToday = '2026-10-02'
-    const laterChapterStart = '2026-10-01'
-    expect(canBackfill('2026-10-01', earlyToday, laterChapterStart)).toBe(true)
-    expect(canBackfill('2026-09-30', earlyToday, laterChapterStart)).toBe(false)
+    // Date past plannedEndDate is forbidden when provided
+    expect(canBackfill('2026-10-08', '2026-10-10', chapterStart, '2026-10-07')).toBe(false)
   })
 
   it('correctly calculates minutes with midnight crossing', () => {

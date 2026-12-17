@@ -480,20 +480,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   setInactiveJarPrompt(null)
                   onOpenStudio()
                 }}
-                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
-              >
-                Change settings
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = inactiveJarPrompt.id
-                  setInactiveJarPrompt(null)
-                  setOpenJarId(id)
-                }}
                 className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
-                Open anyway
+                Change settings
               </button>
             </div>
           </div>

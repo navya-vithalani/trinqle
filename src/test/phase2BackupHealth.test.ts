@@ -313,4 +313,68 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     expect(statusDays.isOverdue).toBe(true)
     expect(statusDays.overdueReason).toBe('days')
   })
+
+  it('restores closed chapters and their historical entries cleanly while keeping closed-chapter write protection active', async () => {
+    const adapter = new InMemoryMediaFileAdapter()
+    const snapDb = new SnapshotsDB('test_snaps_closed_restore')
+    await snapDb.delete()
+    await snapDb.open()
+
+    const now = Date.now()
+    await db.chapters.put({
+      id: 'ch-closed-1',
+      title: 'January',
+      startDate: '2026-01-01',
+      plannedEndDate: '2026-01-28',
+      status: 'open',
+      themeId: DEFAULT_APP_SETTINGS.themeId,
+      characterId: DEFAULT_APP_SETTINGS.characterId,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const studioRepo = new StudioRepository(db)
+    const jar = await studioRepo.createJar({ title: 'Journal', color: 'sage', icon: 'Sun' })
+    const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Note' })
+    const entry = await new EntryRepository(db).createEntry({
+      date: '2026-01-10',
+      trinketId: trinket.id,
+      label: { text: 'Archived day' },
+    })
+
+    await db.runBypassingClosedGuard(async () => {
+      await db.chapters.update('ch-closed-1', {
+        status: 'closed',
+        endDate: '2026-01-28',
+        closedAt: now,
+      })
+    })
+
+    const fullZip = await buildBackupV5ZipBytes({
+      includeMedia: true,
+      db,
+      fileAdapter: adapter,
+    })
+
+    await restoreBackupV5Zip(fullZip.bytes, {
+      db,
+      fileAdapter: adapter,
+      snapshotsDb: snapDb,
+    })
+
+    const restoredEntry = await db.entries.get(entry.id)
+    expect(restoredEntry?.practice).toBeUndefined()
+    expect((await db.chapters.get('ch-closed-1'))?.status).toBe('closed')
+
+    // Closed chapter must remain write-protected immediately after restore
+    await expect(
+      new EntryRepository(db).createEntry({
+        date: '2026-01-11',
+        trinketId: trinket.id,
+        label: { text: 'Should fail' },
+      })
+    ).rejects.toThrow(/closed/i)
+
+    await snapDb.delete()
+  })
 })

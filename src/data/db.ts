@@ -174,6 +174,7 @@ export class TrinqleDB extends Dexie {
     }
 
     const stampPractice = <T extends { practice?: boolean }>(obj: T) => {
+      if (this.isBypassingClosedGuard) return
       if (!this.hasOpenChapterCache && obj.practice === undefined) {
         obj.practice = true
       }
