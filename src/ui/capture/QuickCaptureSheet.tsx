@@ -21,15 +21,14 @@ import {
 } from '../../core/capture'
 import { saveMedia } from '../../core/media'
 import { CaptureRepository, EntryRepository, StudioRepository } from '../../data/repositories'
-import type { Capture, Jar, Trinket } from '../../data/types'
-import { getColorSwatch } from '../../core/colors'
-import { resolveStudioIconComponent } from '../../core/questionIcons'
+import { DEFAULT_TRINKET_SHAPE, type Capture, type Jar, type Trinket } from '../../data/types'
 import { isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { LIMITS } from '../../core/limits'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { DictationButton } from '../voice/DictationButton'
 import {
   computeQuickCaptureRadialLayout,
@@ -48,6 +47,7 @@ function formatSecClock(sec: number): string {
 
 interface QuickCaptureSheetProps {
   isOpen: boolean
+  anchorPoint?: { x: number; y: number } | null
   showWhenCtx?: ShowWhenContext
   onClose: () => void
   onCaptured?: (capture: Capture) => void
@@ -67,6 +67,7 @@ type ActiveFlow =
 
 export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   isOpen,
+  anchorPoint = null,
   showWhenCtx,
   onClose,
   onCaptured,
@@ -76,6 +77,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
 }) => {
   const [dayStartsAt] = useSetting('dayStartsAt')
   const [flow, setFlow] = useState<ActiveFlow>({ kind: 'menu' })
+  const [menuEntered, setMenuEntered] = useState(false)
   const [textDraft, setTextDraft] = useState('')
   const [postSaveLabel, setPostSaveLabel] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
@@ -176,6 +178,15 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     () => showWhenCtx?.date ?? logicalDateFromBoundary(new Date(), dayStartsAt || '03:00'),
     [showWhenCtx?.date, dayStartsAt]
   )
+
+  useEffect(() => {
+    if (!isOpen || flow.kind !== 'menu' || cameraOpen) {
+      setMenuEntered(false)
+      return
+    }
+    const rafId = window.requestAnimationFrame(() => setMenuEntered(true))
+    return () => window.cancelAnimationFrame(rafId)
+  }, [isOpen, flow.kind, cameraOpen])
 
   if (!isOpen) return null
 
@@ -366,6 +377,9 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     if (typeof window === 'undefined') return { x: 195, y: 740, width: 390, height: 844 }
     const w = window.innerWidth || 390
     const h = window.innerHeight || 844
+    if (anchorPoint && Number.isFinite(anchorPoint.x) && Number.isFinite(anchorPoint.y)) {
+      return { x: anchorPoint.x, y: anchorPoint.y, width: w, height: h }
+    }
     const rect = returnFocusToRef?.current?.getBoundingClientRect()
     if (rect && rect.width > 0 && rect.height > 0) {
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: w, height: h }
@@ -384,8 +398,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
         setFlow({ kind: 'text_note' })
       },
       ref: firstMenuItemRef,
-      pinned: false,
-      colorHex: undefined as string | undefined,
+      pinned: false as const,
     },
     {
       id: 'voice',
@@ -394,8 +407,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       icon: Mic,
       onClick: () => void handleStartVoiceCapture(),
       ref: undefined,
-      pinned: false,
-      colorHex: undefined as string | undefined,
+      pinned: false as const,
     },
     {
       id: 'media',
@@ -404,8 +416,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       icon: Camera,
       onClick: () => setCameraOpen(true),
       ref: undefined,
-      pinned: false,
-      colorHex: undefined as string | undefined,
+      pinned: false as const,
     },
   ]
 
@@ -413,11 +424,12 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     id: `pinned_${trinket.id}`,
     label: trinket.title,
     iconId: 'trinket_shape',
-    icon: resolveStudioIconComponent(trinket.icon ?? jar?.icon),
+    shape: trinket.shape ?? DEFAULT_TRINKET_SHAPE,
+    color: trinket.color ?? jar?.color ?? 'amber',
+    iconName: trinket.icon ?? jar?.icon,
     onClick: () => void handleTapPinnedTrinket(trinket),
     ref: undefined,
-    pinned: true,
-    colorHex: getColorSwatch(trinket.color ?? jar?.color ?? 'amber')?.hex,
+    pinned: true as const,
   }))
 
   const allRadialActions = [...fixedActions, ...pinnedActions]
@@ -430,6 +442,11 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   })
 
   if (flow.kind === 'menu' && !cameraOpen) {
+    const xPos =
+      menuEntered || !radialLayout.pushedFromAnchor
+        ? radialLayout.center
+        : { x: anchorPos.x, y: anchorPos.y }
+
     return (
       <>
         <div
@@ -446,8 +463,39 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
         >
           <div role="menu" aria-label="Quick capture actions" className="fixed inset-0 pointer-events-none">
             {allRadialActions.map((opt, idx) => {
-              const Icon = opt.icon
               const pt = radialLayout.items[idx] ?? radialLayout.center
+              if (opt.pinned) {
+                return (
+                  <button
+                    key={opt.id}
+                    ref={opt.ref}
+                    type="button"
+                    role="menuitem"
+                    data-icon-id={opt.iconId}
+                    onClick={opt.onClick}
+                    style={{
+                      left: `${pt.x}px`,
+                      top: `${pt.y}px`,
+                      transform: menuEntered
+                        ? 'translate(-50%, -50%) scale(1)'
+                        : 'translate(-50%, -50%) scale(0.82)',
+                    }}
+                    className="fixed pointer-events-auto flex flex-col items-center justify-center gap-0.5 transition-[transform,opacity] duration-200 ease-out hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  >
+                    <TrinketShapeTile
+                      shape={opt.shape}
+                      color={opt.color}
+                      icon={opt.iconName}
+                      size="md"
+                    />
+                    <span className="text-[9px] font-bold leading-none text-center max-w-[74px] break-words whitespace-normal px-1.5 py-0.5 rounded-full bg-[var(--color-surface)]/95 border border-[var(--color-line)] text-[var(--color-ink)] shadow-sm">
+                      {opt.label}
+                    </span>
+                  </button>
+                )
+              }
+
+              const Icon = opt.icon
               return (
                 <button
                   key={opt.id}
@@ -459,21 +507,14 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                   style={{
                     left: `${pt.x}px`,
                     top: `${pt.y}px`,
-                    transform: 'translate(-50%, -50%)',
-                    backgroundColor: opt.pinned ? opt.colorHex ?? 'var(--color-surface)' : undefined,
+                    transform: menuEntered
+                      ? 'translate(-50%, -50%) scale(1)'
+                      : 'translate(-50%, -50%) scale(0.82)',
                   }}
-                  className={`fixed pointer-events-auto rounded-full border-2 shadow-2xl flex flex-col items-center justify-center gap-0.5 hover:scale-105 active:scale-95 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                    opt.pinned
-                      ? 'w-[54px] h-[54px] border-[var(--color-line)] text-[var(--color-ink)] px-1'
-                      : 'w-16 h-16 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)]'
-                  }`}
+                  className="fixed pointer-events-auto w-14 h-14 rounded-full border-2 border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)] shadow-2xl flex flex-col items-center justify-center gap-0.5 transition-[transform,opacity] duration-200 ease-out hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
-                  <Icon size={opt.pinned ? 15 : 18} className={opt.pinned ? 'text-[var(--color-ink)]' : 'text-[var(--color-accent)]'} />
-                  <span
-                    className={`font-bold leading-none text-center max-w-full break-words whitespace-normal px-0.5 ${
-                      opt.pinned ? 'text-[9px]' : 'text-[11px]'
-                    }`}
-                  >
+                  <Icon size={17} className="text-[var(--color-accent)]" />
+                  <span className="text-[10px] font-bold leading-none text-center max-w-full break-words whitespace-normal px-0.5">
                     {opt.label}
                   </span>
                 </button>
@@ -489,11 +530,11 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                 onClose()
               }}
               style={{
-                left: `${radialLayout.center.x}px`,
-                top: `${radialLayout.center.y}px`,
+                left: `${xPos.x}px`,
+                top: `${xPos.y}px`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="fixed pointer-events-auto w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center"
+              className="fixed pointer-events-auto w-12 h-12 rounded-full border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] shadow-xl flex items-center justify-center transition-[left,top,transform] duration-200 ease-out"
             >
               <X size={18} />
             </button>
@@ -515,7 +556,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-[80] flex items-end justify-center p-4 pb-20 bg-[var(--color-ink)]/45 backdrop-blur-xs"
+        className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
         role="dialog"
         aria-modal="true"
         aria-label="Quick capture menu"

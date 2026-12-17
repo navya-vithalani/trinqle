@@ -78,6 +78,7 @@ interface CharacterStageProps {
   characterName?: string
   greetingText?: string
   ambientMood?: 'normal' | 'sleepy' | 'excited'
+  onStageClick?: (anchor?: { x: number; y: number }) => void
 }
 
 export const CharacterStage: React.FC<CharacterStageProps> = ({
@@ -85,6 +86,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
   characterName,
   greetingText,
   ambientMood = 'normal',
+  onStageClick,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const animatorRef = useRef<AnimatorControls | null>(null)
@@ -159,9 +161,15 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
     }
   }, [currentSvg, activeView, characterId, character.hasMultiView, sideSvgContent, ambientMood])
 
-  const handleStageTap = () => {
+  const handleStageTap = (e: React.MouseEvent<HTMLDivElement>) => {
     if (animatorRef.current) {
       animatorRef.current.handleTap()
+    }
+    if (onStageClick) {
+      const rect = e.currentTarget.getBoundingClientRect()
+      const x = rect.width > 0 ? Math.round(rect.left + rect.width / 2) : e.clientX || 195
+      const y = rect.height > 0 ? Math.round(rect.top + rect.height / 2) : e.clientY || 260
+      onStageClick({ x, y })
     }
   }
 

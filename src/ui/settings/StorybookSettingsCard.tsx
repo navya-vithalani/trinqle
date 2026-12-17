@@ -1,6 +1,6 @@
 import React from 'react'
 import { BookMarked } from 'lucide-react'
-import { formatTimeByPreference } from '../../core/settings'
+import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useSetting } from '../hooks/useSetting'
 import { ChapterRepository } from '../../data/repositories'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
@@ -45,38 +45,26 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Closing Ceremony Time ({formatTimeByPreference(ceremonyTime, timeFormat)})
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)] block leading-snug">
-            Locks for ceremony after this hour on the logical day after your chapter&apos;s end date.
-          </span>
-        </div>
-        <input
-          type="time"
-          aria-label="Closing ceremony time"
+        <span className="text-xs font-bold text-[var(--color-ink)] block min-w-0">
+          Closing Ceremony Time
+        </span>
+        <PreferenceTimeInput
+          ariaLabel="Closing ceremony time"
           value={ceremonyTime}
-          onChange={async (e) => {
-            const val = e.target.value || '09:00'
+          timeFormat={timeFormat}
+          onChange={async (val) => {
             await setCeremonyTime(val)
             await syncPush(val, ceremonyReminder)
             onSettingsChanged?.()
             showToast('Ceremony time updated')
           }}
-          className="w-24 shrink-0 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
         />
       </div>
 
       <div className="flex items-center justify-between gap-3 pt-1">
-        <div className="min-w-0">
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Ceremony Reminder
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)] block leading-snug">
-            Sends one local notification at ceremony time when reminders are enabled. Cancelled if end date moves or chapter closes.
-          </span>
-        </div>
+        <span className="text-xs font-bold text-[var(--color-ink)] block min-w-0">
+          Ceremony Reminder
+        </span>
         <button
           type="button"
           role="switch"

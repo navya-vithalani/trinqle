@@ -26,7 +26,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { LibraryRepository } from '../../data/repositories'
-import type { Jar, Qubit } from '../../data/types'
+import type { Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -34,7 +34,7 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { EditorTrinketBox } from './EditorTrinketBox'
-import { JarEditorModal, type JarDraftInput } from './JarEditorModal'
+import { JarEditorModal } from './JarEditorModal'
 import { LibraryManagerView } from './LibraryManagerView'
 import { QubitSheet } from './QubitSheet'
 import { StudioChangeSummaryModal } from './StudioChangeSummaryModal'
@@ -65,11 +65,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const [isEditMode, setIsEditMode] = useState<boolean>(false)
 
   const [selectedJarId, setSelectedJarId] = useState<string | null>(null)
+  const [editingJarId, setEditingJarId] = useState<string | null>(null)
   const [selectedTrinketId, setSelectedTrinketId] = useState<string | null>(null)
   const [selectedQubitId, setSelectedQubitId] = useState<string | null>(null)
 
-  const [jarModalOpen, setJarModalOpen] = useState(false)
-  const [editingJar, setEditingJar] = useState<Jar | null>(null)
   const [importModalOpen, setImportModalOpen] = useState(initialOpenImport)
   const [summaryModalOpen, setSummaryModalOpen] = useState(false)
   const [unsavedExitOpen, setUnsavedExitOpen] = useState(false)
@@ -153,9 +152,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   }
 
   const handleRequestBack = () => {
-    if (selectedQubitId || selectedTrinketId) {
+    if (selectedQubitId || selectedTrinketId || editingJarId) {
       setSelectedQubitId(null)
       setSelectedTrinketId(null)
+      setEditingJarId(null)
       return
     }
     if (showRetiredView) {
@@ -166,7 +166,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   }
 
   useBackLayer(
-    Boolean(onBack) && !jarModalOpen && !importModalOpen && !summaryModalOpen && !unsavedExitOpen,
+    Boolean(onBack) && !importModalOpen && !summaryModalOpen && !unsavedExitOpen,
     handleRequestBack,
     { scrollLock: false }
   )
@@ -209,22 +209,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     }
   }
 
-  const handleSaveJarModal = async (input: JarDraftInput) => {
-    if (editingJar) {
-      draft.updateJar(editingJar.id, input)
-      setBanner(`Updated jar "${input.title}" in draft`)
-    } else {
-      const created = draft.createJar(input)
-      setSelectedJarId(created.id)
-      setBanner(`Added jar "${created.title}" to draft`)
-    }
-  }
-
   const handleConfirmSummarySave = async () => {
     setErrorBanner(null)
     try {
       await draft.applySave()
       setSummaryModalOpen(false)
+      setEditingJarId(null)
       setSelectedQubitId(null)
       setSelectedTrinketId(null)
       setIsEditMode(false)
@@ -236,6 +226,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
   const handleDiscardEdits = () => {
     draft.discardDraft()
+    setEditingJarId(null)
     setSelectedQubitId(null)
     setSelectedTrinketId(null)
     setErrorBanner(null)
@@ -249,7 +240,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     [draft.meaningConflictById]
   )
 
-  const sheetOpen = Boolean(selectedQubit || selectedTrinket)
+  const editingJar = useMemo(
+    () => (editingJarId ? draft.activeJars.find((j) => j.id === editingJarId) ?? null : null),
+    [draft.activeJars, editingJarId]
+  )
+
+  const sheetOpen = Boolean(selectedQubit || selectedTrinket || editingJar)
   const changeCount = draft.diff.summaryLines.length + draft.diff.meaningChangeWarnings.length
 
   return (
@@ -273,13 +269,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               <h1 className="text-lg font-bold text-[var(--color-ink)] break-words whitespace-normal">
                 Studio
               </h1>
-              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
-                {showRetiredView
-                  ? 'Retired items · Past answers kept'
-                  : isEditMode
-                    ? 'Edit mode · Tap items to adjust'
-                    : 'Form overview · Read-only'}
-              </p>
             </div>
           </div>
 
@@ -298,6 +287,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             <button
               type="button"
               onClick={() => {
+                setEditingJarId(null)
                 setSelectedQubitId(null)
                 setSelectedTrinketId(null)
                 setShowRetiredView((v) => !v)
@@ -313,19 +303,25 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               <span>Retired ({retiredCount})</span>
             </button>
 
-            {!isEditMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowRetiredView(false)
-                  setIsEditMode(true)
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-              >
-                <Edit2 size={13} />
-                <span>Edit Mode</span>
-              </button>
-            )}
+            <button
+              type="button"
+              aria-pressed={isEditMode}
+              onClick={() => {
+                setShowRetiredView(false)
+                setEditingJarId(null)
+                setSelectedQubitId(null)
+                setSelectedTrinketId(null)
+                setIsEditMode((v) => !v)
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
+                isEditMode
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                  : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+              }`}
+            >
+              <Edit2 size={13} />
+              <span>Edit Mode</span>
+            </button>
           </div>
         </div>
 
@@ -523,16 +519,21 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               ) : draft.activeJars.length === 0 ? (
                 <div className="sticker-card p-6 text-center space-y-3">
                   <p className="text-sm font-bold text-[var(--color-ink)]">No jars yet</p>
-                  <p className="text-xs text-[var(--color-ink-soft)]">
-                    Create your first Jar or import the Starter Studio JSON.
-                  </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setIsEditMode(true)
-                        setEditingJar(null)
-                        setJarModalOpen(true)
+                        const created = draft.createJar({
+                          title: 'New jar',
+                          icon: 'Circle',
+                          color: 'sage',
+                          defaultView: 'icons',
+                        })
+                        setSelectedJarId(created.id)
+                        setSelectedTrinketId(null)
+                        setSelectedQubitId(null)
+                        setEditingJarId(created.id)
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                     >
@@ -568,6 +569,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                           role="tab"
                           aria-selected={active}
                           onClick={() => {
+                            setEditingJarId(null)
                             setSelectedQubitId(null)
                             setSelectedTrinketId(null)
                             setSelectedJarId(jar.id)
@@ -593,8 +595,16 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setEditingJar(null)
-                          setJarModalOpen(true)
+                          const created = draft.createJar({
+                            title: 'New jar',
+                            icon: 'Circle',
+                            color: 'sage',
+                            defaultView: 'icons',
+                          })
+                          setSelectedJarId(created.id)
+                          setSelectedTrinketId(null)
+                          setSelectedQubitId(null)
+                          setEditingJarId(created.id)
                         }}
                         className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-2xl border border-dashed border-[var(--color-accent)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-accent)]"
                       >
@@ -607,7 +617,43 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   {/* Selected Jar Summary & Strictly Form View */}
                   {selectedJar && (
                     <div className="space-y-3">
-                      <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <div
+                        id={`studio-jar-card-${selectedJar.id}`}
+                        role={isEditMode ? 'button' : undefined}
+                        tabIndex={isEditMode ? 0 : undefined}
+                        onClick={
+                          isEditMode
+                            ? () => {
+                                setSelectedQubitId(null)
+                                setSelectedTrinketId(null)
+                                setEditingJarId((cur) =>
+                                  cur === selectedJar.id ? null : selectedJar.id
+                                )
+                              }
+                            : undefined
+                        }
+                        onKeyDown={
+                          isEditMode
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  setSelectedQubitId(null)
+                                  setSelectedTrinketId(null)
+                                  setEditingJarId((cur) =>
+                                    cur === selectedJar.id ? null : selectedJar.id
+                                  )
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`rounded-2xl border bg-[var(--color-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                          isEditMode && editingJarId === selectedJar.id
+                            ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/25 cursor-pointer'
+                            : isEditMode
+                              ? 'border-[var(--color-line)] hover:border-[var(--color-accent)] cursor-pointer'
+                              : 'border-[var(--color-line)]'
+                        }`}
+                      >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
@@ -631,20 +677,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              data-icon-id="form_question_options"
-                              aria-label={`Edit ${selectedJar.title} jar`}
-                              onClick={() => {
-                                setEditingJar(selectedJar)
-                                setJarModalOpen(true)
-                              }}
-                              className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                            >
-                              <Edit2 size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation()
                                 const created = draft.createTrinket(selectedJar.id)
+                                setEditingJarId(null)
                                 setSelectedQubitId(null)
                                 setSelectedTrinketId(created.id)
                               }}
@@ -699,17 +735,20 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                                   readOnly={!isEditMode}
                                   onSelectTrinket={(tId) => {
                                     if (!isEditMode) return
+                                    setEditingJarId(null)
                                     setSelectedQubitId(null)
                                     setSelectedTrinketId((cur) => (cur === tId ? null : tId))
                                   }}
                                   onSelectQubit={(qId) => {
                                     if (!isEditMode) return
+                                    setEditingJarId(null)
                                     setSelectedTrinketId(null)
                                     setSelectedQubitId((cur) => (cur === qId ? null : qId))
                                   }}
                                   onAddQubit={(tId) => {
                                     if (!isEditMode) return
                                     const createdQ = draft.createQubit(tId, 'yesno')
+                                    setEditingJarId(null)
                                     setSelectedTrinketId(null)
                                     setSelectedQubitId(createdQ.id)
                                   }}
@@ -784,21 +823,19 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onClose={() => setSelectedQubitId(null)}
       />
 
-      {/* Jar Settings Modal */}
-      {jarModalOpen && (
-        <JarEditorModal
-          key={editingJar?.id ?? 'new-jar'}
-          isOpen={jarModalOpen}
-          initialJar={editingJar}
-          showCycleOption={draft.cycleEnabled}
-          onClose={() => setJarModalOpen(false)}
-          onSave={handleSaveJarModal}
-          onRetire={(jId) => {
-            draft.retireJar(jId)
-            setSelectedJarId(null)
-          }}
-        />
-      )}
+      {/* Jar Bottom Sheet (matches Trinket & Qubit sheets cleanly) */}
+      <JarEditorModal
+        isOpen={isEditMode && Boolean(editingJar)}
+        jar={editingJar}
+        showCycleOption={draft.cycleEnabled}
+        onChange={draft.updateJar}
+        onRetire={(jId) => {
+          draft.retireJar(jId)
+          setEditingJarId(null)
+          setSelectedJarId(null)
+        }}
+        onClose={() => setEditingJarId(null)}
+      />
 
       {/* Detailed Change Summary Modal */}
       <StudioChangeSummaryModal

@@ -16,7 +16,7 @@ export type DateFormatPreset = 'dmy' | 'mdy' | 'ymd'
 export type HeatmapMarkerMode = 'face' | 'sticker' | 'swatch'
 export type CalendarLayerMode = 'completion' | 'rating' | 'cycle' | 'custom'
 export type BackupSchedulePreset = 'daily' | 'weekly' | 'monthly' | 'off'
-export type CompanionMode = 'roaming' | 'resting' | 'plain'
+export type CompanionMode = 'roaming' | 'resting' | 'plain' | 'hidden'
 
 export interface CompanionPosition {
   xRatio: number
@@ -66,6 +66,8 @@ export interface AppSettings {
   ceremonyReminder: boolean
   backupSchedule: BackupSchedulePreset
   lastBackupAt: number | null
+  lastFullBackupAt: number | null
+  lastDataBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
   voiceMode: VoiceMode
@@ -124,6 +126,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   ceremonyReminder: true,
   backupSchedule: 'weekly',
   lastBackupAt: null,
+  lastFullBackupAt: null,
+  lastDataBackupAt: null,
   onboardingDone: false,
   firstNightPromptShown: false,
   voiceMode: 'off',
@@ -172,6 +176,8 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   ceremonyReminder: 'ceremonyReminder',
   backupSchedule: 'backupSchedule',
   lastBackupAt: 'last_backup_timestamp',
+  lastFullBackupAt: 'last_full_backup_timestamp',
+  lastDataBackupAt: 'last_data_backup_timestamp',
   onboardingDone: 'onboardingDone',
   firstNightPromptShown: 'firstNightPromptShown',
   voiceMode: 'voiceMode',
@@ -498,7 +504,11 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
 
   const rawCompanionMode = map.get('companionMode')
   const companionMode: CompanionMode =
-    rawCompanionMode === 'roaming' || rawCompanionMode === 'plain' ? rawCompanionMode : 'resting'
+    rawCompanionMode === 'roaming' ||
+    rawCompanionMode === 'plain' ||
+    rawCompanionMode === 'hidden'
+      ? rawCompanionMode
+      : 'resting'
 
   const rawCompanionPos = map.get('companionPosition')
   let companionPosition: CompanionPosition | null = null
@@ -555,6 +565,8 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       map.get('last_backup_timestamp') ?? map.get('lastBackupAt'),
       null
     ),
+    lastFullBackupAt: asNullableNumber(map.get('last_full_backup_timestamp'), null),
+    lastDataBackupAt: asNullableNumber(map.get('last_data_backup_timestamp'), null),
     onboardingDone: asBoolean(map.get('onboardingDone'), DEFAULT_APP_SETTINGS.onboardingDone),
     firstNightPromptShown: asBoolean(
       map.get('firstNightPromptShown'),

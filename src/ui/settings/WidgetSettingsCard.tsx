@@ -102,16 +102,9 @@ export const WidgetSettingsCard: React.FC<WidgetSettingsCardProps> = ({
 
       {/* Native home-screen widget toggle */}
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            {isAndroid ? 'Show native home widget' : 'Sync widget appearance'}
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)]">
-            {isAndroid
-              ? 'Syncs your companion, name, and active theme colors with the Android 2x2 widget.'
-              : 'Preview of the Android 2x2 home-screen widget synced with your companion and theme.'}
-          </span>
-        </div>
+        <span className="text-xs font-bold text-[var(--color-ink)] block">
+          {isAndroid ? 'Show native home widget' : 'Sync widget appearance'}
+        </span>
         <button
           type="button"
           role="switch"

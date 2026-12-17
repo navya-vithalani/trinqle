@@ -11,6 +11,7 @@ import {
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
 import { formatTimeByPreference } from '../../core/settings'
+import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useSetting } from '../hooks/useSetting'
 import { ChapterRepository } from '../../data/repositories'
 
@@ -227,14 +228,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         <div className="space-y-3 pt-2 border-t border-[var(--color-line)]">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-[var(--color-ink)] block">
-                  Daily Journal Reminder
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  Nightly nudge when tonight&apos;s journal opens
-                </span>
-              </div>
+              <span className="text-xs font-bold text-[var(--color-ink)] block">
+                Daily Journal Reminder
+              </span>
               <button
                 type="button"
                 role="switch"
@@ -255,28 +251,21 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
 
             {prefs.dailyReminder && (
               <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
-                <span className="text-[11px] text-[var(--color-ink-soft)]">
-                  Reminder Time ({formatTimeByPreference(prefs.dailyReminderTime || '21:00', timeFormat)})
-                </span>
-                <input
-                  type="time"
+                <span className="text-[11px] text-[var(--color-ink-soft)]">Reminder Time</span>
+                <PreferenceTimeInput
+                  ariaLabel="Daily reminder time"
                   value={prefs.dailyReminderTime || '21:00'}
-                  onChange={(e) => handleUpdatePrefs({ dailyReminderTime: e.target.value })}
-                  className="w-24 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
+                  timeFormat={timeFormat}
+                  onChange={(val) => handleUpdatePrefs({ dailyReminderTime: val })}
                 />
               </div>
             )}
           </div>
 
           <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Monday Morning Insights
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Weekly summary reminder on Mondays at {formatTimeByPreference('09:00', timeFormat)}
-              </span>
-            </div>
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Monday Morning Insights ({formatTimeByPreference('09:00', timeFormat)})
+            </span>
             <button
               type="button"
               role="switch"
@@ -296,14 +285,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
           </div>
 
           <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Chapter Ending Alert
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Reminder 2 days before the scheduled chapter wrap-up date
-              </span>
-            </div>
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Chapter Ending Alert
+            </span>
             <button
               type="button"
               role="switch"
@@ -324,14 +308,9 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-[var(--color-ink)] block">
-                  Question of the Day Reminder
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  Generic nudge for today&apos;s question (no question text sent)
-                </span>
-              </div>
+              <span className="text-xs font-bold text-[var(--color-ink)] block">
+                Question of the Day Reminder
+              </span>
               <button
                 type="button"
                 role="switch"
@@ -357,18 +336,15 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
 
             {prefs.qotdReminder && (
               <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
-                <span className="text-[11px] text-[var(--color-ink-soft)]">
-                  QOTD Time ({formatTimeByPreference(prefs.qotdReminderTime || qotdReminderTime || '20:00', timeFormat)})
-                </span>
-                <input
-                  type="time"
+                <span className="text-[11px] text-[var(--color-ink-soft)]">QOTD Time</span>
+                <PreferenceTimeInput
+                  ariaLabel="QOTD reminder notification time"
                   value={prefs.qotdReminderTime || qotdReminderTime || '20:00'}
-                  onChange={async (e) => {
-                    const val = e.target.value
+                  timeFormat={timeFormat}
+                  onChange={async (val) => {
                     await setQotdReminderTime(val || null)
                     await handleUpdatePrefs({ qotdReminderTime: val })
                   }}
-                  className="w-24 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
                 />
               </div>
             )}

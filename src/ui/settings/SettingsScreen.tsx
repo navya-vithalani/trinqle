@@ -35,7 +35,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   initialSection,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const [isGuideOpen, setIsGuideOpen] = useState(false)
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [devMode, setDevMode] = useState(() => isDevToolsEnabled())
@@ -110,7 +109,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           />
           <PrivacySettingsCard showToast={showToast} />
           <AboutPrivacyCard
-            onOpenGuide={() => setIsGuideOpen(true)}
             onOpenIconGuide={() => setIsIconGuideOpen(true)}
             onOpenTermsPrivacy={() => setIsTermsOpen(true)}
             onVersionTapUnlock={() => {
@@ -127,31 +125,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           )}
         </div>
       </main>
-
-      {isGuideOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
-          role="dialog"
-          aria-modal="true"
-          aria-label="User Guide"
-        >
-          <div className="w-full max-w-sm rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--color-ink)]">User Guide</h2>
-            <p className="text-xs text-[var(--color-ink-soft)]">
-              Walkthrough guide is placeholder until phase 3. Use Icon Guide in Settings to inspect every symbol.
-            </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(false)}
-                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <IconGuideModal
         isOpen={isIconGuideOpen}

@@ -42,9 +42,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore })
             <Sparkles size={20} className="text-[var(--color-accent)] shrink-0" />
             <div className="min-w-0">
               <h2 className="font-bold text-sm text-[var(--color-ink)] break-words">Insights</h2>
-              <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
-                All history · Numbers, Writing &amp; Targets
-              </p>
             </div>
           </div>
 

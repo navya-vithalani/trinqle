@@ -184,6 +184,15 @@ export const ICON_REGISTRY = {
     where: 'Top-left header of Cycle or full-screen views',
     details: 'Preserves your active tab context when returning.',
   },
+  companion_restore: {
+    id: 'companion_restore',
+    area: 'navigation',
+    iconName: 'ChevronRight',
+    label: 'Show capture button',
+    meaning: 'Brings the docked floating capture character back onto the screen.',
+    where: 'Docked edge tab after swiping the floating capture button off-screen',
+    details: 'Tap the small arrow tab along any screen edge to unhide the quick capture character.',
+  },
 
   // Journaling & Forms
   form_add_to_reflections: {

@@ -89,10 +89,8 @@ export const AutoBackupSettingsCard: React.FC<AutoBackupSettingsCardProps> = ({
         </button>
       </div>
 
-      <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-        Saves a compact Backup v5 Data ZIP automatically in{' '}
-        <span className="font-bold text-[var(--color-ink)]">{status?.folderLabel ?? 'Documents/Trinqle/'}</span>{' '}
-        each day so your journal text &amp; structure remain recoverable on-device.
+      <p className="text-[11px] text-[var(--color-ink-soft)]">
+        Folder: <span className="font-bold text-[var(--color-ink)]">{status?.folderLabel ?? 'Documents/Trinqle/'}</span>
       </p>
 
       {status?.lastAutoBackupAt && (

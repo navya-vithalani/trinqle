@@ -190,13 +190,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <h2 className="text-sm font-bold text-[var(--color-ink)]">Your Studio</h2>
           </div>
           <span className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            {studioCounts.jars} jars · {studioCounts.trinkets} trinkets · {studioCounts.qubits} qubits
+            {studioCounts.jars} jars · {studioCounts.trinkets} trinkets · {studioCounts.qubits} qubits · {studioCounts.libs} libs
           </span>
         </div>
-
-        <p className="text-xs text-[var(--color-ink-soft)]">
-          Customize jars, trinkets, qubits, and libraries ({studioCounts.libs} active).
-        </p>
 
         <div className="grid grid-cols-2 gap-2">
           <button

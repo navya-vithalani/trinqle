@@ -48,9 +48,6 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="text-lg font-extrabold text-[var(--color-ink)]">Archive</h1>
-            <p className="text-[11px] text-[var(--color-ink-soft)]">
-              Storybooks, Great &amp; Tough days, and history search
-            </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button

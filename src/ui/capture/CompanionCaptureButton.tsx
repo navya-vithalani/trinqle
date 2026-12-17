@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus } from 'lucide-react'
 import { initCharacterAnimator, type AnimationClip, type AnimatorControls } from '../../characters/animator'
 import { getRawCharacterSvg } from '../../characters/rawSvgs'
 import { getCharacter } from '../../characters/registry'
 import { sanitizeSvg } from '../../characters/sanitizer'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
-  COMPANION_BUBBLE_INITIAL_DELAY_MS,
   COMPANION_BUTTON_SIZE_PX,
   COMPANION_DOUBLE_TAP_WINDOW_MS,
   COMPANION_DRAG_THRESHOLD_PX,
@@ -15,11 +15,9 @@ import {
   companionPositionToPoint,
   computeCompanionDragBounds,
   computeCompanionSafeBounds,
-  computeGreetingBubbleDurationMs,
   deriveCompanionMotionPhase,
   getRestingCompanionPosition,
   isEditableFocusActive,
-  pickGreetingBubbleIntervalMs,
   pickNextWaypoint,
   pickPauseDurationMs,
   pointToCompanionPosition,
@@ -77,7 +75,7 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   mode,
   savedPosition = null,
   onSavePosition,
-  greetingText,
+  greetingText: _greetingText,
   hidden = false,
   menuOpen,
   onOpenMenu,
@@ -104,7 +102,8 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   const suppressClickAfterDragRef = useRef(false)
 
   const [isDraggingUi, setIsDraggingUi] = useState(false)
-  const [bubbleVisible, setBubbleVisible] = useState(false)
+  const [dockedEdge, setDockedEdge] = useState<'left' | 'right' | 'top' | 'bottom' | null>(null)
+  const [edgeSwipePreview, setEdgeSwipePreview] = useState<'left' | 'right' | 'top' | 'bottom' | null>(null)
 
   const [touchFrozen, setTouchFrozen] = useState(false)
   const [focusFrozen, setFocusFrozen] = useState(false)
@@ -325,51 +324,13 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   useEffect(() => clearPendingSingleTap, [clearPendingSingleTap])
 
   useEffect(() => {
-    if (!isVisible || menuOpen) {
+    const isHiddenMode = mode === 'hidden'
+    if (!isVisible || menuOpen || isHiddenMode) {
       clearPendingSingleTap()
     }
-  }, [isVisible, menuOpen, clearPendingSingleTap])
+  }, [isVisible, menuOpen, mode, clearPendingSingleTap])
 
-  // Periodic greeting speech bubble: every 10-15s for ~5s scaled by message length
-  const trimmedGreeting = greetingText?.trim() ?? ''
-  const canShowBubble =
-    isVisible && !menuOpen && !pageHidden && motion.effectiveMode !== 'plain' && Boolean(trimmedGreeting)
-
-  useEffect(() => {
-    if (!canShowBubble) {
-      setBubbleVisible(false)
-      return
-    }
-
-    let cancelled = false
-    let showTimer: number | null = null
-    let hideTimer: number | null = null
-
-    const visibleMs = computeGreetingBubbleDurationMs(trimmedGreeting)
-
-    const scheduleCycle = (delayMs: number) => {
-      if (cancelled) return
-      showTimer = window.setTimeout(() => {
-        if (cancelled) return
-        setBubbleVisible(true)
-        hideTimer = window.setTimeout(() => {
-          if (cancelled) return
-          setBubbleVisible(false)
-          scheduleCycle(pickGreetingBubbleIntervalMs(rng))
-        }, visibleMs)
-      }, delayMs)
-    }
-
-    scheduleCycle(COMPANION_BUBBLE_INITIAL_DELAY_MS)
-
-    return () => {
-      cancelled = true
-      if (showTimer !== null) window.clearTimeout(showTimer)
-      if (hideTimer !== null) window.clearTimeout(hideTimer)
-    }
-  }, [canShowBubble, trimmedGreeting, rng])
-
-  if (!isVisible) return null
+  if (!isVisible || mode === 'hidden') return null
 
   const triggerDoubleTapAnimation = () => {
     clearPendingSingleTap()
@@ -398,6 +359,26 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     }, COMPANION_DOUBLE_TAP_WINDOW_MS)
   }
 
+  const EDGE_DOCK_THRESHOLD_PX = 18
+
+  const detectEdgeOverflow = (
+    rawX: number,
+    rawY: number
+  ): 'left' | 'right' | 'top' | 'bottom' | null => {
+    const leftOver = dragBounds.minX - rawX
+    const rightOver = rawX - dragBounds.maxX
+    const topOver = dragBounds.minY - rawY
+    const bottomOver = rawY - dragBounds.maxY
+    const candidates: Array<{ edge: 'left' | 'right' | 'top' | 'bottom'; amt: number }> = [
+      { edge: 'left', amt: leftOver },
+      { edge: 'right', amt: rightOver },
+      { edge: 'top', amt: topOver },
+      { edge: 'bottom', amt: bottomOver },
+    ]
+    const best = candidates.sort((a, b) => b.amt - a.amt)[0]
+    return best && best.amt >= EDGE_DOCK_THRESHOLD_PX ? best.edge : null
+  }
+
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     setTouchFrozen(true)
@@ -423,13 +404,12 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
         d.dragging = true
         setIsDraggingUi(true)
         clearPendingSingleTap()
-        setBubbleVisible(false)
       }
       if (d.dragging) {
-        const nextPt = clampCompanionPoint(
-          { x: d.originX + dx, y: d.originY + dy },
-          dragBounds
-        )
+        const rawX = d.originX + dx
+        const rawY = d.originY + dy
+        setEdgeSwipePreview(detectEdgeOverflow(rawX, rawY))
+        const nextPt = clampCompanionPoint({ x: rawX, y: rawY }, dragBounds)
         d.currentPt = nextPt
         setPosition(nextPt)
       }
@@ -442,12 +422,23 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       dragStateRef.current = null
       setTouchFrozen(false)
       if (d.dragging) {
+        const dx = ev.clientX - d.startX
+        const dy = ev.clientY - d.startY
+        const docked =
+          ev.type === 'pointercancel'
+            ? null
+            : detectEdgeOverflow(d.originX + dx, d.originY + dy)
+        setEdgeSwipePreview(null)
         setIsDraggingUi(false)
         suppressClickAfterDragRef.current = true
         window.setTimeout(() => {
           suppressClickAfterDragRef.current = false
         }, 60)
-        onSavePosition?.(pointToCompanionPosition(d.currentPt, dragBounds))
+        if (docked) {
+          setDockedEdge(docked)
+        } else {
+          onSavePosition?.(pointToCompanionPosition(d.currentPt, dragBounds))
+        }
       }
     }
 
@@ -461,15 +452,53 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
     }
   }
 
+  if (dockedEdge) {
+    const DockArrow =
+      dockedEdge === 'left'
+        ? ChevronRight
+        : dockedEdge === 'right'
+          ? ChevronLeft
+          : dockedEdge === 'top'
+            ? ChevronDown
+            : ChevronUp
+    const dockPosStyle: React.CSSProperties =
+      dockedEdge === 'left'
+        ? { left: 0, top: `${Math.round(position.y + 14)}px` }
+        : dockedEdge === 'right'
+          ? { right: 0, top: `${Math.round(position.y + 14)}px` }
+          : dockedEdge === 'top'
+            ? { top: 0, left: `${Math.round(position.x + 14)}px` }
+            : {
+                bottom: `calc(${COMPANION_NAVBAR_HEIGHT_PX + 8}px + env(safe-area-inset-bottom))`,
+                left: `${Math.round(position.x + 14)}px`,
+              }
+    const dockRoundedClass =
+      dockedEdge === 'left'
+        ? 'rounded-r-full pr-1.5 pl-0.5 py-2 border-l-0'
+        : dockedEdge === 'right'
+          ? 'rounded-l-full pl-1.5 pr-0.5 py-2 border-r-0'
+          : dockedEdge === 'top'
+            ? 'rounded-b-full pb-1.5 pt-0.5 px-2 border-t-0'
+            : 'rounded-t-full pt-1.5 pb-0.5 px-2 border-b-0'
+    return (
+      <button
+        type="button"
+        data-icon-id="companion_restore"
+        aria-label={getIconAriaLabel('companion_restore')}
+        style={dockPosStyle}
+        onClick={() => setDockedEdge(null)}
+        className={`fixed z-[65] border border-[var(--color-line)] bg-[var(--color-surface)]/95 text-[var(--color-accent)] shadow-md opacity-85 hover:opacity-100 active:scale-95 transition-all ${dockRoundedClass}`}
+      >
+        <DockArrow size={15} />
+      </button>
+    )
+  }
+
   const shouldAnimateTransform =
     !isDraggingUi &&
     savedPosition === null &&
     motion.phase === 'roaming' &&
     !prefersReducedMotion
-  const stageBg = `color-mix(in srgb, ${character.stageTheme.bgColor} 28%, var(--color-surface))`
-  const stageBorder = `color-mix(in srgb, ${character.stageTheme.borderColor} 65%, var(--color-line))`
-  const alignBubbleLeft = position.x < viewport.width / 2
-  const placeBubbleBelow = position.y < 140
 
   return (
     <div
@@ -485,34 +514,6 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
       }}
       className="fixed z-[65] pointer-events-none"
     >
-      {canShowBubble && bubbleVisible && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="companion-greeting-bubble"
-          onClick={() => setBubbleVisible(false)}
-          className={`pointer-events-auto absolute ${
-            placeBubbleBelow ? 'top-[calc(100%+10px)]' : 'bottom-[calc(100%+10px)]'
-          } ${
-            alignBubbleLeft ? 'left-0' : 'right-0'
-          } w-max max-w-[230px] rounded-[var(--radius-m)] border-2 border-[var(--color-accent)]/60 bg-[var(--color-surface)] px-3 py-2 shadow-lg cursor-pointer`}
-        >
-          <p className="text-[11px] font-medium text-[var(--color-ink)] leading-snug break-words">
-            {trimmedGreeting}
-          </p>
-          <span
-            aria-hidden="true"
-            className={`absolute ${
-              placeBubbleBelow
-                ? '-top-1.5 border-l-2 border-t-2'
-                : '-bottom-1.5 border-r-2 border-b-2'
-            } ${
-              alignBubbleLeft ? 'left-5' : 'right-5'
-            } h-2.5 w-2.5 rotate-45 border-[var(--color-accent)]/60 bg-[var(--color-surface)]`}
-          />
-        </div>
-      )}
-
       <button
         ref={resolvedBtnRef}
         type="button"
@@ -531,28 +532,22 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
           touchAction: 'none',
           width: `${COMPANION_BUTTON_SIZE_PX}px`,
           height: `${COMPANION_BUTTON_SIZE_PX}px`,
-          ...(motion.effectiveMode === 'plain'
-            ? {}
-            : {
-                backgroundColor: stageBg,
-                borderColor: stageBorder,
-              }),
         }}
-        className={`pointer-events-auto relative rounded-full border-2 shadow-lg flex items-center justify-center select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] overflow-visible ${
+        className={`pointer-events-auto relative flex items-center justify-center select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] overflow-visible transition-opacity ${
           isDraggingUi ? 'cursor-grabbing scale-105' : 'cursor-grab'
-        } ${
+        } ${edgeSwipePreview ? 'opacity-55' : 'opacity-100'} ${
           motion.effectiveMode === 'plain'
-            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-            : 'text-[var(--color-ink)] hover:border-[var(--color-accent)]'
+            ? 'rounded-full border-2 shadow-lg border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+            : 'bg-transparent border-0 text-[var(--color-ink)] drop-shadow-md'
         }`}
       >
         {motion.effectiveMode === 'plain' ? (
-          <Plus size={24} aria-hidden="true" />
+          <Plus size={26} aria-hidden="true" />
         ) : (
           <div
             ref={svgHostRef}
             aria-hidden="true"
-            className="w-12 h-12 pointer-events-none [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain"
+            className="w-14 h-14 pointer-events-none [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain"
             dangerouslySetInnerHTML={{ __html: svgContent }}
           />
         )}

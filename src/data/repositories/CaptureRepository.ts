@@ -11,7 +11,11 @@ import {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
-import { formatTimeByPreference, loadAppSettings } from '../../core/settings'
+import {
+  DEFAULT_APP_SETTINGS,
+  formatTimeByPreference,
+  loadAppSettings,
+} from '../../core/settings'
 
 const TYPE_LABEL_PREFIX: Record<CaptureType, string> = {
   text: 'Text note',
@@ -92,7 +96,11 @@ export class CaptureRepository {
     const labelAuto = params.labelAuto ?? !trimmedLabel
     const resolvedLabel = trimmedLabel
       ? clampText(trimmedLabel, LIMITS.SHORT_TEXT)
-      : formatAutoCaptureLabel(params.type, at, settings?.timeFormat ?? '24h')
+      : formatAutoCaptureLabel(
+          params.type,
+          at,
+          settings?.timeFormat ?? DEFAULT_APP_SETTINGS.timeFormat
+        )
 
     const capture: Capture = {
       id: params.id || generateUUIDv7(at),
@@ -135,7 +143,11 @@ export class CaptureRepository {
         nextLabelAuto = patch.labelAuto ?? false
       } else {
         const settings = await loadAppSettings(this.db).catch(() => null)
-        nextLabel = formatAutoCaptureLabel(existing.type, existing.at, settings?.timeFormat ?? '24h')
+        nextLabel = formatAutoCaptureLabel(
+          existing.type,
+          existing.at,
+          settings?.timeFormat ?? DEFAULT_APP_SETTINGS.timeFormat
+        )
         nextLabelAuto = true
       }
     } else if (patch.labelAuto !== undefined) {

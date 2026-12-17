@@ -1,9 +1,8 @@
 import React from 'react'
 import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Edit2, GripVertical, Pin, Plus, Repeat } from 'lucide-react'
+import { GripVertical, Pin, Plus, Repeat } from 'lucide-react'
 import type { Qubit, Trinket } from '../../data/types'
-import { getIconAriaLabel } from '../../core/iconRegistry'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { EditorQubitTile } from './EditorQubitTile'
 
@@ -128,15 +127,6 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
 
         {!readOnly && (
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              data-icon-id="form_question_options"
-              aria-label={getIconAriaLabel('form_question_options')}
-              onClick={() => onSelectTrinket(trinket.id)}
-              className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-            >
-              <Edit2 size={12} />
-            </button>
             <button
               type="button"
               data-icon-id="form_add_section"

@@ -4,9 +4,6 @@ import { act, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
-  COMPANION_BUBBLE_INITIAL_DELAY_MS,
-  COMPANION_BUBBLE_MAX_INTERVAL_MS,
-  COMPANION_BUBBLE_MIN_INTERVAL_MS,
   COMPANION_BUTTON_SIZE_PX,
   COMPANION_DOUBLE_TAP_WINDOW_MS,
   COMPANION_MAX_PAUSE_MS,
@@ -14,9 +11,7 @@ import {
   COMPANION_NAVBAR_HEIGHT_PX,
   computeCompanionDragBounds,
   computeCompanionSafeBounds,
-  computeGreetingBubbleDurationMs,
   deriveCompanionMotionPhase,
-  pickGreetingBubbleIntervalMs,
   pickNextWaypoint,
   pickPauseDurationMs,
   resolveEffectiveCompanionMode,
@@ -231,7 +226,7 @@ describe('Companion Capture Button & Motion Engine', () => {
     }
   }, 15_000)
 
-  it('plays fun animation on double tap instead of opening capture and cycles greeting speech bubbles every 10-15s', async () => {
+  it('plays fun animation on double tap without speech bubbles, supports hidden mode, and docks/restores cleanly past screen edges', async () => {
     vi.useFakeTimers()
     const playClipMock = vi.fn()
     vi.spyOn(animatorMod, 'initCharacterAnimator').mockReturnValue({
@@ -240,34 +235,34 @@ describe('Companion Capture Button & Motion Engine', () => {
       destroy: vi.fn(),
     })
 
-    const shortDuration = computeGreetingBubbleDurationMs('Hi!')
-    const longGreeting =
-      'Good evening, Naves! You have 3 days left in this chapter whenever you want a quiet reflection.'
-    const longDuration = computeGreetingBubbleDurationMs(longGreeting)
-    expect(shortDuration).toBeGreaterThanOrEqual(4_000)
-    expect(longDuration).toBeGreaterThan(shortDuration)
-    expect(longDuration).toBeLessThanOrEqual(7_500)
-
-    const rng = createSeededRng(7)
-    for (let i = 0; i < 20; i += 1) {
-      const iv = pickGreetingBubbleIntervalMs(rng)
-      expect(iv).toBeGreaterThanOrEqual(COMPANION_BUBBLE_MIN_INTERVAL_MS)
-      expect(iv).toBeLessThanOrEqual(COMPANION_BUBBLE_MAX_INTERVAL_MS)
-    }
-
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
-    const steadyRng = () => 0.5 // yields 12.5s interval consistently
+    const steadyRng = () => 0.5
     try {
+      // mode="hidden" renders nothing
       await act(async () => {
-        root.render(<CompanionHarness greetingText="Good evening, Naves!" rng={steadyRng} />)
+        root.render(
+          <CompanionCaptureButton
+            characterId="white-cat"
+            mode="hidden"
+            menuOpen={false}
+            onOpenMenu={vi.fn()}
+          />
+        )
+      })
+      expect(container.innerHTML).toBe('')
+
+      await act(async () => {
+        root.render(<CompanionHarness rng={steadyRng} />)
       })
 
       const btn = container.querySelector('button[aria-label="Quick capture"]') as HTMLButtonElement
       expect(btn).not.toBeNull()
+      // Character-only mode renders without circular card border
+      expect(btn.className).not.toContain('border-2')
 
-      // Double tap triggers animation and must NOT open Quick capture
+      // Double tap triggers animation, must NOT open Quick capture, and renders zero greeting bubbles
       await act(async () => {
         btn.click()
         vi.advanceTimersByTime(60)
@@ -278,26 +273,48 @@ describe('Companion Capture Button & Motion Engine', () => {
       })
       expect(playClipMock).toHaveBeenCalledTimes(1)
       expect(container.querySelector('[role="menu"]')).toBeNull()
-
-      // Speech bubble appears after initial settle delay (~1.2s) and auto-hides based on text length
-      await act(async () => {
-        vi.advanceTimersByTime(COMPANION_BUBBLE_INITIAL_DELAY_MS)
-      })
-      const bubble = container.querySelector('[data-testid="companion-greeting-bubble"]')
-      expect(bubble?.textContent).toContain('Good evening, Naves!')
-
-      const visibleMs = computeGreetingBubbleDurationMs('Good evening, Naves!')
-      await act(async () => {
-        vi.advanceTimersByTime(visibleMs + 10)
-      })
       expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).toBeNull()
 
-      // Re-appears at the 12.5s mark (inside 10-15s window)
-      const nextIntervalMs = pickGreetingBubbleIntervalMs(steadyRng)
+      // Swiping past right screen edge docks offscreen leaving only the edge arrow tab
       await act(async () => {
-        vi.advanceTimersByTime(nextIntervalMs + 10)
+        btn.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            pointerId: 2,
+            pointerType: 'mouse',
+            button: 0,
+            clientX: 300,
+            clientY: 730,
+          })
+        )
+        window.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: 2,
+            pointerType: 'mouse',
+            clientX: 348,
+            clientY: 730,
+          })
+        )
+        window.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerId: 2,
+            pointerType: 'mouse',
+            clientX: 348,
+            clientY: 730,
+          })
+        )
       })
-      expect(container.querySelector('[data-testid="companion-greeting-bubble"]')).not.toBeNull()
+      expect(container.querySelector('button[aria-label="Quick capture"]')).toBeNull()
+      const restoreTab = container.querySelector(
+        'button[data-icon-id="companion_restore"]'
+      ) as HTMLButtonElement
+      expect(restoreTab).not.toBeNull()
+
+      // Clicking the edge arrow restores the full capture button
+      await act(async () => {
+        restoreTab.click()
+      })
+      expect(container.querySelector('button[aria-label="Quick capture"]')).not.toBeNull()
     } finally {
       vi.useRealTimers()
       await act(async () => {

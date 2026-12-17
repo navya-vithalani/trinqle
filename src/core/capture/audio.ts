@@ -62,11 +62,18 @@ export function recordStreamAudio(
   const shouldStopStream = options.stopStreamOnFinish !== false
 
   const mimeType = pickSupportedAudioMimeType()
+  const recorderOpts: MediaRecorderOptions = mimeType
+    ? { mimeType, audioBitsPerSecond: 128_000 }
+    : { audioBitsPerSecond: 128_000 }
   let recorder: MediaRecorder
   try {
-    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+    recorder = new MediaRecorder(stream, recorderOpts)
   } catch {
-    recorder = new MediaRecorder(stream)
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+    } catch {
+      recorder = new MediaRecorder(stream)
+    }
   }
 
   const chunks: BlobPart[] = []
@@ -227,7 +234,22 @@ export async function recordAudio(
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     throw new Error('Microphone access is not supported in this environment.')
   }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+        sampleRate: 48_000,
+        sampleSize: 16,
+      },
+      video: false,
+    })
+  } catch {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  }
   try {
     return recordStreamAudio(stream, { ...options, stopStreamOnFinish: true })
   } catch (err) {

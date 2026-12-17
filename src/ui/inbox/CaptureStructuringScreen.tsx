@@ -37,6 +37,7 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { LIMITS } from '../../core/limits'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { useSetting } from '../hooks/useSetting'
 import { PhotoViewer } from '../components/PhotoViewer'
 import {
   WordRangeSelector,
@@ -77,6 +78,10 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   onOpenEntry,
   onChanged,
 }) => {
+  const [timeFormat] = useSetting('timeFormat')
+  const [dateFormat] = useSetting('dateFormat')
+  void timeFormat
+  void dateFormat
   const [capture, setCapture] = useState<Capture | null>(null)
   const [mediaRec, setMediaRec] = useState<MediaRecord | null>(null)
   const [mediaUrl, setMediaUrl] = useState<string | null>(null)
@@ -225,17 +230,21 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
 
   if (!capture) {
     return (
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
-        >
-          <ArrowLeft size={15} />
-          <span>Back</span>
-        </button>
-        <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-          Capture not found or deleted.
+      <div className="flex flex-col h-full bg-[var(--color-bg)]">
+        <div className="px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]"
+          >
+            <ArrowLeft size={15} />
+            <span>Back to Inbox</span>
+          </button>
+        </div>
+        <div className="flex-1 p-4 flex items-center justify-center">
+          <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+            Capture not found or deleted.
+          </div>
         </div>
       </div>
     )
@@ -379,9 +388,9 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
           : Video
 
   return (
-    <div className="space-y-4 pb-20">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-col h-full bg-[var(--color-bg)]">
+      {/* Sticky Modal Header */}
+      <div className="px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={onBack}
@@ -392,7 +401,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
         </button>
 
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]">
+          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]">
             {capture.status}
           </span>
           <button
@@ -400,12 +409,15 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
             data-icon-id="entry_delete"
             aria-label={getIconAriaLabel('entry_delete')}
             onClick={() => setConfirmDeleteOpen(true)}
-            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-danger)]"
+            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-danger)]"
           >
             <Trash2 size={14} />
           </button>
         </div>
       </div>
+
+      {/* Scrollable Modal Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
 
       {statusMsg && (
         <div
@@ -642,7 +654,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                       </span>
                     </span>
                     {quote && (
-                      <span className="text-[11px] text-[var(--color-ink-soft)] block truncate">
+                      <span className="text-[11px] text-[var(--color-ink-soft)] block break-words whitespace-normal">
                         &ldquo;{quote}&rdquo;
                       </span>
                     )}
@@ -666,6 +678,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
             })}
           </div>
         )}
+      </div>
       </div>
 
       {/* File as / Make entry Modal */}

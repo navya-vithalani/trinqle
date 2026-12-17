@@ -20,9 +20,11 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
   if (!status || !status.isOverdue) return null
 
   const label =
-    status.daysSinceBackup !== null
-      ? `Last backup was ${status.daysSinceBackup} days ago`
-      : 'No backup created yet for your entries & media'
+    status.overdueReason === 'chapters' || status.overdueReason === 'both'
+      ? `${status.closedChaptersSinceFullBackup} chapters since your last full backup`
+      : status.lastDataBackupAt && status.daysSinceDataBackup !== null
+        ? `Last data backup was ${status.daysSinceDataBackup} days ago`
+        : '30+ days without a data backup'
 
   return (
     <div

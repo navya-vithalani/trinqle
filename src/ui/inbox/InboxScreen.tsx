@@ -24,6 +24,7 @@ import type {
 } from '../../data/types'
 import { formatDateTimeForUser, formatDateForUser } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { useSetting } from '../hooks/useSetting'
 import {
   CaptureStructuringScreen,
   type OpenEntryFromCaptureRequest,
@@ -49,6 +50,10 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   onChanged,
 }) => {
   const [tab, setTab] = useState<InboxFilterTab>('waiting')
+  const [timeFormat] = useSetting('timeFormat')
+  const [dateFormat] = useSetting('dateFormat')
+  void timeFormat
+  void dateFormat
   const [activeCaptureId, setActiveCaptureId] = useState<string | null>(initialCaptureId)
   const [captures, setCaptures] = useState<Capture[]>([])
   const [entryDrafts, setEntryDrafts] = useState<EntryDraftPayload[]>([])
@@ -96,47 +101,31 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     void loadInbox()
   }, [loadInbox, refreshKey])
 
-  if (activeCaptureId) {
-    return (
-      <CaptureStructuringScreen
-        captureId={activeCaptureId}
-        refreshKey={refreshKey}
-        onBack={() => {
-          setActiveCaptureId(null)
-          void loadInbox()
-        }}
-        onOpenEntry={(req) => onOpenEntry(req)}
-        onChanged={() => {
-          void loadInbox()
-          onChanged?.()
-        }}
-      />
-    )
-  }
-
   const showDrafts = tab === 'waiting' || tab === 'all'
 
   return (
-    <div className="space-y-4 pb-20">
-      <div className="flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-[var(--color-bg)] flex flex-col">
+      {/* Sticky Top Header with Back Button */}
+      <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)] hover:text-[var(--color-accent)]"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--color-ink)] hover:text-[var(--color-accent)] active:scale-95"
         >
-          <ArrowLeft size={16} />
+          <ArrowLeft size={18} />
           <span>Back</span>
         </button>
 
-        <div className="flex items-center gap-1.5 text-sm font-extrabold text-[var(--color-ink)]">
+        <div className="flex items-center gap-1.5 text-base font-bold text-[var(--color-ink)]">
           <Inbox size={16} className="text-[var(--color-accent)]" />
           <h1>Inbox</h1>
         </div>
 
         <div className="w-12" aria-hidden="true" />
-      </div>
+      </header>
 
-      {/* Filter Tabs */}
+      <div className="flex-1 p-4 space-y-4 pb-20">
+        {/* Filter Tabs */}
       <div className="grid grid-cols-4 rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-1 gap-1">
         {(
           [
@@ -302,7 +291,34 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             )
           })
         )}
+        </div>
       </div>
+
+      {/* Full-size Capture Review & Structuring Popup Modal (matches JarModal height) */}
+      {activeCaptureId && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Review capture"
+        >
+          <div className="w-full max-w-[440px] h-[92vh] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] shadow-2xl flex flex-col overflow-hidden">
+            <CaptureStructuringScreen
+              captureId={activeCaptureId}
+              refreshKey={refreshKey}
+              onBack={() => {
+                setActiveCaptureId(null)
+                void loadInbox()
+              }}
+              onOpenEntry={(req) => onOpenEntry(req)}
+              onChanged={() => {
+                void loadInbox()
+                onChanged?.()
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

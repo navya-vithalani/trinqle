@@ -48,6 +48,7 @@ interface HomeScreenProps {
   onOpenStudio: (options?: { openImport?: boolean; sample?: 'starter' | 'analytic' }) => void
   onOpenCyclePopup?: () => void
   onOpenInbox?: () => void
+  onOpenQuickCapture?: (anchorRect?: { x: number; y: number }) => void
 }
 
 interface SortableHomeJarTileProps {
@@ -115,6 +116,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenStudio,
   onOpenCyclePopup,
   onOpenInbox,
+  onOpenQuickCapture,
 }) => {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -133,6 +135,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [greetingText, setGreetingText] = useState('')
   const [inactiveJarPrompt, setInactiveJarPrompt] = useState<Jar | null>(null)
   const [inboxCount, setInboxCount] = useState(0)
+  const [inboxSummary, setInboxSummary] = useState('')
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [backupBarDismissed, setBackupBarDismissed] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -162,8 +165,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         allCycles,
         activeCh,
         greet,
-        capInboxCount,
-        draftInboxCount,
+        inboxCaptures,
+        inboxDrafts,
         bStatus,
       ] = await Promise.all([
         studioRepo.getJars(),
@@ -172,8 +175,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         cycleRepo.getAllCycles(),
         chapterRepo.getOpenChapter(),
         buildGreetingContext(new Date()).catch(() => null),
-        captureRepo.getInboxCount().catch(() => 0),
-        draftRepo.getEntryDraftCount().catch(() => 0),
+        captureRepo.listCaptures({ status: 'inbox' }).catch(() => []),
+        draftRepo.listEntryDrafts().catch(() => []),
         getBackupStatus().catch(() => null),
       ])
 
@@ -182,7 +185,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setEntriesOnDate(dayEntries)
       setCycles(allCycles)
       setOpenChapter(activeCh ?? null)
-      setInboxCount(capInboxCount + draftInboxCount)
+
+      const totalWaiting = inboxCaptures.length + inboxDrafts.length
+      setInboxCount(totalWaiting)
+      if (totalWaiting > 0) {
+        const typeOrder = ['text', 'voice', 'photo', 'video'] as const
+        const capByType = new Map<string, number>()
+        for (const c of inboxCaptures) {
+          capByType.set(c.type, (capByType.get(c.type) ?? 0) + 1)
+        }
+        const parts: string[] = []
+        for (const tp of typeOrder) {
+          const n = capByType.get(tp) ?? 0
+          if (n > 0) parts.push(`${n} ${tp}`)
+        }
+        const trinketMap = new Map(activeTrinkets.map((t) => [t.id, t.title]))
+        const draftByTrinket = new Map<string, number>()
+        for (const d of inboxDrafts) {
+          const title = trinketMap.get(d.trinketId) ?? 'Entry'
+          draftByTrinket.set(title, (draftByTrinket.get(title) ?? 0) + 1)
+        }
+        for (const [title, n] of draftByTrinket.entries()) {
+          if (n > 0) parts.push(`${n} ${title} ${n === 1 ? 'draft' : 'drafts'}`)
+        }
+        setInboxSummary(parts.join(' · '))
+      } else {
+        setInboxSummary('')
+      }
       setBackupStatus(bStatus)
 
       if (greet) {
@@ -247,36 +276,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [openChapter, todayDate, appSettings.themeId, appSettings.characterId]
   )
   const chapterProgress = getChapterProgress(displayChapter, todayDate)
-  const ceremonyTimeLabel = formatTimeByPreference('09:00', appSettings.timeFormat)
+  const ceremonyTimeLabel = formatTimeByPreference(
+    appSettings.ceremonyTime || '09:00',
+    appSettings.timeFormat
+  )
 
   return (
     <div className="space-y-5 pb-6">
-      {/* Waiting Inbox & Drafts Banner (hidden when 0) */}
-      {inboxCount > 0 && (
-        <button
-          type="button"
-          onClick={() => onOpenInbox?.()}
-          className="w-full sticker-card p-3 border-[var(--color-accent)]/45 bg-[var(--color-accent)]/10 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] flex items-center justify-center shrink-0">
-              <Inbox size={16} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-[var(--color-ink)]">
-                {inboxCount === 1 ? '1 item waiting in Inbox' : `${inboxCount} items waiting in Inbox`}
-              </p>
-              <p className="text-[11px] text-[var(--color-ink-soft)]">
-                Tap to label, structure into entries, or resume saved drafts
-              </p>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-bold text-[var(--color-accent)] shrink-0">
-            Open
-          </span>
-        </button>
-      )}
-
       {/* V2 Chapter Strip Carousel (live chapter mechanics complete in Phase 6) */}
       <section className="space-y-1">
         <HomeBannerCarousel
@@ -301,12 +307,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       </section>
 
+      {/* Overdue Backup Reminder directly below Chapter strip */}
+      {!backupBarDismissed && (
+        <HomeBackupBar
+          status={backupStatus}
+          onDismiss={() => setBackupBarDismissed(true)}
+          onBackedUp={() => void loadHome()}
+        />
+      )}
+
+      {/* Waiting Inbox & Drafts Banner directly below Chapter strip */}
+      {inboxCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onOpenInbox?.()}
+          className="w-full sticker-card p-3 border-[var(--color-accent)]/45 bg-[var(--color-accent)]/10 flex items-center gap-3 text-left active:scale-[0.99] transition-transform"
+        >
+          <div className="relative shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] flex items-center justify-center">
+              <Inbox size={17} />
+            </span>
+            <span
+              aria-hidden="true"
+              className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--color-ink)] text-[var(--color-on-ink,white)] text-[10px] font-extrabold flex items-center justify-center border border-[var(--color-surface)] shadow-xs"
+            >
+              {inboxCount}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-xs font-extrabold text-[var(--color-ink)]">
+              {inboxCount === 1 ? '1 item waiting in Inbox' : `${inboxCount} items waiting in Inbox`}
+            </p>
+            {inboxSummary && (
+              <p className="text-[11px] font-medium text-[var(--color-ink-soft)] break-words whitespace-normal">
+                {inboxSummary}
+              </p>
+            )}
+          </div>
+        </button>
+      )}
+
       {/* Companion Greeting Card */}
       <section className="space-y-2">
         <CharacterStage
           characterId={appSettings.characterId}
           characterName={appSettings.userName || undefined}
           greetingText={greetingText || 'Calm capture, whenever you have a moment.'}
+          onStageClick={onOpenQuickCapture}
         />
       </section>
 
@@ -453,25 +500,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Phase 3 Placeholder & Backup Reminder Bar */}
-      <div className="space-y-3">
-        <div className="rounded-2xl border-2 border-dashed border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
-            <Moon size={14} className="text-[var(--color-accent)]" />
-            <span>Day Review &amp; Heatmap</span>
-          </div>
-          <p className="text-[11px] font-semibold text-[var(--color-accent)]">
-            Placeholder until phase 3
-          </p>
+      {/* Phase 3 Placeholder */}
+      <div className="rounded-2xl border-2 border-dashed border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
+          <Moon size={14} className="text-[var(--color-accent)]" />
+          <span>Day Review &amp; Heatmap</span>
         </div>
-
-        {!backupBarDismissed && (
-          <HomeBackupBar
-            status={backupStatus}
-            onDismiss={() => setBackupBarDismissed(true)}
-            onBackedUp={() => void loadHome()}
-          />
-        )}
+        <p className="text-[11px] font-semibold text-[var(--color-accent)]">
+          Placeholder until phase 3
+        </p>
       </div>
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}

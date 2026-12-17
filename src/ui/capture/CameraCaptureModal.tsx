@@ -86,6 +86,10 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const audioStreamRef = useRef<MediaStream | null>(null)
+  const compositeCleanupRef = useRef<(() => void) | null>(null)
+  const recordingRef = useRef(false)
+  const facingModeRef = useRef<'environment' | 'user'>(initialFacingMode)
   const videoSessionRef = useRef<VideoRecordingSession | null>(null)
   const previewUrlRef = useRef<string | null>(null)
   const longPressTimerRef = useRef<number | null>(null)
@@ -94,6 +98,18 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   const lastPointerHandledAtRef = useRef(0)
   const lastTapAtRef = useRef(0)
   const lastFlipAtRef = useRef(0)
+
+  facingModeRef.current = facingMode
+  recordingRef.current = recording
+
+  const cleanupComposite = useCallback(() => {
+    compositeCleanupRef.current?.()
+    compositeCleanupRef.current = null
+    if (audioStreamRef.current) {
+      stopMediaStream(audioStreamRef.current)
+      audioStreamRef.current = null
+    }
+  }, [])
 
   const revokePreviewUrl = useCallback(() => {
     if (previewUrlRef.current) {
@@ -113,6 +129,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
     videoSessionRef.current?.cancel()
     videoSessionRef.current = null
+    recordingRef.current = false
+    cleanupComposite()
     if (streamRef.current) {
       stopMediaStream(streamRef.current)
       streamRef.current = null
@@ -122,7 +140,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
     setStreamReady(false)
     setRecording(false)
-  }, [])
+  }, [cleanupComposite])
 
   const handleClose = useCallback(() => {
     stopLiveHardware()
@@ -134,7 +152,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 
   useBackLayer(isOpen, handleClose, { scrollLock: true })
 
-  // Start / restart live viewfinder stream when modal is open without an active captured preview
+  // Start / switch live viewfinder stream; preserves active canvas-composited recording when flipping camera
   useEffect(() => {
     if (!isOpen || preview !== null) {
       stopLiveHardware()
@@ -142,24 +160,61 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
 
     let cancelled = false
-    setStreamReady(false)
+    const isMidRecordingSwap = recordingRef.current && Boolean(videoSessionRef.current)
+    if (!isMidRecordingSwap) {
+      setStreamReady(false)
+    }
     setStreamError(null)
 
     const bootStream = async () => {
       try {
         let stream: MediaStream
-        try {
-          // Request video+audio upfront so long-press video starts with zero delay.
-          stream = await openStreamImpl({ facingMode, audio: true })
-        } catch {
-          // Fall back to video-only stream if microphone is denied/unavailable.
+        if (isMidRecordingSwap) {
+          // Keep existing microphone track on audioStreamRef/compositor; swap only the video feed
           stream = await openStreamImpl({ facingMode, audio: false })
+        } else {
+          try {
+            stream = await openStreamImpl({ facingMode, audio: true })
+          } catch {
+            stream = await openStreamImpl({ facingMode, audio: false })
+          }
         }
         if (cancelled) {
           stopMediaStream(stream)
           return
         }
+        const previousStream = streamRef.current
         streamRef.current = stream
+        if (isMidRecordingSwap && previousStream) {
+          const prevVideoTracks =
+            typeof previousStream.getVideoTracks === 'function'
+              ? previousStream.getVideoTracks()
+              : previousStream.getTracks()
+          const prevAudioTracks =
+            typeof previousStream.getAudioTracks === 'function'
+              ? previousStream.getAudioTracks()
+              : []
+          for (const vt of prevVideoTracks) {
+            try {
+              vt.stop()
+            } catch {
+              // Ignore track stop errors
+            }
+          }
+          if (!audioStreamRef.current && prevAudioTracks.length > 0) {
+            audioStreamRef.current = previousStream
+          } else {
+            for (const at of prevAudioTracks) {
+              try {
+                at.stop()
+              } catch {
+                // Ignore track stop errors
+              }
+            }
+          }
+        } else if (previousStream) {
+          stopMediaStream(previousStream)
+        }
         if (videoRef.current) {
           videoRef.current.srcObject = stream
           await Promise.resolve(videoRef.current.play()).catch(() => {})
@@ -177,7 +232,9 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     void bootStream()
     return () => {
       cancelled = true
-      stopLiveHardware()
+      if (!recordingRef.current) {
+        stopLiveHardware()
+      }
     }
   }, [isOpen, preview, facingMode, openStreamImpl, stopLiveHardware])
 
@@ -192,7 +249,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   if (!isOpen) return null
 
   const toggleFacingMode = () => {
-    if (recording || busy || preview !== null) return
+    if (busy || preview !== null || !streamReady) return
     const now = Date.now()
     if (now - lastFlipAtRef.current < 160) return
     lastFlipAtRef.current = now
@@ -242,21 +299,100 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
   }
 
+  const createCompositedStreamIfSupported = (
+    videoEl: HTMLVideoElement | null,
+    rawStream: MediaStream
+  ): { stream: MediaStream; cleanup: () => void } | null => {
+    if (!videoEl || typeof document === 'undefined' || typeof MediaStream === 'undefined') {
+      return null
+    }
+    const canvas = document.createElement('canvas')
+    const captureFn = (canvas as unknown as { captureStream?: (fps?: number) => MediaStream })
+      .captureStream
+    if (typeof captureFn !== 'function') return null
+
+    const srcW = videoEl.videoWidth || 720
+    const srcH = videoEl.videoHeight || 960
+    const scale = Math.min(1, 960 / Math.max(srcW, srcH))
+    canvas.width = Math.max(360, Math.round(srcW * scale))
+    canvas.height = Math.max(480, Math.round(srcH * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+
+    let rafId = 0
+    let active = true
+    const drawFrame = () => {
+      if (!active) return
+      if (videoEl.readyState >= 2) {
+        const vw = videoEl.videoWidth || canvas.width
+        const vh = videoEl.videoHeight || canvas.height
+        const cw = canvas.width
+        const ch = canvas.height
+        const ratio = Math.max(cw / vw, ch / vh)
+        const dw = vw * ratio
+        const dh = vh * ratio
+        const dx = (cw - dw) / 2
+        const dy = (ch - dh) / 2
+        ctx.save()
+        if (facingModeRef.current === 'user') {
+          ctx.translate(cw, 0)
+          ctx.scale(-1, 1)
+        }
+        ctx.drawImage(videoEl, dx, dy, dw, dh)
+        ctx.restore()
+      }
+      rafId = window.requestAnimationFrame(drawFrame)
+    }
+    rafId = window.requestAnimationFrame(drawFrame)
+
+    const canvasStream = captureFn.call(canvas, 30)
+    const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()]
+    for (const at of rawStream.getAudioTracks()) {
+      tracks.push(at)
+    }
+    const combined = new MediaStream(tracks)
+    return {
+      stream: combined,
+      cleanup: () => {
+        active = false
+        window.cancelAnimationFrame(rafId)
+        for (const vt of canvasStream.getVideoTracks()) {
+          try {
+            vt.stop()
+          } catch {
+            // Ignore track stop
+          }
+        }
+      },
+    }
+  }
+
   const startLongPressVideo = () => {
     if (busy || !streamRef.current || recording) return
     try {
       setRemainingSec(maxVideoSeconds)
-      const session = startVideoImpl(streamRef.current, {
+      const composited = createCompositedStreamIfSupported(videoRef.current, streamRef.current)
+      if (composited) {
+        audioStreamRef.current = streamRef.current
+        compositeCleanupRef.current = composited.cleanup
+      }
+      const targetStream = composited ? composited.stream : streamRef.current
+      recordingRef.current = true
+      const session = startVideoImpl(targetStream, {
         maxSeconds: maxVideoSeconds,
         stopStreamOnFinish: false,
         onTick: (sec) => setRemainingSec(sec),
         onAutoStop: (res) => {
           videoSessionRef.current = null
+          recordingRef.current = false
+          cleanupComposite()
           setRecording(false)
           showCapturedVideo(res)
         },
         onError: (err) => {
           videoSessionRef.current = null
+          recordingRef.current = false
+          cleanupComposite()
           setRecording(false)
           setStreamError(err.message)
         },
@@ -264,6 +400,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       videoSessionRef.current = session
       setRecording(true)
     } catch (err: unknown) {
+      recordingRef.current = false
+      cleanupComposite()
       setStreamError(err instanceof Error ? err.message : 'Video recording failed to start.')
     }
   }
@@ -272,12 +410,15 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     const active = videoSessionRef.current
     if (!active) return
     videoSessionRef.current = null
+    recordingRef.current = false
     setRecording(false)
     setBusy(true)
     try {
       const res = await active.stop()
+      cleanupComposite()
       showCapturedVideo(res)
     } catch (err: unknown) {
+      cleanupComposite()
       setStreamError(err instanceof Error ? err.message : 'Failed to stop video recording.')
     } finally {
       setBusy(false)
@@ -435,7 +576,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
               <button
                 type="button"
                 data-icon-id="camera_flip"
-                disabled={recording || busy}
+                disabled={busy || !streamReady}
                 onClick={toggleFacingMode}
                 aria-label={getIconAriaLabel('camera_flip')}
                 className="min-w-[40px] min-h-[40px] p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-50 inline-flex items-center justify-center"

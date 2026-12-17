@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { Droplets, HelpCircle } from 'lucide-react'
 import { useSetting } from '../hooks/useSetting'
-import { formatTimeByPreference } from '../../core/settings'
+import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { listQotdThemes } from '../../core/qotd'
 import {
@@ -69,21 +69,13 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
         <Droplets size={16} className="text-[var(--color-accent)]" />
         <h2 className="text-sm font-bold text-[var(--color-ink)]">Modules</h2>
       </div>
-      <p className="text-[11px] text-[var(--color-ink-soft)]">
-        Optional journal modules that add extra conditions, chips, and views when turned on.
-      </p>
 
       {/* Cycle Tracking Toggle + Predictions */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-bold text-[var(--color-ink)] block">
-              Cycle Tracking
-            </span>
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              Observational banner, popup, narrative page &amp; while-period-active conditions
-            </span>
-          </div>
+          <span className="text-xs font-bold text-[var(--color-ink)] block">
+            Cycle Tracking
+          </span>
           <button
             type="button"
             role="switch"
@@ -116,14 +108,9 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
 
         {modules.cycle && (
           <div className="pl-2 border-l-2 border-[var(--color-line)] flex items-center justify-between gap-2">
-            <div>
-              <span className="text-[11px] font-bold text-[var(--color-ink)] block">
-                Cycle predictions
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Show approximate phases &amp; day ranges when recent cycles are regular
-              </span>
-            </div>
+            <span className="text-[11px] font-bold text-[var(--color-ink)] block">
+              Cycle predictions
+            </span>
             <button
               type="button"
               role="switch"
@@ -196,16 +183,11 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
       {/* Question of the Day (QOTD) Controls */}
       <div className="pt-3 border-t border-[var(--color-line)] space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-start gap-1.5">
-            <HelpCircle size={15} className="text-[var(--color-accent)] mt-0.5 shrink-0" />
-            <div>
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Question of the Day
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-soft)]">
-                Daily prompt card on Home above the heatmap carousel
-              </span>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <HelpCircle size={15} className="text-[var(--color-accent)] shrink-0" />
+            <span className="text-xs font-bold text-[var(--color-ink)] block">
+              Question of the Day
+            </span>
           </div>
           <button
             type="button"
@@ -284,26 +266,21 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="text-[11px] font-bold text-[var(--color-ink)] block">
-                  QOTD reminder time{qotdReminderTime ? ` (${formatTimeByPreference(qotdReminderTime, timeFormat)})` : ''}
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  Works when local reminders are enabled
-                </span>
-              </div>
+              <span className="text-[11px] font-bold text-[var(--color-ink)] block">
+                QOTD reminder time
+              </span>
               <div className="flex items-center gap-1.5">
-                <input
-                  type="time"
-                  aria-label="QOTD reminder time"
+                <PreferenceTimeInput
+                  ariaLabel="QOTD reminder time"
                   value={qotdReminderTime || ''}
-                  onChange={async (e) => {
-                    const val = e.target.value || null
-                    await setQotdReminderTime(val)
-                    await syncQotdPushPrefs(val)
+                  placeholder="Pick time"
+                  defaultDraft="20:00"
+                  timeFormat={timeFormat}
+                  onChange={async (val) => {
+                    await setQotdReminderTime(val || null)
+                    await syncQotdPushPrefs(val || null)
                     onSettingsChanged?.()
                   }}
-                  className="w-24 p-1.5 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
                 />
                 {qotdReminderTime && (
                   <button

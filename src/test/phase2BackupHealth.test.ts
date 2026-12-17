@@ -11,9 +11,19 @@ import {
   getTrashSummary,
 } from '../data/repositories'
 import {
+  BACKUP_DATA_OVERDUE_DAYS,
+  BACKUP_FULL_OVERDUE_CHAPTERS,
   buildBackupV5ZipBytes,
+  exportBackupV5Blob,
+  getBackupStatus,
   restoreBackupV5Zip,
 } from '../core/backupV5'
+import {
+  DEFAULT_APP_SETTINGS,
+  SETTING_DB_KEYS,
+  loadAppSettings,
+  updateAppSettings,
+} from '../core/settings'
 import { createZipArchive } from '../core/zip'
 import { InMemoryMediaFileAdapter, saveMedia } from '../core/media'
 import {
@@ -232,5 +242,75 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     expect(await db.captures.get(liveCap.id)).toBeDefined()
 
     await snapDb.delete()
+  })
+
+  it('tracks Full vs Data backup timestamps and flags overdue after 3 closed chapters or 30 days', async () => {
+    const adapter = new InMemoryMediaFileAdapter()
+    const studioRepo = new StudioRepository(db)
+    const jar = await studioRepo.createJar({ title: 'Daily', color: 'sage', icon: 'Sun' })
+    const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Note' })
+    await new EntryRepository(db).createEntry({
+      date: '2026-04-02',
+      trinketId: trinket.id,
+      label: { text: 'Fresh entry' },
+    })
+
+    // Exporting Full ZIP stamps lastFullBackupAt; Data ZIP stamps lastDataBackupAt
+    await exportBackupV5Blob({ includeMedia: true, db, fileAdapter: adapter })
+    const afterFull = await loadAppSettings(db)
+    expect(afterFull.lastFullBackupAt).toBeTypeOf('number')
+
+    await exportBackupV5Blob({ includeMedia: false, db, fileAdapter: adapter })
+    const afterData = await loadAppSettings(db)
+    expect(afterData.lastDataBackupAt).toBeTypeOf('number')
+
+    // 2 closed chapters since lastFullBackupAt + fresh data backup -> NOT overdue
+    const now = Date.now()
+    for (let i = 1; i <= BACKUP_FULL_OVERDUE_CHAPTERS - 1; i += 1) {
+      await db.chapters.put({
+        id: `ch-${i}`,
+        title: `Chapter ${i}`,
+        startDate: '2026-01-01',
+        plannedEndDate: '2026-01-28',
+        endDate: '2026-01-28',
+        status: 'closed',
+        themeId: DEFAULT_APP_SETTINGS.themeId,
+        characterId: DEFAULT_APP_SETTINGS.characterId,
+        createdAt: now + i * 10,
+        updatedAt: now + i * 10,
+        closedAt: now + i * 10,
+      })
+    }
+    const statusBefore3 = await getBackupStatus(db)
+    expect(statusBefore3.closedChaptersSinceFullBackup).toBe(2)
+    expect(statusBefore3.isOverdue).toBe(false)
+
+    // 3rd closed chapter since lastFullBackupAt triggers overdue ('chapters')
+    await db.chapters.put({
+      id: 'ch-3',
+      title: 'Chapter 3',
+      startDate: '2026-02-01',
+      plannedEndDate: '2026-02-28',
+      endDate: '2026-02-28',
+      status: 'closed',
+      themeId: DEFAULT_APP_SETTINGS.themeId,
+      characterId: DEFAULT_APP_SETTINGS.characterId,
+      createdAt: now + 50,
+      updatedAt: now + 50,
+      closedAt: now + 50,
+    })
+    const statusAt3 = await getBackupStatus(db)
+    expect(statusAt3.isOverdue).toBe(true)
+    expect(statusAt3.overdueReason).toBe('chapters')
+
+    // Reset full backup to recent, push lastDataBackupAt >= 30 days ago -> triggers overdue ('days')
+    await updateAppSettings({ lastFullBackupAt: Date.now() + 100 }, db)
+    await db.settings.put({
+      key: SETTING_DB_KEYS.lastDataBackupAt,
+      value: Date.now() - BACKUP_DATA_OVERDUE_DAYS * 24 * 60 * 60 * 1000 - 1000,
+    })
+    const statusDays = await getBackupStatus(db)
+    expect(statusDays.isOverdue).toBe(true)
+    expect(statusDays.overdueReason).toBe('days')
   })
 })

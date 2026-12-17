@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import {
+  AlertTriangle,
   Activity,
   Download,
   FileArchive,
@@ -18,6 +19,7 @@ import { downloadOrShareFile, requestPersistentStorage } from '../../core/export
 import { formatDateTimeForUser } from '../../core/settings'
 import { deleteAllData } from '../../data/reset'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { useSetting } from '../hooks/useSetting'
 import { DataHealthModal } from '../components/DataHealthModal'
 import { RecoveryModal } from '../components/RecoveryModal'
 
@@ -36,6 +38,10 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   onDataMutated,
   showToast,
 }) => {
+  const [timeFormat] = useSetting('timeFormat')
+  const [dateFormat] = useSetting('dateFormat')
+  void timeFormat
+  void dateFormat
   const [busyAction, setBusyAction] = useState<'data' | 'full' | 'restore' | 'delete' | null>(null)
   const [healthOpen, setHealthOpen] = useState(false)
   const [recoveryOpen, setRecoveryOpen] = useState(false)
@@ -131,12 +137,6 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         </button>
       </div>
 
-      <p className="text-[11px] text-[var(--color-ink-soft)] leading-snug">
-        {backupStatus?.lastBackupAt
-          ? `Last backup: ${formatDateTimeForUser(backupStatus.lastBackupAt)}`
-          : 'No Backup v5 exported yet.'}
-      </p>
-
       {restoreError && (
         <div
           role="alert"
@@ -147,25 +147,39 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
       )}
 
       <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={busyAction !== null}
-          onClick={() => void handleExportBackup(true)}
-          className="py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-        >
-          <FileArchive size={13} />
-          <span>{busyAction === 'full' ? 'Exporting...' : 'Full backup'}</span>
-        </button>
+        <div className="space-y-1">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleExportBackup(true)}
+            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <FileArchive size={13} />
+            <span>{busyAction === 'full' ? 'Exporting...' : 'Full backup'}</span>
+          </button>
+          <p className="text-[10px] text-[var(--color-ink-soft)] text-center break-words whitespace-normal">
+            {backupStatus?.lastFullBackupAt
+              ? `Last: ${formatDateTimeForUser(backupStatus.lastFullBackupAt)}`
+              : 'No full backup yet'}
+          </p>
+        </div>
 
-        <button
-          type="button"
-          disabled={busyAction !== null}
-          onClick={() => void handleExportBackup(false)}
-          className="py-2.5 px-3 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-        >
-          <Download size={13} className="text-[var(--color-accent)]" />
-          <span>{busyAction === 'data' ? 'Saving...' : 'Data backup'}</span>
-        </button>
+        <div className="space-y-1">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleExportBackup(false)}
+            className="w-full py-2.5 px-3 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <Download size={13} className="text-[var(--color-accent)]" />
+            <span>{busyAction === 'data' ? 'Saving...' : 'Data backup'}</span>
+          </button>
+          <p className="text-[10px] text-[var(--color-ink-soft)] text-center break-words whitespace-normal">
+            {backupStatus?.lastDataBackupAt
+              ? `Last: ${formatDateTimeForUser(backupStatus.lastDataBackupAt)}`
+              : 'No data backup yet'}
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -210,13 +224,18 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         }}
       />
 
-      <div className="pt-2 border-t border-[var(--color-line)] flex justify-end">
+      {/* Danger Zone */}
+      <div className="mt-2 rounded-2xl border-2 border-[var(--color-danger)]/60 bg-[var(--color-danger)]/10 p-3.5 space-y-2.5">
+        <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[var(--color-danger)]">
+          <AlertTriangle size={14} />
+          <span>Danger zone</span>
+        </div>
         <button
           type="button"
           onClick={() => setDeleteOpen(true)}
-          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-danger)] hover:underline"
+          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
         >
-          <Trash2 size={12} />
+          <Trash2 size={14} />
           <span>Delete all data</span>
         </button>
       </div>

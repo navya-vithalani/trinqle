@@ -57,16 +57,13 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
           <Sparkles size={16} className="text-[var(--color-accent)]" />
           <h2 className="text-sm font-bold text-[var(--color-ink)]">Day setup</h2>
         </div>
-        <p className="text-[11px] text-[var(--color-ink-soft)]">
-          Tap any item to preview options, or switch it on for your nightly journal header.
-        </p>
 
         {/* Sticker, Word & Colour rows: row tap opens preview popup, switch toggles */}
         <div className="space-y-2">
           {([
-            { key: 'sticker', label: 'Day Sticker', desc: 'Tap to see all available stickers' },
-            { key: 'word', label: 'Word of the Day', desc: 'Tap to see words in your library' },
-            { key: 'colour', label: 'Day Colour', desc: 'Tap to see all 12 day swatches' },
+            { key: 'sticker', label: 'Day Sticker' },
+            { key: 'word', label: 'Word of the Day' },
+            { key: 'colour', label: 'Day Colour' },
           ] as const).map((item) => {
             const active = dayIdentifiers[item.key]
             return (
@@ -74,16 +71,11 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
                 <button
                   type="button"
                   onClick={() => openPreviewPopup(item.key)}
-                  className="flex-1 min-w-0 text-left py-1 px-1.5 -mx-1.5 rounded-[var(--radius-s)] hover:bg-[var(--color-bg)] transition-colors flex items-center justify-between gap-2"
+                  className="flex-1 min-w-0 text-left py-1.5 px-1.5 -mx-1.5 rounded-[var(--radius-s)] hover:bg-[var(--color-bg)] transition-colors flex items-center justify-between gap-2"
                 >
-                  <div className="min-w-0">
-                    <span className="text-xs font-bold text-[var(--color-ink)] block break-words whitespace-normal">
-                      {item.label}
-                    </span>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block break-words whitespace-normal">
-                      {item.desc}
-                    </span>
-                  </div>
+                  <span className="text-xs font-bold text-[var(--color-ink)] block break-words whitespace-normal">
+                    {item.label}
+                  </span>
                   <ChevronRight size={14} className="text-[var(--color-ink-soft)] shrink-0" />
                 </button>
 
@@ -110,14 +102,9 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
 
         {/* Heatmap Tile Marker selector */}
         <div className="pt-2.5 border-t border-[var(--color-line)] space-y-2">
-          <div>
-            <span className="text-xs font-bold text-[var(--color-ink)] block">
-              Heatmap tile marker
-            </span>
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              Small corner cue shown on filled chapter heatmap tiles.
-            </span>
-          </div>
+          <span className="text-xs font-bold text-[var(--color-ink)] block">
+            Heatmap tile marker
+          </span>
           <div className="grid grid-cols-3 gap-1.5">
             {([
               { id: 'face', label: 'Rating face' },

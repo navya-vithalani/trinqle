@@ -1,11 +1,14 @@
-import React from 'react'
-import { Clock } from 'lucide-react'
+import React, { useState } from 'react'
+import { Clock, X } from 'lucide-react'
+import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   formatDateByPreset,
   formatTimeByPreference,
   type DateFormatPreset,
 } from '../../core/settings'
 import { isDayReviewEndValidForBoundary } from '../../core/logicalDay'
+import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 
 interface DayTimeSettingsCardProps {
@@ -30,6 +33,12 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
   const [timeFormat, setTimeFormat] = useSetting('timeFormat')
   const [weekStart, setWeekStart] = useSetting('weekStart')
   const [dateFormat, setDateFormat] = useSetting('dateFormat')
+  const [boundaryConflict, setBoundaryConflict] = useState<{
+    kind: 'boundary' | 'reviewStart' | 'reviewEnd'
+    attempted: string
+  } | null>(null)
+
+  useBackLayer(!!boundaryConflict, () => setBoundaryConflict(null), { scrollLock: true })
 
   return (
     <div className="sticker-card p-4 space-y-3.5">
@@ -41,50 +50,46 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
       {/* Day starts at */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Day starts at ({formatTimeByPreference(dayStartsAt, timeFormat)})
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)]">
-            Logical day rolls over at this time (for night owls).
-          </span>
+          <span className="text-xs font-bold text-[var(--color-ink)] block">Day starts at</span>
         </div>
-        <input
-          type="time"
-          aria-label="Day starts at"
+        <PreferenceTimeInput
+          ariaLabel="Day starts at"
           value={dayStartsAt}
-          onChange={async (e) => {
-            const nextBoundary = e.target.value || '03:00'
-            if (!isDayReviewEndValidForBoundary(dayReviewStart, dayReviewEnd, nextBoundary)) {
-              showToast('Adjust Day Review end time first so it does not cross Day starts at.')
+          timeFormat={timeFormat}
+          onChange={async (nextBoundary) => {
+            if (
+              !dayReviewAlwaysOpen &&
+              !isDayReviewEndValidForBoundary(dayReviewStart, dayReviewEnd, nextBoundary)
+            ) {
+              setBoundaryConflict({ kind: 'boundary', attempted: nextBoundary })
               return
             }
             await setDayStartsAt(nextBoundary)
             onSettingsChanged?.()
             showToast('Day start time updated')
           }}
-          className="w-28 shrink-0 p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
         />
       </div>
 
       {/* Day Review window */}
       <div className="space-y-1.5 pt-1 border-t border-[var(--color-line)]">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-bold text-[var(--color-ink)] block">
-              Day Review Window
-            </span>
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              End time cannot cross Day starts at.
-            </span>
-          </div>
+          <span className="text-xs font-bold text-[var(--color-ink)] block">Day Review Window</span>
           <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-ink)]">
             <input
               type="checkbox"
               checked={dayReviewAlwaysOpen}
               onChange={async (e) => {
-                await setDayReviewAlwaysOpen(e.target.checked)
+                const nextAlwaysOpen = e.target.checked
+                if (
+                  !nextAlwaysOpen &&
+                  !isDayReviewEndValidForBoundary(dayReviewStart, dayReviewEnd, dayStartsAt)
+                ) {
+                  await setDayReviewEnd(dayStartsAt)
+                }
+                await setDayReviewAlwaysOpen(nextAlwaysOpen)
                 onSettingsChanged?.()
-                showToast(e.target.checked ? 'Day Review always open' : 'Day Review uses window')
+                showToast(nextAlwaysOpen ? 'Day Review always open' : 'Day Review uses window')
               }}
             />
             <span>Open 24/7</span>
@@ -94,44 +99,42 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-                Opens at ({formatTimeByPreference(dayReviewStart, timeFormat)})
+                Opens at
               </span>
-              <input
-                type="time"
-                aria-label="Day review opens at"
+              <PreferenceTimeInput
+                ariaLabel="Day review opens at"
                 value={dayReviewStart}
-                onChange={async (e) => {
-                  const nextStart = e.target.value || '21:00'
+                timeFormat={timeFormat}
+                className="w-full justify-center"
+                onChange={async (nextStart) => {
                   if (!isDayReviewEndValidForBoundary(nextStart, dayReviewEnd, dayStartsAt)) {
-                    showToast('Day Review end cannot cross Day starts at.')
+                    setBoundaryConflict({ kind: 'reviewStart', attempted: nextStart })
                     return
                   }
                   await setDayReviewStart(nextStart)
                   onSettingsChanged?.()
                   showToast('Day Review window updated')
                 }}
-                className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
               />
             </div>
             <div>
               <span className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-                Closes at ({formatTimeByPreference(dayReviewEnd, timeFormat)})
+                Closes at
               </span>
-              <input
-                type="time"
-                aria-label="Day review closes at"
+              <PreferenceTimeInput
+                ariaLabel="Day review closes at"
                 value={dayReviewEnd}
-                onChange={async (e) => {
-                  const nextEnd = e.target.value || '03:00'
+                timeFormat={timeFormat}
+                className="w-full justify-center"
+                onChange={async (nextEnd) => {
                   if (!isDayReviewEndValidForBoundary(dayReviewStart, nextEnd, dayStartsAt)) {
-                    showToast('Day Review end time cannot cross Day starts at.')
+                    setBoundaryConflict({ kind: 'reviewEnd', attempted: nextEnd })
                     return
                   }
                   await setDayReviewEnd(nextEnd)
                   onSettingsChanged?.()
                   showToast('Day Review window updated')
                 }}
-                className="w-full p-2 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] text-center"
               />
             </div>
           </div>
@@ -140,12 +143,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
 
       {/* 12h / 24h */}
       <div className="flex items-center justify-between gap-2 pt-0.5">
-        <div>
-          <span className="text-xs font-bold text-[var(--color-ink)] block">Time Format</span>
-          <span className="text-[10px] text-[var(--color-ink-soft)]">
-            Clock labels & reading view
-          </span>
-        </div>
+        <span className="text-xs font-bold text-[var(--color-ink)] block">Time Format</span>
         <div className="flex items-center gap-1 shrink-0">
           {([
             { id: '12h', label: '12-hour' },
@@ -173,12 +171,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
 
       {/* Week start */}
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <span className="text-xs font-bold text-[var(--color-ink)] block">Week Starts On</span>
-          <span className="text-[10px] text-[var(--color-ink-soft)]">
-            Calendar & weekly reviews
-          </span>
-        </div>
+        <span className="text-xs font-bold text-[var(--color-ink)] block">Week Starts On</span>
         <div className="flex items-center gap-1 shrink-0">
           {(['Monday', 'Sunday'] as const).map((w) => (
             <button
@@ -225,6 +218,76 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
           ))}
         </div>
       </div>
+
+      {boundaryConflict && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Adjust Day Review time"
+          onClick={() => setBoundaryConflict(null)}
+        >
+          <div
+            className="w-full max-w-sm sticker-card p-4 space-y-3 bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--color-line)]">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                Adjust Day Review time
+              </h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setBoundaryConflict(null)}
+                className="w-7 h-7 rounded-full border border-[var(--color-line)] flex items-center justify-center text-[var(--color-ink-soft)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              {boundaryConflict.kind === 'boundary'
+                ? `Your Day Review closes at ${formatTimeByPreference(dayReviewEnd, timeFormat)}, which crosses ${formatTimeByPreference(boundaryConflict.attempted, timeFormat)}. Day Review closing time cannot cross Day starts at.`
+                : `Day Review (${formatTimeByPreference(boundaryConflict.kind === 'reviewStart' ? boundaryConflict.attempted : dayReviewStart, timeFormat)} to ${formatTimeByPreference(boundaryConflict.kind === 'reviewEnd' ? boundaryConflict.attempted : dayReviewEnd, timeFormat)}) cannot cross Day starts at (${formatTimeByPreference(dayStartsAt, timeFormat)}).`}
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBoundaryConflict(null)}
+                className="flex-1 py-2 rounded-xl border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (boundaryConflict.kind === 'boundary') {
+                    await setDayReviewEnd(boundaryConflict.attempted)
+                    await setDayStartsAt(boundaryConflict.attempted)
+                    onSettingsChanged?.()
+                    showToast('Day start & review close updated')
+                  } else if (boundaryConflict.kind === 'reviewStart') {
+                    await setDayReviewEnd(dayStartsAt)
+                    await setDayReviewStart(boundaryConflict.attempted)
+                    onSettingsChanged?.()
+                    showToast('Day Review window updated')
+                  } else {
+                    await setDayReviewEnd(dayStartsAt)
+                    onSettingsChanged?.()
+                    showToast('Day Review close set to Day start')
+                  }
+                  setBoundaryConflict(null)
+                }}
+                className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-surface)] text-xs font-bold"
+              >
+                {boundaryConflict.kind === 'boundary'
+                  ? 'Adjust Closes at & save'
+                  : 'Set Closes at to Day start'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

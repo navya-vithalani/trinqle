@@ -87,11 +87,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     // Verify bottom Navbar is completely hidden inside Studio
     await expect(page.getByRole('navigation')).toHaveCount(0)
 
-    // Switch from Read-only Form View into Edit Mode -> add custom Jar -> Trinket -> Qubit
+    // Switch from Read-only Form View into Edit Mode -> add custom Jar -> Trinket -> Qubit via unified bottom sheets
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^Add jar$/i }).click()
     await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
-    await page.getByRole('button', { name: /^Create jar$/i }).click()
 
     await page.getByRole('button', { name: /Add first trinket/i }).click()
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
@@ -150,15 +149,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^New Jar$/i }).click()
     await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Journal')
-    await page.getByRole('button', { name: /^Create jar$/i }).click()
     await page.getByRole('button', { name: /Add first trinket/i }).click()
     await page.getByRole('button', { name: /^Save\s*\(/i }).click()
     await page.getByRole('button', { name: /^Save changes$/i }).click()
     await page.getByRole('button', { name: /^Back$/i }).click()
     await expect(page.getByRole('button', { name: /Journal/i })).toBeVisible()
 
-    // Tap Companion Quick capture -> Type -> Save straight to Inbox -> Label -> Later
-    await page.getByRole('button', { name: 'Quick capture' }).click()
+    // Tap Home CharacterStage (since floating button only appears on non-Home screens) -> Type -> Save straight to Inbox -> Label -> Later
+    await page.locator('[data-character-id]').first().click()
     await expect(page.getByRole('menu')).toBeVisible({ timeout: 5000 })
     await page.getByRole('menuitem', { name: 'Type' }).click()
     await page.getByLabel('Quick capture text').fill('Quiet sunset walk along the canal')
@@ -174,21 +172,23 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'Inbox screen')
     await page.getByText('Canal walk').click()
     await expect(page.getByRole('button', { name: /Back to Inbox/i })).toBeVisible()
-    await assertNoHorizontalOverflow(page, 'Capture Structuring screen')
+    await assertNoHorizontalOverflow(page, 'Capture Structuring modal')
 
-    // WordRangeSelector two-tap span -> File as -> Save draft -> Resume from Inbox & Save
-    await page.getByRole('button', { name: 'sunset' }).click()
-    await page.getByRole('button', { name: 'walk' }).click()
-    await expect(page.getByText(/Selected:.*sunset walk/i)).toBeVisible()
-    await page.getByRole('button', { name: /^File as$/i }).click()
-    await page.getByRole('button', { name: /^Open entry$/i }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    // WordRangeSelector two-tap span inside Review capture modal -> File as -> Save draft -> Resume from Inbox & Save
+    const reviewModal = page.getByRole('dialog', { name: /Review capture/i })
+    await expect(reviewModal).toBeVisible()
+    await reviewModal.getByRole('button', { name: 'sunset', exact: true }).click()
+    await reviewModal.getByRole('button', { name: 'walk', exact: true }).click()
+    await expect(reviewModal.getByText(/Selected:.*sunset walk/i)).toBeVisible()
+    await reviewModal.getByRole('button', { name: /^File as$/i }).click()
+    await reviewModal.getByRole('button', { name: /^Open entry$/i }).click()
+    await expect(page.getByRole('dialog').last()).toBeVisible()
     await page.getByRole('button', { name: /^Save draft$/i }).click()
 
-    await page.getByRole('button', { name: /Back to Inbox/i }).click()
+    await reviewModal.getByRole('button', { name: /Back to Inbox/i }).click()
     await expect(page.getByText(/Saved Entry Drafts/i)).toBeVisible()
     await page.getByRole('button', { name: /Unfinished entry/i }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('dialog').last()).toBeVisible()
     await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Saved Entry Drafts/i)).toHaveCount(0)
     await page.getByRole('button', { name: /^Filed$/i }).click()

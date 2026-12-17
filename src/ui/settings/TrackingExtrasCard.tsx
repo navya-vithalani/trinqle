@@ -45,12 +45,10 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
     {
       key: 'streaks' as const,
       label: 'Streaks and counts',
-      desc: 'Show consecutive hit streaks and chapter hit counts on opted-in parts.',
     },
     {
       key: 'targets' as const,
       label: 'Targets',
-      desc: 'Set soft targets in Studio and view them on charts in Phase 5.',
     },
   ]
 
@@ -60,23 +58,15 @@ export const TrackingExtrasCard: React.FC<TrackingExtrasCardProps> = ({
         <Target size={16} className="text-[var(--color-accent)]" />
         <h2 className="text-sm font-bold text-[var(--color-ink)]">Tracking extras</h2>
       </div>
-      <p className="text-[11px] text-[var(--color-ink-soft)]">
-        Optional calm helpers, all off by default. Turn any on to customize goals without failure cues.
-      </p>
 
       <div className="space-y-2.5">
         {rows.map((row) => {
           const active = Boolean(extras[row.key])
           return (
             <div key={row.key} className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="text-xs font-bold text-[var(--color-ink)] block">
-                  {row.label}
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-soft)] block leading-snug">
-                  {row.desc}
-                </span>
-              </div>
+              <span className="text-xs font-bold text-[var(--color-ink)] block min-w-0">
+                {row.label}
+              </span>
 
               <button
                 type="button"

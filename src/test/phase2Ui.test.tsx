@@ -85,6 +85,7 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
     const pinnedTr = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Mood Log',
+      shape: 'triangle',
       pinToCapture: true,
     })
 
@@ -112,6 +113,8 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
         return els.length === 4 ? els : null
       })
       expect(items.map((el) => el.textContent)).toEqual(['Type', 'Voice', 'Media', 'Mood Log'])
+      // Non-circle pinned trinket preserves its Studio shape SVG inside the quick capture tile
+      expect(items[3].querySelector('svg')).not.toBeNull()
 
       // Tapping pinned trinket triggers direct EntryModal route
       await act(async () => {
@@ -141,6 +144,10 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       await waitFor(() =>
         container.textContent?.includes('Saved to Inbox') ? true : null
       )
+      // Saved to Inbox confirmation popup renders centered on screen
+      const savedDialog = container.querySelector('[role="dialog"]') as HTMLElement
+      expect(savedDialog.className).toContain('items-center')
+      expect(savedDialog.className).not.toContain('items-end')
       const labelInput = container.querySelector('input[aria-label="Capture label"]') as HTMLInputElement
       await act(async () => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
@@ -258,7 +265,7 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       entryContainer.remove()
     }
 
-    // 3. HomeScreen shows Waiting Inbox count banner (1 capture + 1 draft = 2)
+    // 3. HomeScreen shows Waiting Inbox banner BELOW chapter strip with breakdown summary
     const homeContainer = document.createElement('div')
     document.body.appendChild(homeContainer)
     const homeRoot = createRoot(homeContainer)
@@ -271,12 +278,22 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       await waitFor(() =>
         homeContainer.textContent?.includes('2 items waiting in Inbox') ? true : null
       )
+      const chapterEl = homeContainer.querySelector('[aria-label^="Chapter strip:"]') as HTMLElement
+      const inboxBannerBtn = Array.from(homeContainer.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('2 items waiting in Inbox')
+      ) as HTMLButtonElement
+      expect(inboxBannerBtn).toBeTruthy()
+      expect(inboxBannerBtn.textContent).toContain('1 text')
+      expect(inboxBannerBtn.textContent).toContain('1 Session draft')
+      expect(
+        chapterEl.compareDocumentPosition(inboxBannerBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
     } finally {
       act(() => homeRoot.unmount())
       homeContainer.remove()
     }
 
-    // 4. InboxScreen lists Draft & Waiting capture and allows resuming Draft -> Saving Entry
+    // 4. InboxScreen lists Draft & Waiting capture, opens Review capture modal (h-[92vh]), and resumes Draft
     const inboxContainer = document.createElement('div')
     document.body.appendChild(inboxContainer)
     const inboxRoot = createRoot(inboxContainer)
@@ -292,12 +309,30 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
           />
         )
       })
+      const waitingItemBtn = await waitFor(() =>
+        Array.from(inboxContainer.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Design sync')
+        ) as HTMLButtonElement | undefined
+      )
+      await act(async () => {
+        waitingItemBtn.click()
+      })
+      const reviewModal = await waitFor(() =>
+        inboxContainer.querySelector('[role="dialog"][aria-label="Review capture"]')
+      )
+      expect(reviewModal.innerHTML).toContain('h-[92vh]')
+      const backToInboxBtn = Array.from(reviewModal.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Back to Inbox')
+      ) as HTMLButtonElement
+      await act(async () => {
+        backToInboxBtn.click()
+      })
+
       const draftBtn = await waitFor(() =>
         Array.from(inboxContainer.querySelectorAll('button')).find((b) =>
           b.textContent?.includes('Draft')
         ) as HTMLButtonElement | undefined
       )
-      expect(inboxContainer.textContent).toContain('Design sync')
       await act(async () => {
         draftBtn.click()
       })
@@ -371,9 +406,12 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       })
       await waitFor(() => (container.textContent?.includes('Backup & Data') ? true : null))
       expect(container.textContent).toContain('Full backup')
+      expect(container.textContent).toContain('No full backup yet')
       expect(container.textContent).toContain('Data backup')
+      expect(container.textContent).toContain('No data backup yet')
       expect(container.textContent).toContain('Health')
       expect(container.textContent).toContain('Snapshots')
+      expect(container.textContent).toContain('Danger zone')
       expect(container.textContent).toContain('Delete all data')
       expect(container.textContent).not.toContain('Placeholder until phase 2')
     } finally {

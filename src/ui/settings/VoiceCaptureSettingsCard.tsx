@@ -53,14 +53,9 @@ export const VoiceCaptureSettingsCard: React.FC<VoiceCaptureSettingsCardProps> =
 
       {/* Android / Browser Device Speech Toggle */}
       <div className="flex items-center justify-between gap-2">
-        <div className="space-y-0.5">
-          <span className="text-xs font-bold text-[var(--color-ink)] block">
-            Device speech dictation
-          </span>
-          <span className="text-[10px] text-[var(--color-ink-soft)] block leading-relaxed">
-            Uses Android&apos;s built-in speech recognizer directly with zero extra model downloads or cloud accounts.
-          </span>
-        </div>
+        <span className="text-xs font-bold text-[var(--color-ink)] block">
+          Device speech dictation
+        </span>
         <button
           type="button"
           role="switch"

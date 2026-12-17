@@ -8,7 +8,8 @@ import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './sn
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
 export const BACKUP_V5_VERSION = 5
-export const BACKUP_OVERDUE_DAYS = 14
+export const BACKUP_DATA_OVERDUE_DAYS = 30
+export const BACKUP_FULL_OVERDUE_CHAPTERS = 3
 
 export type BackupV5Kind = 'data' | 'full'
 
@@ -50,10 +51,15 @@ export interface BackupV5Manifest {
 
 export interface BackupStatusInfo {
   lastBackupAt: number | null
+  lastFullBackupAt: number | null
+  lastDataBackupAt: number | null
   daysSinceBackup: number | null
+  daysSinceDataBackup: number | null
+  closedChaptersSinceFullBackup: number
   totalRecords: number
   hasData: boolean
   isOverdue: boolean
+  overdueReason: 'chapters' | 'days' | 'both' | null
 }
 
 const BACKUP_TABLES = [
@@ -278,7 +284,15 @@ export async function buildBackupV5ZipBytes(options: {
     : `trinqle-v3-data-${dateSlug}.zip`
 
   if (options.stampLastBackupAt) {
-    await db.settings.put({ key: SETTING_DB_KEYS.lastBackupAt, value: now })
+    await db.settings.bulkPut([
+      { key: SETTING_DB_KEYS.lastBackupAt, value: now },
+      {
+        key: options.includeMedia
+          ? SETTING_DB_KEYS.lastFullBackupAt
+          : SETTING_DB_KEYS.lastDataBackupAt,
+        value: now,
+      },
+    ])
   }
 
   return { bytes, filename, manifest, missingMediaFiles }
@@ -548,37 +562,101 @@ export async function restoreBackupV5Zip(
 }
 
 export async function getBackupStatus(db: TrinqleDB = defaultDb): Promise<BackupStatusInfo> {
-  const [lastBackupRow, entriesCount, capturesCount, daysCount, chaptersCount] =
-    await Promise.all([
-      db.settings.get(SETTING_DB_KEYS.lastBackupAt),
-      db.entries.count(),
-      db.captures.count(),
-      db.days.count(),
-      db.chapters.count(),
-    ])
+  const [
+    lastBackupRow,
+    lastFullRow,
+    lastDataRow,
+    entriesCount,
+    capturesCount,
+    daysCount,
+    allChapters,
+    allEntries,
+    firstCapture,
+    firstDay,
+  ] = await Promise.all([
+    db.settings.get(SETTING_DB_KEYS.lastBackupAt),
+    db.settings.get(SETTING_DB_KEYS.lastFullBackupAt),
+    db.settings.get(SETTING_DB_KEYS.lastDataBackupAt),
+    db.entries.count(),
+    db.captures.count(),
+    db.days.count(),
+    db.chapters.toArray(),
+    db.entries.toArray(),
+    db.captures.orderBy('at').first(),
+    db.days.orderBy('savedAt').first(),
+  ])
 
   const lastBackupAt =
     typeof lastBackupRow?.value === 'number' && Number.isFinite(lastBackupRow.value)
       ? lastBackupRow.value
       : null
-  const totalRecords = entriesCount + capturesCount + daysCount + chaptersCount
-  const hasData = totalRecords > 0
-  const daysSinceBackup =
-    lastBackupAt !== null
-      ? Math.max(0, Math.floor((Date.now() - lastBackupAt) / (24 * 60 * 60 * 1000)))
+  const lastFullBackupAt =
+    typeof lastFullRow?.value === 'number' && Number.isFinite(lastFullRow.value)
+      ? lastFullRow.value
+      : null
+  const lastDataBackupAt =
+    typeof lastDataRow?.value === 'number' && Number.isFinite(lastDataRow.value)
+      ? lastDataRow.value
       : null
 
-  const isOverdue = Boolean(
-    hasData &&
-      ((daysSinceBackup !== null && daysSinceBackup >= BACKUP_OVERDUE_DAYS) ||
-        lastBackupAt === null)
+  const totalRecords = entriesCount + capturesCount + daysCount + allChapters.length
+  const hasData = totalRecords > 0
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const now = Date.now()
+
+  const daysSinceBackup =
+    lastBackupAt !== null ? Math.max(0, Math.floor((now - lastBackupAt) / DAY_MS)) : null
+
+  const earliestEntryAt = allEntries.reduce<number | null>((min, row) => {
+    if (typeof row.createdAt !== 'number' || !Number.isFinite(row.createdAt)) return min
+    return min === null ? row.createdAt : Math.min(min, row.createdAt)
+  }, null)
+
+  const earliestCreatedAt = [
+    earliestEntryAt,
+    firstCapture?.createdAt ?? firstCapture?.at,
+    firstDay?.savedAt,
+  ].reduce<number | null>((min, v) => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return min
+    return min === null ? v : Math.min(min, v)
+  }, null)
+
+  const referenceDataAt = lastDataBackupAt ?? earliestCreatedAt
+  const daysSinceDataBackup =
+    referenceDataAt !== null ? Math.max(0, Math.floor((now - referenceDataAt) / DAY_MS)) : null
+
+  const fullThresholdMs = lastFullBackupAt ?? 0
+  const closedChaptersSinceFullBackup = allChapters.filter(
+    (c) =>
+      !c.deletedAt &&
+      (c.status === 'closed' || Boolean(c.closedAt)) &&
+      (c.closedAt ?? c.updatedAt ?? 0) > fullThresholdMs
+  ).length
+
+  const chaptersOverdue = closedChaptersSinceFullBackup >= BACKUP_FULL_OVERDUE_CHAPTERS
+  const daysOverdue = Boolean(
+    hasData && daysSinceDataBackup !== null && daysSinceDataBackup >= BACKUP_DATA_OVERDUE_DAYS
   )
+  const isOverdue = chaptersOverdue || daysOverdue
+  const overdueReason =
+    chaptersOverdue && daysOverdue
+      ? 'both'
+      : chaptersOverdue
+        ? 'chapters'
+        : daysOverdue
+          ? 'days'
+          : null
 
   return {
     lastBackupAt,
+    lastFullBackupAt,
+    lastDataBackupAt,
     daysSinceBackup,
+    daysSinceDataBackup,
+    closedChaptersSinceFullBackup,
     totalRecords,
     hasData,
     isOverdue,
+    overdueReason,
   }
 }

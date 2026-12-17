@@ -248,6 +248,8 @@ describe('Capture Diagnostics & Transient Media', () => {
     const makeStream = () =>
       ({
         getTracks: () => [{ stop: vi.fn() }],
+        getVideoTracks: () => [{ stop: vi.fn() }],
+        getAudioTracks: () => [{ stop: vi.fn() }],
       }) as unknown as MediaStream
     const openStreamMock = vi.fn(async () => makeStream())
 
@@ -303,6 +305,16 @@ describe('Capture Diagnostics & Transient Media', () => {
 
       expect(startVideoMock).toHaveBeenCalledTimes(1)
       expect(container.textContent).toContain('REC 30s')
+
+      // Mid-recording camera flip switches active camera stream without cancelling recording
+      const flipBtn = container.querySelector('button[data-icon-id="camera_flip"]') as HTMLButtonElement
+      expect(flipBtn.disabled).toBe(false)
+      await act(async () => {
+        flipBtn.click()
+        await Promise.resolve()
+      })
+      expect(openStreamMock).toHaveBeenLastCalledWith({ facingMode: 'user', audio: false })
+      expect(stopVideoMock).not.toHaveBeenCalled()
 
       await act(async () => {
         shutterBtn.dispatchEvent(new Event('pointerup', { bubbles: true }))

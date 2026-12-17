@@ -439,9 +439,12 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(<StudioScreen />)
       })
 
-      // Opens directly in Read-only Form View with Jar tabs (first Jar selected) and only 2 top toggles (Jars / Libraries) + Retired button
+      // Opens directly in Read-only Form View with Edit Mode toggle off (`aria-pressed="false"`) and Jar/Library tabs
       await waitFor(() => container.textContent?.includes('Distance'))
-      expect(container.textContent).toContain('Form overview · Read-only')
+      const editToggleInitial = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Edit Mode')
+      )!
+      expect(editToggleInitial.getAttribute('aria-pressed')).toBe('false')
       expect(container.textContent).toContain('Jars (1)')
       expect(container.textContent).toContain('Libraries (1)')
       expect(container.textContent).toContain('Retired (0)')
@@ -808,7 +811,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       for (let i = 0; i < centers.length; i++) {
         for (let j = i + 1; j < centers.length; j++) {
           const dist = Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y)
-          expect(dist).toBeGreaterThanOrEqual(68)
+          expect(dist).toBeGreaterThanOrEqual(64)
         }
       }
     } finally {

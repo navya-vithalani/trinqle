@@ -49,12 +49,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
     <>
       {/* Single compact Appearance card: Active Theme (left) & Active Character (right) */}
       <div className="sticker-card p-4 space-y-3">
-        <div>
-          <h2 className="text-base font-bold text-[var(--color-ink)]">Appearance</h2>
-          <p className="text-xs text-[var(--color-ink-soft)]">
-            Updates the app now and sets defaults for future chapters.
-          </p>
-        </div>
+        <h2 className="text-base font-bold text-[var(--color-ink)]">Appearance</h2>
 
         <div className="grid grid-cols-2 gap-3">
           {/* Active Theme (Left) */}

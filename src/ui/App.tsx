@@ -15,7 +15,9 @@ import { ensureNativeBackButtonListener, registerRootBackHandler } from './hooks
 import { isNativeAndroid, isNativePlatform } from '../core/native/platform'
 import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
+import { getBackupStatus, type BackupStatusInfo } from '../core/backupV5'
 import { maybeCreateWeeklySnapshot } from '../core/snapshots'
+import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
 import { syncNativeWidget } from '../core/native/widget'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
@@ -125,6 +127,10 @@ export const App: React.FC = () => {
   const [cycleActiveToday, setCycleActiveToday] = useState(false)
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
+  const [quickCaptureAnchor, setQuickCaptureAnchor] = useState<{ x: number; y: number } | null>(
+    null
+  )
+  const [backupReminderStatus, setBackupReminderStatus] = useState<BackupStatusInfo | null>(null)
   const companionBtnRef = useRef<HTMLButtonElement | null>(null)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
@@ -143,6 +149,7 @@ export const App: React.FC = () => {
   const bootLockResolved = useRef(false)
   const bootNotifSyncedRef = useRef(false)
   const bootWeeklySnapCheckedRef = useRef(false)
+  const bootBackupPromptCheckedRef = useRef(false)
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
@@ -258,6 +265,16 @@ export const App: React.FC = () => {
     if (!bootWeeklySnapCheckedRef.current) {
       bootWeeklySnapCheckedRef.current = true
       void maybeCreateWeeklySnapshot().catch(() => {})
+    }
+    if (!bootBackupPromptCheckedRef.current) {
+      bootBackupPromptCheckedRef.current = true
+      void getBackupStatus()
+        .then((status) => {
+          if (status.isOverdue) {
+            setBackupReminderStatus(status)
+          }
+        })
+        .catch(() => {})
     }
     if (!isNativePlatform()) return
     void runNativeAutoBackup({ trigger: 'app_open' })
@@ -542,6 +559,7 @@ export const App: React.FC = () => {
                 onSettingsChanged={refreshSettings}
                 onTestWidgetCapture={() => {
                   setIsSettingsOpen(false)
+                  setQuickCaptureAnchor(null)
                   setQuickCaptureOpen(true)
                 }}
               />
@@ -603,6 +621,10 @@ export const App: React.FC = () => {
                         }
                       }}
                       onOpenInbox={() => setInboxOverlay({})}
+                      onOpenQuickCapture={(anchor) => {
+                        setQuickCaptureAnchor(anchor ?? null)
+                        setQuickCaptureOpen(true)
+                      }}
                     />
                   )}
 
@@ -665,7 +687,9 @@ export const App: React.FC = () => {
           buttonRef={companionBtnRef}
           menuOpen={quickCaptureOpen}
           hidden={Boolean(
-            isSettingsOpen ||
+            activeTab === 'home' ||
+              appSettings.companionMode === 'hidden' ||
+              isSettingsOpen ||
               isCyclePageOpen ||
               studioOverlay ||
               inboxOverlay ||
@@ -675,29 +699,45 @@ export const App: React.FC = () => {
               isTermsOpen ||
               voiceSettingsOverlayOpen
           )}
-          onOpenMenu={() => setQuickCaptureOpen(true)}
+          onOpenMenu={() => {
+            setQuickCaptureAnchor(null)
+            setQuickCaptureOpen(true)
+          }}
         />
 
         <QuickCaptureSheet
           isOpen={quickCaptureOpen}
+          anchorPoint={quickCaptureAnchor}
           showWhenCtx={{
             date: todayLogicalStr,
             now: new Date(),
             dayStartsAt: appSettings.dayStartsAt,
             cycleActive: cycleActiveToday,
           }}
-          onClose={() => setQuickCaptureOpen(false)}
+          onClose={() => {
+            setQuickCaptureOpen(false)
+            setQuickCaptureAnchor(null)
+          }}
           onCaptured={() => setRefreshTick((t) => t + 1)}
           onOpenStructuring={(captureId) => {
             setQuickCaptureOpen(false)
+            setQuickCaptureAnchor(null)
             setInboxOverlay({ initialCaptureId: captureId })
           }}
           onOpenPinnedTrinket={(req) => {
             setQuickCaptureOpen(false)
+            setQuickCaptureAnchor(null)
             setStandaloneEntryReq(req)
           }}
           onOpenVoiceSettings={() => setVoiceSettingsOverlayOpen(true)}
           returnFocusToRef={companionBtnRef}
+        />
+
+        <HomeBackupReminderModal
+          isOpen={Boolean(backupReminderStatus?.isOverdue)}
+          status={backupReminderStatus}
+          onClose={() => setBackupReminderStatus(null)}
+          onBackedUp={() => setRefreshTick((t) => t + 1)}
         />
 
         {inboxOverlay && (
