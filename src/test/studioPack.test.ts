@@ -231,6 +231,7 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     // Round trip export -> import into fresh DB
     const exported = await exportStudioFile(db)
     expect(validateStudioImportFile(exported).valid).toBe(true)
+    expect(exported.jars![0].trinkets[0].shape).toBeTruthy()
 
     const db2 = new TrinqleDB(`trinqle_roundtrip_${Math.random().toString(36).slice(2)}`)
     await db2.open()
@@ -246,13 +247,18 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     // Update mode rejects changing qubit kind while keeping valid updates
     const updated = structuredClone(WORKED_EXAMPLE)
     updated.jars![0].title = 'Life Moments'
+    updated.jars![0].description = 'Updated moment description'
+    updated.jars![0].trinkets[0].shape = 'star'
     updated.jars![0].trinkets[0].qubits[2].kind = 'scale'
     updated.jars![0].trinkets[0].qubits[2].config = { display: 'stars' }
     const updRes = await importStudioFile(updated, { mode: 'update', effectiveDate: '2026-12-10' }, db)
     expect(updRes.success).toBe(true)
     expect(updRes.qubitErrors).toHaveLength(1)
     const studio1 = new StudioRepository(db)
-    expect((await studio1.getJarByImportKey('moments'))?.title).toBe('Life Moments')
+    const updJar = await studio1.getJarByImportKey('moments')
+    expect(updJar?.title).toBe('Life Moments')
+    expect(updJar?.description).toBe('Updated moment description')
+    expect((await studio1.getTrinketByImportKey('moment'))?.shape).toBe('star')
     expect((await studio1.getQubitByImportKey('story'))?.kind).toBe('text')
   })
 

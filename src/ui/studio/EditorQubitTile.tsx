@@ -87,15 +87,15 @@ export const EditorQubitTile: React.FC<EditorQubitTileProps> = ({
         className="flex-1 min-w-0 py-2 pr-2.5 text-left flex flex-col justify-center gap-0.5"
       >
         <div className="flex items-center justify-between gap-1">
-          <span className="text-xs font-bold text-[var(--color-ink)] truncate">
+          <span className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
             {qubit.title || 'Untitled qubit'}
           </span>
           {hasMeaningConflict && (
             <AlertTriangle size={12} className="text-[var(--color-warn)] shrink-0" />
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-[var(--color-ink-soft)] truncate">
-          <span className="truncate">{getQubitSubtitle(qubit)}</span>
+        <div className="flex items-center gap-1.5 text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+          <span className="break-words whitespace-normal">{getQubitSubtitle(qubit)}</span>
           {qubit.showWhen && (
             <span className="px-1 rounded bg-[var(--color-surface)] border border-[var(--color-line)] text-[9px] font-semibold">
               rule

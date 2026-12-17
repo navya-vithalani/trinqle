@@ -295,7 +295,7 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
             </button>
           </div>
           {livePartialPreview && (
-            <span className="text-[10px] text-[var(--color-ink-soft)] max-w-[240px] truncate">
+            <span className="text-[10px] text-[var(--color-ink-soft)] max-w-[240px] break-words whitespace-normal">
               {livePartialPreview}
             </span>
           )}

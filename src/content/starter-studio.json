@@ -43,10 +43,18 @@
       "underline": "dotted",
       "autoTag": true,
       "items": [
-        { "name": "Home" },
-        { "name": "Work" },
-        { "name": "Cafe" },
-        { "name": "Outdoors" }
+        {
+          "name": "Home"
+        },
+        {
+          "name": "Work"
+        },
+        {
+          "name": "Cafe"
+        },
+        {
+          "name": "Outdoors"
+        }
       ]
     },
     {
@@ -56,13 +64,27 @@
       "underline": "wavy",
       "autoTag": true,
       "items": [
-        { "name": "Coding" },
-        { "name": "Studying" },
-        { "name": "Writing" },
-        { "name": "Art" },
-        { "name": "Reading" },
-        { "name": "Music" },
-        { "name": "Idea" }
+        {
+          "name": "Coding"
+        },
+        {
+          "name": "Studying"
+        },
+        {
+          "name": "Writing"
+        },
+        {
+          "name": "Art"
+        },
+        {
+          "name": "Reading"
+        },
+        {
+          "name": "Music"
+        },
+        {
+          "name": "Idea"
+        }
       ]
     }
   ],
@@ -80,8 +102,13 @@
           "icon": "BedDouble",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "qubits": [
             {
               "key": "sleep-duration",
@@ -124,7 +151,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "circle"
         },
         {
           "key": "check-in",
@@ -133,8 +161,12 @@
           "repeats": false,
           "gated": false,
           "pinToCapture": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "mood",
@@ -183,7 +215,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "diamond"
         },
         {
           "key": "hydration",
@@ -191,8 +224,12 @@
           "icon": "Droplets",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "water-glasses",
@@ -213,7 +250,8 @@
                 }
               }
             }
-          ]
+          ],
+          "shape": "hexagon"
         },
         {
           "key": "period-log",
@@ -221,8 +259,12 @@
           "icon": "Moon",
           "repeats": false,
           "gated": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "showWhen": {
             "cycleActive": true
           },
@@ -247,9 +289,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "blob"
         }
-      ]
+      ],
+      "description": "Daily sleep, check-in mood & energy, hydration, and body rhythm."
     },
     {
       "key": "moments",
@@ -265,9 +309,18 @@
           "repeats": true,
           "gated": false,
           "pinToCapture": true,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "triangles" },
-          "children": ["meal", "hangout", "conversation"],
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "triangles"
+          },
+          "children": [
+            "meal",
+            "hangout",
+            "conversation"
+          ],
           "qubits": [
             {
               "key": "moment-when",
@@ -325,7 +378,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "star"
         },
         {
           "key": "meal",
@@ -333,8 +387,13 @@
           "icon": "Utensils",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "qubits": [
             {
               "key": "meal-when",
@@ -369,7 +428,8 @@
                 "maxPhotos": 2
               }
             }
-          ]
+          ],
+          "shape": "square"
         },
         {
           "key": "small-win",
@@ -377,8 +437,12 @@
           "icon": "Star",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "win-why",
@@ -390,9 +454,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "triangle"
         }
-      ]
+      ],
+      "description": "Memorable moments, meals, and small wins across your day."
     },
     {
       "key": "thoughts",
@@ -413,7 +479,9 @@
             "libraryKey": "topics"
           },
           "suggestOnTag": true,
-          "rating": { "mode": "none" },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "thought-body",
@@ -448,7 +516,8 @@
                 "multiline": false
               }
             }
-          ]
+          ],
+          "shape": "blob"
         },
         {
           "key": "voice-note",
@@ -456,8 +525,12 @@
           "icon": "Headphones",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "voice-audio",
@@ -479,7 +552,8 @@
                 "creatable": true
               }
             }
-          ]
+          ],
+          "shape": "circle"
         },
         {
           "key": "rabbit-hole",
@@ -487,8 +561,13 @@
           "icon": "Compass",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "qubits": [
             {
               "key": "rabbit-url",
@@ -507,9 +586,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "hexagon"
         }
-      ]
+      ],
+      "description": "Quick written notes, voice captures, and rabbit holes."
     },
     {
       "key": "social",
@@ -529,7 +610,9 @@
             "libraryKey": "people"
           },
           "suggestOnTag": true,
-          "rating": { "mode": "none" },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "convo-with",
@@ -564,7 +647,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "circle"
         },
         {
           "key": "hangout",
@@ -572,9 +656,17 @@
           "icon": "Coffee",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "triangles" },
-          "children": ["conversation", "meal"],
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "triangles"
+          },
+          "children": [
+            "conversation",
+            "meal"
+          ],
           "qubits": [
             {
               "key": "hangout-people",
@@ -611,7 +703,8 @@
                 "snapMinutes": 15
               }
             }
-          ]
+          ],
+          "shape": "diamond"
         },
         {
           "key": "reach-out",
@@ -624,7 +717,9 @@
             "libraryKey": "people"
           },
           "suggestOnTag": true,
-          "rating": { "mode": "none" },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "reach-out-how",
@@ -636,9 +731,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "star"
         }
-      ]
+      ],
+      "description": "Conversations, hangouts, and reaching out to people."
     },
     {
       "key": "activities",
@@ -658,7 +755,10 @@
             "libraryKey": "topics"
           },
           "suggestOnTag": true,
-          "rating": { "mode": "scale", "display": "blocks" },
+          "rating": {
+            "mode": "scale",
+            "display": "blocks"
+          },
           "qubits": [
             {
               "key": "study-duration",
@@ -686,7 +786,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "square"
         },
         {
           "key": "creative-session",
@@ -694,8 +795,13 @@
           "icon": "Code",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "qubits": [
             {
               "key": "creative-medium",
@@ -738,7 +844,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "blob"
         },
         {
           "key": "reading-media",
@@ -746,8 +853,13 @@
           "icon": "BookOpen",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "qubits": [
             {
               "key": "media-kind",
@@ -780,7 +892,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "hexagon"
         },
         {
           "key": "hobby-activity",
@@ -788,8 +901,13 @@
           "icon": "Activity",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "triangles" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "triangles"
+          },
           "qubits": [
             {
               "key": "activity-time",
@@ -826,9 +944,11 @@
                 "creatable": true
               }
             }
-          ]
+          ],
+          "shape": "triangle"
         }
-      ]
+      ],
+      "description": "Study, work blocks, creative sessions, reading, and hobbies."
     },
     {
       "key": "routine",
@@ -843,8 +963,13 @@
           "icon": "Dumbbell",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "blocks" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "blocks"
+          },
           "qubits": [
             {
               "key": "exercise-time",
@@ -872,7 +997,8 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "triangle"
         },
         {
           "key": "outdoors-walk",
@@ -880,8 +1006,12 @@
           "icon": "Footprints",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "walk-duration",
@@ -909,7 +1039,8 @@
                 "creatable": true
               }
             }
-          ]
+          ],
+          "shape": "circle"
         },
         {
           "key": "self-care",
@@ -917,8 +1048,12 @@
           "icon": "Bath",
           "repeats": false,
           "gated": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "bath-done",
@@ -932,7 +1067,8 @@
                 }
               }
             }
-          ]
+          ],
+          "shape": "diamond"
         },
         {
           "key": "weekend-reset",
@@ -940,10 +1076,17 @@
           "icon": "Sprout",
           "repeats": false,
           "gated": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "showWhen": {
-            "weekdays": [0, 6]
+            "weekdays": [
+              0,
+              6
+            ]
           },
           "qubits": [
             {
@@ -968,9 +1111,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "square"
         }
-      ]
+      ],
+      "description": "Movement, outdoors walks, self-care, and weekend resets."
     },
     {
       "key": "reflection",
@@ -985,8 +1130,13 @@
           "icon": "PenLine",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "scale", "display": "stars" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
           "showWhen": {
             "timeWindow": {
               "from": "20:00",
@@ -1013,7 +1163,8 @@
                 "multiline": false
               }
             }
-          ]
+          ],
+          "shape": "star"
         },
         {
           "key": "screen-time",
@@ -1021,8 +1172,12 @@
           "icon": "Smartphone",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "qubits": [
             {
               "key": "screen-hours",
@@ -1042,7 +1197,8 @@
                 }
               }
             }
-          ]
+          ],
+          "shape": "square"
         },
         {
           "key": "month-milestone",
@@ -1050,10 +1206,19 @@
           "icon": "CalendarCheck",
           "repeats": false,
           "gated": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "showWhen": {
-            "monthDays": [28, 29, 30, 31]
+            "monthDays": [
+              28,
+              29,
+              30,
+              31
+            ]
           },
           "qubits": [
             {
@@ -1066,9 +1231,11 @@
                 "tags": true
               }
             }
-          ]
+          ],
+          "shape": "diamond"
         }
-      ]
+      ],
+      "description": "Evening wrap-up, screen time check, and monthly milestones."
     }
   ],
   "presets": [

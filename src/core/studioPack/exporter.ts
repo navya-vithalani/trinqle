@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import {
+  DEFAULT_TRINKET_SHAPE,
   WORDS_LIBRARY_ID,
   type LibraryQubitConfig,
   type ShowWhenRule,
@@ -171,6 +172,7 @@ export async function exportStudioFile(
           title: tr.title,
           ...(tr.icon ? { icon: tr.icon } : {}),
           ...(tr.color ? { color: tr.color } : {}),
+          shape: tr.shape ?? DEFAULT_TRINKET_SHAPE,
           repeats: tr.repeats,
           gated: tr.gated,
           ...(tr.pinToCapture ? { pinToCapture: true } : {}),
@@ -188,6 +190,7 @@ export async function exportStudioFile(
     return {
       key: jarKey,
       title: jar.title,
+      ...(jar.description ? { description: jar.description } : {}),
       icon: jar.icon,
       color: jar.color,
       defaultView: jar.defaultView,

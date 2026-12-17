@@ -39,6 +39,7 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { EditorTrinketBox } from './EditorTrinketBox'
+import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { JarEditorModal, type JarDraftInput } from './JarEditorModal'
 import { LibraryManagerView } from './LibraryManagerView'
 import { QubitSheet } from './QubitSheet'
@@ -99,7 +100,7 @@ const SortableJarAppTile: React.FC<SortableJarTileProps> = ({
             <Icon size={24} className="text-[var(--color-ink)]" />
           </span>
           <span className="max-w-[96px]">
-            <span className="block text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2">
+            <span className="block text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal">
               {jar.title}
             </span>
             <span className="block text-[10px] text-[var(--color-ink-soft)]">
@@ -215,6 +216,14 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     [draft.activeTrinkets, selectedQubit]
   )
 
+  const handleExitToProfile = () => {
+    if (draft.diff.hasChanges) {
+      setUnsavedExitOpen(true)
+      return
+    }
+    onBack?.()
+  }
+
   const handleRequestBack = () => {
     if (selectedQubitId || selectedTrinketId) {
       setSelectedQubitId(null)
@@ -229,11 +238,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setSelectedJarId(null)
       return
     }
-    if (draft.diff.hasChanges) {
-      setUnsavedExitOpen(true)
-      return
-    }
-    onBack?.()
+    handleExitToProfile()
   }
 
   useBackLayer(
@@ -338,15 +343,15 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               type="button"
               data-icon-id="back_arrow"
               aria-label={getIconAriaLabel('back_arrow')}
-              onClick={handleRequestBack}
+              onClick={handleExitToProfile}
               className="p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] shrink-0"
             >
               <ArrowLeft size={16} />
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="text-lg font-bold text-[var(--color-ink)] truncate">Studio</h1>
-            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+            <h1 className="text-lg font-bold text-[var(--color-ink)] break-words">Studio</h1>
+            <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
               Edit layout cleanly · Past answers preserved
             </p>
           </div>
@@ -549,7 +554,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   >
                     <ArrowLeft size={13} />
                   </button>
-                  <h2 className="text-sm font-bold text-[var(--color-ink)] truncate">
+                  <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
                     {selectedJar.title}
                   </h2>
                   <button
@@ -693,32 +698,28 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   /* Trinket App Icons Grid */
                   <div className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5">
-                      {jarTrinkets.map((t: Trinket) => {
-                        const TIcon = resolveStudioIconComponent(t.icon)
-                        const swatch = getColorSwatch(t.color ?? 'amber')
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => {
-                              setIsolatedTrinketId(t.id)
-                              setSelectedQubitId(null)
-                              setSelectedTrinketId(t.id)
-                            }}
-                            className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
-                          >
-                            <span
-                              className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm`}
-                              style={{ backgroundColor: swatch?.hex }}
-                            >
-                              <TIcon size={24} className="text-[var(--color-ink)]" />
-                            </span>
-                            <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
-                              {t.title}
-                            </span>
-                          </button>
-                        )
-                      })}
+                      {jarTrinkets.map((t: Trinket) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setIsolatedTrinketId(t.id)
+                            setSelectedQubitId(null)
+                            setSelectedTrinketId(t.id)
+                          }}
+                          className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+                        >
+                          <TrinketShapeTile
+                            shape={t.shape}
+                            color={t.color ?? 'amber'}
+                            icon={t.icon}
+                            size="lg"
+                          />
+                          <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
+                            {t.title}
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )

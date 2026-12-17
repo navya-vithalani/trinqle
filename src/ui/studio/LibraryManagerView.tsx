@@ -378,7 +378,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                            <p className="text-xs font-semibold text-[var(--color-ink)] break-words whitespace-normal">
                               {item.name}
                             </p>
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
@@ -386,7 +386,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                             </span>
                           </div>
                           {item.aliases.length > 0 && (
-                            <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
+                            <p className="text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
                               Aliases: {item.aliases.join(', ')}
                             </p>
                           )}

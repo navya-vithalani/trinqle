@@ -1,6 +1,8 @@
-import React from 'react'
-import { Archive } from 'lucide-react'
+import React, { useState } from 'react'
+import { Archive, X } from 'lucide-react'
 import {
+  DEFAULT_TRINKET_SHAPE,
+  TRINKET_SHAPES,
   WORDS_LIBRARY_ID,
   type Item,
   type Jar,
@@ -8,8 +10,13 @@ import {
   type ScaleDisplayType,
   type Trinket,
   type TrinketRatingConfig,
+  type TrinketShape,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
+import { TRINKET_SHAPE_LABELS } from '../../core/appIconShape'
+import { getIconAriaLabel } from '../../core/iconRegistry'
+import { useBackLayer } from '../hooks/useBackLayer'
+import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { ColorDropdown } from './ColorDropdown'
 import { IconPickerButton } from './IconPickerModal'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
@@ -42,220 +49,338 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
   onRetire,
   onClose,
 }) => {
+  const [subEntriesModalOpen, setSubEntriesModalOpen] = useState(false)
+  useBackLayer(subEntriesModalOpen, () => setSubEntriesModalOpen(false), { scrollLock: true })
+
   if (!trinket) return null
 
   const patch = (fields: Partial<Trinket>) => onChange({ ...trinket, ...fields })
   const effectiveColor = trinket.color ?? 'amber'
   const pinDisabled = !trinket.pinToCapture && pinnedCountOtherThanCurrent >= 3
   const labelLibraries = libraries.filter((l) => l.id !== WORDS_LIBRARY_ID)
+  const subEntryCandidates = allTrinkets.filter(
+    (c) => !c.validTo && !c.deletedAt && c.id !== trinket.id
+  )
+  const selectedChildCount = trinket.children.filter((id) =>
+    subEntryCandidates.some((c) => c.id === id)
+  ).length
 
   return (
-    <OverlayBottomSheet
-      isOpen={isOpen}
-      title={`Trinket · ${trinket.title}`}
-      scrollTargetId={`editor-trinket-box-${trinket.id}`}
-      headerActions={
-        <button
-          type="button"
-          data-icon-id="studio_retire"
-          onClick={() => onRetire(trinket.id)}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
-        >
-          <Archive size={11} />
-          <span>Retire</span>
-        </button>
-      }
-      onClose={onClose}
-    >
-      {/* Title + Move Jar dropdown */}
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          aria-label="Trinket title"
-          maxLength={LIMITS.SECTION_NAME}
-          value={trinket.title}
-          onChange={(e) => patch({ title: e.target.value })}
-          placeholder="Trinket title..."
-          className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
-        />
-
-        {jars.length > 1 && (
-          <select
-            aria-label="Move to jar"
-            value={trinket.jarId}
-            onChange={(e) => patch({ jarId: e.target.value })}
-            className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] max-w-[40%]"
-          >
-            {jars.map((j) => (
-              <option key={j.id} value={j.id}>
-                {j.title}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* Independent Color Dropdown + Compact Select Icon Modal */}
-      <div className="grid grid-cols-2 gap-2 items-center">
-        <ColorDropdown
-          compact
-          label="Trinket color"
-          value={effectiveColor}
-          onChange={(c) => patch({ color: c })}
-        />
-        <IconPickerButton
-          compact
-          value={trinket.icon ?? 'Sparkles'}
-          onChange={(icon) => patch({ icon })}
-        />
-      </div>
-
-      {/* Compact Behavior Toggles */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
-        <label className="inline-flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={trinket.repeats}
-            onChange={(e) => patch({ repeats: e.target.checked })}
-          />
-          <span>Repeats</span>
-        </label>
-        <label className="inline-flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={trinket.gated}
-            onChange={(e) => patch({ gated: e.target.checked })}
-          />
-          <span>Gated</span>
-        </label>
-        <label className="inline-flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            disabled={pinDisabled}
-            checked={Boolean(trinket.pinToCapture)}
-            onChange={(e) => patch({ pinToCapture: e.target.checked })}
-          />
-          <span>Pin to capture {pinDisabled ? '(max 3)' : ''}</span>
-        </label>
-      </div>
-
-      {/* Label & Rating Dropdowns */}
-      <div className="pt-2 border-t border-[var(--color-line)] grid grid-cols-2 gap-2 text-xs">
-        <label className="block font-semibold text-[var(--color-ink-soft)]">
-          Entry label
-          <select
-            value={trinket.label.mode}
-            onChange={(e) => {
-              const mode = e.target.value as 'none' | 'text' | 'library'
-              if (mode === 'library') {
-                patch({
-                  label: {
-                    mode: 'library',
-                    libraryId: labelLibraries[0]?.id ?? libraries[0]?.id ?? '',
-                  },
-                })
-              } else {
-                patch({ label: { mode } })
-              }
-            }}
-            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
-          >
-            <option value="none">None</option>
-            <option value="text">Free text</option>
-            <option value="library">Library</option>
-          </select>
-        </label>
-
-        <label className="block font-semibold text-[var(--color-ink-soft)]">
-          Rating
-          <select
-            value={trinket.rating.mode === 'scale' ? trinket.rating.display : 'none'}
-            onChange={(e) => {
-              const val = e.target.value
-              if (val === 'none') {
-                patch({ rating: { mode: 'none' } })
-              } else {
-                patch({
-                  rating: {
-                    mode: 'scale',
-                    display: val as ScaleDisplayType,
-                  } satisfies TrinketRatingConfig,
-                })
-              }
-            }}
-            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
-          >
-            <option value="none">None</option>
-            <option value="triangles">Triangles (7)</option>
-            <option value="stars">Stars (5)</option>
-            <option value="blocks">Blocks (10)</option>
-            <option value="slider">Slider (10)</option>
-          </select>
-        </label>
-
-        {trinket.label.mode === 'library' && (
-          <label className="col-span-2 block font-semibold text-[var(--color-ink-soft)]">
-            Label library
-            <select
-              value={trinket.label.libraryId}
-              onChange={(e) => patch({ label: { mode: 'library', libraryId: e.target.value } })}
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+    <>
+      <OverlayBottomSheet
+        isOpen={isOpen}
+        title={`Trinket · ${trinket.title}`}
+        scrollTargetId={`editor-trinket-box-${trinket.id}`}
+        headerActions={
+          <div className="flex items-center gap-1.5">
+            <ColorDropdown
+              iconOnly
+              label="Trinket color"
+              value={effectiveColor}
+              onChange={(c) => patch({ color: c })}
+            />
+            <IconPickerButton
+              iconOnly
+              value={trinket.icon ?? 'Sparkles'}
+              onChange={(icon) => patch({ icon })}
+            />
+            <button
+              type="button"
+              data-icon-id="studio_retire"
+              onClick={() => onRetire(trinket.id)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
             >
-              {(labelLibraries.length > 0 ? labelLibraries : libraries).map((lib) => (
-                <option key={lib.id} value={lib.id}>
-                  {lib.name}
+              <Archive size={11} />
+              <span>Retire</span>
+            </button>
+          </div>
+        }
+        onClose={onClose}
+      >
+        {/* Title + Move Jar dropdown */}
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            aria-label="Trinket title"
+            maxLength={LIMITS.SECTION_NAME}
+            value={trinket.title}
+            onChange={(e) => patch({ title: e.target.value })}
+            placeholder="Trinket title..."
+            className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+          />
+
+          {jars.length > 1 && (
+            <select
+              aria-label="Move to jar"
+              value={trinket.jarId}
+              onChange={(e) => patch({ jarId: e.target.value })}
+              className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] max-w-[44%]"
+            >
+              {jars.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title}
                 </option>
               ))}
             </select>
-          </label>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* Compact Sub-entry Allowlist */}
-      {allTrinkets.length > 1 && (
-        <div className="pt-2 border-t border-[var(--color-line)] space-y-1">
-          <span className="block text-[11px] font-semibold text-[var(--color-ink-soft)]">
-            Sub-entries allowed
-          </span>
-          <div className="flex flex-wrap gap-1">
-            {allTrinkets
-              .filter((c) => !c.validTo && !c.deletedAt && c.id !== trinket.id)
-              .map((cand) => {
+        {/* Trinket Icon Shape Picker (no theme default — explicit shape per trinket) */}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[var(--color-ink-soft)] shrink-0">Shape</span>
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {TRINKET_SHAPES.map((shapeKey) => {
+              const active = (trinket.shape ?? DEFAULT_TRINKET_SHAPE) === shapeKey
+              return (
+                <button
+                  key={shapeKey}
+                  type="button"
+                  data-icon-id="trinket_shape"
+                  aria-label={`Shape: ${TRINKET_SHAPE_LABELS[shapeKey]}`}
+                  aria-pressed={active}
+                  onClick={() => patch({ shape: shapeKey as TrinketShape })}
+                  className={`p-1 rounded-xl border transition-all ${
+                    active
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 ring-1 ring-[var(--color-accent)]'
+                      : 'border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)]/60'
+                  }`}
+                >
+                  <TrinketShapeTile
+                    shape={shapeKey}
+                    color={effectiveColor}
+                    size="xs"
+                    previewOnly
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Compact Behavior Toggles */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
+          <label className="inline-flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={trinket.repeats}
+              onChange={(e) => patch({ repeats: e.target.checked })}
+            />
+            <span>Repeats</span>
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={trinket.gated}
+              onChange={(e) => patch({ gated: e.target.checked })}
+            />
+            <span>Gated</span>
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              disabled={pinDisabled}
+              checked={Boolean(trinket.pinToCapture)}
+              onChange={(e) => patch({ pinToCapture: e.target.checked })}
+            />
+            <span>Pin to capture {pinDisabled ? '(max 3)' : ''}</span>
+          </label>
+        </div>
+
+        {/* Entry Label (3-option toggle) & Rating (5-option dropdown) */}
+        <div className="pt-2 border-t border-[var(--color-line)] space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--color-ink-soft)]">Entry label</span>
+            <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
+              {(
+                [
+                  { id: 'none', label: 'None' },
+                  { id: 'text', label: 'Text' },
+                  { id: 'library', label: 'Library' },
+                ] as const
+              ).map((opt) => {
+                const active = trinket.label.mode === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (opt.id === 'library') {
+                        patch({
+                          label: {
+                            mode: 'library',
+                            libraryId: labelLibraries[0]?.id ?? libraries[0]?.id ?? '',
+                          },
+                        })
+                      } else {
+                        patch({ label: { mode: opt.id } })
+                      }
+                    }}
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
+                      active
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                        : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {trinket.label.mode === 'library' && (
+            <label className="block font-semibold text-[var(--color-ink-soft)]">
+              Label library
+              <select
+                value={trinket.label.libraryId}
+                onChange={(e) =>
+                  patch({ label: { mode: 'library', libraryId: e.target.value } })
+                }
+                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+              >
+                {(labelLibraries.length > 0 ? labelLibraries : libraries).map((lib) => (
+                  <option key={lib.id} value={lib.id}>
+                    {lib.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--color-ink-soft)]">Rating</span>
+            <select
+              aria-label="Rating"
+              value={trinket.rating.mode === 'scale' ? trinket.rating.display : 'none'}
+              onChange={(e) => {
+                const val = e.target.value
+                if (val === 'none') {
+                  patch({ rating: { mode: 'none' } })
+                } else {
+                  patch({
+                    rating: {
+                      mode: 'scale',
+                      display: val as ScaleDisplayType,
+                    } satisfies TrinketRatingConfig,
+                  })
+                }
+              }}
+              className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+            >
+              <option value="none">None</option>
+              <option value="triangles">Triangles (7)</option>
+              <option value="stars">Stars (5)</option>
+              <option value="blocks">Blocks (10)</option>
+              <option value="slider">Slider (10)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Compact Sub-entry Allowlist row -> opens focused Modal */}
+        {subEntryCandidates.length > 0 && (
+          <div className="pt-2 border-t border-[var(--color-line)] flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[var(--color-ink-soft)]">
+              Sub-entries allowed
+            </span>
+            <button
+              type="button"
+              onClick={() => setSubEntriesModalOpen(true)}
+              className={`px-3 py-1 rounded-xl border text-[11px] font-bold transition-colors ${
+                selectedChildCount > 0
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
+                  : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)]'
+              }`}
+            >
+              {selectedChildCount > 0 ? `${selectedChildCount} selected` : 'Any (Configure)'}
+            </button>
+          </div>
+        )}
+
+        {/* Master Conditional Display */}
+        <div className="pt-2 border-t border-[var(--color-line)]">
+          <ShowWhenEditor
+            value={trinket.showWhen}
+            targetKind="trinket"
+            itemsByLibrary={itemsByLibrary}
+            showCycleOption={cycleModuleEnabled}
+            onChange={(rule) => patch({ showWhen: rule })}
+          />
+        </div>
+      </OverlayBottomSheet>
+
+      {/* Focused Modal for Sub-Entries Allowed */}
+      {subEntriesModalOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sub-entries allowed"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSubEntriesModalOpen(false)
+          }}
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink)]">
+                Sub-entries allowed
+              </h4>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label={getIconAriaLabel('modal_close')}
+                onClick={() => setSubEntriesModalOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-[var(--color-ink-soft)]">
+              Choose which trinkets are suggested first inside {trinket.title}. Leave empty to allow any eligible trinket.
+            </p>
+
+            <div className="max-h-56 overflow-y-auto space-y-1.5">
+              {subEntryCandidates.map((cand) => {
                 const active = trinket.children.includes(cand.id)
                 return (
                   <button
                     key={cand.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       const next = active
                         ? trinket.children.filter((id) => id !== cand.id)
                         : [...trinket.children, cand.id]
                       patch({ children: next })
                     }}
-                    className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-colors ${
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
                         : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
                     }`}
                   >
-                    {cand.title}
+                    <span className="break-words min-w-0 flex-1">{cand.title}</span>
+                    <span className="text-[10px] font-bold shrink-0">
+                      {active ? 'Included' : 'Add'}
+                    </span>
                   </button>
                 )
               })}
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setSubEntriesModalOpen(false)}
+                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
-
-      {/* Master Show When */}
-      <div className="pt-2 border-t border-[var(--color-line)]">
-        <ShowWhenEditor
-          value={trinket.showWhen}
-          targetKind="trinket"
-          itemsByLibrary={itemsByLibrary}
-          showCycleOption={cycleModuleEnabled}
-          onChange={(rule) => patch({ showWhen: rule })}
-        />
-      </div>
-    </OverlayBottomSheet>
+    </>
   )
 }

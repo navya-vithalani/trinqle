@@ -128,7 +128,10 @@ export class DraftRepository {
             continue
           }
 
-          // Skip untouched gated trinkets or completely empty non-existing entries
+          // Skip explicit gated-No unsaved cards or completely empty non-existing entries
+          if (item.gatedOn === false && !item.entryId) {
+            continue
+          }
           const hasAnyAnswer = Object.values(item.answers).some((v) => !isEmptyAnswer(v))
           const hasLabel = Boolean(
             item.label &&

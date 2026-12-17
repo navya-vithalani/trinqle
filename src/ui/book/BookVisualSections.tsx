@@ -103,7 +103,7 @@ export const ChartsBody: React.FC<{
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[10px] font-bold truncate" style={{ color: accent }}>
+              <div className="text-[10px] font-bold break-words whitespace-normal" style={{ color: accent }}>
                 {entry.model?.title || entry.title}
               </div>
               {interactive && entry.model && (
@@ -205,7 +205,7 @@ const LegacyFrozenChart: React.FC<{ model: FrozenChartModel; inkSoft: string }> 
       <div className="space-y-1">
         {(first.topItems as Array<{ name: string; count: number }>).slice(0, 4).map((item) => (
           <div key={item.name} className="flex justify-between gap-2 text-[10px]">
-            <span className="truncate">{item.name}</span>
+            <span className="break-words whitespace-normal">{item.name}</span>
             <span>{item.count}</span>
           </div>
         ))}
@@ -259,7 +259,7 @@ export const DayLinesBody: React.FC<{
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: item.color }}
               />
-              <span className="truncate max-w-[110px]">{item.label}</span>
+              <span className="break-words whitespace-normal max-w-[110px]">{item.label}</span>
             </span>
           ))}
         </div>
@@ -312,7 +312,7 @@ export const TargetsBody: React.FC<{
       {targets.map((t) => (
         <div key={t.partId} className="p-2.5 rounded-xl bg-black/[0.04] space-y-1">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[11px] font-bold truncate">
+            <span className="text-[11px] font-bold break-words whitespace-normal">
               {t.questionLabel} · {t.label}
             </span>
             <span className="text-[11px] font-extrabold shrink-0" style={{ color: accent }}>
@@ -483,7 +483,7 @@ export const BestWorstBody: React.FC<{
                       <img src={sticker.url} alt={sticker.name} className="w-3.5 h-3.5 object-contain shrink-0" />
                     )}
                     {tile.wordText && (
-                      <span className="text-[8.5px] font-bold truncate" style={{ color: accent }}>
+                      <span className="text-[8.5px] font-bold break-words whitespace-normal" style={{ color: accent }}>
                         {tile.wordText}
                       </span>
                     )}
@@ -603,7 +603,7 @@ export const BestWorstBody: React.FC<{
                 <img src={sticker.url} alt={sticker.name} className="w-4 h-4 object-contain shrink-0" />
               )}
               {tile.wordText && (
-                <span className="text-[9px] font-bold truncate" style={{ color: accent }}>
+                <span className="text-[9px] font-bold break-words whitespace-normal" style={{ color: accent }}>
                   {tile.wordText}
                 </span>
               )}

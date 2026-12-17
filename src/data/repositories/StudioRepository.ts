@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
 import {
+  DEFAULT_TRINKET_SHAPE,
   MAX_PINNED_CAPTURE_TRINKETS,
   type Jar,
   type JarDefaultView,
@@ -62,6 +63,7 @@ export class StudioRepository {
   async createJar(params: {
     id?: string
     title: string
+    description?: string
     icon: string
     color: ColorKey
     order?: number
@@ -74,9 +76,11 @@ export class StudioRepository {
     const existing = await this.getJars({ includeRetired: true })
     const maxOrder = existing.reduce((max, j) => Math.max(max, j.order), 0)
     const validFrom = params.validFrom || (await this.getLogicalTodayStr())
+    const cleanDesc = params.description?.trim()
     const jar: Jar = {
       id: params.id || generateUUIDv7(now),
       title: clampText(params.title.trim() || 'Untitled jar', LIMITS.SECTION_NAME),
+      ...(cleanDesc ? { description: clampText(cleanDesc, LIMITS.JAR_DESCRIPTION) } : {}),
       icon: params.icon || 'Sparkles',
       color: params.color || 'amber',
       order: params.order ?? maxOrder + 1,
@@ -94,14 +98,26 @@ export class StudioRepository {
 
   async updateJar(
     jarId: string,
-    patch: Partial<Pick<Jar, 'title' | 'icon' | 'color' | 'order' | 'defaultView' | 'showWhen' | 'importKey'>>
+    patch: Partial<
+      Pick<
+        Jar,
+        'title' | 'description' | 'icon' | 'color' | 'order' | 'defaultView' | 'showWhen' | 'importKey'
+      >
+    >
   ): Promise<Jar> {
     const existing = await this.getJarById(jarId)
     if (!existing) throw new Error(`Jar ${jarId} not found`)
+    const nextDesc =
+      patch.description !== undefined
+        ? patch.description.trim()
+          ? clampText(patch.description.trim(), LIMITS.JAR_DESCRIPTION)
+          : undefined
+        : existing.description
     const updated: Jar = {
       ...existing,
       ...patch,
       title: patch.title !== undefined ? clampText(patch.title, LIMITS.SECTION_NAME) : existing.title,
+      description: nextDesc,
       updatedAt: Date.now(),
     }
     await this.db.jars.put(updated)
@@ -189,6 +205,7 @@ export class StudioRepository {
     title: string
     icon?: string
     color?: Jar['color']
+    shape?: Trinket['shape']
     order?: number
     repeats?: boolean
     gated?: boolean
@@ -214,6 +231,7 @@ export class StudioRepository {
       title: clampText(params.title.trim() || 'Untitled trinket', LIMITS.QUESTION_LABEL),
       icon: params.icon,
       color: params.color ?? 'amber',
+      shape: params.shape ?? DEFAULT_TRINKET_SHAPE,
       order: params.order ?? maxOrder + 1,
       repeats: params.repeats ?? false,
       gated: params.gated ?? false,
@@ -242,6 +260,7 @@ export class StudioRepository {
         | 'title'
         | 'icon'
         | 'color'
+        | 'shape'
         | 'order'
         | 'repeats'
         | 'gated'

@@ -366,7 +366,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         style={{ borderColor: skin.accentBorder }}
       >
         <span
-          className="text-[11px] font-bold uppercase tracking-wider truncate"
+          className="text-[11px] font-bold uppercase tracking-wider break-words whitespace-normal"
           style={{ color: accent, fontFamily: skin.fontTitle }}
         >
           {page.title}
@@ -376,7 +376,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
       <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-2.5 overflow-hidden">
         {Boolean((page.data as { statNote?: string } | undefined)?.statNote) && (
           <div
-            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/[0.05] inline-block max-w-full truncate"
+            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/[0.05] inline-block max-w-full break-words whitespace-normal"
             style={{ color: accent }}
           >
             {(page.data as { statNote?: string }).statNote}
@@ -495,7 +495,7 @@ const OverviewBody: React.FC<{
               {formatDateForUser(d.startDate)} to {formatDateForUser(d.endDate)}
             </span>
           </p>
-          {d.summary && <p className="text-[10px] mt-1 opacity-85 line-clamp-2 break-words">{d.summary}</p>}
+          {d.summary && <p className="text-[10px] mt-1 opacity-85 break-words whitespace-normal break-words">{d.summary}</p>}
         </div>
       </div>
 
@@ -544,7 +544,7 @@ const OverviewBody: React.FC<{
                   className="flex items-baseline justify-between gap-1.5 text-left text-[10px] py-0.5 rounded hover:bg-black/5 transition-colors"
                   style={{ color: theme.tokens.color.accent }}
                 >
-                  <span className="truncate font-semibold underline decoration-dotted underline-offset-2">
+                  <span className="break-words whitespace-normal font-semibold underline decoration-dotted underline-offset-2">
                     {entry.label}
                   </span>
                   <span className="font-bold opacity-80 shrink-0">p.{entry.pageNumber}</span>
@@ -554,7 +554,7 @@ const OverviewBody: React.FC<{
                   key={entry.section}
                   className="flex items-baseline justify-between gap-1.5 text-[10px] py-0.5"
                 >
-                  <span className="truncate font-medium opacity-85">{entry.label}</span>
+                  <span className="break-words whitespace-normal font-medium opacity-85">{entry.label}</span>
                   <span className="font-bold opacity-65 shrink-0">p.{entry.pageNumber}</span>
                 </div>
               )

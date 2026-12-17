@@ -1,6 +1,7 @@
-import type {
-  Jar,
-  LibraryQubitConfig,
+import {
+  DEFAULT_TRINKET_SHAPE,
+  type Jar,
+  type LibraryQubitConfig,
   MediaQubitConfig,
   NumberQubitConfig,
   Qubit,
@@ -99,6 +100,7 @@ export function computeStudioDiff(
 
     const details: string[] = []
     if (prev.title !== j.title) details.push(`renamed "${prev.title}" -> "${j.title}"`)
+    if ((prev.description ?? '') !== (j.description ?? '')) details.push('description updated')
     if (prev.icon !== j.icon) details.push(`icon ${prev.icon} -> ${j.icon}`)
     if (prev.color !== j.color) details.push(`color ${prev.color} -> ${j.color}`)
     if (prev.defaultView !== j.defaultView) {
@@ -146,6 +148,9 @@ export function computeStudioDiff(
     }
     if ((prev.color ?? 'amber') !== (t.color ?? 'amber')) {
       details.push(`color ${prev.color ?? 'amber'} -> ${t.color ?? 'amber'}`)
+    }
+    if ((prev.shape ?? DEFAULT_TRINKET_SHAPE) !== (t.shape ?? DEFAULT_TRINKET_SHAPE)) {
+      details.push(`shape ${prev.shape ?? DEFAULT_TRINKET_SHAPE} -> ${t.shape ?? DEFAULT_TRINKET_SHAPE}`)
     }
     if (prev.repeats !== t.repeats) details.push(t.repeats ? 'repeats enabled' : 'repeats disabled')
     if (prev.gated !== t.gated) details.push(t.gated ? 'gated enabled' : 'gated disabled')
@@ -275,6 +280,7 @@ export async function commitStudioDraft(
       await repo.createJar({
         id: j.id,
         title: j.title,
+        description: j.description,
         icon: j.icon,
         color: j.color,
         order: j.order,
@@ -290,6 +296,7 @@ export async function commitStudioDraft(
       if (prev.validTo && !j.validTo) await repo.restoreJar(j.id)
       if (
         prev.title !== j.title ||
+        (prev.description ?? '') !== (j.description ?? '') ||
         prev.icon !== j.icon ||
         prev.color !== j.color ||
         prev.order !== j.order ||
@@ -298,6 +305,7 @@ export async function commitStudioDraft(
       ) {
         await repo.updateJar(j.id, {
           title: j.title,
+          description: j.description,
           icon: j.icon,
           color: j.color,
           order: j.order,
@@ -319,6 +327,7 @@ export async function commitStudioDraft(
         title: t.title,
         icon: t.icon,
         color: t.color,
+        shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
         order: t.order,
         repeats: t.repeats,
         gated: t.gated,
@@ -341,6 +350,7 @@ export async function commitStudioDraft(
         prev.title !== t.title ||
         prev.icon !== t.icon ||
         prev.color !== t.color ||
+        (prev.shape ?? DEFAULT_TRINKET_SHAPE) !== (t.shape ?? DEFAULT_TRINKET_SHAPE) ||
         prev.order !== t.order ||
         prev.repeats !== t.repeats ||
         prev.gated !== t.gated ||
@@ -355,6 +365,7 @@ export async function commitStudioDraft(
           title: t.title,
           icon: t.icon,
           color: t.color,
+          shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
           order: t.order,
           repeats: t.repeats,
           gated: t.gated,

@@ -8,8 +8,14 @@
   },
   "settings": {
     "dayStartsAt": "03:00",
-    "dayReview": { "from": "21:00", "to": "03:00", "alwaysOpen": false },
-    "capture": { "videoMaxSeconds": 30 }
+    "dayReview": {
+      "from": "21:00",
+      "to": "03:00",
+      "alwaysOpen": false
+    },
+    "capture": {
+      "videoMaxSeconds": 30
+    }
   },
   "aliases": {
     "mood": "end-state.mood.value",
@@ -28,11 +34,26 @@
       "underline": "solid",
       "autoTag": true,
       "items": [
-        { "name": "Architecture", "aliases": [] },
-        { "name": "Research", "aliases": [] },
-        { "name": "Writing", "aliases": [] },
-        { "name": "Practice", "aliases": [] },
-        { "name": "Review", "aliases": [] }
+        {
+          "name": "Architecture",
+          "aliases": []
+        },
+        {
+          "name": "Research",
+          "aliases": []
+        },
+        {
+          "name": "Writing",
+          "aliases": []
+        },
+        {
+          "name": "Practice",
+          "aliases": []
+        },
+        {
+          "name": "Review",
+          "aliases": []
+        }
       ]
     },
     {
@@ -42,11 +63,26 @@
       "underline": "dashed",
       "autoTag": true,
       "items": [
-        { "name": "Run", "aliases": [] },
-        { "name": "Strength", "aliases": [] },
-        { "name": "Walk", "aliases": [] },
-        { "name": "Mobility", "aliases": [] },
-        { "name": "Cycling", "aliases": [] }
+        {
+          "name": "Run",
+          "aliases": []
+        },
+        {
+          "name": "Strength",
+          "aliases": []
+        },
+        {
+          "name": "Walk",
+          "aliases": []
+        },
+        {
+          "name": "Mobility",
+          "aliases": []
+        },
+        {
+          "name": "Cycling",
+          "aliases": []
+        }
       ]
     },
     {
@@ -56,10 +92,22 @@
       "underline": "dotted",
       "autoTag": true,
       "items": [
-        { "name": "Breathwork", "aliases": [] },
-        { "name": "Reading", "aliases": [] },
-        { "name": "Sunwalk", "aliases": [] },
-        { "name": "Early bed", "aliases": [] }
+        {
+          "name": "Breathwork",
+          "aliases": []
+        },
+        {
+          "name": "Reading",
+          "aliases": []
+        },
+        {
+          "name": "Sunwalk",
+          "aliases": []
+        },
+        {
+          "name": "Early bed",
+          "aliases": []
+        }
       ]
     }
   ],
@@ -77,8 +125,12 @@
           "icon": "Moon",
           "repeats": true,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -88,7 +140,11 @@
               "level": "core",
               "config": {
                 "snapMinutes": 5,
-                "accepts": ["start", "end", "duration"],
+                "accepts": [
+                  "start",
+                  "end",
+                  "duration"
+                ],
                 "anchor": "endsOnDay"
               }
             },
@@ -97,9 +153,12 @@
               "title": "Restfulness",
               "kind": "scale",
               "level": "core",
-              "config": { "display": "slider" }
+              "config": {
+                "display": "slider"
+              }
             }
-          ]
+          ],
+          "shape": "circle"
         },
         {
           "key": "daily-steps",
@@ -107,8 +166,12 @@
           "icon": "Footprints",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -124,7 +187,8 @@
                 "aggregate": "sum"
               }
             }
-          ]
+          ],
+          "shape": "triangle"
         },
         {
           "key": "hydration",
@@ -132,8 +196,12 @@
           "icon": "Droplets",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -162,7 +230,8 @@
                 "aggregate": "sum"
               }
             }
-          ]
+          ],
+          "shape": "hexagon"
         },
         {
           "key": "screen-time",
@@ -170,8 +239,12 @@
           "icon": "Monitor",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -187,9 +260,11 @@
                 "aggregate": "sum"
               }
             }
-          ]
+          ],
+          "shape": "square"
         }
-      ]
+      ],
+      "description": "Sleep blocks, steps, hydration, and screen exposure."
     },
     {
       "key": "output-activity",
@@ -204,8 +279,12 @@
           "icon": "Activity",
           "repeats": false,
           "gated": true,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -239,7 +318,8 @@
                 "aggregate": "sum"
               }
             }
-          ]
+          ],
+          "shape": "triangle"
         },
         {
           "key": "deep-focus",
@@ -248,8 +328,12 @@
           "repeats": true,
           "gated": true,
           "pinToCapture": true,
-          "label": { "mode": "text" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "text"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -266,7 +350,12 @@
               "level": "core",
               "config": {
                 "snapMinutes": 5,
-                "accepts": ["start", "end", "duration", "at"],
+                "accepts": [
+                  "start",
+                  "end",
+                  "duration",
+                  "at"
+                ],
                 "anchor": "startsOnDay"
               }
             },
@@ -286,9 +375,12 @@
               "title": "Flow quality",
               "kind": "scale",
               "level": "extra",
-              "config": { "display": "stars" }
+              "config": {
+                "display": "stars"
+              }
             }
-          ]
+          ],
+          "shape": "square"
         },
         {
           "key": "recovery",
@@ -296,8 +388,12 @@
           "icon": "Feather",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -311,9 +407,11 @@
                 "creatable": true
               }
             }
-          ]
+          ],
+          "shape": "blob"
         }
-      ]
+      ],
+      "description": "Movement, deep focus blocks, and deliberate recovery."
     },
     {
       "key": "inner-state",
@@ -328,8 +426,12 @@
           "icon": "Smile",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "qubits": [
             {
@@ -337,32 +439,43 @@
               "title": "Mood",
               "kind": "scale",
               "level": "core",
-              "config": { "display": "slider" }
+              "config": {
+                "display": "slider"
+              }
             },
             {
               "key": "energy",
               "title": "Energy",
               "kind": "scale",
               "level": "core",
-              "config": { "display": "slider" }
+              "config": {
+                "display": "slider"
+              }
             },
             {
               "key": "stress",
               "title": "Stress",
               "kind": "scale",
               "level": "core",
-              "config": { "display": "slider" }
+              "config": {
+                "display": "slider"
+              }
             },
             {
               "key": "daily-note",
               "title": "Daily observation",
               "kind": "text",
               "level": "extra",
-              "config": { "multiline": true, "tags": true }
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
             }
-          ]
+          ],
+          "shape": "diamond"
         }
-      ]
+      ],
+      "description": "End-of-day mood and energy baseline check."
     },
     {
       "key": "chapter-reflections",
@@ -377,11 +490,20 @@
           "icon": "BookOpen",
           "repeats": false,
           "gated": false,
-          "label": { "mode": "none" },
-          "rating": { "mode": "none" },
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
           "children": [],
           "showWhen": {
-            "chapterDay": { "from": "end", "days": [1] }
+            "chapterDay": {
+              "from": "end",
+              "days": [
+                1
+              ]
+            }
           },
           "qubits": [
             {
@@ -389,18 +511,25 @@
               "title": "What metric mattered most this chapter?",
               "kind": "text",
               "level": "extra",
-              "config": { "multiline": true, "tags": true }
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
             },
             {
               "key": "chapter-satisfaction",
               "title": "Overall chapter satisfaction",
               "kind": "scale",
               "level": "extra",
-              "config": { "display": "stars" }
+              "config": {
+                "display": "stars"
+              }
             }
-          ]
+          ],
+          "shape": "star"
         }
-      ]
+      ],
+      "description": "Structured chapter wrap-up and highlights."
     }
   ],
   "presets": []

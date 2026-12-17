@@ -89,7 +89,7 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
         className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-t-2 border-x-2 border-b-0 border-[var(--color-line)] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
-          <h3 className="text-xs font-bold text-[var(--color-ink)] truncate min-w-0 flex-1">
+          <h3 className="text-xs font-bold text-[var(--color-ink)] break-words min-w-0 flex-1">
             {title}
           </h3>
           <div className="flex items-center gap-1.5 shrink-0">

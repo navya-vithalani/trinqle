@@ -2,6 +2,7 @@ import { isValidColorKey } from '../colors'
 import { isDayReviewEndValidForBoundary } from '../logicalDay'
 import {
   MAX_PINNED_CAPTURE_TRINKETS,
+  TRINKET_SHAPES,
   type QubitKind,
   type StudioImportFile,
   type StudioImportShowWhenRule,
@@ -47,6 +48,7 @@ const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set([
 
 const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'triangles', 'faces'])
 const VALID_DEFAULT_VIEWS: ReadonlySet<string> = new Set(['icons', 'form'])
+const VALID_TRINKET_SHAPES: ReadonlySet<string> = new Set<string>(TRINKET_SHAPES)
 const VALID_AGGREGATES: ReadonlySet<string> = new Set(['sum', 'avg', 'mean', 'last'])
 const VALID_TIME_MODES: ReadonlySet<string> = new Set(['range', 'point'])
 const VALID_TIME_ACCEPTS: ReadonlySet<string> = new Set(['start', 'end', 'duration', 'at'])
@@ -313,6 +315,9 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
         if (typeof jar.title !== 'string' || !jar.title.trim()) {
           errors.push({ path: `${jp}.title`, message: 'Jar requires a non-empty title' })
         }
+        if (jar.description !== undefined && typeof jar.description !== 'string') {
+          errors.push({ path: `${jp}.description`, message: 'Jar description must be a string' })
+        }
         if (!isValidColorKey(jar.color)) {
           errors.push({ path: `${jp}.color`, message: `Invalid palette color "${String(jar.color)}"` })
         }
@@ -341,6 +346,12 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           }
           if (typeof tr.title !== 'string' || !tr.title.trim()) {
             errors.push({ path: `${tp}.title`, message: 'Trinket requires a non-empty title' })
+          }
+          if (tr.shape !== undefined && (typeof tr.shape !== 'string' || !VALID_TRINKET_SHAPES.has(tr.shape))) {
+            errors.push({
+              path: `${tp}.shape`,
+              message: `Trinket shape must be one of: ${TRINKET_SHAPES.join(', ')}`,
+            })
           }
           if (typeof tr.repeats !== 'boolean') {
             errors.push({ path: `${tp}.repeats`, message: 'repeats must be a boolean' })

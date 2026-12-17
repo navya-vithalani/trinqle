@@ -39,3 +39,24 @@ Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
 - Reduced motion honors `prefers-reduced-motion: reduce` across Piqsie stage animations, HTML ambient parallax orbs, and book page curls (graceful crossfade fallback).
 - Every icon-only button maps to `src/core/iconRegistry.ts` (`data-icon-id` + descriptive `aria-label`).
 - Status and ratings never rely on colour alone (text labels, distinct shapes, face icons, and numeric readouts accompany all colour tokens).
+
+## 5. Studio, Entry & Responsive UI Conventions (General UI Rules)
+- **Zero text truncation (`...`):** Never truncate titles, labels, badges, summaries, or option text with `truncate` / `text-ellipsis` / `line-clamp`. Every container must use clean wrapping (`break-words whitespace-normal min-w-0`) so mobile layouts stay fully legible.
+- **Toggle vs. Dropdown/Modal rule:**
+  - Any selector with **up to 3 fixed static options** MUST render as an inline segmented toggle (e.g., Jar default view `Icons | Form`, Entry label `None | Text | Library`, Time `Range | Point`, Qubit `Core | Extra`, Media `Both | Photo | Video`, Number summary `Sum | Avg | Last`, Conditional `Start | End`, `Filled | Equals | Any`, Insights `Active | Rated | Discarded`).
+  - Selectors with **more than 3 fixed options** (e.g., Qubit Kind, Rating display style, Icon picker, Clock snap) or **dynamic/variable sets** (e.g., Target Jar, Label Library, Sibling Qubit, Linkable Entry, Allowed Sub-entries) MUST use a dropdown or focused modal (`Select Icon`, `Sub-entries allowed` modal).
+- **Compact Studio modal/tray headers:** Place compact Color swatch and Icon triggers directly inside Jar modal & Trinket sheet headers alongside Retire and Close controls so the drawer body remains short (~bottom 1/3 screen height) and focused.
+- **Conditional Display UI (`ShowWhenEditor`):**
+  - Labeled **"Conditional display"** in the UI (never "Show when"), gated behind a master checkbox.
+  - Individual condition types (**Day of week**, **Time window**, **Day of month**, **Chapter day**, **Cycle active**, and **When answer** for same-trinket Qubits) render as **button-shaped pills without checkboxes**—filled with `--color-accent` when configured/active and unfilled otherwise.
+  - Each rule's configured value prints **directly below its own button**, never lumped into a single summary at the top.
+- **Studio Back Navigation:** The Studio Editor's top-left main back arrow always navigates back out to **Profile** (prompting Save / Discard / Cancel when draft edits are unsaved). Stepping out of an isolated Trinket or Jar uses inline sub-view back controls.
+- **Jar Pop-Up, Trinket Shapes & Form View:**
+  - Opening a Jar renders a fixed-height (`h-[92vh]`) pop-up modal showing any optional Jar `description` banner at the top, with no top `X` button and no inter-Jar swiping. Icons view provides a compact bottom-left **Exit** button; Form view provides a 50/50 **Exit | Save** bar.
+  - Jars follow the active theme shape (`rounded-full` vs `rounded-2xl`), while every Trinket chooses an explicit silhouette (`circle`, `square`, `triangle`, `star`, `hexagon`, `diamond`, `blob`) with no theme-default option.
+  - In Form View, each Trinket's title and `<` / `>` / `+ Add` controls sit **above/outside** the card box so horizontally sliding repeat cards animate cleanly underneath a stable header.
+- **Entries, Validation & Inline Sub-Entries:**
+  - Sub-entries created via **Add inside** render inline downward inside the parent Entry modal container (V2 sub-question style) so the whole entry tree validates and saves together from the parent footer.
+  - Saving blocks on unanswered gated trinkets (`Yes`/`No` pills; explicit `No` skips required checks), empty required labels/ratings, and unfilled visible `core` qubits—auto-scrolling to the offending field and pulsating its label.
+  - Swiping saved entries shows **Logged** (and **Edited** when modified later) timestamps in the card header and hides unanswered or condition-hidden fields.
+- **Preserved V2 Surfaces:** Home Chapter Countdown Strip (`HomeBannerCarousel` + `ChapterDetailsModal` + `StorybookBuilderModal`), `DashboardScreen`, `InsightsScreen`, and `ArchiveScreen` preserve their V2 layout shells with explicit `"Placeholder until phase ..."` notices until their respective Phases (3, 5, and 6) activate.

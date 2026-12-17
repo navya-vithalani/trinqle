@@ -89,7 +89,7 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
       onClick={handleClick}
       className="w-full h-full flex flex-col justify-between p-2.5 rounded-[var(--radius-m)] text-left select-none transition-colors border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 hover:bg-[var(--color-bg)] active:scale-[0.98] disabled:opacity-75"
     >
-      <span className={`text-xs leading-tight line-clamp-2 ${labelClass}`}>{label}</span>
+      <span className={`text-xs leading-tight break-words whitespace-normal ${labelClass}`}>{label}</span>
 
       <div className="flex items-center justify-between w-full pt-2">
         <span

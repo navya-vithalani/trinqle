@@ -21,6 +21,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Placeholder until phase 3/i)).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Home (empty studio)')
 
+    // Verify V2 Chapter Strip -> Chapter Overview -> Storybook Builder preview UI
+    await page.getByLabel(/Chapter strip:/i).click()
+    await expect(page.getByRole('dialog', { name: /Chapter Overview/i })).toBeVisible()
+    await page.getByRole('button', { name: /Open Storybook Builder/i }).click()
+    await expect(page.getByRole('dialog', { name: /Storybook Builder/i })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Storybook Builder')
+    await page.getByRole('button', { name: /^Close$/i }).last().click()
+
     const initialStageBg = await page
       .locator('[data-character-id]')
       .first()
@@ -83,6 +91,8 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Add first trinket/i }).click()
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
     await expect(page.getByRole('region', { name: /Qubit/i })).toBeVisible()
+    await expect(page.getByText(/Conditional display/i)).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Studio Qubit Sheet')
 
     // Review & Save Studio batch draft via 50/50 Save button
     await page.getByRole('button', { name: /^Save\b/i }).click()
@@ -99,16 +109,19 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('button', { name: /Projects/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Home Jar Grid')
 
-    // Open Projects Jar Pop-Up Modal -> Switch to Form view -> open New trinket EntryModal
+    // Open Projects Jar Pop-Up Modal -> open New trinket EntryModal -> verify core-field blocking & save
     await page.getByRole('button', { name: /Projects/i }).click()
     await expect(page.getByRole('dialog', { name: /Projects jar modal/i })).toBeVisible()
     await page.getByRole('button', { name: /New trinket/i }).click()
     await expect(page.getByRole('dialog', { name: /New trinket entry modal/i })).toBeVisible()
     await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText(/Please fill core field/i)).toBeVisible()
+    await page.getByRole('button', { name: /Question 1/i }).click()
+    await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Entry saved/i)).toBeVisible()
 
-    // Close JarModal
-    await page.locator('button[data-icon-id="modal_close"]').first().click()
+    // Close JarModal via bottom Exit button
+    await page.getByRole('button', { name: /^Exit$/i }).click()
 
     // Verify Settings Day & time (dayStartsAt + Day Review 24/7)
     await page.getByRole('button', { name: 'Profile' }).click()

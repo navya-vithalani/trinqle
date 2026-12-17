@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LibraryRepository, StudioRepository } from '../../data/repositories'
-import type { Item, Jar, Library, Qubit, QubitKind, Trinket } from '../../data/types'
+import {
+  DEFAULT_TRINKET_SHAPE,
+  type Item,
+  type Jar,
+  type Library,
+  type Qubit,
+  type QubitKind,
+  type Trinket,
+} from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
 import { loadAppSettings } from '../../core/settings'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
@@ -197,6 +205,7 @@ export function useStudioDraft() {
       const created: Jar = {
         id: generateUUIDv7(now),
         title: input.title,
+        ...(input.description ? { description: input.description } : {}),
         icon: input.icon,
         color: input.color,
         order: maxOrder + 1,
@@ -270,6 +279,7 @@ export function useStudioDraft() {
         title,
         icon: 'Sparkles',
         color: 'amber',
+        shape: DEFAULT_TRINKET_SHAPE,
         order: maxOrder + 1,
         repeats: false,
         gated: false,

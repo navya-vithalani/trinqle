@@ -18,6 +18,7 @@ import type {
   Trinket,
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
+import { validateEntryFields } from '../../core/entryValidation'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
@@ -26,7 +27,7 @@ import { ScaleWidget } from '../widgets/ScaleWidget'
 
 export interface JarFormViewHandle {
   isDirty: boolean
-  saveJar: () => Promise<void>
+  saveJar: () => Promise<boolean>
   discardDraft: () => Promise<void>
 }
 
@@ -38,6 +39,13 @@ interface JarFormViewProps {
   onDirtyChange: (dirty: boolean) => void
   handleRef: React.MutableRefObject<JarFormViewHandle | null>
   onSaved?: (msg: string) => void
+}
+
+function isInteractiveSwipeTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return Boolean(
+    target.closest('input, textarea, select, button, a, svg, [data-no-card-swipe]')
+  )
 }
 
 export const JarFormView: React.FC<JarFormViewProps> = ({
@@ -56,10 +64,52 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   const [activeCardByTrinket, setActiveCardByTrinket] = useState<Record<string, number>>({})
   const [restoredFromCrashDraft, setRestoredFromCrashDraft] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const [pulsingKey, setPulsingKey] = useState<string | null>(null)
+
+  const [dragState, setDragState] = useState<{
+    trinketId: string
+    offsetPx: number
+  } | null>(null)
+  const swipeRef = useRef<{
+    trinketId: string
+    startX: number
+    startY: number
+    cardCount: number
+    activeIdx: number
+    lockedAxis: 'x' | 'y' | null
+  } | null>(null)
+  const pulseTimerRef = useRef<number | null>(null)
   const jarRef = useRef(jar)
   jarRef.current = jar
+
+  const clearPulse = useCallback(() => {
+    setPulsingKey(null)
+    setValidationError(null)
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current)
+      pulseTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current)
+      }
+    }
+  }, [])
+
+  const triggerPulse = useCallback((key: string, message: string) => {
+    if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current)
+    setPulsingKey(key)
+    setValidationError(message)
+    pulseTimerRef.current = window.setTimeout(() => {
+      setPulsingKey(null)
+      pulseTimerRef.current = null
+    }, 2400)
+  }, [])
 
   const markDirty = useCallback(
     (nextDirty: boolean) => {
@@ -105,7 +155,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
       return
     }
 
-    // Build initial cards from saved DB entries (or 1 starter card per visible trinket)
     const answerByEntry = new Map<string, Record<string, AnswerValue>>()
     for (const ans of dayAnswers as Answer[]) {
       const rec = answerByEntry.get(ans.entryId) ?? {}
@@ -133,7 +182,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         built.push({
           localId: generateUUIDv7(),
           trinketId: t.id,
-          gatedOn: !t.gated,
+          gatedOn: t.gated ? undefined : true,
           answers: {},
         })
       }
@@ -151,6 +200,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   const updateEntriesAndAutoSaveDraft = useCallback(
     (updater: (prev: JarFormDraftEntry[]) => JarFormDraftEntry[]) => {
       if (readOnly) return
+      clearPulse()
       setDraftEntries((prev) => {
         const next = updater(prev)
         void new DraftRepository().saveDraft(jar.id, date, next)
@@ -158,30 +208,96 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
       })
       markDirty(true)
     },
-    [jar.id, date, readOnly, markDirty]
+    [jar.id, date, readOnly, markDirty, clearPulse]
   )
 
-  const handleSaveJar = useCallback(async () => {
-    if (readOnly) return
-    setSaving(true)
-    try {
-      await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, draftEntries)
-      markDirty(false)
-      setRestoredFromCrashDraft(false)
-      setStatusMsg(`Saved ${jar.title}.`)
-      onSaved?.(`Saved ${jar.title}.`)
-      await loadForm()
-    } finally {
-      setSaving(false)
+  const handleSaveJar = useCallback(async (): Promise<boolean> => {
+    if (readOnly) return false
+
+    // Validate all visible trinket cards before saving
+    for (const t of trinkets) {
+      const cards = draftEntries.filter((c) => c.trinketId === t.id && !c.deleted)
+      const trQubits = qubitsByTrinket.get(t.id) ?? []
+
+      for (let idx = 0; idx < cards.length; idx++) {
+        const card = cards[idx]
+        const visibleQubits = trQubits.filter((q) =>
+          isQubitVisible(q, {
+            ...showWhenCtx,
+            answers: Object.entries(card.answers).map(([qId, val]) => ({
+              id: qId,
+              entryId: card.entryId ?? card.localId,
+              trinketId: t.id,
+              qubitId: qId,
+              date,
+              value: val,
+              createdAt: 0,
+              updatedAt: 0,
+            })),
+          })
+        )
+
+        const issue = validateEntryFields({
+          trinket: t,
+          visibleQubits,
+          gatedOn: card.gatedOn,
+          label: card.label,
+          rating: card.rating,
+          answers: card.answers,
+        })
+
+        if (issue) {
+          setActiveCardByTrinket((prev) =>
+            prev[t.id] === idx ? prev : { ...prev, [t.id]: idx }
+          )
+          const suffix =
+            issue.fieldKind === 'qubit' && issue.qubitId
+              ? `qubit:${issue.qubitId}`
+              : issue.fieldKind
+          const targetKey = `${card.localId}:${suffix}`
+          triggerPulse(targetKey, issue.message)
+
+          const scrollFn = () => {
+            const el = document.getElementById(`jar-form-${targetKey}`)
+            el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+          }
+          window.requestAnimationFrame(() => window.setTimeout(scrollFn, 40))
+          return false
+        }
+      }
     }
-  }, [jar.id, jar.title, date, draftEntries, readOnly, markDirty, onSaved, loadForm])
+
+    await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, draftEntries)
+    clearPulse()
+    markDirty(false)
+    setRestoredFromCrashDraft(false)
+    setStatusMsg(`Saved ${jar.title}.`)
+    onSaved?.(`Saved ${jar.title}.`)
+    await loadForm()
+    return true
+  }, [
+    readOnly,
+    trinkets,
+    draftEntries,
+    qubitsByTrinket,
+    showWhenCtx,
+    date,
+    jar.id,
+    jar.title,
+    triggerPulse,
+    clearPulse,
+    markDirty,
+    onSaved,
+    loadForm,
+  ])
 
   const handleDiscardDraft = useCallback(async () => {
     await new DraftRepository().deleteDraft(jar.id, date)
+    clearPulse()
     setRestoredFromCrashDraft(false)
     markDirty(false)
     await loadForm()
-  }, [jar.id, date, markDirty, loadForm])
+  }, [jar.id, date, markDirty, loadForm, clearPulse])
 
   useEffect(() => {
     handleRef.current = {
@@ -198,7 +314,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   }
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4 pb-6">
       {restoredFromCrashDraft && (
         <div className="rounded-2xl border border-[var(--color-accent)] bg-[var(--color-surface)] p-3 flex items-center justify-between gap-2 text-xs">
           <span className="text-[var(--color-ink)] font-semibold">
@@ -214,7 +330,16 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         </div>
       )}
 
-      {statusMsg && (
+      {validationError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--color-danger)]"
+        >
+          {validationError}
+        </div>
+      )}
+
+      {statusMsg && !validationError && (
         <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink)]">
           {statusMsg}
         </div>
@@ -229,7 +354,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
           const cards = draftEntries.filter((c) => c.trinketId === trinket.id && !c.deleted)
           const rawIdx = activeCardByTrinket[trinket.id] ?? 0
           const activeIdx = cards.length > 0 ? Math.min(rawIdx, cards.length - 1) : 0
-          const card = cards[activeIdx]
           const trQubits = qubitsByTrinket.get(trinket.id) ?? []
 
           const addRepeatCard = () => {
@@ -237,7 +361,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             const fresh: JarFormDraftEntry = {
               localId: generateUUIDv7(),
               trinketId: trinket.id,
-              gatedOn: !trinket.gated,
+              gatedOn: trinket.gated ? undefined : true,
               answers: {},
             }
             updateEntriesAndAutoSaveDraft((prev) => [...prev, fresh])
@@ -247,24 +371,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             }))
           }
 
-          const visibleQubits = card
-            ? trQubits.filter((q) =>
-                isQubitVisible(q, {
-                  ...showWhenCtx,
-                  answers: Object.entries(card.answers).map(([qId, val]) => ({
-                    id: qId,
-                    entryId: card.entryId ?? card.localId,
-                    trinketId: trinket.id,
-                    qubitId: qId,
-                    date,
-                    value: val,
-                    createdAt: 0,
-                    updatedAt: 0,
-                  })),
-                })
-              )
-            : []
-
           const trLabel = trinket.label
           const libItemsForLabel =
             trLabel.mode === 'library'
@@ -273,21 +379,21 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                 )
               : []
 
+          const currentDragOffset =
+            dragState?.trinketId === trinket.id ? dragState.offsetPx : 0
+
           return (
-            <section
-              key={trinket.id}
-              className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3"
-            >
-              {/* Trinket header + swipeable repeating strip */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[var(--color-ink)] truncate">
+            <section key={trinket.id} className="space-y-2">
+              {/* Trinket Title & Repeating Controls Anchored ABOVE the Swipable Cards */}
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="min-w-0 flex items-baseline gap-2">
+                  <h3 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
                     {trinket.title}
                   </h3>
-                  {trinket.repeats && (
-                    <p className="text-[10px] text-[var(--color-ink-soft)]">
-                      Entry {activeIdx + 1} of {Math.max(1, cards.length)}
-                    </p>
+                  {trinket.repeats && cards.length > 0 && (
+                    <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] shrink-0">
+                      Entry {activeIdx + 1} of {cards.length}
+                    </span>
                   )}
                 </div>
 
@@ -305,7 +411,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                             [trinket.id]: Math.max(0, activeIdx - 1),
                           }))
                         }
-                        className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] disabled:opacity-35"
+                        className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] disabled:opacity-35"
                       >
                         <ChevronLeft size={13} />
                       </button>
@@ -320,7 +426,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                             [trinket.id]: Math.min(cards.length - 1, activeIdx + 1),
                           }))
                         }
-                        className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] disabled:opacity-35"
+                        className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] disabled:opacity-35"
                       >
                         <ChevronRight size={13} />
                       </button>
@@ -330,7 +436,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                     <button
                       type="button"
                       onClick={addRepeatCard}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-ink)]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)]"
                     >
                       <Plus size={12} />
                       <span>Add</span>
@@ -339,149 +445,326 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                 </div>
               </div>
 
-              {card && (
-                <div className="space-y-3">
-                  {/* Card quick controls (Star & remove repeat card) */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-icon-id="entry_star"
-                        disabled={readOnly}
-                        onClick={() => patchCard(card.localId, { starred: !card.starred })}
-                        aria-label={getIconAriaLabel('entry_star', { active: Boolean(card.starred) })}
-                        className={`p-1.5 rounded-lg border ${
-                          card.starred
-                            ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
-                            : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                        }`}
-                      >
-                        <Bookmark size={13} className={card.starred ? 'fill-[var(--color-accent)]' : ''} />
-                      </button>
-                      {trinket.gated && (
-                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-ink)]">
-                          <input
-                            type="checkbox"
-                            disabled={readOnly}
-                            checked={card.gatedOn !== false}
-                            onChange={(e) => patchCard(card.localId, { gatedOn: e.target.checked })}
-                          />
-                          <span>Occurred today</span>
-                        </label>
-                      )}
-                    </div>
+              {/* Horizontally Sliding Cards Viewport */}
+              {cards.length > 0 && (
+                <div
+                  className="overflow-hidden rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)]"
+                  onTouchStart={(e) => {
+                    if (!trinket.repeats || cards.length <= 1 || e.touches.length !== 1) return
+                    if (isInteractiveSwipeTarget(e.target)) return
+                    swipeRef.current = {
+                      trinketId: trinket.id,
+                      startX: e.touches[0].clientX,
+                      startY: e.touches[0].clientY,
+                      cardCount: cards.length,
+                      activeIdx,
+                      lockedAxis: null,
+                    }
+                  }}
+                  onTouchMove={(e) => {
+                    const st = swipeRef.current
+                    if (!st || st.trinketId !== trinket.id || e.touches.length !== 1) return
+                    const dx = e.touches[0].clientX - st.startX
+                    const dy = e.touches[0].clientY - st.startY
+                    if (!st.lockedAxis) {
+                      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+                      st.lockedAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
+                    }
+                    if (st.lockedAxis === 'x') {
+                      const atLeftEdge = st.activeIdx === 0 && dx > 0
+                      const atRightEdge = st.activeIdx >= st.cardCount - 1 && dx < 0
+                      const clamped = atLeftEdge || atRightEdge ? dx * 0.28 : dx
+                      setDragState({ trinketId: trinket.id, offsetPx: clamped })
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    const st = swipeRef.current
+                    swipeRef.current = null
+                    setDragState(null)
+                    if (!st || st.trinketId !== trinket.id || st.lockedAxis !== 'x') return
+                    if (e.changedTouches.length === 0) return
+                    const dx = e.changedTouches[0].clientX - st.startX
+                    if (dx < -45 && st.activeIdx < st.cardCount - 1) {
+                      setActiveCardByTrinket((prev) => ({
+                        ...prev,
+                        [trinket.id]: st.activeIdx + 1,
+                      }))
+                    } else if (dx > 45 && st.activeIdx > 0) {
+                      setActiveCardByTrinket((prev) => ({
+                        ...prev,
+                        [trinket.id]: st.activeIdx - 1,
+                      }))
+                    }
+                  }}
+                  onTouchCancel={() => {
+                    swipeRef.current = null
+                    setDragState(null)
+                  }}
+                >
+                  <div
+                    className={`flex ${
+                      dragState?.trinketId === trinket.id
+                        ? 'transition-none'
+                        : 'transition-transform duration-300 ease-out'
+                    }`}
+                    style={{
+                      transform: `translateX(calc(-${activeIdx * 100}% + ${currentDragOffset}px))`,
+                    }}
+                  >
+                    {cards.map((card) => {
+                      const visibleQubits = trQubits.filter((q) =>
+                        isQubitVisible(q, {
+                          ...showWhenCtx,
+                          answers: Object.entries(card.answers).map(([qId, val]) => ({
+                            id: qId,
+                            entryId: card.entryId ?? card.localId,
+                            trinketId: trinket.id,
+                            qubitId: qId,
+                            date,
+                            value: val,
+                            createdAt: 0,
+                            updatedAt: 0,
+                          })),
+                        })
+                      )
 
-                    {!readOnly && (card.entryId || cards.length > 1) && (
-                      <button
-                        type="button"
-                        data-icon-id="entry_delete"
-                        aria-label={getIconAriaLabel('entry_delete')}
-                        onClick={() => {
-                          if (card.entryId) {
-                            patchCard(card.localId, { deleted: true })
-                          } else {
-                            updateEntriesAndAutoSaveDraft((prev) =>
-                              prev.filter((c) => c.localId !== card.localId)
-                            )
-                          }
-                        }}
-                        className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)]"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
+                      const gateTargetKey = `${card.localId}:gate`
+                      const labelTargetKey = `${card.localId}:label`
+                      const ratingTargetKey = `${card.localId}:rating`
+                      const isGateOpen = !trinket.gated || card.gatedOn === true
 
-                  {/* Label */}
-                  {trinket.label.mode === 'text' && (
-                    <div className="pt-0.5 pb-1">
-                      <input
-                        type="text"
-                        disabled={readOnly}
-                        value={card.label && 'text' in card.label ? card.label.text : ''}
-                        placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
-                        onChange={(e) =>
-                          patchCard(card.localId, {
-                            label: e.target.value.trim() ? { text: e.target.value } : undefined,
-                          })
-                        }
-                        className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55"
-                      />
-                    </div>
-                  )}
+                      return (
+                        <div
+                          key={card.localId}
+                          className="w-full shrink-0 p-4 space-y-3"
+                        >
+                          {/* Card quick controls (Star & Delete) */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                data-icon-id="entry_star"
+                                disabled={readOnly}
+                                onClick={() => patchCard(card.localId, { starred: !card.starred })}
+                                aria-label={getIconAriaLabel('entry_star', {
+                                  active: Boolean(card.starred),
+                                })}
+                                className={`p-1.5 rounded-lg border ${
+                                  card.starred
+                                    ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
+                                    : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                                }`}
+                              >
+                                <Bookmark
+                                  size={13}
+                                  className={card.starred ? 'fill-[var(--color-accent)]' : ''}
+                                />
+                              </button>
+                            </div>
 
-                  {trinket.label.mode === 'library' && (
-                    <div className="pt-0.5 pb-1">
-                      <select
-                        disabled={readOnly}
-                        value={card.label && 'itemId' in card.label ? card.label.itemId : ''}
-                        onChange={(e) =>
-                          patchCard(card.localId, {
-                            label: e.target.value ? { itemId: e.target.value } : undefined,
-                          })
-                        }
-                        className="w-full border-0 border-b-2 border-[var(--color-line)] focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)]"
-                      >
-                        <option value="">Choose {trinket.title.toLowerCase()}...</option>
-                        {libItemsForLabel.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {it.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                            {!readOnly && (card.entryId || cards.length > 1) && (
+                              <button
+                                type="button"
+                                data-icon-id="entry_delete"
+                                aria-label={getIconAriaLabel('entry_delete')}
+                                onClick={() => {
+                                  if (card.entryId) {
+                                    patchCard(card.localId, { deleted: true })
+                                  } else {
+                                    updateEntriesAndAutoSaveDraft((prev) =>
+                                      prev.filter((c) => c.localId !== card.localId)
+                                    )
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
 
-                  {trinket.rating.mode === 'scale' && (
-                    <div className="w-fit">
-                      <ScaleWidget
-                        label="Rating"
-                        compact
-                        value={card.rating}
-                        config={{ display: trinket.rating.display }}
-                        disabled={readOnly}
-                        onChange={(val) => patchCard(card.localId, { rating: val })}
-                      />
-                    </div>
-                  )}
+                          {/* Gated Trinket Yes/No Selector */}
+                          {trinket.gated && (
+                            <div
+                              id={`jar-form-${gateTargetKey}`}
+                              className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
+                            >
+                              <span
+                                className={`core-label-glow ${
+                                  pulsingKey === gateTargetKey ? 'core-label-nudge' : ''
+                                }`}
+                              >
+                                Occurred today?
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={readOnly}
+                                  aria-pressed={card.gatedOn === true}
+                                  onClick={() => patchCard(card.localId, { gatedOn: true })}
+                                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                                    card.gatedOn === true
+                                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
+                                  }`}
+                                >
+                                  Yes
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={readOnly}
+                                  aria-pressed={card.gatedOn === false}
+                                  onClick={() => patchCard(card.localId, { gatedOn: false })}
+                                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                                    card.gatedOn === false
+                                      ? 'border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-surface)]'
+                                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
+                                  }`}
+                                >
+                                  No
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
-                  {(card.gatedOn !== false || !trinket.gated) && (
-                    <div className="grid grid-cols-6 gap-2 items-stretch">
-                      {visibleQubits.map((q) => (
-                        <div key={q.id} className={`${getQubitBentoSpanClass(q.kind)} min-w-0`}>
-                          <QubitField
-                            qubit={q}
-                            compact
-                            value={card.answers[q.id]}
-                            itemsById={itemsById}
-                            disabled={readOnly}
-                            onChange={(val) => {
-                              const nextAnswers = { ...card.answers }
-                              if (val === undefined || val === null) delete nextAnswers[q.id]
-                              else nextAnswers[q.id] = val
-                              patchCard(card.localId, { answers: nextAnswers })
-                            }}
-                          />
+                          {/* Body Fields (hidden when gated and not Yes) */}
+                          {isGateOpen && (
+                            <>
+                              {trinket.label.mode === 'text' && (
+                                <div id={`jar-form-${labelTargetKey}`} className="pt-0.5 pb-1">
+                                  <input
+                                    type="text"
+                                    disabled={readOnly}
+                                    value={card.label && 'text' in card.label ? card.label.text : ''}
+                                    placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
+                                    onChange={(e) =>
+                                      patchCard(card.localId, {
+                                        label: e.target.value.trim()
+                                          ? { text: e.target.value }
+                                          : undefined,
+                                      })
+                                    }
+                                    className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
+                                      pulsingKey === labelTargetKey
+                                        ? 'border-[var(--color-danger)] core-label-nudge'
+                                        : 'border-[var(--color-line)]'
+                                    }`}
+                                  />
+                                </div>
+                              )}
+
+                              {trinket.label.mode === 'library' && (
+                                <div id={`jar-form-${labelTargetKey}`} className="pt-0.5 pb-1">
+                                  <select
+                                    disabled={readOnly}
+                                    value={
+                                      card.label && 'itemId' in card.label ? card.label.itemId : ''
+                                    }
+                                    onChange={(e) =>
+                                      patchCard(card.localId, {
+                                        label: e.target.value
+                                          ? { itemId: e.target.value }
+                                          : undefined,
+                                      })
+                                    }
+                                    className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] ${
+                                      pulsingKey === labelTargetKey
+                                        ? 'border-[var(--color-danger)] core-label-nudge'
+                                        : 'border-[var(--color-line)]'
+                                    }`}
+                                  >
+                                    <option value="">
+                                      Choose {trinket.title.toLowerCase()}...
+                                    </option>
+                                    {libItemsForLabel.map((it) => (
+                                      <option key={it.id} value={it.id}>
+                                        {it.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+
+                              {trinket.rating.mode === 'scale' && (
+                                <div id={`jar-form-${ratingTargetKey}`} className="w-fit">
+                                  <ScaleWidget
+                                    label="Rating"
+                                    compact
+                                    isCore
+                                    isPulsing={pulsingKey === ratingTargetKey}
+                                    value={card.rating}
+                                    config={{ display: trinket.rating.display }}
+                                    disabled={readOnly}
+                                    onChange={(val) => patchCard(card.localId, { rating: val })}
+                                  />
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-6 gap-2 items-stretch">
+                                {visibleQubits.map((q) => {
+                                  const qTargetKey = `${card.localId}:qubit:${q.id}`
+                                  return (
+                                    <div
+                                      key={q.id}
+                                      id={`jar-form-${qTargetKey}`}
+                                      className={`${getQubitBentoSpanClass(q.kind)} min-w-0`}
+                                    >
+                                      <QubitField
+                                        qubit={q}
+                                        compact
+                                        isPulsing={pulsingKey === qTargetKey}
+                                        value={card.answers[q.id]}
+                                        itemsById={itemsById}
+                                        disabled={readOnly}
+                                        onChange={(val) => {
+                                          const nextAnswers = { ...card.answers }
+                                          if (val === undefined || val === null) {
+                                            delete nextAnswers[q.id]
+                                          } else {
+                                            nextAnswers[q.id] = val
+                                          }
+                                          patchCard(card.localId, { answers: nextAnswers })
+                                        }}
+                                      />
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Subtle card indicator dots when repeating */}
+              {trinket.repeats && cards.length > 1 && (
+                <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                  {cards.map((c, idx) => (
+                    <button
+                      key={c.localId}
+                      type="button"
+                      aria-label={`Jump to ${trinket.title} entry ${idx + 1}`}
+                      onClick={() =>
+                        setActiveCardByTrinket((prev) => ({
+                          ...prev,
+                          [trinket.id]: idx,
+                        }))
+                      }
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === activeIdx
+                          ? 'w-4 bg-[var(--color-accent)]'
+                          : 'w-1.5 bg-[var(--color-line)]'
+                      }`}
+                    />
+                  ))}
                 </div>
               )}
             </section>
           )
         })
-      )}
-
-      {!readOnly && (
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSaveJar()}
-          className="w-full py-3 rounded-2xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-sm font-bold disabled:opacity-45 shadow-sm"
-        >
-          {saving ? 'Saving jar...' : 'Save jar'}
-        </button>
       )}
     </div>
   )

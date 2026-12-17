@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, LayoutGrid, List, X } from 'lucide-react'
+import { LayoutGrid, List } from 'lucide-react'
 import { EntryRepository, StudioRepository } from '../../data/repositories'
 import type { Entry, Jar, JarDefaultView, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
-import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { JarFormView, type JarFormViewHandle } from './JarFormView'
 import { EntryModal, type OpenEntryRequest } from './EntryModal'
 import { EntriesModal } from './EntriesModal'
@@ -21,7 +21,7 @@ interface JarModalProps {
   readOnly?: boolean
   showWhenCtx: ShowWhenContext
   onClose: () => void
-  onSelectJar: (nextJarId: string) => void
+  onSelectJar?: (nextJarId: string) => void
   onChanged?: () => void
 }
 
@@ -33,7 +33,6 @@ export const JarModal: React.FC<JarModalProps> = ({
   readOnly = false,
   showWhenCtx,
   onClose,
-  onSelectJar,
   onChanged,
 }) => {
   const [themeId] = useSetting('themeId')
@@ -48,7 +47,6 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   const formHandleRef = useRef<JarFormViewHandle | null>(null)
-  const pointerStartRef = useRef<{ x: number; y: number; startTime: number } | null>(null)
 
   const loadData = useCallback(async () => {
     if (!isOpen || !jarId) return
@@ -106,10 +104,12 @@ export const JarModal: React.FC<JarModalProps> = ({
   if (!isOpen || !jarId) return null
 
   const handlePromptSaveAndProceed = async () => {
-    await formHandleRef.current?.saveJar()
+    const ok = await formHandleRef.current?.saveJar()
     const fn = pendingNav
     setPendingNav(null)
-    fn?.()
+    if (ok !== false) {
+      fn?.()
+    }
   }
 
   const handlePromptDiscardAndProceed = async () => {
@@ -119,8 +119,6 @@ export const JarModal: React.FC<JarModalProps> = ({
     fn?.()
   }
 
-  const hasPrevJar = jarIdx > 0
-  const hasNextJar = jarIdx >= 0 && jarIdx < jars.length - 1
   const jarSwatch = jar ? getColorSwatch(jar.color) : undefined
   const JarIcon = jar ? resolveStudioIconComponent(jar.icon) : null
   const iconShapeClass = getAppIconShapeClass(themeId)
@@ -133,50 +131,7 @@ export const JarModal: React.FC<JarModalProps> = ({
         aria-modal="true"
         aria-label={jar ? `${jar.title} jar modal` : 'Jar modal'}
       >
-        <div
-          className="w-full max-w-md max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl"
-          onTouchStart={(e) => {
-            if (e.touches.length !== 1) return
-            pointerStartRef.current = {
-              x: e.touches[0].clientX,
-              y: e.touches[0].clientY,
-              startTime: Date.now(),
-            }
-          }}
-          onTouchEnd={(e) => {
-            const start = pointerStartRef.current
-            pointerStartRef.current = null
-            if (!start || e.changedTouches.length === 0 || jars.length <= 1) return
-            const dx = e.changedTouches[0].clientX - start.x
-            const dy = e.changedTouches[0].clientY - start.y
-            if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-              if (dx < 0 && hasNextJar) {
-                guardedNavigate(() => onSelectJar(jars[jarIdx + 1].id))
-              } else if (dx > 0 && hasPrevJar) {
-                guardedNavigate(() => onSelectJar(jars[jarIdx - 1].id))
-              }
-            }
-          }}
-          onPointerDown={(e) => {
-            if (e.pointerType === 'touch') return
-            pointerStartRef.current = { x: e.clientX, y: e.clientY, startTime: Date.now() }
-          }}
-          onPointerUp={(e) => {
-            if (e.pointerType === 'touch') return
-            const start = pointerStartRef.current
-            pointerStartRef.current = null
-            if (!start || jars.length <= 1) return
-            const dx = e.clientX - start.x
-            const dy = e.clientY - start.y
-            if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-              if (dx < 0 && hasNextJar) {
-                guardedNavigate(() => onSelectJar(jars[jarIdx + 1].id))
-              } else if (dx > 0 && hasPrevJar) {
-                guardedNavigate(() => onSelectJar(jars[jarIdx - 1].id))
-              }
-            }
-          }}
-        >
+        <div className="w-full max-w-md h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
           {/* Fixed Header */}
           <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
             <div className="flex items-center gap-2 min-w-0">
@@ -189,10 +144,10 @@ export const JarModal: React.FC<JarModalProps> = ({
                 </span>
               )}
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[var(--color-ink)] truncate">
+                <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
                   {jar?.title ?? 'Jar'}
                 </h2>
-                <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
+                <p className="text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
                   {visibleTrinkets.length} trinket{visibleTrinkets.length === 1 ? '' : 's'}
                   {readOnly ? ' · Read-only' : ''}
                 </p>
@@ -229,18 +184,14 @@ export const JarModal: React.FC<JarModalProps> = ({
                   <List size={13} />
                 </button>
               </div>
-
-              <button
-                type="button"
-                data-icon-id="modal_close"
-                aria-label={getIconAriaLabel('modal_close')}
-                onClick={() => guardedNavigate(onClose)}
-                className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]"
-              >
-                <X size={15} />
-              </button>
             </div>
           </header>
+
+          {jar?.description?.trim() && (
+            <div className="shrink-0 px-4 py-2 border-b border-[var(--color-line)]/70 bg-[var(--color-bg)]/50 text-xs text-[var(--color-ink-soft)] leading-snug">
+              {jar.description}
+            </div>
+          )}
 
           {toastMsg && (
             <div className="shrink-0 px-4 py-1.5 bg-[var(--color-success)]/15 border-b border-[var(--color-success)]/30 text-xs font-semibold text-[var(--color-success)] text-center">
@@ -262,8 +213,6 @@ export const JarModal: React.FC<JarModalProps> = ({
               ) : (
                 <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-1">
                   {visibleTrinkets.map((t) => {
-                    const TIcon = resolveStudioIconComponent(t.icon)
-                    const swatch = getColorSwatch(t.color ?? 'amber')
                     const count = entriesOnDate.filter(
                       (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
                     ).length
@@ -281,11 +230,13 @@ export const JarModal: React.FC<JarModalProps> = ({
                         className="group flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
                       >
                         <div className="relative">
-                          <span
-                            className={`w-14 h-14 ${iconShapeClass} flex items-center justify-center border-2 border-[var(--color-line)] shadow-sm transition-transform group-hover:scale-105`}
-                            style={{ backgroundColor: swatch?.hex ?? 'var(--color-surface)' }}
-                          >
-                            <TIcon size={24} className="text-[var(--color-ink)]" />
+                          <span className="inline-block transition-transform group-hover:scale-105">
+                            <TrinketShapeTile
+                              shape={t.shape}
+                              color={t.color ?? 'amber'}
+                              icon={t.icon}
+                              size="lg"
+                            />
                           </span>
                           {count > 0 && (
                             <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
@@ -293,7 +244,7 @@ export const JarModal: React.FC<JarModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
+                        <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
                           {t.title}
                         </span>
                       </button>
@@ -318,47 +269,34 @@ export const JarModal: React.FC<JarModalProps> = ({
             )}
           </div>
 
-          {/* Bottom Corner Navigation Strip for Switching Between Jars */}
-          {jars.length > 1 && (
-            <footer className="shrink-0 flex items-center justify-between gap-2 px-4 py-2 border-t border-[var(--color-line)] bg-[var(--color-bg)]">
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                {jars.map((j, idx) => (
-                  <button
-                    key={j.id}
-                    type="button"
-                    aria-label={`Open ${j.title}`}
-                    onClick={() => guardedNavigate(() => onSelectJar(j.id))}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === jarIdx
-                        ? 'w-5 bg-[var(--color-accent)]'
-                        : 'w-2 bg-[var(--color-line)]'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  data-icon-id="jar_prev"
-                  disabled={!hasPrevJar}
-                  aria-label="Previous jar"
-                  onClick={() => guardedNavigate(() => onSelectJar(jars[jarIdx - 1].id))}
-                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] disabled:opacity-35"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  data-icon-id="jar_next"
-                  disabled={!hasNextJar}
-                  aria-label="Next jar"
-                  onClick={() => guardedNavigate(() => onSelectJar(jars[jarIdx + 1].id))}
-                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] disabled:opacity-35"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
+          {/* Footer: 50/50 Exit/Save in Form view, compact bottom-left Exit in Icons view */}
+          {viewMode === 'form' ? (
+            <footer className="shrink-0 grid grid-cols-2 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
+              <button
+                type="button"
+                onClick={() => guardedNavigate(onClose)}
+                className="h-12 text-xs font-bold text-[var(--color-ink-soft)] border-r border-[var(--color-line)] hover:bg-[var(--color-bg)] transition-colors"
+              >
+                Exit
+              </button>
+              <button
+                type="button"
+                disabled={readOnly}
+                onClick={() => void formHandleRef.current?.saveJar()}
+                className="h-12 text-xs font-bold bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] disabled:opacity-45 transition-opacity"
+              >
+                Save
+              </button>
+            </footer>
+          ) : (
+            <footer className="shrink-0 flex items-center justify-start px-3 py-2 border-t border-[var(--color-line)]/50 bg-[var(--color-bg)]/50">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] active:scale-95 transition-all"
+              >
+                Exit
+              </button>
             </footer>
           )}
         </div>
@@ -411,6 +349,7 @@ export const JarModal: React.FC<JarModalProps> = ({
         trinketId={activeEntriesTrinketId ?? ''}
         dayBoundaryMinutes={dayBoundaryMinutes}
         readOnly={readOnly}
+        showWhenCtx={showWhenCtx}
         onClose={() => setActiveEntriesTrinketId(null)}
         onOpenEntry={(req) => {
           setActiveEntriesTrinketId(null)

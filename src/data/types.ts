@@ -21,6 +21,24 @@ export interface EffectiveDatedRecord extends BaseRecord {
 
 export type UnderlineStyle = 'solid' | 'dotted' | 'dashed' | 'wavy' | 'double'
 export type JarDefaultView = 'icons' | 'form'
+export type TrinketShape =
+  | 'circle'
+  | 'square'
+  | 'triangle'
+  | 'star'
+  | 'hexagon'
+  | 'diamond'
+  | 'blob'
+export const TRINKET_SHAPES: readonly TrinketShape[] = [
+  'circle',
+  'square',
+  'triangle',
+  'star',
+  'hexagon',
+  'diamond',
+  'blob',
+] as const
+export const DEFAULT_TRINKET_SHAPE: TrinketShape = 'circle'
 export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'triangles'
 export type QubitLevel = 'core' | 'extra'
 
@@ -156,6 +174,7 @@ export type QubitConfig =
 
 export interface Jar extends EffectiveDatedRecord {
   title: string
+  description?: string
   icon: string
   color: ColorKey
   order: number
@@ -179,6 +198,7 @@ export interface Trinket extends EffectiveDatedRecord {
   title: string
   icon?: string
   color?: ColorKey
+  shape?: TrinketShape
   order: number
   repeats: boolean
   gated: boolean
@@ -541,6 +561,7 @@ export interface StudioImportTrinket {
   title: string
   icon?: string
   color?: ColorKey
+  shape?: TrinketShape
   repeats: boolean
   gated?: boolean
   pinToCapture?: boolean
@@ -555,6 +576,7 @@ export interface StudioImportTrinket {
 export interface StudioImportJar {
   key: string
   title: string
+  description?: string
   icon: string
   color: ColorKey
   defaultView?: JarDefaultView

@@ -3,6 +3,7 @@ import { Archive, X } from 'lucide-react'
 import type { Jar, JarDefaultView, ShowWhenRule } from '../../data/types'
 import { getColorSwatch, type ColorKey } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
+import { LIMITS } from '../../core/limits'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { ColorDropdown } from './ColorDropdown'
@@ -11,6 +12,7 @@ import { ShowWhenEditor } from './ShowWhenEditor'
 
 export interface JarDraftInput {
   title: string
+  description?: string
   icon: string
   color: ColorKey
   defaultView: JarDefaultView
@@ -35,6 +37,7 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
   onRetire,
 }) => {
   const [title, setTitle] = useState(initialJar?.title ?? '')
+  const [description, setDescription] = useState(initialJar?.description ?? '')
   const [icon, setIcon] = useState(initialJar?.icon ?? 'Circle')
   const [color, setColor] = useState<ColorKey>(initialJar?.color ?? 'sage')
   const [defaultView, setDefaultView] = useState<JarDefaultView>(
@@ -54,6 +57,7 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
     try {
       await onSave({
         title: title.trim(),
+        description: description.trim() || undefined,
         icon,
         color,
         defaultView,
@@ -79,19 +83,21 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
         className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--color-surface)] border border-[var(--color-line)] p-5 space-y-4 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <span
               className="w-8 h-8 rounded-full flex items-center justify-center border border-[var(--color-line)] shrink-0"
               style={{ backgroundColor: getColorSwatch(color)?.hex }}
             >
               <SelectedPreviewIcon size={16} className="text-[var(--color-ink)]" />
             </span>
-            <h2 className="text-base font-bold text-[var(--color-ink)] truncate">
+            <h2 className="text-base font-bold text-[var(--color-ink)] break-words min-w-0">
               {initialJar ? 'Edit jar' : 'New jar'}
             </h2>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <ColorDropdown iconOnly value={color} onChange={setColor} label="Jar color" />
+            <IconPickerButton iconOnly value={icon} onChange={setIcon} />
             {initialJar && onRetire && (
               <button
                 type="button"
@@ -122,6 +128,7 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
           <input
             type="text"
             required
+            maxLength={LIMITS.SECTION_NAME}
             value={title}
             placeholder="e.g. Health, Work, Home..."
             onChange={(e) => setTitle(e.target.value)}
@@ -129,34 +136,48 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
           />
         </label>
 
-        {/* Compact Color Dropdown + Select Icon Button + Default View Dropdown */}
-        <div className="grid grid-cols-2 gap-2.5 items-end">
-          <div>
-            <span className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
-              Color
-            </span>
-            <ColorDropdown value={color} onChange={setColor} label="Jar color" />
-          </div>
+        <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+          Description (shown at top of jar)
+          <textarea
+            rows={2}
+            maxLength={LIMITS.JAR_DESCRIPTION}
+            value={description}
+            placeholder="Optional short note shown when opening this jar..."
+            onChange={(e) => setDescription(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] resize-none"
+          />
+        </label>
 
-          <div>
-            <span className="block text-xs font-semibold text-[var(--color-ink-soft)] mb-1">
-              Icon
-            </span>
-            <IconPickerButton value={icon} onChange={setIcon} />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
+            Default opening view
+          </span>
+          <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
+            {(
+              [
+                { id: 'icons', label: 'Icons' },
+                { id: 'form', label: 'Form' },
+              ] as const
+            ).map((opt) => {
+              const active = defaultView === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDefaultView(opt.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                      : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
           </div>
         </div>
-
-        <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-          Default opening view
-          <select
-            value={defaultView}
-            onChange={(e) => setDefaultView(e.target.value as JarDefaultView)}
-            className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]"
-          >
-            <option value="icons">Icons view</option>
-            <option value="form">Form view</option>
-          </select>
-        </label>
 
         <div className="pt-1 border-t border-[var(--color-line)]">
           <ShowWhenEditor

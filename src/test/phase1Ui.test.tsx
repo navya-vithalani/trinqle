@@ -4,16 +4,18 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
-import { DraftRepository, EntryRepository, LibraryRepository, StudioRepository } from '../data/repositories'
+import { AnswerRepository, DraftRepository, EntryRepository, LibraryRepository, StudioRepository } from '../data/repositories'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
 import { logicalDateFromBoundary } from '../core/logicalDay'
 import { HomeScreen } from '../ui/screens/HomeScreen'
 import { JarModal } from '../ui/screens/JarModal'
 import { EntryModal } from '../ui/screens/EntryModal'
+import { EntriesModal } from '../ui/screens/EntriesModal'
 import { NumberWidget } from '../ui/widgets/NumberWidget'
 import { ScaleWidget } from '../ui/widgets/ScaleWidget'
 import { TimeRangeWidget } from '../ui/widgets/TimeRangeWidget'
 import { MediaWidget } from '../ui/widgets/MediaWidget'
+import { ShowWhenEditor } from '../ui/studio/ShowWhenEditor'
 import { StudioScreen } from '../ui/studio/StudioScreen'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -115,11 +117,12 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('JarModal auto-saves Form View drafts, warns on dirty exit, and saves atomically', async () => {
+  it('JarModal auto-saves Form View drafts, warns on dirty exit, displays jar description, and blocks unfilled core/gated fields', async () => {
     const todayDate = logicalDateFromBoundary(new Date(), '03:00')
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({
       title: 'Habits',
+      description: 'Daily hydration and vitals',
       color: 'mint',
       icon: 'Check',
       defaultView: 'form',
@@ -127,12 +130,14 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     const trinket = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Water',
+      shape: 'star',
       repeats: true,
     })
     const qubit = await studioRepo.createQubit({
       trinketId: trinket.id,
       kind: 'number',
       title: 'Cups',
+      level: 'core',
       config: { unit: 'cups' },
     })
 
@@ -156,6 +161,18 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         )
       })
 
+      await waitFor(() => container.textContent?.includes('Daily hydration and vitals'))
+
+      // Clicking Save before filling core field blocks saving & pulses label
+      const saveFooterBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Save'
+      )!
+      await act(async () => {
+        saveFooterBtn.click()
+      })
+      await waitFor(() => container.textContent?.includes('Please fill core field "Cups"'))
+      expect(container.querySelector('.core-label-nudge')).not.toBeNull()
+
       const input = await waitFor(
         () => container.querySelector('input[type="number"]') as HTMLInputElement | null
       )
@@ -173,9 +190,11 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       const draft = await new DraftRepository().getDraft(jar.id, todayDate)
       expect(draft?.entries.length).toBe(1)
 
-      const closeBtn = container.querySelector('button[data-icon-id="modal_close"]') as HTMLButtonElement
+      const exitBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Exit'
+      )!
       await act(async () => {
-        closeBtn.click()
+        exitBtn.click()
       })
       await waitFor(() => container.textContent?.includes('Unsaved jar changes'))
 
@@ -198,7 +217,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('EntryModal stacks sub-entries without a child Save button and saves whole tree from parent', async () => {
+  it('EntryModal renders sub-entries inline, blocks saving without required labels/ratings, and saves whole tree together', async () => {
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({ title: 'Moments', color: 'amber', icon: 'Sparkles' })
     const parentTr = await studioRepo.createTrinket({
@@ -255,27 +274,35 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       await act(async () => {
         snackPickBtn.click()
       })
-      await waitFor(() => container.textContent?.includes('Inside: Moment'))
+      // Inline sub-entry box renders right inside the modal without navigating away from parent
+      await waitFor(() => container.textContent?.includes('Sub-entries (1)'))
+      expect(container.textContent).not.toContain('Back to parent')
 
-      expect(container.textContent).toContain('Back to parent')
-      const saveBtnsInChild = Array.from(container.querySelectorAll('button')).filter(
-        (b) => b.textContent?.trim() === 'Save'
-      )
-      expect(saveBtnsInChild).toHaveLength(0)
-
-      const backParentBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.includes('Back to parent')
-      )!
-      await act(async () => {
-        backParentBtn.click()
-      })
-      await waitFor(() =>
-        Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')
-      )
-
+      // Save is blocked when parent label is missing
       const saveRootBtn = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Save'
       )!
+      await act(async () => {
+        saveRootBtn.click()
+      })
+      await waitFor(() => container.textContent?.includes('Please fill in the label for "Moment"'))
+
+      // Fill parent label + rating + child inline label
+      const labelInputs = container.querySelectorAll('input[type="text"]') as NodeListOf<HTMLInputElement>
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setter.call(labelInputs[0], 'Coffee break')
+        labelInputs[0].dispatchEvent(new Event('input', { bubbles: true }))
+        labelInputs[0].dispatchEvent(new Event('change', { bubbles: true }))
+        setter.call(labelInputs[1], 'Croissant')
+        labelInputs[1].dispatchEvent(new Event('input', { bubbles: true }))
+        labelInputs[1].dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      const ratingBtn = container.querySelector('button[role="radio"]') as HTMLButtonElement
+      await act(async () => {
+        ratingBtn.click()
+      })
+
       await act(async () => {
         saveRootBtn.click()
       })
@@ -285,7 +312,9 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       const parentEntries = await new EntryRepository().getEntriesForTrinketAndDate('2026-12-16', parentTr.id)
       const childEntries = await new EntryRepository().getEntriesForTrinketAndDate('2026-12-16', childTr.id)
       expect(parentEntries).toHaveLength(1)
+      expect(parentEntries[0].label).toEqual({ text: 'Coffee break' })
       expect(childEntries).toHaveLength(1)
+      expect(childEntries[0].label).toEqual({ text: 'Croissant' })
       expect(childEntries[0].parentEntryId).toBe(parentEntries[0].id)
     } finally {
       act(() => root.unmount())
@@ -470,6 +499,201 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       expect(oldQubit?.validTo).toBeTruthy()
       expect(activeQubits).toHaveLength(1)
       expect(activeQubits[0].id).not.toBe(q.id)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('DualClockModal converts AM/PM/Prev PM/Next AM across 12:xx and 00:xx cleanly without producing 24:00', async () => {
+    const onChange = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <TimeRangeWidget
+            label="Sleep"
+            value={{ start: '00:30', end: '07:00' }}
+            config={{ mode: 'range', snapMinutes: 5 }}
+            date="2026-12-16"
+            onChange={onChange}
+          />
+        )
+      })
+
+      const trigger = container.querySelector('button[aria-label^="Time:"]') as HTMLButtonElement
+      await act(async () => {
+        trigger.click()
+      })
+      await waitFor(() => container.textContent?.includes('Total Duration'))
+
+      const prevPmBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Prev PM'
+      )!
+      const pmBtns = Array.from(container.querySelectorAll('button')).filter(
+        (b) => b.textContent?.trim() === 'PM'
+      )
+      await act(async () => {
+        prevPmBtn.click()
+        pmBtns[1].click()
+      })
+
+      const startInput = container.querySelector('input[aria-label="Start time"]') as HTMLInputElement
+      const endInput = container.querySelector('input[aria-label="End time"]') as HTMLInputElement
+      expect(startInput.value).toBe('12:30')
+      expect(endInput.value).toBe('19:00')
+
+      const okBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'OK'
+      )!
+      await act(async () => {
+        okBtn.click()
+      })
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: '12:30', end: '19:00' })
+      )
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('EntriesModal shows entry timestamp and hides unanswered or showWhen-hidden qubits', async () => {
+    const studioRepo = new StudioRepository()
+    const entryRepo = new EntryRepository()
+    const answerRepo = new AnswerRepository()
+
+    const jar = await studioRepo.createJar({ title: 'Pulse', color: 'rose', icon: 'HeartPulse' })
+    const trinket = await studioRepo.createTrinket({
+      jarId: jar.id,
+      title: 'Check-in',
+      label: { mode: 'text' },
+    })
+    const qGate = await studioRepo.createQubit({
+      trinketId: trinket.id,
+      kind: 'yesno',
+      title: 'Rough morning',
+    })
+    const qShown = await studioRepo.createQubit({
+      trinketId: trinket.id,
+      kind: 'text',
+      title: 'Note',
+    })
+    const qHiddenByShowWhen = await studioRepo.createQubit({
+      trinketId: trinket.id,
+      kind: 'text',
+      title: 'Why rough',
+      showWhen: { answer: { qubitId: qGate.id, op: 'eq', value: true } },
+    })
+    const qUnanswered = await studioRepo.createQubit({
+      trinketId: trinket.id,
+      kind: 'number',
+      title: 'Skipped Metric',
+    })
+
+    const entry = await entryRepo.createEntry({
+      date: '2026-12-16',
+      trinketId: trinket.id,
+      label: { text: 'Morning pulse' },
+    })
+    await answerRepo.replaceEntryAnswers(entry.id, {
+      [qGate.id]: false,
+      [qShown.id]: 'Feeling steady',
+      [qHiddenByShowWhen.id]: 'Should stay hidden',
+      [qUnanswered.id]: undefined,
+    })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <EntriesModal
+            isOpen
+            date="2026-12-16"
+            trinketId={trinket.id}
+            dayBoundaryMinutes={180}
+            showWhenCtx={{ date: '2026-12-16' }}
+            onClose={() => {}}
+            onOpenEntry={() => {}}
+          />
+        )
+      })
+
+      await waitFor(() => container.textContent?.includes('Morning pulse'))
+      expect(container.textContent).toContain('Logged ')
+      expect(container.textContent).toContain('Feeling steady')
+      expect(container.textContent).not.toContain('Should stay hidden')
+      expect(container.textContent).not.toContain('Skipped Metric')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('ShowWhenEditor uses Conditional display label, pill buttons without checkboxes, and renders per-rule conditions below', async () => {
+    const onChange = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <ShowWhenEditor
+            targetKind="qubit"
+            value={{ weekdays: [1, 3] }}
+            showCycleOption
+            candidateQubits={[]}
+            onChange={onChange}
+          />
+        )
+      })
+
+      expect(container.textContent).toContain('Conditional display')
+      expect(container.textContent).toContain('When answer')
+      expect(container.textContent).toContain('Mon, Wed')
+      // Master checkbox only — condition pills do not render extra checkboxes beside them
+      expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  }, 15_000)
+
+  it('HomeScreen renders V2 Chapter Strip, opens Chapter Overview, and launches Storybook Builder UI preview', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          <HomeScreen appSettings={DEFAULT_APP_SETTINGS} onOpenStudio={() => {}} />
+        )
+      })
+
+      const chapterBtn = await waitFor(() =>
+        container.querySelector('div[aria-label^="Chapter strip:"]') as HTMLDivElement | null
+      )
+      await act(async () => {
+        chapterBtn.click()
+      })
+      await waitFor(() => container.textContent?.includes('Chapter Overview'))
+
+      const openBuilderBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Open Storybook Builder')
+      )!
+      await act(async () => {
+        openBuilderBtn.click()
+      })
+      await waitFor(() => container.textContent?.includes('Storybook Builder'))
+      expect(container.textContent).toContain('Placeholder until phase 6')
     } finally {
       act(() => root.unmount())
       container.remove()

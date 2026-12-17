@@ -34,6 +34,7 @@ interface QubitFieldProps {
   date?: string
   disabled?: boolean
   compact?: boolean
+  isPulsing?: boolean
   onChange: (val: AnswerValue | undefined) => void
 }
 
@@ -80,6 +81,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
   date,
   disabled,
   compact,
+  isPulsing,
   onChange,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
@@ -97,6 +99,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             label={qubit.title}
             value={typeof value === 'boolean' ? value : undefined}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -110,6 +113,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             value={typeof value === 'number' ? value : undefined}
             config={qubit.config as ScaleQubitConfig}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -122,6 +126,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             value={typeof value === 'number' ? value : undefined}
             config={qubit.config as NumberQubitConfig}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -136,6 +141,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             multiline={cfg.multiline !== false}
             maxLength={cfg.maxLength}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(v) => onChange(v.trim().length > 0 ? v : undefined)}
           />
@@ -150,6 +156,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             config={qubit.config as TimeQubitConfig}
             date={date}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             dimmedPlaceholder={inheritedPreview}
             onChange={(v) => onChange(v ?? undefined)}
@@ -163,6 +170,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             value={Array.isArray(value) || typeof value === 'string' ? value : undefined}
             config={qubit.config as LibraryQubitConfig}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(ids) => onChange(ids.length > 0 ? ids : undefined)}
           />
@@ -175,6 +183,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             value={(value as MediaAnswerValue | undefined) ?? undefined}
             config={qubit.config as MediaQubitConfig}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
           />
         )
@@ -184,7 +193,13 @@ export const QubitField: React.FC<QubitFieldProps> = ({
           <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/40 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-[var(--color-ink)]">
               <Mic size={15} className="text-[var(--color-accent)] shrink-0" />
-              <span className={isCore ? 'core-label-glow' : 'font-semibold'}>{qubit.title}</span>
+              <span
+                className={`${isCore ? 'core-label-glow' : 'font-semibold'} ${
+                  isPulsing ? 'core-label-nudge' : ''
+                }`}
+              >
+                {qubit.title}
+              </span>
             </div>
             <span className="text-[10px] text-[var(--color-ink-soft)] text-right">
               Placeholder until phase 2
@@ -198,6 +213,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             label={qubit.title}
             value={(value as LinkAnswerValue | undefined) ?? undefined}
             isCore={isCore}
+            isPulsing={isPulsing}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -208,7 +224,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
   return (
     <div className="h-full flex flex-col gap-1 min-w-0">
       {showInherited && inheritedPreview && qubit.kind !== 'time' && (
-        <p className="text-[10px] italic text-[var(--color-ink-soft)] px-1 truncate">
+        <p className="text-[10px] italic text-[var(--color-ink-soft)] px-1 break-words whitespace-normal">
           From {inheritedFromLabel}: {inheritedPreview}
         </p>
       )}

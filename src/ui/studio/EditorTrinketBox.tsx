@@ -3,9 +3,8 @@ import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sort
 import { CSS } from '@dnd-kit/utilities'
 import { Edit2, GripVertical, Pin, Plus, Repeat } from 'lucide-react'
 import type { Qubit, Trinket } from '../../data/types'
-import { resolveStudioIconComponent } from '../../core/questionIcons'
-import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { EditorQubitTile } from './EditorQubitTile'
 
 interface EditorTrinketBoxProps {
@@ -40,8 +39,6 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
     opacity: isDragging ? 0.5 : 1,
   }
 
-  const TIcon = resolveStudioIconComponent(trinket.icon)
-  const swatch = getColorSwatch(trinket.color ?? 'amber')
   const isSelected = selectedTrinketId === trinket.id
 
   return (
@@ -74,14 +71,14 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
             onClick={() => onSelectTrinket(trinket.id)}
             className="flex items-center gap-2 min-w-0 flex-1 text-left"
           >
-            <span
-              className="w-7 h-7 rounded-xl border border-[var(--color-line)] flex items-center justify-center shrink-0"
-              style={{ backgroundColor: swatch?.hex }}
-            >
-              <TIcon size={14} className="text-[var(--color-ink)]" />
-            </span>
+            <TrinketShapeTile
+              shape={trinket.shape}
+              color={trinket.color ?? 'amber'}
+              icon={trinket.icon}
+              size="sm"
+            />
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[var(--color-ink)] truncate">
+              <p className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
                 {trinket.title}
               </p>
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--color-ink-soft)]">

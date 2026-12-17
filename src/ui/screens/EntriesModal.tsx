@@ -8,7 +8,9 @@ import {
 } from '../../data/repositories'
 import type { Answer, AnswerValue, Entry, Item, MediaAnswerValue, Qubit, Trinket } from '../../data/types'
 import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from '../../core/timeValue'
+import { isAnswerMissingForQubit } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { isQubitVisible, type ShowWhenContext } from '../../core/showWhen'
 import { formatTimeByPreference } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -22,8 +24,15 @@ interface EntriesModalProps {
   trinketId: string
   dayBoundaryMinutes: number
   readOnly?: boolean
+  showWhenCtx: ShowWhenContext
   onClose: () => void
   onOpenEntry: (req: OpenEntryRequest) => void
+}
+
+function formatEpochClock(epochMs: number, timeFormat: '12h' | '24h'): string {
+  const d = new Date(epochMs)
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return formatTimeByPreference(hhmm, timeFormat)
 }
 
 function formatSummaryValue(
@@ -68,6 +77,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   trinketId,
   dayBoundaryMinutes,
   readOnly = false,
+  showWhenCtx,
   onClose,
   onOpenEntry,
 }) => {
@@ -199,7 +209,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
         {/* Fixed Header */}
         <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[var(--color-ink)] truncate">
+            <h2 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
               {trinket?.title ?? 'Entries'}
             </h2>
             <p className="text-[11px] text-[var(--color-ink-soft)]">
@@ -269,9 +279,15 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
             <div className="rounded-2xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold text-[var(--color-ink)] truncate">
+                  <h3 className="text-base font-bold text-[var(--color-ink)] break-words whitespace-normal">
                     {getEntryDisplayLabel(activeCard.entry, trinket ?? undefined, itemsById)}
                   </h3>
+                  <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
+                    Logged {formatEpochClock(activeCard.entry.createdAt, timeFormat)}
+                    {Math.abs(activeCard.entry.updatedAt - activeCard.entry.createdAt) >= 60_000
+                      ? ` · Edited ${formatEpochClock(activeCard.entry.updatedAt, timeFormat)}`
+                      : ''}
+                  </p>
                   {activeCard.entry.parentEntryId && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--color-accent)]">
                       <GitBranch size={10} />
@@ -301,31 +317,59 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                {qubits.map((q) => {
+              {(() => {
+                const effectiveAnswers: Answer[] = []
+                for (const [qId, eff] of activeCard.effective.entries()) {
+                  if (eff.value === undefined) continue
+                  effectiveAnswers.push({
+                    id: `${activeCard.entry.id}_${qId}`,
+                    entryId: activeCard.entry.id,
+                    trinketId: activeCard.entry.trinketId,
+                    qubitId: qId,
+                    date: activeCard.entry.date,
+                    value: eff.value,
+                    createdAt: 0,
+                    updatedAt: 0,
+                  })
+                }
+                const answeredVisibleQubits = qubits.filter((q) => {
+                  const visible = isQubitVisible(q, {
+                    ...showWhenCtx,
+                    answers: effectiveAnswers,
+                  })
+                  if (!visible) return false
                   const resolved = activeCard.effective.get(q.id)
-                  const valueText =
-                    resolved && resolved.value !== undefined
-                      ? formatSummaryValue(q, resolved.value, itemsById, timeFormat)
-                      : '—'
-                  return (
-                    <div
-                      key={q.id}
-                      className="flex items-baseline justify-between gap-3 rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-surface)] px-3 py-1.5 text-xs"
-                    >
-                      <span className="text-[var(--color-ink-soft)] shrink-0">{q.title}</span>
-                      <span className="font-semibold text-[var(--color-ink)] text-right truncate">
-                        {valueText}
-                        {resolved?.inheritedFrom && (
-                          <span className="ml-1 text-[10px] text-[var(--color-accent)]">
-                            (from {resolved.inheritedFrom.label})
+                  return Boolean(resolved && !isAnswerMissingForQubit(q, resolved.value))
+                })
+                if (answeredVisibleQubits.length === 0) return null
+                return (
+                  <div className="space-y-1.5">
+                    {answeredVisibleQubits.map((q) => {
+                      const resolved = activeCard.effective.get(q.id)!
+                      const valueText =
+                        resolved.value !== undefined
+                          ? formatSummaryValue(q, resolved.value, itemsById, timeFormat)
+                          : '—'
+                      return (
+                        <div
+                          key={q.id}
+                          className="flex items-baseline justify-between gap-3 rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-surface)] px-3 py-1.5 text-xs"
+                        >
+                          <span className="text-[var(--color-ink-soft)] shrink-0">{q.title}</span>
+                          <span className="font-semibold text-[var(--color-ink)] text-right break-words whitespace-normal">
+                            {valueText}
+                            {resolved.inheritedFrom && (
+                              <span className="ml-1 text-[10px] text-[var(--color-accent)]">
+                                (from {resolved.inheritedFrom.label})
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
 
               {activeCard.childCount > 0 && (
                 <p className="text-[11px] font-semibold text-[var(--color-ink-soft)] flex items-center gap-1">

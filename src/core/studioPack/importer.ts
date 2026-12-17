@@ -1,8 +1,9 @@
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
-import type {
-  Jar,
-  Library,
+import {
+  DEFAULT_TRINKET_SHAPE,
+  type Jar,
+  type Library,
   LibraryQubitConfig,
   NumberAggregate,
   NumberQubitConfig,
@@ -420,9 +421,16 @@ export async function importStudioFile(
         if (existingJar) {
           jarId = existingJar.id
           if (mode === 'update') {
+            const nextDesc =
+              jarSpec.description !== undefined
+                ? jarSpec.description.trim()
+                  ? clampText(jarSpec.description.trim(), LIMITS.JAR_DESCRIPTION)
+                  : undefined
+                : existingJar.description
             const updatedJar: Jar = {
               ...existingJar,
               title: clampText(jarSpec.title.trim(), LIMITS.SECTION_NAME),
+              description: nextDesc,
               icon: jarSpec.icon || existingJar.icon,
               color: jarSpec.color,
               defaultView: jarSpec.defaultView ?? existingJar.defaultView,
@@ -435,9 +443,11 @@ export async function importStudioFile(
         } else {
           nextJarOrder++
           jarId = generateUUIDv7(now)
+          const cleanDesc = jarSpec.description?.trim()
           await db.jars.put({
             id: jarId,
             title: clampText(jarSpec.title.trim(), LIMITS.SECTION_NAME),
+            ...(cleanDesc ? { description: clampText(cleanDesc, LIMITS.JAR_DESCRIPTION) } : {}),
             icon: jarSpec.icon || 'Sparkles',
             color: jarSpec.color,
             order: nextJarOrder,
@@ -482,6 +492,7 @@ export async function importStudioFile(
                 jarId,
                 title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
                 ...(trSpec.color ? { color: trSpec.color } : {}),
+                shape: trSpec.shape ?? existingTr.shape ?? DEFAULT_TRINKET_SHAPE,
                 icon: trSpec.icon ?? existingTr.icon,
                 order: tIdx + 1,
                 repeats: trSpec.repeats,
@@ -504,6 +515,7 @@ export async function importStudioFile(
               title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
               icon: trSpec.icon,
               ...(trSpec.color ? { color: trSpec.color } : {}),
+              shape: trSpec.shape ?? DEFAULT_TRINKET_SHAPE,
               order: tIdx + 1,
               repeats: trSpec.repeats,
               gated: trSpec.gated ?? false,

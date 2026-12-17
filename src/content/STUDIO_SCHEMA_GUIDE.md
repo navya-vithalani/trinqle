@@ -46,6 +46,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
     {
       "key": "moments",
       "title": "Moments",
+      "description": "Quick highlights, meals, and little wins worth remembering.",
       "icon": "Sparkles",
       "color": "amber",
       "defaultView": "icons",
@@ -55,6 +56,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
           "key": "moment",
           "title": "Moment",
           "icon": "Sparkles",
+          "shape": "star",
           "repeats": true,
           "gated": false,
           "pinToCapture": true,
@@ -119,6 +121,12 @@ Only these 12 theme-safe palette keys are allowed:
 Lucide icon names (unknown names fall back to `Circle`):
 `Sparkles`, `Heart`, `Moon`, `Sun`, `SunMoon`, `Bed`, `BedDouble`, `AlarmClock`, `Clock`, `Activity`, `Dumbbell`, `Brain`, `Smile`, `Flame`, `Zap`, `Utensils`, `Apple`, `Coffee`, `Droplets`, `Bath`, `Pill`, `BookOpen`, `GraduationCap`, `Briefcase`, `Code`, `PenLine`, `Home`, `Users`, `MessageCircle`, `Music`, `Headphones`, `Palette`, `Camera`, `Gamepad2`, `Leaf`, `Flower2`, `CloudRain`, `Compass`, `Star`, `Shield`, `Check`, `ListChecks`, `MapPin`, `CalendarDays`, `CalendarCheck`, `Sprout`, `Footprints`, `Smartphone`, `Monitor`, `Target`, `Feather`, `HeartPulse`, `Circle`
 
+### Trinket Shapes (`shape`, on trinkets)
+`circle`, `square`, `triangle`, `star`, `hexagon`, `diamond`, `blob` (defaults to `circle` if omitted; Jars always follow the active theme shape).
+
+### Jar Options (`description`)
+- `description` (string, optional, max 300 chars): short subtitle shown at the top when opening the Jar.
+
 ---
 
 ## 3. Trinket Options
@@ -141,7 +149,7 @@ Lucide icon names (unknown names fall back to `Circle`):
 
 ## 4. Qubit Kinds & Configs
 
-- `level`: `"core"` or `"extra"` (marks priority in UI; never blocks saving).
+- `level`: `"core"` or `"extra"` (`"core"` fields block entry saving when visible and unfilled; `"extra"` fields stay optional).
 - `inherit`: boolean (default `true` for `time` and `library` qubits; `false` opts out).
 - `showInCalendar`: boolean (optional).
 - `showOnCycle`: boolean (optional, for `scale`, `yesno`, `number`).

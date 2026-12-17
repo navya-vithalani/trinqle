@@ -77,10 +77,10 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
                   className="flex-1 min-w-0 text-left py-1 px-1.5 -mx-1.5 rounded-[var(--radius-s)] hover:bg-[var(--color-bg)] transition-colors flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-[var(--color-ink)] block truncate">
+                    <span className="text-xs font-bold text-[var(--color-ink)] block break-words whitespace-normal">
                       {item.label}
                     </span>
-                    <span className="text-[10px] text-[var(--color-ink-soft)] block truncate">
+                    <span className="text-[10px] text-[var(--color-ink-soft)] block break-words whitespace-normal">
                       {item.desc}
                     </span>
                   </div>
@@ -218,7 +218,7 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
                         style={{ backgroundColor: swatch.hex }}
                         aria-hidden="true"
                       />
-                      <span className="text-xs font-medium text-[var(--color-ink)] truncate">
+                      <span className="text-xs font-medium text-[var(--color-ink)] break-words whitespace-normal">
                         {swatch.label}
                       </span>
                     </div>

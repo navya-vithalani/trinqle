@@ -184,7 +184,7 @@ export const WidgetSettingsCard: React.FC<WidgetSettingsCardProps> = ({
           />
           <p
             style={{ color: theme.tokens.color.ink }}
-            className="relative z-10 text-[11px] font-bold text-center leading-tight line-clamp-2"
+            className="relative z-10 text-[11px] font-bold text-center leading-tight break-words whitespace-normal"
           >
             {greetingText}
           </p>

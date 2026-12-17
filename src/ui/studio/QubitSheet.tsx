@@ -6,6 +6,7 @@ import type {
   LibraryQubitConfig,
   MediaAllows,
   MediaQubitConfig,
+  NumberAggregate,
   NumberQubitConfig,
   Qubit,
   QubitConfig,
@@ -112,19 +113,27 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
   const headerActions = (
     <div className="flex items-center gap-1.5">
-      {/* Compact single-tap cycle toggle for Level (Core <-> Extra) */}
-      <button
-        type="button"
-        onClick={() => patch({ level: qubit.level === 'core' ? 'extra' : 'core' })}
-        title="Tap to toggle Core vs Extra"
-        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize transition-colors ${
-          qubit.level === 'core'
-            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-            : 'border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-        }`}
-      >
-        {qubit.level}
-      </button>
+      {/* Segmented toggle for Level (Core | Extra) */}
+      <div className="inline-flex rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
+        {(['core', 'extra'] as const).map((lvl) => {
+          const active = qubit.level === lvl
+          return (
+            <button
+              key={lvl}
+              type="button"
+              aria-pressed={active}
+              onClick={() => patch({ level: lvl })}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize transition-colors ${
+                active
+                  ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                  : 'text-[var(--color-ink-soft)]'
+              }`}
+            >
+              {lvl}
+            </button>
+          )
+        })}
+      </div>
 
       {/* Distinct explicit Retire control */}
       <button
@@ -175,7 +184,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
       {meaningConflictReason && originalQubit && (
         <div className="rounded-xl border border-[var(--color-warn)]/60 bg-[var(--color-warn)]/12 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-[var(--color-ink)] truncate">
+          <span className="font-semibold text-[var(--color-ink)] break-words min-w-0 flex-1">
             Retires old &amp; creates new on Save
           </span>
           <button
@@ -214,20 +223,26 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-[var(--color-ink-soft)]">Mode</span>
-                <button
-                  type="button"
-                  aria-label="Time mode"
-                  onClick={() =>
-                    patchConfig({
-                      mode: ((timeCfg.mode ?? 'range') === 'range'
-                        ? 'point'
-                        : 'range') satisfies TimeQubitMode,
-                    })
-                  }
-                  className="px-2.5 py-1 rounded-full border border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-xs font-bold text-[var(--color-accent)] capitalize"
-                >
-                  {timeCfg.mode === 'point' ? 'Point' : 'Range'}
-                </button>
+                <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
+                  {(['range', 'point'] as const).map((tm) => {
+                    const active = (timeCfg.mode ?? 'range') === tm
+                    return (
+                      <button
+                        key={tm}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => patchConfig({ mode: tm satisfies TimeQubitMode })}
+                        className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold capitalize transition-colors ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                            : 'text-[var(--color-ink-soft)]'
+                        }`}
+                      >
+                        {tm}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -250,52 +265,102 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
           {qubit.kind === 'media' && (
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[var(--color-ink-soft)]">Allows (30s video cap)</span>
-              <select
-                aria-label="Allowed media"
-                value={mediaCfg.allows ?? 'both'}
-                onChange={(e) =>
-                  patchConfig({ allows: e.target.value as MediaAllows, maxSeconds: 30 })
-                }
-                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
-              >
-                <option value="both">Photo &amp; Video</option>
-                <option value="photo">Photo only</option>
-                <option value="video">Video only</option>
-              </select>
+              <span className="font-semibold text-[var(--color-ink-soft)]">Allows (30s cap)</span>
+              <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
+                {(
+                  [
+                    { id: 'both', label: 'Both' },
+                    { id: 'photo', label: 'Photo' },
+                    { id: 'video', label: 'Video' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (mediaCfg.allows ?? 'both') === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        patchConfig({ allows: opt.id as MediaAllows, maxSeconds: 30 })
+                      }
+                      className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                          : 'text-[var(--color-ink-soft)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           )}
 
           {qubit.kind === 'number' && (
-            <div className="grid grid-cols-3 gap-1.5">
-              <input
-                type="text"
-                aria-label="Number unit"
-                value={numberCfg.unit ?? ''}
-                placeholder="Unit (km, min)"
-                onChange={(e) => patchConfig({ unit: e.target.value })}
-                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-              />
-              <input
-                type="number"
-                aria-label="Minimum"
-                value={numberCfg.min ?? ''}
-                placeholder="Min"
-                onChange={(e) =>
-                  patchConfig({ min: e.target.value === '' ? undefined : Number(e.target.value) })
-                }
-                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-              />
-              <input
-                type="number"
-                aria-label="Maximum"
-                value={numberCfg.max ?? ''}
-                placeholder="Max"
-                onChange={(e) =>
-                  patchConfig({ max: e.target.value === '' ? undefined : Number(e.target.value) })
-                }
-                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-              />
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                <input
+                  type="text"
+                  aria-label="Number unit"
+                  value={numberCfg.unit ?? ''}
+                  placeholder="Unit (km, min)"
+                  onChange={(e) => patchConfig({ unit: e.target.value })}
+                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                />
+                <input
+                  type="number"
+                  aria-label="Minimum"
+                  value={numberCfg.min ?? ''}
+                  placeholder="Min"
+                  onChange={(e) =>
+                    patchConfig({ min: e.target.value === '' ? undefined : Number(e.target.value) })
+                  }
+                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                />
+                <input
+                  type="number"
+                  aria-label="Maximum"
+                  value={numberCfg.max ?? ''}
+                  placeholder="Max"
+                  onChange={(e) =>
+                    patchConfig({ max: e.target.value === '' ? undefined : Number(e.target.value) })
+                  }
+                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[var(--color-ink-soft)]">Daily summary</span>
+                <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
+                  {(
+                    [
+                      { id: 'sum', label: 'Sum' },
+                      { id: 'avg', label: 'Avg' },
+                      { id: 'last', label: 'Last' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (numberCfg.aggregate ?? 'sum') === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          patchConfig({ aggregate: opt.id as NumberAggregate })
+                        }
+                        className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                            : 'text-[var(--color-ink-soft)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

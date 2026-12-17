@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Droplets, Inbox, Moon, Plus, Sparkles, Upload } from 'lucide-react'
 import {
+  ChapterRepository,
   CycleRepository,
   EntryRepository,
   StudioRepository,
 } from '../../data/repositories'
-import type { Cycle, Entry, Jar, Trinket } from '../../data/types'
+import type { Chapter, Cycle, Entry, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
+import { getChapterProgress } from '../../core/chapters'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { describeShowWhenRule, isJarActiveNow, type ShowWhenContext } from '../../core/showWhen'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
-import { logicalDateFromBoundary } from '../../core/logicalDay'
-import type { AppSettings } from '../../core/settings'
+import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
+import { formatTimeByPreference, type AppSettings } from '../../core/settings'
+import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
+import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { CharacterStage } from '../components/CharacterStage'
+import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { JarModal } from './JarModal'
 
 interface HomeScreenProps {
@@ -34,6 +39,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
   const [cycles, setCycles] = useState<Cycle[]>([])
+  const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
+  const [chapterDetailsOpen, setChapterDetailsOpen] = useState(false)
+  const [builderOpen, setBuilderOpen] = useState(false)
+  const [preCloseDismissed, setPreCloseDismissed] = useState(false)
   const [greetingText, setGreetingText] = useState('')
   const [inactiveJarPrompt, setInactiveJarPrompt] = useState<Jar | null>(null)
   const [loading, setLoading] = useState(true)
@@ -52,12 +61,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const studioRepo = new StudioRepository()
       const entryRepo = new EntryRepository()
       const cycleRepo = new CycleRepository()
+      const chapterRepo = new ChapterRepository()
 
-      const [activeJars, activeTrinkets, dayEntries, allCycles, greet] = await Promise.all([
+      const [activeJars, activeTrinkets, dayEntries, allCycles, activeCh, greet] = await Promise.all([
         studioRepo.getJars(),
         studioRepo.getTrinkets(),
         entryRepo.getEntriesForDate(todayDate),
         cycleRepo.getAllCycles(),
+        chapterRepo.getOpenChapter(),
         buildGreetingContext(new Date()).catch(() => null),
       ])
 
@@ -65,6 +76,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setTrinkets(activeTrinkets)
       setEntriesOnDate(dayEntries)
       setCycles(allCycles)
+      setOpenChapter(activeCh ?? null)
 
       if (greet) {
         const evaluated = evaluateGreetings(greet.context, greet.dateStr, undefined, {
@@ -112,8 +124,49 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const jarShapeClass = getAppIconShapeClass(appSettings.themeId)
 
+  const displayChapter: Chapter = useMemo(
+    () =>
+      openChapter ?? {
+        id: 'preview-chapter',
+        title: 'Current Chapter',
+        startDate: todayDate,
+        plannedEndDate: addDays(todayDate, 27),
+        status: 'open',
+        themeId: appSettings.themeId,
+        characterId: appSettings.characterId,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    [openChapter, todayDate, appSettings.themeId, appSettings.characterId]
+  )
+  const chapterProgress = getChapterProgress(displayChapter, todayDate)
+  const ceremonyTimeLabel = formatTimeByPreference('09:00', appSettings.timeFormat)
+
   return (
     <div className="space-y-5 pb-6">
+      {/* V2 Chapter Strip Carousel (live chapter mechanics complete in Phase 6) */}
+      <section className="space-y-1">
+        <HomeBannerCarousel
+          activeChapter={displayChapter}
+          todayLogicalDate={todayDate}
+          ceremonyTimeLabel={ceremonyTimeLabel}
+          isPreCloseDismissed={preCloseDismissed}
+          cycleBanner={
+            appSettings.modules.cycle
+              ? {
+                  dayLabel: cycleActiveToday ? 'Period active' : 'Cycle',
+                  phaseLabel: cycleActiveToday ? 'Flow logged today' : 'Cycle check-in',
+                  countdownLabel: null,
+                }
+              : null
+          }
+          onDismissPreClose={() => setPreCloseDismissed(true)}
+          onOpenChapterDetails={() => setChapterDetailsOpen(true)}
+          onOpenBuilder={() => setBuilderOpen(true)}
+          onOpenCyclePopup={onOpenCyclePopup}
+        />
+      </section>
+
       {/* Companion Greeting Card */}
       <section className="space-y-2">
         <CharacterStage
@@ -128,7 +181,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <section className="sticker-card px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Droplets size={16} className="text-[var(--color-accent)] shrink-0" />
-            <span className="text-xs font-bold text-[var(--color-ink)] truncate">
+            <span className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
               {cycleActiveToday ? 'Period active today' : 'Cycle tracking'}
             </span>
           </div>
@@ -241,7 +294,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="text-xs font-bold text-[var(--color-ink)] leading-tight line-clamp-2 max-w-[96px]">
+                  <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
                     {jar.title}
                   </span>
                 </button>
@@ -336,6 +389,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         }}
         onSelectJar={(nextJarId) => setOpenJarId(nextJarId)}
         onChanged={() => void loadHome()}
+      />
+
+      <ChapterDetailsModal
+        isOpen={chapterDetailsOpen}
+        chapter={displayChapter}
+        todayLogicalDate={todayDate}
+        daysRemaining={chapterProgress.daysRemaining}
+        isPreviewOnly={!openChapter}
+        onClose={() => setChapterDetailsOpen(false)}
+        onSaveDetails={async (updates) => {
+          if (!openChapter) return
+          const updated = await new ChapterRepository().updateChapter({
+            ...openChapter,
+            title: updates.title ?? openChapter.title,
+            summary: updates.summary ?? openChapter.summary,
+            plannedEndDate: updates.plannedEndDate ?? openChapter.plannedEndDate,
+          })
+          setOpenChapter(updated)
+        }}
+        onOpenStorybookBuilder={() => setBuilderOpen(true)}
+      />
+
+      <StorybookBuilderModal
+        isOpen={builderOpen}
+        chapter={displayChapter}
+        onClose={() => setBuilderOpen(false)}
       />
     </div>
   )

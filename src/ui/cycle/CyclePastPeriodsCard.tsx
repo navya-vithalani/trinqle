@@ -83,7 +83,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
               aria-label="Scale part curve"
               value={selectedScalePartId}
               onChange={(e) => setSelectedScalePartId(e.target.value)}
-              className={`flex-1 min-w-0 w-full max-w-full truncate px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
+              className={`flex-1 min-w-0 w-full max-w-full break-words whitespace-normal px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
                 selectedScaleRetired ? 'opacity-60 saturate-50' : ''
               }`}
             >
@@ -135,7 +135,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                 onClick={() => onSelectRow(row)}
                 className="h-[74px] w-full px-2 py-1.5 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors text-left flex flex-col justify-center gap-0.5"
               >
-                <span className="text-[11px] font-bold text-[var(--color-ink)] truncate">
+                <span className="text-[11px] font-bold text-[var(--color-ink)] break-words whitespace-normal">
                   {formatDateForUser(row.cycle.startDate, { includeYear: false })}
                 </span>
                 <span className="text-[10px] text-[var(--color-muted)] leading-tight">

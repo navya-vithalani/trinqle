@@ -228,7 +228,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                 }
               }
             }}
-            className="flex-1 min-w-0 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none truncate"
+            className="flex-1 min-w-0 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none break-words whitespace-normal"
           />
           <ChevronDown size={14} className="text-[var(--color-ink-soft)] shrink-0" />
         </div>

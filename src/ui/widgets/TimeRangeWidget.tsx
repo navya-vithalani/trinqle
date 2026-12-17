@@ -51,6 +51,30 @@ interface DualClockModalProps {
   onClose: () => void
 }
 
+function getPhaseForClockHour(
+  hhmm: string,
+  target: 'start' | 'end',
+  mode: 'range' | 'point',
+  otherClock?: string
+): 'prev_pm' | 'today_am' | 'today_pm' | 'next_am' {
+  const mins = timeToMinutes(hhmm)
+  if (target === 'start') {
+    return mins >= 720 ? 'today_pm' : 'today_am'
+  }
+  if (mins >= 720) return 'today_pm'
+  if (mode === 'range' && otherClock && mins <= timeToMinutes(otherClock)) {
+    return 'next_am'
+  }
+  return 'today_am'
+}
+
+function applyPeriodToHHMM(hhmm: string, period: 'am' | 'pm'): string {
+  const [hStr, mStr = '00'] = hhmm.split(':')
+  const h12 = (parseInt(hStr, 10) || 0) % 12
+  const h24 = period === 'pm' ? h12 + 12 : h12
+  return `${String(h24).padStart(2, '0')}:${mStr}`
+}
+
 const DualClockModal: React.FC<DualClockModalProps> = ({
   isOpen,
   label,
@@ -67,26 +91,53 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
   const [start, setStart] = useState(initialStart)
   const [end, setEnd] = useState(initialEnd)
   const [startPhase, setStartPhase] = useState<'prev_pm' | 'today_am' | 'today_pm'>(() =>
-    timeToMinutes(initialStart) >= 720 ? 'today_pm' : 'today_am'
+    getPhaseForClockHour(initialStart, 'start', mode) as 'prev_pm' | 'today_am' | 'today_pm'
   )
   const [endPhase, setEndPhase] = useState<'today_am' | 'today_pm' | 'next_am'>(() =>
-    timeToMinutes(initialEnd) >= 720 ? 'today_pm' : 'today_am'
+    getPhaseForClockHour(initialEnd, 'end', mode, initialStart) as 'today_am' | 'today_pm' | 'next_am'
   )
-
-  useEffect(() => {
-    setStart(initialStart)
-    setEnd(mode === 'point' ? initialStart : initialEnd)
-    setStartPhase(timeToMinutes(initialStart) >= 720 ? 'today_pm' : 'today_am')
-    setEndPhase(timeToMinutes(initialEnd) >= 720 ? 'today_pm' : 'today_am')
-  }, [initialStart, initialEnd, mode, isOpen])
 
   const startClockRef = useRef<SVGSVGElement>(null)
   const endClockRef = useRef<SVGSVGElement>(null)
-  const prevAngleRef = useRef<{ start: number | null; end: number | null }>({
+  const startPhaseRef = useRef(startPhase)
+  const endPhaseRef = useRef(endPhase)
+  const draggingRef = useRef<'start' | 'end' | null>(null)
+  const prevHandMinRef = useRef<{ start: number | null; end: number | null }>({
     start: null,
     end: null,
   })
   const lpTimerRef = useRef<number | null>(null)
+
+  const updateStartPhase = (next: 'prev_pm' | 'today_am' | 'today_pm') => {
+    startPhaseRef.current = next
+    setStartPhase(next)
+  }
+
+  const updateEndPhase = (next: 'today_am' | 'today_pm' | 'next_am') => {
+    endPhaseRef.current = next
+    setEndPhase(next)
+  }
+
+  useEffect(() => {
+    const nextStart = initialStart
+    const nextEnd = mode === 'point' ? initialStart : initialEnd
+    const initStartPhase = getPhaseForClockHour(nextStart, 'start', mode) as
+      | 'prev_pm'
+      | 'today_am'
+      | 'today_pm'
+    const initEndPhase = getPhaseForClockHour(nextEnd, 'end', mode, nextStart) as
+      | 'today_am'
+      | 'today_pm'
+      | 'next_am'
+    setStart(nextStart)
+    setEnd(nextEnd)
+    startPhaseRef.current = initStartPhase
+    endPhaseRef.current = initEndPhase
+    setStartPhase(initStartPhase)
+    setEndPhase(initEndPhase)
+    prevHandMinRef.current = { start: null, end: null }
+    draggingRef.current = null
+  }, [initialStart, initialEnd, mode, isOpen])
 
   const startOffset = startPhase === 'prev_pm' ? -1 : 0
   const { durationMinutes } =
@@ -94,88 +145,90 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
       ? { durationMinutes: 0 }
       : calculateTimeRangeDuration(start, end, startOffset)
 
-  const getAngleFromEvent = (
+  const getDialPointer = (
     e: React.PointerEvent<SVGSVGElement>,
     svgEl: SVGSVGElement
-  ): number => {
+  ): { snappedMin: number; distFromCenter: number } => {
     const rect = svgEl.getBoundingClientRect()
     const cx = rect.left + rect.width / 2
     const cy = rect.top + rect.height / 2
-    let deg = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + 90
+    const dx = e.clientX - cx
+    const dy = e.clientY - cy
+    const distFromCenter = Math.hypot(dx, dy)
+    let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90
     if (deg < 0) deg += 360
-    return deg
+    const step = Math.max(1, Math.min(60, snapMinutes))
+    const rawMin = (deg / 360) * 720
+    const snappedMin = ((Math.round(rawMin / step) * step) % 720 + 720) % 720
+    return { snappedMin, distFromCenter }
   }
 
-  const handleStartPointer = (e: React.PointerEvent<SVGSVGElement>) => {
+  const handleStartPointer = (
+    e: React.PointerEvent<SVGSVGElement>,
+    isInitialDown = false
+  ) => {
     if (!startClockRef.current) return
-    const angle = getAngleFromEvent(e, startClockRef.current)
-    const stepDeg = (Math.max(1, snapMinutes) / 720) * 360
-    const snappedAngle = Math.round(angle / stepDeg) * stepDeg
-    const total12hMin = Math.round((snappedAngle / 360) * 720) % 720
-    const rawH = Math.floor(total12hMin / 60)
-    const rawM = total12hMin % 60
+    const { snappedMin, distFromCenter } = getDialPointer(e, startClockRef.current)
+    // Ignore jitter near the center pivot while dragging
+    if (!isInitialDown && distFromCenter < 6) return
 
-    const prevA = prevAngleRef.current.start
-    let currentPhase = startPhase
-    if (mode === 'range' && prevA !== null) {
-      if (prevA > 300 && angle < 60) {
-        if (currentPhase === 'prev_pm') currentPhase = 'today_am'
+    const prevMin = prevHandMinRef.current.start
+    let currentPhase = startPhaseRef.current
+    if (prevMin !== null) {
+      if (prevMin > 540 && snappedMin < 180) {
+        if (mode === 'range' && currentPhase === 'prev_pm') currentPhase = 'today_am'
         else if (currentPhase === 'today_am') currentPhase = 'today_pm'
-      } else if (prevA < 60 && angle > 300) {
+      } else if (prevMin < 180 && snappedMin > 540) {
         if (currentPhase === 'today_pm') currentPhase = 'today_am'
-        else if (currentPhase === 'today_am') currentPhase = 'prev_pm'
+        else if (mode === 'range' && currentPhase === 'today_am') currentPhase = 'prev_pm'
       }
     }
-    prevAngleRef.current.start = angle
+    prevHandMinRef.current.start = snappedMin
 
-    let finalH: number
-    if (currentPhase === 'prev_pm') {
-      finalH = (rawH === 0 ? 12 : rawH) + 12
-      if (finalH * 60 + rawM < 1200) finalH = 20
-    } else if (currentPhase === 'today_pm') {
-      finalH = rawH === 0 ? 12 : rawH + 12
-    } else {
-      finalH = rawH % 12
-    }
+    const rawH = Math.floor(snappedMin / 60)
+    const rawM = snappedMin % 60
+    const isPm = currentPhase === 'prev_pm' || currentPhase === 'today_pm'
+    const finalH = isPm ? (rawH % 12) + 12 : rawH % 12
 
     const newStart = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
-    if (newStart !== start || currentPhase !== startPhase) {
+    if (newStart !== start || currentPhase !== startPhaseRef.current) {
       triggerHapticIfEnabled(10, 'tick', 25)
     }
     setStart(newStart)
     if (mode === 'point') setEnd(newStart)
-    setStartPhase(currentPhase)
+    updateStartPhase(currentPhase)
   }
 
-  const handleEndPointer = (e: React.PointerEvent<SVGSVGElement>) => {
+  const handleEndPointer = (
+    e: React.PointerEvent<SVGSVGElement>,
+    isInitialDown = false
+  ) => {
     if (!endClockRef.current) return
-    const angle = getAngleFromEvent(e, endClockRef.current)
-    const stepDeg = (Math.max(1, snapMinutes) / 720) * 360
-    const snappedAngle = Math.round(angle / stepDeg) * stepDeg
-    const total12hMin = Math.round((snappedAngle / 360) * 720) % 720
-    const rawH = Math.floor(total12hMin / 60)
-    const rawM = total12hMin % 60
+    const { snappedMin, distFromCenter } = getDialPointer(e, endClockRef.current)
+    if (!isInitialDown && distFromCenter < 6) return
 
-    const prevA = prevAngleRef.current.end
-    let currentPhase = endPhase
-    if (prevA !== null) {
-      if (prevA > 300 && angle < 60) {
+    const prevMin = prevHandMinRef.current.end
+    let currentPhase = endPhaseRef.current
+    if (prevMin !== null) {
+      if (prevMin > 540 && snappedMin < 180) {
         if (currentPhase === 'today_am') currentPhase = 'today_pm'
         else if (currentPhase === 'today_pm') currentPhase = 'next_am'
-      } else if (prevA < 60 && angle > 300) {
+      } else if (prevMin < 180 && snappedMin > 540) {
         if (currentPhase === 'next_am') currentPhase = 'today_pm'
         else if (currentPhase === 'today_pm') currentPhase = 'today_am'
       }
     }
-    prevAngleRef.current.end = angle
+    prevHandMinRef.current.end = snappedMin
 
-    const finalH = currentPhase === 'today_pm' ? (rawH === 0 ? 12 : rawH + 12) : rawH % 12
+    const rawH = Math.floor(snappedMin / 60)
+    const rawM = snappedMin % 60
+    const finalH = currentPhase === 'today_pm' ? (rawH % 12) + 12 : rawH % 12
     const newEnd = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
-    if (newEnd !== end || currentPhase !== endPhase) {
+    if (newEnd !== end || currentPhase !== endPhaseRef.current) {
       triggerHapticIfEnabled(10, 'tick', 25)
     }
     setEnd(newEnd)
-    setEndPhase(currentPhase)
+    updateEndPhase(currentPhase)
   }
 
   const startLongPressNow = (target: 'start' | 'end') => {
@@ -187,11 +240,11 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
       const m = timeToMinutes(nowStr)
       if (target === 'start') {
         setStart(nowStr)
-        setStartPhase(m >= 720 ? 'today_pm' : 'today_am')
+        updateStartPhase(m >= 720 ? 'today_pm' : 'today_am')
         if (mode === 'point') setEnd(nowStr)
       } else {
         setEnd(nowStr)
-        setEndPhase(m >= 720 ? 'today_pm' : 'today_am')
+        updateEndPhase(m >= 720 ? 'today_pm' : 'today_am')
       }
     }, 420)
   }
@@ -257,7 +310,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 setStart(e.target.value)
                 if (mode === 'point') setEnd(e.target.value)
                 const m = timeToMinutes(e.target.value)
-                setStartPhase(m >= 720 ? 'today_pm' : 'today_am')
+                updateStartPhase(m >= 720 ? 'today_pm' : 'today_am')
               }}
               className="bg-transparent text-xs font-bold text-center text-[var(--color-ink)] focus:outline-none"
             />
@@ -287,8 +340,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                     if (!e.target.value) return
                     setEnd(e.target.value)
                     const m = timeToMinutes(e.target.value)
-                    setEndPhase(
-                      m >= 720 ? 'today_pm' : endPhase === 'next_am' ? 'next_am' : 'today_am'
+                    updateEndPhase(
+                      m >= 720 ? 'today_pm' : endPhaseRef.current === 'next_am' ? 'next_am' : 'today_am'
                     )
                   }}
                   className="bg-transparent text-xs font-bold text-center text-[var(--color-ink)] focus:outline-none"
@@ -315,7 +368,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                   const nowStr = getCurrentHHMM(snapMinutes)
                   setStart(nowStr)
                   if (mode === 'point') setEnd(nowStr)
-                  setStartPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
+                  updateStartPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
                 }}
                 className="text-[10px] font-bold text-[var(--color-accent)] px-1.5 py-0.5 rounded border border-[var(--color-line)] bg-[var(--color-bg)]"
               >
@@ -325,19 +378,27 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
             <svg
               ref={startClockRef}
               viewBox="0 0 140 140"
-              className="w-32 h-32 touch-none cursor-pointer drop-shadow-sm select-none"
+              className="w-36 h-36 touch-none cursor-pointer drop-shadow-sm select-none"
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture?.(e.pointerId)
-                prevAngleRef.current.start = null
-                handleStartPointer(e)
+                draggingRef.current = 'start'
+                prevHandMinRef.current.start = null
+                handleStartPointer(e, true)
               }}
               onPointerMove={(e) => {
-                if (e.buttons > 0 || e.pointerType === 'touch') handleStartPointer(e)
+                if (draggingRef.current === 'start' || e.buttons > 0) handleStartPointer(e, false)
               }}
               onPointerUp={(e) => {
+                draggingRef.current = null
                 if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
                   e.currentTarget.releasePointerCapture(e.pointerId)
                 }
+              }}
+              onPointerCancel={() => {
+                draggingRef.current = null
+              }}
+              onLostPointerCapture={() => {
+                draggingRef.current = null
               }}
             >
               <circle
@@ -351,27 +412,36 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 const tx = 70 + Math.sin(a) * 48
                 const ty = 70 - Math.cos(a) * 48
                 return (
-                  <text
-                    key={hr}
-                    x={tx}
-                    y={ty + 4}
-                    textAnchor="middle"
-                    className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none pointer-events-none"
-                  >
-                    {hr}
-                  </text>
+                  <g key={hr} className="pointer-events-none">
+                    <line
+                      x1={70 + Math.sin(a) * 58}
+                      y1={70 - Math.cos(a) * 58}
+                      x2={70 + Math.sin(a) * 62}
+                      y2={70 - Math.cos(a) * 62}
+                      className="stroke-[var(--color-line)] stroke-[1.5px]"
+                    />
+                    <text
+                      x={tx}
+                      y={ty + 4}
+                      textAnchor="middle"
+                      className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none"
+                    >
+                      {hr}
+                    </text>
+                  </g>
                 )
               })}
               <line
                 x1="70"
                 y1="70"
-                x2={70 + Math.sin((startHandAngle * Math.PI) / 180) * 42}
-                y2={70 - Math.cos((startHandAngle * Math.PI) / 180) * 42}
-                className="stroke-[var(--color-accent)] stroke-[3px] stroke-linecap-round"
+                x2={70 + Math.sin((startHandAngle * Math.PI) / 180) * 40}
+                y2={70 - Math.cos((startHandAngle * Math.PI) / 180) * 40}
+                strokeLinecap="round"
+                className="stroke-[var(--color-accent)] stroke-[3px]"
               />
               <circle
-                cx={70 + Math.sin((startHandAngle * Math.PI) / 180) * 42}
-                cy={70 - Math.cos((startHandAngle * Math.PI) / 180) * 42}
+                cx={70 + Math.sin((startHandAngle * Math.PI) / 180) * 40}
+                cy={70 - Math.cos((startHandAngle * Math.PI) / 180) * 40}
                 r="6"
                 className="fill-[var(--color-accent)] stroke-[var(--color-surface)] stroke-2 shadow-sm"
               />
@@ -382,10 +452,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setStartPhase('prev_pm')
-                    const [h, m] = start.split(':')
-                    const newH = (parseInt(h, 10) % 12 || 12) + 12
-                    setStart(`${String(newH).padStart(2, '0')}:${m}`)
+                    updateStartPhase('prev_pm')
+                    setStart(applyPeriodToHHMM(start, 'pm'))
                   }}
                   className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                     startPhase === 'prev_pm'
@@ -399,10 +467,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setStartPhase('today_am')
-                  const [h, m] = start.split(':')
-                  const newH = parseInt(h, 10) % 12
-                  const next = `${String(newH).padStart(2, '0')}:${m}`
+                  updateStartPhase('today_am')
+                  const next = applyPeriodToHHMM(start, 'am')
                   setStart(next)
                   if (mode === 'point') setEnd(next)
                 }}
@@ -417,10 +483,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setStartPhase('today_pm')
-                  const [h, m] = start.split(':')
-                  const newH = (parseInt(h, 10) % 12 || 12) + 12
-                  const next = `${String(newH).padStart(2, '0')}:${m}`
+                  updateStartPhase('today_pm')
+                  const next = applyPeriodToHHMM(start, 'pm')
                   setStart(next)
                   if (mode === 'point') setEnd(next)
                 }}
@@ -446,7 +510,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                   onClick={() => {
                     const nowStr = getCurrentHHMM(snapMinutes)
                     setEnd(nowStr)
-                    setEndPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
+                    updateEndPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
                   }}
                   className="text-[10px] font-bold text-[var(--color-accent2)] px-1.5 py-0.5 rounded border border-[var(--color-line)] bg-[var(--color-bg)]"
                 >
@@ -456,19 +520,27 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
               <svg
                 ref={endClockRef}
                 viewBox="0 0 140 140"
-                className="w-32 h-32 touch-none cursor-pointer drop-shadow-sm select-none"
+                className="w-36 h-36 touch-none cursor-pointer drop-shadow-sm select-none"
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture?.(e.pointerId)
-                  prevAngleRef.current.end = null
-                  handleEndPointer(e)
+                  draggingRef.current = 'end'
+                  prevHandMinRef.current.end = null
+                  handleEndPointer(e, true)
                 }}
                 onPointerMove={(e) => {
-                  if (e.buttons > 0 || e.pointerType === 'touch') handleEndPointer(e)
+                  if (draggingRef.current === 'end' || e.buttons > 0) handleEndPointer(e, false)
                 }}
                 onPointerUp={(e) => {
+                  draggingRef.current = null
                   if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
                     e.currentTarget.releasePointerCapture(e.pointerId)
                   }
+                }}
+                onPointerCancel={() => {
+                  draggingRef.current = null
+                }}
+                onLostPointerCapture={() => {
+                  draggingRef.current = null
                 }}
               >
                 <circle
@@ -482,27 +554,36 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                   const tx = 70 + Math.sin(a) * 48
                   const ty = 70 - Math.cos(a) * 48
                   return (
-                    <text
-                      key={hr}
-                      x={tx}
-                      y={ty + 4}
-                      textAnchor="middle"
-                      className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none pointer-events-none"
-                    >
-                      {hr}
-                    </text>
+                    <g key={hr} className="pointer-events-none">
+                      <line
+                        x1={70 + Math.sin(a) * 58}
+                        y1={70 - Math.cos(a) * 58}
+                        x2={70 + Math.sin(a) * 62}
+                        y2={70 - Math.cos(a) * 62}
+                        className="stroke-[var(--color-line)] stroke-[1.5px]"
+                      />
+                      <text
+                        x={tx}
+                        y={ty + 4}
+                        textAnchor="middle"
+                        className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none"
+                      >
+                        {hr}
+                      </text>
+                    </g>
                   )
                 })}
                 <line
                   x1="70"
                   y1="70"
-                  x2={70 + Math.sin((endHandAngle * Math.PI) / 180) * 42}
-                  y2={70 - Math.cos((endHandAngle * Math.PI) / 180) * 42}
-                  className="stroke-[var(--color-accent2)] stroke-[3px] stroke-linecap-round"
+                  x2={70 + Math.sin((endHandAngle * Math.PI) / 180) * 40}
+                  y2={70 - Math.cos((endHandAngle * Math.PI) / 180) * 40}
+                  strokeLinecap="round"
+                  className="stroke-[var(--color-accent2)] stroke-[3px]"
                 />
                 <circle
-                  cx={70 + Math.sin((endHandAngle * Math.PI) / 180) * 42}
-                  cy={70 - Math.cos((endHandAngle * Math.PI) / 180) * 42}
+                  cx={70 + Math.sin((endHandAngle * Math.PI) / 180) * 40}
+                  cy={70 - Math.cos((endHandAngle * Math.PI) / 180) * 40}
                   r="6"
                   className="fill-[var(--color-accent2)] stroke-[var(--color-surface)] stroke-2 shadow-sm"
                 />
@@ -512,9 +593,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setEndPhase('today_am')
-                    const [h, m] = end.split(':')
-                    setEnd(`${String(parseInt(h, 10) % 12).padStart(2, '0')}:${m}`)
+                    updateEndPhase('today_am')
+                    setEnd(applyPeriodToHHMM(end, 'am'))
                   }}
                   className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                     endPhase === 'today_am'
@@ -527,9 +607,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setEndPhase('today_pm')
-                    const [h, m] = end.split(':')
-                    setEnd(`${String((parseInt(h, 10) % 12 || 12) + 12).padStart(2, '0')}:${m}`)
+                    updateEndPhase('today_pm')
+                    setEnd(applyPeriodToHHMM(end, 'pm'))
                   }}
                   className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                     endPhase === 'today_pm'
@@ -542,9 +621,8 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setEndPhase('next_am')
-                    const [h, m] = end.split(':')
-                    setEnd(`${String(parseInt(h, 10) % 12).padStart(2, '0')}:${m}`)
+                    updateEndPhase('next_am')
+                    setEnd(applyPeriodToHHMM(end, 'am'))
                   }}
                   className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                     endPhase === 'next_am'
@@ -743,13 +821,13 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
               <span className="text-[var(--color-ink-soft)] block">
                 {String(Math.floor(axisStartMin / 60)).padStart(2, '0')}:00
               </span>
-              <span className="font-bold text-[var(--color-ink)] block truncate">
+              <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
                 {formatTimeByPreference(start, timeFormat)}
               </span>
             </div>
             {!isPoint && (
               <div>
-                <span className="font-bold text-[var(--color-ink)] block truncate">
+                <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
                   {formatTimeByPreference(end, timeFormat)}
                 </span>
               </div>

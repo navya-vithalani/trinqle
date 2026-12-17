@@ -8,16 +8,18 @@ interface IconPickerButtonProps {
   value: string
   onChange: (iconId: string) => void
   compact?: boolean
+  iconOnly?: boolean
 }
 
 /**
- * Compact "Select Icon" trigger button opening a clean visual-only icon modal
- * (icons displayed without text labels next to them).
+ * Compact "Select Icon" trigger button (or icon-only header button) opening a clean
+ * visual-only icon modal (icons displayed without text labels next to them).
  */
 export const IconPickerButton: React.FC<IconPickerButtonProps> = ({
   value,
   onChange,
   compact = false,
+  iconOnly = false,
 }) => {
   const [open, setOpen] = useState(false)
   useBackLayer(open, () => setOpen(false), { scrollLock: true })
@@ -26,19 +28,32 @@ export const IconPickerButton: React.FC<IconPickerButtonProps> = ({
 
   return (
     <>
-      <button
-        type="button"
-        data-icon-id="form_question_icon"
-        aria-label="Select icon"
-        onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)] shrink-0 ${
-          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
-        }`}
-      >
-        <CurrentIcon size={14} className="text-[var(--color-accent)] shrink-0" />
-        <span>Select Icon</span>
-        <ChevronDown size={12} className="text-[var(--color-ink-soft)] shrink-0" />
-      </button>
+      {iconOnly ? (
+        <button
+          type="button"
+          data-icon-id="form_question_icon"
+          aria-label="Select icon"
+          title="Select icon"
+          onClick={() => setOpen(true)}
+          className="w-7 h-7 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-center text-[var(--color-ink)] hover:border-[var(--color-accent)] shrink-0"
+        >
+          <CurrentIcon size={14} className="text-[var(--color-accent)]" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-icon-id="form_question_icon"
+          aria-label="Select icon"
+          onClick={() => setOpen(true)}
+          className={`inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)] shrink-0 ${
+            compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
+          }`}
+        >
+          <CurrentIcon size={14} className="text-[var(--color-accent)] shrink-0" />
+          <span>Select Icon</span>
+          <ChevronDown size={12} className="text-[var(--color-ink-soft)] shrink-0" />
+        </button>
+      )}
 
       {open && (
         <div

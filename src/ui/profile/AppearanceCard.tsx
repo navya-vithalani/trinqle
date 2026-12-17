@@ -263,7 +263,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                       </span>
                     )}
                     <img src={char.svg} alt={char.name} className="w-12 h-12 object-contain mb-1.5" />
-                    <span className="text-xs font-semibold text-[var(--color-ink)] text-center line-clamp-1">
+                    <span className="text-xs font-semibold text-[var(--color-ink)] text-center break-words whitespace-normal">
                       {char.name}
                     </span>
                     <span className="text-[9px] text-[var(--color-ink-soft)] text-center">

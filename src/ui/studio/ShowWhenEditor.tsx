@@ -7,7 +7,6 @@ import type {
   ShowWhenOp,
   ShowWhenRule,
 } from '../../data/types'
-import { describeShowWhenRule } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 
@@ -43,6 +42,13 @@ function parseNumberList(raw: string, min: number, max: number): number[] {
   ).sort((a, b) => a - b)
 }
 
+function formatWeekdaysText(days?: number[]): string | null {
+  if (!days || days.length === 0) return null
+  return WEEKDAYS.filter((w) => days.includes(w.idx))
+    .map((w) => w.short)
+    .join(', ')
+}
+
 export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   value,
   targetKind,
@@ -54,7 +60,6 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   const [masterEnabled, setMasterEnabled] = useState<boolean>(() => Boolean(value))
   const [popup, setPopup] = useState<RulePopupKind>(null)
 
-  // Local dialog drafts
   const [draftWeekdays, setDraftWeekdays] = useState<number[]>([])
   const [draftFrom, setDraftFrom] = useState('09:00')
   const [draftTo, setDraftTo] = useState('17:00')
@@ -87,7 +92,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
       ? candidateQubits.filter((q) => !q.deletedAt && !q.validTo)
       : []
 
-  const openPopup = (kind: RulePopupKind) => {
+  const openPopup = (kind: Exclude<RulePopupKind, null>) => {
     if (kind === 'weekdays') {
       setDraftWeekdays(value?.weekdays ?? [1, 2, 3, 4, 5])
     } else if (kind === 'timeWindow') {
@@ -99,6 +104,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
       setDraftChapterFrom(value?.chapterDay?.from ?? 'start')
       setDraftChapterDaysText((value?.chapterDay?.days ?? [1]).join(', '))
     } else if (kind === 'answer') {
+      if (sameTrinketCandidates.length === 0) return
       const firstId = value?.answer?.qubitId ?? sameTrinketCandidates[0]?.id ?? ''
       setDraftAnsQubitId(firstId)
       setDraftAnsOp(value?.answer?.op ?? 'truthy')
@@ -111,29 +117,6 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
       )
     }
     setPopup(kind)
-  }
-
-  const toggleRuleCheckbox = (kind: Exclude<RulePopupKind, null>) => {
-    const isChecked =
-      kind === 'weekdays'
-        ? Boolean(value?.weekdays?.length)
-        : kind === 'timeWindow'
-          ? Boolean(value?.timeWindow)
-          : kind === 'monthDays'
-            ? Boolean(value?.monthDays?.length)
-            : kind === 'chapterDay'
-              ? Boolean(value?.chapterDay)
-              : Boolean(value?.answer)
-
-    if (isChecked) {
-      if (kind === 'weekdays') patchRule({ weekdays: undefined })
-      else if (kind === 'timeWindow') patchRule({ timeWindow: undefined })
-      else if (kind === 'monthDays') patchRule({ monthDays: undefined })
-      else if (kind === 'chapterDay') patchRule({ chapterDay: undefined })
-      else if (kind === 'answer') patchRule({ answer: undefined })
-      return
-    }
-    openPopup(kind)
   }
 
   const handleConfirmPopup = () => {
@@ -178,11 +161,78 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
     setPopup(null)
   }
 
+  const handleClearPopupRule = () => {
+    if (popup === 'weekdays') patchRule({ weekdays: undefined })
+    else if (popup === 'timeWindow') patchRule({ timeWindow: undefined })
+    else if (popup === 'monthDays') patchRule({ monthDays: undefined })
+    else if (popup === 'chapterDay') patchRule({ chapterDay: undefined })
+    else if (popup === 'answer') patchRule({ answer: undefined })
+    setPopup(null)
+  }
+
   const selectedRefQ = sameTrinketCandidates.find((q) => q.id === draftAnsQubitId)
   const selectedRefLibItems =
     selectedRefQ?.kind === 'library'
       ? itemsByLibrary[(selectedRefQ.config as LibraryQubitConfig).libraryId ?? ''] ?? []
       : []
+
+  const weekdaysSummary = formatWeekdaysText(value?.weekdays)
+  const timeSummary = value?.timeWindow
+    ? `${value.timeWindow.from}–${value.timeWindow.to}`
+    : null
+  const monthDaysSummary =
+    value?.monthDays && value.monthDays.length > 0 ? value.monthDays.join(', ') : null
+  const chapterSummary = value?.chapterDay
+    ? `Day ${value.chapterDay.days.join(', ')} from ${value.chapterDay.from}`
+    : null
+  const answerSummary = (() => {
+    if (!value?.answer) return null
+    const q = candidateQubits.find((c) => c.id === value.answer?.qubitId)
+    const name = q?.title ?? 'Field'
+    if (value.answer.op === 'truthy') return `${name} is filled / Yes`
+    if (value.answer.op === 'in') {
+      const list = Array.isArray(value.answer.value)
+        ? value.answer.value.join(', ')
+        : String(value.answer.value ?? '')
+      return `${name} in [${list}]`
+    }
+    return `${name} = ${String(value.answer.value ?? '')}`
+  })()
+
+  const renderConditionPill = (opts: {
+    label: string
+    active: boolean
+    summary: string | null
+    disabled?: boolean
+    disabledHint?: string
+    onClick: () => void
+  }) => (
+    <div className="flex flex-col gap-1 min-w-0">
+      <button
+        type="button"
+        disabled={opts.disabled}
+        aria-pressed={opts.active}
+        onClick={opts.onClick}
+        className={`w-full px-2.5 py-1.5 rounded-xl border text-[11px] font-bold text-left transition-colors break-words disabled:opacity-45 ${
+          opts.active
+            ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+            : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] hover:border-[var(--color-accent)]/60'
+        }`}
+      >
+        {opts.label}
+      </button>
+      {opts.summary && (
+        <span className="px-1 text-[10px] font-medium text-[var(--color-accent)] break-words leading-snug">
+          {opts.summary}
+        </span>
+      )}
+      {!opts.summary && opts.disabled && opts.disabledHint && (
+        <span className="px-1 text-[10px] text-[var(--color-ink-soft)] break-words leading-snug">
+          {opts.disabledHint}
+        </span>
+      )}
+    </div>
+  )
 
   return (
     <div className="space-y-2">
@@ -199,111 +249,61 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
               }
             }}
           />
-          <span>Show when</span>
+          <span>Conditional display</span>
         </label>
-        {value && (
-          <span className="text-[11px] font-medium text-[var(--color-accent)] truncate max-w-[58%]">
-            {describeShowWhenRule(value)}
-          </span>
-        )}
       </div>
 
       {enabled && (
-        <div className="pl-5 grid grid-cols-2 gap-1.5 text-[11px]">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              id="sw-weekdays"
-              checked={Boolean(value?.weekdays?.length)}
-              onChange={() => toggleRuleCheckbox('weekdays')}
-            />
-            <button
-              type="button"
-              onClick={() => openPopup('weekdays')}
-              className="text-left font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)] truncate"
-            >
-              Day of week
-            </button>
-          </div>
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          {renderConditionPill({
+            label: 'Day of week',
+            active: Boolean(weekdaysSummary),
+            summary: weekdaysSummary,
+            onClick: () => openPopup('weekdays'),
+          })}
 
-          <div className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              id="sw-time"
-              checked={Boolean(value?.timeWindow)}
-              onChange={() => toggleRuleCheckbox('timeWindow')}
-            />
-            <button
-              type="button"
-              onClick={() => openPopup('timeWindow')}
-              className="text-left font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)] truncate"
-            >
-              Time window
-            </button>
-          </div>
+          {renderConditionPill({
+            label: 'Time window',
+            active: Boolean(timeSummary),
+            summary: timeSummary,
+            onClick: () => openPopup('timeWindow'),
+          })}
 
-          <div className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              id="sw-monthdays"
-              checked={Boolean(value?.monthDays?.length)}
-              onChange={() => toggleRuleCheckbox('monthDays')}
-            />
-            <button
-              type="button"
-              onClick={() => openPopup('monthDays')}
-              className="text-left font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)] truncate"
-            >
-              Day of month
-            </button>
-          </div>
+          {renderConditionPill({
+            label: 'Day of month',
+            active: Boolean(monthDaysSummary),
+            summary: monthDaysSummary,
+            onClick: () => openPopup('monthDays'),
+          })}
 
-          <div className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              id="sw-chapter"
-              checked={Boolean(value?.chapterDay)}
-              onChange={() => toggleRuleCheckbox('chapterDay')}
-            />
-            <button
-              type="button"
-              onClick={() => openPopup('chapterDay')}
-              className="text-left font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)] truncate"
-            >
-              Chapter day
-            </button>
-          </div>
+          {renderConditionPill({
+            label: 'Chapter day',
+            active: Boolean(chapterSummary),
+            summary: chapterSummary,
+            onClick: () => openPopup('chapterDay'),
+          })}
 
-          {showCycleOption && (
-            <label className="flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
-              <input
-                type="checkbox"
-                checked={Boolean(value?.cycleActive)}
-                onChange={(e) =>
-                  patchRule({ cycleActive: e.target.checked ? true : undefined })
-                }
-              />
-              <span>Cycle active</span>
-            </label>
-          )}
+          {showCycleOption &&
+            renderConditionPill({
+              label: 'Cycle active',
+              active: Boolean(value?.cycleActive),
+              summary: value?.cycleActive ? 'Only during cycle days' : null,
+              onClick: () =>
+                patchRule({ cycleActive: value?.cycleActive ? undefined : true }),
+            })}
 
-          {targetKind === 'qubit' && sameTrinketCandidates.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                id="sw-answer"
-                checked={Boolean(value?.answer)}
-                onChange={() => toggleRuleCheckbox('answer')}
-              />
-              <button
-                type="button"
-                onClick={() => openPopup('answer')}
-                className="text-left font-medium text-[var(--color-ink)] hover:text-[var(--color-accent)] truncate"
-              >
-                Sibling answer
-              </button>
-            </div>
-          )}
+          {targetKind === 'qubit' &&
+            renderConditionPill({
+              label: 'When answer',
+              active: Boolean(value?.answer),
+              summary: answerSummary,
+              disabled: sameTrinketCandidates.length === 0,
+              disabledHint:
+                sameTrinketCandidates.length === 0
+                  ? 'Add another qubit to this trinket first'
+                  : undefined,
+              onClick: () => openPopup('answer'),
+            })}
         </div>
       )}
 
@@ -313,7 +313,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
           className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
-          aria-label="Configure show when rule"
+          aria-label="Configure conditional display rule"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPopup(null)
           }}
@@ -329,7 +329,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                       ? 'Day of month'
                       : popup === 'chapterDay'
                         ? 'Chapter day'
-                        : 'Sibling answer'}
+                        : 'When answer'}
               </h4>
               <button
                 type="button"
@@ -408,17 +408,34 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
 
             {popup === 'chapterDay' && (
               <div className="space-y-2 text-xs">
-                <label className="block font-semibold text-[var(--color-ink-soft)]">
-                  Count from
-                  <select
-                    value={draftChapterFrom}
-                    onChange={(e) => setDraftChapterFrom(e.target.value as 'start' | 'end')}
-                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                  >
-                    <option value="start">Start of chapter</option>
-                    <option value="end">End of chapter (1 = last day)</option>
-                  </select>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--color-ink-soft)]">Count from</span>
+                  <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
+                    {(
+                      [
+                        { id: 'start', label: 'Start' },
+                        { id: 'end', label: 'End' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = draftChapterFrom === opt.id
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDraftChapterFrom(opt.id)}
+                          className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                            active
+                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                              : 'text-[var(--color-ink-soft)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
                 <label className="block font-semibold text-[var(--color-ink-soft)]">
                   Day numbers
                   <input
@@ -435,6 +452,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
             {popup === 'answer' && (
               <div className="space-y-2 text-xs">
                 <select
+                  aria-label="Target sibling qubit"
                   value={draftAnsQubitId}
                   onChange={(e) => setDraftAnsQubitId(e.target.value)}
                   className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
@@ -445,18 +463,36 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                     </option>
                   ))}
                 </select>
-                <select
-                  value={draftAnsOp}
-                  onChange={(e) => setDraftAnsOp(e.target.value as ShowWhenOp)}
-                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                >
-                  <option value="truthy">Is filled / Yes</option>
-                  <option value="eq">Equals</option>
-                  <option value="in">Matches any</option>
-                </select>
-                {draftAnsOp !== 'truthy' && (
-                  selectedRefLibItems.length > 0 ? (
+                <div className="grid grid-cols-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 gap-0.5">
+                  {(
+                    [
+                      { id: 'truthy', label: 'Filled / Yes' },
+                      { id: 'eq', label: 'Equals' },
+                      { id: 'in', label: 'Any of' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = draftAnsOp === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setDraftAnsOp(opt.id)}
+                        className={`px-1.5 py-1 rounded-lg text-[11px] font-bold ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                            : 'text-[var(--color-ink-soft)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {draftAnsOp !== 'truthy' &&
+                  (selectedRefLibItems.length > 0 ? (
                     <select
+                      aria-label="Expected item"
                       value={draftAnsVal}
                       onChange={(e) => setDraftAnsVal(e.target.value)}
                       className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
@@ -468,34 +504,68 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                         </option>
                       ))}
                     </select>
+                  ) : selectedRefQ?.kind === 'yesno' ? (
+                    <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
+                      {(
+                        [
+                          { id: 'true', label: 'Yes' },
+                          { id: 'false', label: 'No' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = (draftAnsVal || 'true') === opt.id
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setDraftAnsVal(opt.id)}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold ${
+                              active
+                                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                                : 'text-[var(--color-ink-soft)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
                   ) : (
                     <input
                       type="text"
                       value={draftAnsVal}
-                      placeholder="Value..."
+                      placeholder={draftAnsOp === 'in' ? 'val1, val2...' : 'Value...'}
                       onChange={(e) => setDraftAnsVal(e.target.value)}
                       className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                     />
-                  )
-                )}
+                  ))}
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex items-center justify-between gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setPopup(null)}
-                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                onClick={handleClearPopupRule}
+                className="px-2.5 py-1.5 rounded-xl border border-[var(--color-danger)]/40 text-xs font-semibold text-[var(--color-danger)]"
               >
-                Cancel
+                Clear
               </button>
-              <button
-                type="button"
-                onClick={handleConfirmPopup}
-                className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-              >
-                Apply
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPopup(null)}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPopup}
+                  className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                >
+                  Apply
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -360,6 +360,15 @@ export const ICON_REGISTRY = {
     where: 'Question settings sheet in the Form Editor',
     details: 'Tap to browse and pick from the built-in Lucide icon gallery.',
   },
+  trinket_shape: {
+    id: 'trinket_shape',
+    area: 'journaling',
+    iconName: 'Sparkles',
+    label: 'Trinket shape',
+    meaning: 'Selects an explicit icon silhouette (circle, square, triangle, star, hexagon, diamond, or blob) for a trinket.',
+    where: 'Trinket settings tray in Studio',
+    details: 'Each trinket keeps its chosen shape independently of the active theme jar shape.',
+  },
   form_question_options: {
     id: 'form_question_options',
     area: 'journaling',

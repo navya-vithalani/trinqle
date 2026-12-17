@@ -525,7 +525,7 @@ export const App: React.FC = () => {
                   Trinqle
                 </span>
                 {appSettings.userName && (
-                  <span className="text-xs font-medium text-[var(--color-ink-soft)] truncate max-w-[140px]">
+                  <span className="text-xs font-medium text-[var(--color-ink-soft)] break-words whitespace-normal max-w-[140px]">
                     · {appSettings.userName}
                   </span>
                 )}
