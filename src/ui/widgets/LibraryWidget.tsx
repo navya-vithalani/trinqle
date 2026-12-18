@@ -200,41 +200,44 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
         </div>
       )}
 
-      {/* Input container with dropdown trigger */}
-      <div className="relative min-w-0">
-        <div
-          ref={triggerRef}
-          onClick={() => !disabled && setIsOpen(true)}
-          className="flex items-center gap-1.5 border-2 border-[var(--color-line)] rounded-[var(--radius-pill)] bg-[var(--color-bg)] px-2.5 py-1.5 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0"
-        >
-          <input
-            type="text"
-            maxLength={LIMITS.LIBRARY_ITEM_NAME}
-            value={search}
-            disabled={disabled}
-            placeholder={selectedIds.length === 0 ? 'Select or type...' : 'Add more...'}
-            onFocus={() => setIsOpen(true)}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setIsOpen(true)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                if (!exactMatchExists && search.trim() && isCreatable) {
-                  handleCreate()
-                } else if (filteredItems.length > 0) {
-                  toggleItem(filteredItems[0].id)
+      {/* Input container with dropdown trigger (hidden on single-select once an item is chosen) */}
+      {(isMulti || selectedIds.length === 0) && (
+        <div className="relative min-w-0">
+          <div
+            ref={triggerRef}
+            onClick={() => !disabled && setIsOpen(true)}
+            className="flex items-center gap-1.5 border-2 border-[var(--color-line)] rounded-[var(--radius-pill)] bg-[var(--color-bg)] px-2.5 py-1.5 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0"
+          >
+            <input
+              type="text"
+              maxLength={LIMITS.LIBRARY_ITEM_NAME}
+              value={search}
+              disabled={disabled}
+              placeholder={selectedIds.length === 0 ? 'Select or type...' : 'Add more...'}
+              onFocus={() => setIsOpen(true)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setIsOpen(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (!exactMatchExists && search.trim() && isCreatable) {
+                    handleCreate()
+                  } else if (filteredItems.length > 0) {
+                    toggleItem(filteredItems[0].id)
+                  }
                 }
-              }
-            }}
-            className="flex-1 min-w-0 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none break-words whitespace-normal"
-          />
-          <ChevronDown size={14} className="text-[var(--color-ink-soft)] shrink-0" />
+              }}
+              className="flex-1 min-w-0 text-xs bg-transparent text-[var(--color-ink)] focus:outline-none break-words whitespace-normal"
+            />
+            <ChevronDown size={14} className="text-[var(--color-ink-soft)] shrink-0" />
+          </div>
         </div>
+      )}
 
-        {/* Portaled Floating Dropdown Menu (escapes card overflow/carousel clipping) */}
-        {isOpen &&
+      {/* Portaled Floating Dropdown Menu (escapes card overflow/carousel clipping) */}
+      {isOpen && (isMulti || selectedIds.length === 0) &&
           (() => {
             const dropdownBody = (
               <div
@@ -294,7 +297,6 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
               ? createPortal(dropdownBody, document.body)
               : dropdownBody
           })()}
-      </div>
     </div>
   )
 }

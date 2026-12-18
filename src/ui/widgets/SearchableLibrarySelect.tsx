@@ -123,78 +123,114 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
 
   const displayValue = isOpen ? search : selectedItem?.name ?? ''
 
+  const hasSelectedValue = Boolean(selectedItem && !isOpen)
+
   return (
     <div ref={containerRef} className="relative min-w-0" data-no-card-swipe="true">
-      <div
-        ref={triggerRef}
-        onClick={() => {
-          if (!disabled) setIsOpen(true)
-        }}
-        className={`flex items-center gap-1.5 border-0 border-b-2 bg-transparent px-0 py-1 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0 ${
-          pulsing ? 'border-[var(--color-danger)] core-label-nudge' : 'border-[var(--color-line)]'
-        }`}
-      >
-        <input
-          type="text"
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-label={ariaLabel}
-          disabled={disabled}
-          maxLength={LIMITS.LIBRARY_ITEM_NAME}
-          value={displayValue}
-          placeholder={
-            isOpen
-              ? selectedItem
-                ? `Search (${selectedItem.name}) or type to add...`
-                : 'Search or type to create...'
-              : placeholder
-          }
-          onFocus={() => {
-            if (!disabled) {
-              setSearch('')
-              setIsOpen(true)
-            }
-          }}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setIsOpen(true)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setIsOpen(false)
-              setSearch('')
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              if (trimmed && !exactMatchExists) {
-                void handleCreate()
-              } else if (filteredItems.length > 0) {
-                handleSelect(filteredItems[0].id)
-              }
-            }
-          }}
-          className={`flex-1 min-w-0 bg-transparent font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 focus:outline-none ${
-            compact ? 'text-sm' : 'text-lg'
+      {hasSelectedValue ? (
+        <div
+          ref={triggerRef}
+          className={`flex items-center justify-between gap-2 border-0 border-b-2 bg-transparent px-0 py-1 min-w-0 ${
+            pulsing ? 'border-[var(--color-danger)] core-label-nudge' : 'border-[var(--color-line)]'
           }`}
-        />
-
-        {value && !disabled && (
-          <button
-            type="button"
-            data-icon-id="tag_remove"
-            aria-label="Clear label"
-            onClick={(e) => {
-              e.stopPropagation()
-              onChange('')
-              setSearch('')
-            }}
-            className="p-0.5 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
+        >
+          <span
+            aria-label={ariaLabel}
+            className={`flex-1 min-w-0 font-bold text-[var(--color-ink)] break-words whitespace-normal ${
+              compact ? 'text-sm' : 'text-lg'
+            }`}
           >
-            <X size={14} />
-          </button>
-        )}
+            {selectedItem!.name}
+          </span>
 
-        <ChevronDown size={15} className="text-[var(--color-ink-soft)] shrink-0" />
-      </div>
+          {!disabled && (
+            <button
+              type="button"
+              data-icon-id="tag_remove"
+              aria-label="Clear label"
+              onClick={(e) => {
+                e.stopPropagation()
+                onChange('')
+                setSearch('')
+              }}
+              className="p-0.5 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          ref={triggerRef}
+          onClick={() => {
+            if (!disabled) setIsOpen(true)
+          }}
+          className={`flex items-center gap-1.5 border-0 border-b-2 bg-transparent px-0 py-1 focus-within:border-[var(--color-accent)] cursor-pointer min-w-0 ${
+            pulsing ? 'border-[var(--color-danger)] core-label-nudge' : 'border-[var(--color-line)]'
+          }`}
+        >
+          <input
+            type="text"
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-label={ariaLabel}
+            disabled={disabled}
+            maxLength={LIMITS.LIBRARY_ITEM_NAME}
+            value={displayValue}
+            placeholder={
+              isOpen
+                ? selectedItem
+                  ? `Search (${selectedItem.name}) or type to add...`
+                  : 'Search or type to create...'
+                : placeholder
+            }
+            onFocus={() => {
+              if (!disabled) {
+                setSearch('')
+                setIsOpen(true)
+              }
+            }}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setIsOpen(true)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setIsOpen(false)
+                setSearch('')
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                if (trimmed && !exactMatchExists) {
+                  void handleCreate()
+                } else if (filteredItems.length > 0) {
+                  handleSelect(filteredItems[0].id)
+                }
+              }
+            }}
+            className={`flex-1 min-w-0 bg-transparent font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 focus:outline-none ${
+              compact ? 'text-sm' : 'text-lg'
+            }`}
+          />
+
+          {value && !disabled && (
+            <button
+              type="button"
+              data-icon-id="tag_remove"
+              aria-label="Clear label"
+              onClick={(e) => {
+                e.stopPropagation()
+                onChange('')
+                setSearch('')
+              }}
+              className="p-0.5 text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
+            >
+              <X size={14} />
+            </button>
+          )}
+
+          <ChevronDown size={15} className="text-[var(--color-ink-soft)] shrink-0" />
+        </div>
+      )}
 
       {isOpen &&
         (() => {

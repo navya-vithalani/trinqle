@@ -1,25 +1,54 @@
-import React, { useState } from 'react'
-import { Compass, Search, Sparkles, Zap } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Compass, RotateCcw, Search, Sparkles, Star, Trash2, Zap } from 'lucide-react'
+import {
+  discardBasicInsight,
+  generateBasicInsights,
+  loadAllBasicInsights,
+  rateBasicInsight,
+  restoreBasicInsight,
+  type BasicInsightItem,
+} from '../../core/basicInsights'
 
 type StatusFilter = 'active' | 'rated' | 'discarded'
 type TypeFilter = 'numeric' | 'text' | 'targets'
 
 interface InsightsScreenProps {
+  refreshKey?: number
   onOpenExplore?: () => void
 }
 
 /**
- * Exact V2 Insights UI shell preserved cleanly over the v3 schema.
- * Local pattern engine & Curious findings activate in Phase 5.
+ * PLACEHOLDER UNTIL PHASE 5:
+ * Basic functional Insights screen with deterministic Generate across all non-legacy data,
+ * 1-5 rating, and Discard / Restore support. Full statistical pattern engine ships in Phase 5.
  */
-export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore }) => {
+export const InsightsScreen: React.FC<InsightsScreenProps> = ({
+  refreshKey = 0,
+  onOpenExplore,
+}) => {
+  const [items, setItems] = useState<BasicInsightItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [generating, setGenerating] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
   const [selectedTypes, setSelectedTypes] = useState<Set<TypeFilter>>(
-    () => new Set(['numeric', 'text'])
+    () => new Set(['numeric', 'text', 'targets'])
   )
   const [tierFocus, setTierFocus] = useState<'main' | 'curious'>('main')
   const [notice, setNotice] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      setItems(await loadAllBasicInsights())
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh, refreshKey])
 
   const toggleTypeFilter = (key: TypeFilter) => {
     setSelectedTypes((prev) => {
@@ -32,6 +61,54 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore })
       return next
     })
   }
+
+  const handleGenerate = async () => {
+    setGenerating(true)
+    try {
+      const res = await generateBasicInsights()
+      setNotice(res.notice)
+      await refresh()
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleRate = async (insightId: string, rating: 1 | 2 | 3 | 4 | 5) => {
+    await rateBasicInsight(insightId, rating)
+    await refresh()
+  }
+
+  const handleDiscard = async (insightId: string) => {
+    await discardBasicInsight(insightId)
+    setNotice('Insight discarded.')
+    await refresh()
+  }
+
+  const handleRestore = async (insightId: string) => {
+    await restoreBasicInsight(insightId)
+    setNotice('Insight restored to active feed.')
+    await refresh()
+  }
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return items.filter((item) => {
+      if (item.tier !== tierFocus) return false
+      if (statusFilter === 'discarded') {
+        if (item.insight.status !== 'discarded') return false
+      } else if (statusFilter === 'rated') {
+        if (item.insight.status !== 'active' || !item.insight.rating) return false
+      } else {
+        if (item.insight.status !== 'active') return false
+      }
+      if (!selectedTypes.has(item.category)) return false
+      if (q) {
+        const hay = `${item.title} ${item.summary} ${item.evidence}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [items, tierFocus, statusFilter, selectedTypes, searchQuery])
 
   return (
     <div className="space-y-4 pb-24">
@@ -63,13 +140,12 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore })
 
             <button
               type="button"
-              onClick={() =>
-                setNotice('Insight generation runs across all non-legacy history starting in Phase 5.')
-              }
-              className="px-3 py-1.5 bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs"
+              disabled={generating}
+              onClick={() => void handleGenerate()}
+              className="px-3 py-1.5 bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] rounded-[var(--radius-m)] text-xs font-bold hover:brightness-105 active:scale-95 transition-all flex items-center space-x-1.5 shadow-xs disabled:opacity-50"
             >
               <Zap size={14} />
-              <span>Generate</span>
+              <span>{generating ? 'Running...' : 'Generate'}</span>
             </button>
           </div>
         </div>
@@ -177,12 +253,12 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore })
       </div>
 
       {/* Phase 5 UI Preservation Notice */}
-      <div className="rounded-2xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-surface)] p-3.5 space-y-1">
+      <div className="rounded-2xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-surface)] p-3 space-y-1">
         <p className="text-xs font-bold text-[var(--color-accent)]">
-          Placeholder until phase 5
+          Placeholder until phase 5 · Basic preview
         </p>
-        <p className="text-xs text-[var(--color-ink-soft)]">
-          Sunday pattern detection, Curious tier separation, evidence snippets, and rating memory ship in Phase 5.
+        <p className="text-[11px] text-[var(--color-ink-soft)]">
+          Supports basic multi-chapter pattern generation, 1-5 ratings, and Discard. Sunday cadence and statistical baselines ship in Phase 5.
         </p>
       </div>
 
@@ -192,18 +268,109 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ onOpenExplore })
         </div>
       )}
 
-      {/* V2 Empty Runs State */}
-      <div className="sticker-card p-6 text-center space-y-3">
-        <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
-          <Sparkles size={24} />
+      {/* Insight Cards or Empty State */}
+      {loading ? (
+        <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+          Loading insights...
         </div>
-        <h3 className="font-bold text-sm text-[var(--color-ink)]">
-          {tierFocus === 'curious' ? 'No Curious Discoveries Yet' : 'No Insights Runs Yet'}
-        </h3>
-        <p className="text-xs text-[var(--color-ink-soft)] max-w-xs mx-auto">
-          Analyze numbers, session rhythms, writing patterns, and targets across all your logged days locally.
-        </p>
-      </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="sticker-card p-6 text-center space-y-3">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-bg)] flex items-center justify-center text-[var(--color-accent)]">
+            <Sparkles size={24} />
+          </div>
+          <h3 className="font-bold text-sm text-[var(--color-ink)]">
+            {tierFocus === 'curious'
+              ? 'No Curious Discoveries Here'
+              : statusFilter === 'discarded'
+                ? 'No Discarded Insights'
+                : 'No Insights Match Yet'}
+          </h3>
+          <p className="text-xs text-[var(--color-ink-soft)] max-w-xs mx-auto">
+            Tap Generate to scan across all non-legacy chapters, or switch filters above.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visibleItems.map((item) => {
+            const rating = item.insight.rating ?? 0
+            const isDiscarded = item.insight.status === 'discarded'
+            return (
+              <article
+                key={item.insight.id}
+                className="sticker-card p-3.5 space-y-2.5"
+                aria-label={item.title}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="text-sm font-bold text-[var(--color-ink)] break-words">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-[var(--color-ink)] leading-relaxed break-words">
+                      {item.summary}
+                    </p>
+                    {item.evidence && (
+                      <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                        {item.evidence}
+                      </p>
+                    )}
+                  </div>
+
+                  {isDiscarded ? (
+                    <button
+                      type="button"
+                      data-icon-id="insight_restore"
+                      aria-label={`Restore ${item.title}`}
+                      title="Restore insight"
+                      onClick={() => void handleRestore(item.insight.id)}
+                      className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-accent)] shrink-0"
+                    >
+                      <RotateCcw size={14} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-icon-id="insight_discard"
+                      aria-label={`Discard ${item.title}`}
+                      title="Discard insight"
+                      onClick={() => void handleDiscard(item.insight.id)}
+                      className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] shrink-0"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+
+                {!isDiscarded && (
+                  <div className="pt-2 border-t border-[var(--color-line)] flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                      Rate helpfulness
+                    </span>
+                    <div className="flex items-center gap-1" role="group" aria-label={`Rate ${item.title}`}>
+                      {([1, 2, 3, 4, 5] as const).map((starVal) => (
+                        <button
+                          key={starVal}
+                          type="button"
+                          data-icon-id="chart_star"
+                          aria-pressed={rating >= starVal}
+                          aria-label={`Rate ${starVal} out of 5`}
+                          onClick={() => void handleRate(item.insight.id, starVal)}
+                          className={`p-1 rounded-lg transition-colors ${
+                            rating >= starVal
+                              ? 'text-[var(--color-warn)]'
+                              : 'text-[var(--color-ink-soft)]/50 hover:text-[var(--color-warn)]'
+                          }`}
+                        >
+                          <Star size={14} fill={rating >= starVal ? 'currentColor' : 'none'} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

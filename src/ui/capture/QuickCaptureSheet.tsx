@@ -29,6 +29,7 @@ import { LIMITS } from '../../core/limits'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
+import { VoiceLevelBars } from '../components/VoiceWaveform'
 import { DictationButton } from '../voice/DictationButton'
 import {
   computeQuickCaptureRadialLayout,
@@ -60,7 +61,14 @@ interface QuickCaptureSheetProps {
 type ActiveFlow =
   | { kind: 'menu' }
   | { kind: 'text_note' }
-  | { kind: 'voice_recording'; elapsedSec: number; remainingSec: number; warningReached: boolean; paused: boolean }
+  | {
+      kind: 'voice_recording'
+      elapsedSec: number
+      remainingSec: number
+      warningReached: boolean
+      paused: boolean
+      level: number
+    }
   | { kind: 'saving'; label: string }
   | { kind: 'post_save'; capture: Capture }
   | { kind: 'error'; message: string }
@@ -230,6 +238,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
       remainingSec: DEFAULT_AUDIO_MAX_SECONDS,
       warningReached: false,
       paused: false,
+      level: 0,
     })
     try {
       const session = await recordAudio({
@@ -241,6 +250,9 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
               ? { ...cur, elapsedSec, remainingSec, warningReached }
               : cur
           )
+        },
+        onLevel: (level) => {
+          setFlow((cur) => (cur.kind === 'voice_recording' ? { ...cur, level } : cur))
         },
         onAutoStop: async (res) => {
           audioSessionRef.current = null
@@ -646,6 +658,8 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                   {formatSecClock(flow.elapsedSec)} / {formatSecClock(DEFAULT_AUDIO_MAX_SECONDS)}
                 </span>
               </div>
+
+              <VoiceLevelBars level={flow.level} paused={flow.paused} />
 
               {flow.warningReached && (
                 <div className="rounded-xl border border-[var(--color-warn)]/50 bg-[var(--color-warn)]/15 px-3 py-1.5 text-[11px] font-semibold text-[var(--color-ink)]">

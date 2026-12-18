@@ -1,24 +1,27 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import type {
+  Answer,
+  AnswerLink,
   AnswerValue,
+  Capture,
   Chapter,
   Day,
   DayRating,
+  Entry,
+  EntryLink,
+  LibraryQubitConfig,
   NumberQubitConfig,
   StudioImportFile,
 } from '../data/types'
 import {
-  AnswerRepository,
-  CaptureRepository,
   ChapterRepository,
-  DayRepository,
-  EntryLinkRepository,
-  EntryRepository,
   LibraryRepository,
   StudioRepository,
 } from '../data/repositories'
+import { formatAutoCaptureLabel } from '../data/repositories/CaptureRepository'
 import { importStudioFile } from '../core/studioPack/importer'
+import { generateUUIDv7 } from '../core/ids'
 import { addDays, getLocalTimeZone, logicalDateFromBoundary, parseDate } from '../core/logicalDay'
 import { formatMinutesToHHMM } from '../core/timeValue'
 import { BUILTIN_STICKERS } from '../core/stickers'
@@ -73,11 +76,6 @@ export async function seedDemoDataV3(
 
   const studioRepo = new StudioRepository(db)
   const libRepo = new LibraryRepository(db)
-  const entryRepo = new EntryRepository(db)
-  const entryLinkRepo = new EntryLinkRepository(db)
-  const answerRepo = new AnswerRepository(db)
-  const captureRepo = new CaptureRepository(db)
-  const dayRepo = new DayRepository(db)
   const chapterRepo = new ChapterRepository(db)
 
   await libRepo.ensureWordsLibrary()
@@ -148,6 +146,16 @@ export async function seedDemoDataV3(
   let entriesCount = 0
   let answersCount = 0
   const recentEntryIds: string[] = []
+  const nowBase = Date.now()
+  let idSeq = 0
+  const nextId = () => generateUUIDv7(nowBase + idSeq++)
+
+  const daysToPut: Day[] = []
+  const capturesToPut: Capture[] = []
+  const entriesToPut: Entry[] = []
+  const entryLinksToPut: EntryLink[] = []
+  const answersToPut: Answer[] = []
+  const answerLinksToPut: AnswerLink[] = []
 
   const seedRange = async () => {
     for (let i = 0; i < totalDays; i++) {
@@ -164,7 +172,7 @@ export async function seedDemoDataV3(
       const colorPick = COLOR_SWATCHES[Math.floor(rng() * COLOR_SWATCHES.length)]
       const wordPick = wordItemIds[Math.floor(rng() * wordItemIds.length)]
 
-      const day: Day = {
+      daysToPut.push({
         date,
         chapterId: ch.id,
         title: `Day ${i + 1}`,
@@ -172,24 +180,27 @@ export async function seedDemoDataV3(
         stickerId: isSaved ? stickerPick?.id : undefined,
         wordItemId: isSaved ? wordPick : undefined,
         colorKey: isSaved ? colorPick?.key : undefined,
-        savedAt: isSaved ? Date.now() - (totalDays - i) * 3600_000 : undefined,
-        updatedAt: Date.now(),
+        savedAt: isSaved ? nowBase - (totalDays - i) * 3600_000 : undefined,
+        updatedAt: nowBase,
         tz,
-      }
-      await dayRepo.saveDay(day)
+      })
 
       // Seed synthetic captures (some user-labeled for highlights & Inbox/Archive testing)
       if (rng() < 0.45) {
         const capAt = parseDate(date).getTime() + (9 + Math.floor(rng() * 11)) * 3600_000
         const hasUserLabel = rng() < 0.5
-        await captureRepo.createCapture({
+        const customLabel = hasUserLabel ? `Afternoon thought (${i + 1})` : undefined
+        capturesToPut.push({
+          id: nextId(),
           type: 'text',
           date,
           at: capAt,
           text: `Quick synthetic thought recorded on ${date} while walking outside.`,
-          label: hasUserLabel ? `Afternoon thought (${i + 1})` : undefined,
-          labelAuto: !hasUserLabel,
+          label: customLabel ?? formatAutoCaptureLabel('text', capAt),
+          labelAuto: !customLabel,
           status: i === totalDays - 1 ? 'inbox' : rng() < 0.5 ? 'kept' : 'inbox',
+          createdAt: nowBase,
+          updatedAt: nowBase,
         })
       }
 
@@ -203,25 +214,34 @@ export async function seedDemoDataV3(
         for (let k = 0; k < count; k++) {
           const parentEntryId =
             k === 0 && tr.repeats && lastRootEntryId && rng() < 0.2 ? lastRootEntryId : undefined
-          const entry = await entryRepo.createEntry({
+          const entryId = nextId()
+          entriesToPut.push({
+            id: entryId,
             date,
             trinketId: tr.id,
+            instance: k + 1,
             parentEntryId,
             label: tr.label.mode === 'text' ? { text: `${tr.title} ${k + 1}` } : undefined,
             rating: tr.rating.mode === 'scale' ? Math.round(rng() * 10) : undefined,
             starred: rng() < 0.15,
+            createdAt: nowBase,
+            updatedAt: nowBase,
           })
           entriesCount++
-          if (!parentEntryId) lastRootEntryId = entry.id
+          if (!parentEntryId) lastRootEntryId = entryId
 
           if (recentEntryIds.length > 0 && rng() < 0.15) {
-            await entryLinkRepo.linkEntries({
-              fromEntryId: entry.id,
+            entryLinksToPut.push({
+              id: nextId(),
+              fromEntryId: entryId,
               toEntryId: recentEntryIds[recentEntryIds.length - 1],
+              fromDate: date,
               label: 'Related note',
+              createdAt: nowBase,
+              updatedAt: nowBase,
             })
           }
-          recentEntryIds.push(entry.id)
+          recentEntryIds.push(entryId)
 
           const trQubits = qubitsByTrinket.get(tr.id) ?? []
           for (const q of trQubits) {
@@ -249,7 +269,7 @@ export async function seedDemoDataV3(
                 editOrder: ['start', 'end'],
               }
             } else if (q.kind === 'library') {
-              const libId = (q.config as { libraryId?: string }).libraryId || ''
+              const libId = (q.config as LibraryQubitConfig).libraryId || ''
               const libItems = itemsByLib.get(libId) ?? []
               if (libItems.length > 0) {
                 const pick = libItems[Math.floor(rng() * libItems.length)]
@@ -260,13 +280,52 @@ export async function seedDemoDataV3(
             }
 
             if (val !== null) {
-              await answerRepo.setAnswer(entry.id, q.id, val)
+              const answerId = nextId()
+              answersToPut.push({
+                id: answerId,
+                entryId,
+                date,
+                trinketId: tr.id,
+                qubitId: q.id,
+                value: val,
+                createdAt: nowBase,
+                updatedAt: nowBase,
+              })
+              if (q.kind === 'library' && Array.isArray(val)) {
+                const libId = (q.config as LibraryQubitConfig).libraryId || ''
+                for (const itemId of val) {
+                  if (typeof itemId === 'string' && itemId) {
+                    answerLinksToPut.push({
+                      id: nextId(),
+                      answerId,
+                      date,
+                      libraryId: libId,
+                      itemId,
+                      createdAt: nowBase,
+                      updatedAt: nowBase,
+                    })
+                  }
+                }
+              }
               answersCount++
             }
           }
         }
       }
     }
+
+    await db.transaction(
+      'rw',
+      [db.days, db.captures, db.entries, db.entryLinks, db.answers, db.answerLinks],
+      async () => {
+        if (daysToPut.length > 0) await db.days.bulkPut(daysToPut)
+        if (capturesToPut.length > 0) await db.captures.bulkPut(capturesToPut)
+        if (entriesToPut.length > 0) await db.entries.bulkPut(entriesToPut)
+        if (entryLinksToPut.length > 0) await db.entryLinks.bulkPut(entryLinksToPut)
+        if (answersToPut.length > 0) await db.answers.bulkPut(answersToPut)
+        if (answerLinksToPut.length > 0) await db.answerLinks.bulkPut(answerLinksToPut)
+      }
+    )
   }
 
   // Bypass closed guard only while seeding historical closed chapter days if any

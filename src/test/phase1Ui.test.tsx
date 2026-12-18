@@ -442,17 +442,21 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       // Opens directly in Read-only Form View with Edit Mode toggle off (`aria-pressed="false"`) and Jar/Library tabs
       await waitFor(() => container.textContent?.includes('Distance'))
       const editToggleInitial = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Edit Mode')
+        b.getAttribute('aria-label')?.includes('Edit Mode')
       )!
       expect(editToggleInitial.getAttribute('aria-pressed')).toBe('false')
       expect(container.textContent).toContain('Jars (1)')
       expect(container.textContent).toContain('Libraries (1)')
-      expect(container.textContent).toContain('Retired (0)')
+      expect(
+        Array.from(container.querySelectorAll('button')).some((b) =>
+          b.getAttribute('aria-label')?.includes('Retired (0)')
+        )
+      ).toBe(true)
       expect(container.querySelector('footer')).toBeNull()
 
       // Enable Edit Mode from top bar
       const editModeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Edit Mode')
+        b.getAttribute('aria-label')?.includes('Edit Mode')
       )!
       await act(async () => {
         editModeBtn.click()
@@ -482,10 +486,10 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
 
       await waitFor(() => container.textContent?.includes('Retires old & creates new on Save'))
 
-      // Click top Save button -> verifies separate orange alert banner in Summary
+      // Click top Save icon button -> verifies separate orange alert banner in Summary
       const saveBarBtn = await waitFor(() =>
         Array.from(container.querySelectorAll('button')).find((b) =>
-          /^Save\s*\(/.test(b.textContent?.trim() ?? '')
+          /^Save\s*\(/.test(b.getAttribute('aria-label') ?? '')
         )
       )
       await act(async () => {

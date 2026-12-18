@@ -1,14 +1,16 @@
 import React, { useRef } from 'react'
-import { Shield, Compass, FileText } from 'lucide-react'
+import { Shield, Compass, FileText, Sparkles } from 'lucide-react'
 
 interface AboutPrivacyCardProps {
   onOpenIconGuide?: () => void
+  onOpenInsightsGuide?: () => void
   onOpenTermsPrivacy?: () => void
   onVersionTapUnlock?: () => void
 }
 
 export const AboutPrivacyCard: React.FC<AboutPrivacyCardProps> = ({
   onOpenIconGuide,
+  onOpenInsightsGuide,
   onOpenTermsPrivacy,
   onVersionTapUnlock,
 }) => {
@@ -43,6 +45,17 @@ export const AboutPrivacyCard: React.FC<AboutPrivacyCardProps> = ({
           >
             <Compass size={14} className="text-[var(--color-accent)]" />
             <span>Icon guide</span>
+          </button>
+        )}
+
+        {onOpenInsightsGuide && (
+          <button
+            type="button"
+            onClick={onOpenInsightsGuide}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)] active:scale-95"
+          >
+            <Sparkles size={14} className="text-[var(--color-accent)]" />
+            <span>Getting good insights</span>
           </button>
         )}
 

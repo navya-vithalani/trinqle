@@ -66,16 +66,11 @@ export const EditorQubitTile: React.FC<EditorQubitTileProps> = ({
         <span className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
           {qubit.title || 'Untitled qubit'}
         </span>
-        <div className="flex items-center gap-1 shrink-0">
-          {isCore && (
-            <span className="px-1 py-0.5 rounded bg-[var(--color-accent)]/15 text-[9px] font-bold text-[var(--color-accent)]">
-              Core
-            </span>
-          )}
-          {hasMeaningConflict && (
+        {hasMeaningConflict && (
+          <div className="flex items-center gap-1 shrink-0">
             <AlertTriangle size={12} className="text-[var(--color-warn)] shrink-0" />
-          )}
-        </div>
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
         <span className="break-words whitespace-normal">{getQubitSubtitle(qubit)}</span>

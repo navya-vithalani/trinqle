@@ -15,6 +15,7 @@ import {
 import { formatDateForUser, type ScheduledChapterStart } from '../../core/settings'
 import { LIMITS } from '../../core/limits'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { useSetting } from '../hooks/useSetting'
 
 interface PracticeModeModalProps {
   isOpen: boolean
@@ -33,9 +34,12 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
 }) => {
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
+  const [userName] = useSetting('userName')
   const [title, setTitle] = useState('')
   const [startDate, setStartDate] = useState('')
   const [lengthDays, setLengthDays] = useState(DEFAULT_CHAPTER_DAYS)
+  const [openingQuoteText, setOpeningQuoteText] = useState('')
+  const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState('')
   const [practiceCount, setPracticeCount] = useState(0)
   const [busy, setBusy] = useState(false)
 
@@ -44,10 +48,12 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
     setTitle(scheduledChapterStart?.title ?? '')
     setStartDate(scheduledChapterStart?.startDate ?? addDays(todayLogicalDate, 1))
     setLengthDays(scheduledChapterStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS)
+    setOpeningQuoteText(scheduledChapterStart?.openingQuoteText ?? '')
+    setOpeningQuoteAuthor(scheduledChapterStart?.openingQuoteAuthor ?? userName ?? '')
     void getPracticeDataSummary()
       .then((s) => setPracticeCount(s.total))
       .catch(() => setPracticeCount(0))
-  }, [isOpen, scheduledChapterStart, todayLogicalDate])
+  }, [isOpen, scheduledChapterStart, todayLogicalDate, userName])
 
   if (!isOpen) return null
 
@@ -58,6 +64,8 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         startDate: todayLogicalDate,
         lengthDays,
         title: title.trim() || undefined,
+        openingQuoteText: openingQuoteText.trim() || undefined,
+        openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
       })
       onChanged('Chapter 1 started!')
       onClose()
@@ -75,6 +83,8 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           startDate: todayLogicalDate,
           lengthDays,
           title: title.trim() || undefined,
+          openingQuoteText: openingQuoteText.trim() || undefined,
+          openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
         })
         onChanged('Chapter 1 started!')
       } else {
@@ -82,6 +92,8 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           startDate,
           lengthDays,
           title: title.trim() || undefined,
+          openingQuoteText: openingQuoteText.trim() || undefined,
+          openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
         })
         onChanged(`Chapter 1 scheduled for ${formatDateForUser(startDate)}`)
       }
@@ -187,6 +199,28 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
                 className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
               />
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-[var(--color-ink)] block">
+              Opening line (unchangeable, shown on back cover)
+            </label>
+            <input
+              type="text"
+              maxLength={LIMITS.BACK_COVER_TEXT}
+              value={openingQuoteText}
+              onChange={(e) => setOpeningQuoteText(e.target.value)}
+              placeholder="A note or intention to open this chapter..."
+              className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
+            />
+            <input
+              type="text"
+              maxLength={LIMITS.USER_NAME}
+              value={openingQuoteAuthor}
+              onChange={(e) => setOpeningQuoteAuthor(e.target.value)}
+              placeholder="Author name (optional)"
+              className="w-full py-1.5 px-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] text-[var(--color-ink)]"
+            />
           </div>
         </div>
 

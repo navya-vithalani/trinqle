@@ -17,14 +17,16 @@ async function completeOnboardingInPracticeMode(page: Page) {
   })
   // Step 0 (Welcome) -> Next
   await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 1 (Day boundary & Day Review) -> Next
+  // Step 1 (Theme & companion) -> Next
   await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 2 (Modules) -> Next
+  // Step 2 (Day boundary & Day Review) -> Next
   await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 3 (Studio) -> Next (keep empty)
+  // Step 3 (Modules) -> Next
   await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 4 (Schedule Chapter -> Practice first) -> Done
-  await page.getByRole('button', { name: /Practice first/i }).click()
+  // Step 4 (Studio) -> Next (keep empty)
+  await page.getByRole('button', { name: /^Next$/i }).click()
+  // Step 5 (First Chapter -> Schedule start in Practice Mode until start date) -> Done
+  await page.getByRole('button', { name: /Schedule start/i }).click()
   await page.getByRole('button', { name: /^Done$/i }).click()
   await expect(page.getByRole('dialog', { name: /Welcome to Trinqle/i })).toHaveCount(0)
 }
@@ -111,8 +113,9 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByRole('dialog', { name: /Import Starter Studio/i })).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: /Import or export Studio/i })).toHaveCount(0)
 
-    // Verify bottom Navbar is completely hidden inside Studio and Gallery button sits beside Edit Mode
+    // Verify bottom Navbar is completely hidden inside Studio, 4 header icons don't overflow, and Gallery opens
     await expect(page.getByRole('navigation')).toHaveCount(0)
+    await assertNoHorizontalOverflow(page, 'Studio 4-icon header')
     await page.getByRole('button', { name: /^Gallery$/i }).first().click()
     await expect(page.getByRole('dialog', { name: /Studio Gallery/i })).toBeVisible()
     await expect(page.getByText(/Question of the Day/i)).toBeVisible()
@@ -157,17 +160,19 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'Settings screen')
     await page.getByRole('button', { name: /^Back$/i }).click()
 
-    // Complete 5-step Day Review from Home
+    // Complete Day Review (separate Intro -> 4 progress-bar steps) from Home
     await page.getByRole('button', { name: 'Home' }).click()
     await page.getByRole('button', { name: /Day Review/i }).click()
     const reviewDialog = page.getByRole('dialog', { name: /Day Review for/i })
     await expect(reviewDialog).toBeVisible()
+    await expect(reviewDialog.getByRole('progressbar')).toHaveCount(0)
     await reviewDialog.getByLabel('Day title').fill('First calm night')
     await reviewDialog.getByRole('button', { name: 'Great' }).click()
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 2 (Inbox)
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 3 (Entries)
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 4 (Unlogged)
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 5 (Overview)
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 1 of 4 (Inbox)
+    await expect(reviewDialog.getByRole('progressbar')).toBeVisible()
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 2 (Entries)
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 3 (Unlogged)
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 4 (Overview)
     await assertNoHorizontalOverflow(page, 'Day Review Overview')
     await reviewDialog.getByRole('button', { name: /Save day/i }).click()
     await expect(page.getByText(/Saved today/i)).toBeVisible()

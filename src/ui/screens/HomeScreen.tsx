@@ -40,7 +40,13 @@ import { formatDateForUser, formatTimeByPreference, type AppSettings } from '../
 import { BUILTIN_STICKERS, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
+import { HomePinnedChartsSection } from '../components/HomePinnedChartsSection'
 import { PracticeModeModal } from '../components/PracticeModeModal'
+import {
+  loadBasicDashboardData,
+  unpinBasicHomeChart,
+  type BasicDashboardCard,
+} from '../../core/basicDashboard'
 import { CharacterStage } from '../components/CharacterStage'
 import { BasicCalendarCard } from '../home/BasicCalendarCard'
 import { ChapterHeatmapCard } from '../home/ChapterHeatmapCard'
@@ -55,6 +61,8 @@ interface HomeScreenProps {
   onOpenInbox?: () => void
   onOpenQuickCapture?: (anchorRect?: { x: number; y: number }) => void
   onOpenDayReview?: (req: { date: string; readOnly?: boolean; initialStep?: number }) => void
+  onOpenSettings?: () => void
+  onOpenDashboard?: () => void
 }
 
 interface SortableHomeJarTileProps {
@@ -124,6 +132,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenInbox,
   onOpenQuickCapture,
   onOpenDayReview,
+  onOpenSettings,
+  onOpenDashboard,
 }) => {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -150,10 +160,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [preCloseDismissed, setPreCloseDismissed] = useState(false)
   const [greetingText, setGreetingText] = useState('')
   const [inactiveJarPrompt, setInactiveJarPrompt] = useState<Jar | null>(null)
+  const [inactiveDayReviewPromptOpen, setInactiveDayReviewPromptOpen] = useState(false)
   const [inboxCount, setInboxCount] = useState(0)
   const [inboxSummary, setInboxSummary] = useState('')
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [backupBarDismissed, setBackupBarDismissed] = useState(false)
+  const [pinnedHomeCharts, setPinnedHomeCharts] = useState<BasicDashboardCard[]>([])
   const [loading, setLoading] = useState(true)
 
   const todayDate = useMemo(
@@ -189,6 +201,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         inboxDrafts,
         bStatus,
         customStickers,
+        dashSnap,
       ] = await Promise.all([
         studioRepo.getJars(),
         studioRepo.getTrinkets(),
@@ -203,6 +216,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         draftRepo.listEntryDrafts().catch(() => []),
         getBackupStatus().catch(() => null),
         loadCustomStickerItems().catch(() => []),
+        loadBasicDashboardData(todayDate).catch(() => null),
       ])
 
       setJars(activeJars)
@@ -213,6 +227,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setCycles(allCycles)
       setOpenChapter(activeCh ?? null)
       setTodayDay(currentDayRecord ?? null)
+      setPinnedHomeCharts(dashSnap?.homeCards ?? [])
       const sMap = new Map<string, StickerItem>(BUILTIN_STICKERS.map((s) => [s.id, s]))
       for (const s of customStickers) sMap.set(s.id, s)
       setStickersById(sMap)
@@ -414,6 +429,91 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </button>
       )}
 
+      {/* Incomplete Past Days Banner (open chapter days before today without savedAt) */}
+      {incompletePastDates.length > 0 && onOpenDayReview && (
+        <div className="rounded-2xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3.5 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-extrabold text-[var(--color-ink)]">
+                {incompletePastDates.length} incomplete past{' '}
+                {incompletePastDates.length === 1 ? 'day' : 'days'} in chapter
+              </p>
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                Review &amp; save past chapter days so your chapter overview stays complete.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenDayReview({ date: incompletePastDates[0] })}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+            >
+              Review oldest
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {incompletePastDates.slice(0, 7).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onOpenDayReview({ date: d })}
+                className="px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
+              >
+                {formatDateForUser(d, { preset: appSettings.dateFormat })}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Day Review Card directly above CharacterStage (grayed out like inactive Jars when closed) */}
+      <button
+        type="button"
+        onClick={() => {
+          if (reviewWindowOpen || Boolean(todayDay?.savedAt)) {
+            onOpenDayReview?.({ date: todayDate })
+          } else {
+            setInactiveDayReviewPromptOpen(true)
+          }
+        }}
+        className={`w-full text-left rounded-2xl border p-3.5 flex items-start justify-between gap-3 transition-all ${
+          reviewWindowOpen || Boolean(todayDay?.savedAt)
+            ? 'border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 hover:bg-[var(--color-accent)]/15'
+            : 'border-[var(--color-line)] bg-[var(--color-surface)] opacity-45 grayscale-[40%]'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="p-2 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
+            <Moon size={16} />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-extrabold text-[var(--color-ink)]">
+                Day Review
+              </span>
+              {(reviewWindowOpen || Boolean(todayDay?.savedAt)) && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)]">
+                  {todayDay?.savedAt ? 'Saved today' : 'Open now'}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+              {todayDay?.savedAt
+                ? todayDay.highlight || 'Day saved. Tap to review or adjust anything.'
+                : reviewWindowOpen
+                  ? appSettings.dayReviewAlwaysOpen
+                    ? '24/7 mode is on. Review today when ready.'
+                    : `Window open until ${formatTimeByPreference(appSettings.dayReviewEnd, appSettings.timeFormat)}.`
+                  : `Opens at ${formatTimeByPreference(appSettings.dayReviewStart, appSettings.timeFormat)}`}
+            </p>
+          </div>
+        </div>
+        {(reviewWindowOpen || Boolean(todayDay?.savedAt)) && (
+          <span className="shrink-0 px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold">
+            {todayDay?.savedAt ? 'View' : 'Start'}
+          </span>
+        )}
+      </button>
+
       {/* Companion Greeting Card */}
       <section className="space-y-2">
         <CharacterStage
@@ -556,82 +656,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Incomplete Past Days Banner (open chapter days before today without savedAt) */}
-      {incompletePastDates.length > 0 && onOpenDayReview && (
-        <div className="rounded-2xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3.5 space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-xs font-extrabold text-[var(--color-ink)]">
-                {incompletePastDates.length} incomplete past{' '}
-                {incompletePastDates.length === 1 ? 'day' : 'days'} in chapter
-              </p>
-              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
-                Review &amp; save past chapter days so your chapter overview stays complete.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenDayReview({ date: incompletePastDates[0] })}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-            >
-              Review oldest
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {incompletePastDates.slice(0, 7).map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => onOpenDayReview({ date: d })}
-                className="px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
-              >
-                {formatDateForUser(d, { preset: appSettings.dateFormat })}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Day Review Home Banner */}
-      {(reviewWindowOpen || Boolean(todayDay?.savedAt)) && onOpenDayReview ? (
-        <button
-          type="button"
-          onClick={() => onOpenDayReview({ date: todayDate })}
-          className="w-full text-left rounded-2xl border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 p-3.5 flex items-start justify-between gap-3 transition-colors hover:bg-[var(--color-accent)]/15"
+      {inactiveDayReviewPromptOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/40"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Day Review window closed"
         >
-          <div className="flex items-start gap-2.5 min-w-0">
-            <span className="p-2 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
-              <Moon size={16} />
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-extrabold text-[var(--color-ink)]">
-                  Day Review
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)]">
-                  {todayDay?.savedAt ? 'Saved today' : 'Open now'}
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
-                {todayDay?.savedAt
-                  ? todayDay.highlight || 'Day saved. Tap to review or adjust anything.'
-                  : appSettings.dayReviewAlwaysOpen
-                    ? '24/7 mode is on. Review today when ready.'
-                    : `Window open until ${formatTimeByPreference(appSettings.dayReviewEnd, appSettings.timeFormat)}.`}
-              </p>
+          <div className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <p className="text-sm font-bold text-[var(--color-ink)]">
+              Day Review isn&apos;t open right now
+            </p>
+            <p className="text-xs text-[var(--color-ink-soft)]">
+              Window opens at {formatTimeByPreference(appSettings.dayReviewStart, appSettings.timeFormat)}. You can turn on 24/7 mode or adjust window hours in Settings.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInactiveDayReviewPromptOpen(false)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+              >
+                Close
+              </button>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInactiveDayReviewPromptOpen(false)
+                    onOpenSettings()
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                >
+                  Change settings
+                </button>
+              )}
             </div>
-          </div>
-          <span className="shrink-0 px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold">
-            {todayDay?.savedAt ? 'View' : 'Start'}
-          </span>
-        </button>
-      ) : (
-        <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[var(--color-ink-soft)]">
-          <div className="flex items-center gap-2 min-w-0">
-            <Moon size={14} className="text-[var(--color-accent)] shrink-0" />
-            <span className="break-words whitespace-normal">
-              Day Review opens at {formatTimeByPreference(appSettings.dayReviewStart, appSettings.timeFormat)}
-            </span>
           </div>
         </div>
       )}
@@ -664,6 +723,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onSelectDate={(selectedDate) => {
           onOpenDayReview?.({ date: selectedDate })
         }}
+      />
+
+      <HomePinnedChartsSection
+        cards={pinnedHomeCharts}
+        onUnpin={(chartId) => {
+          void unpinBasicHomeChart(chartId).then(() => loadHome())
+        }}
+        onOpenDashboard={onOpenDashboard}
       />
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}

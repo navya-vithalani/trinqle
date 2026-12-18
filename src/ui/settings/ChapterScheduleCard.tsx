@@ -9,6 +9,7 @@ import {
   getChapterProgress,
 } from '../../core/chapters'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
+import { LIMITS } from '../../core/limits'
 import {
   clearPracticeData,
   getPracticeDataSummary,
@@ -28,11 +29,14 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   showToast,
 }) => {
   const [dayStartsAt] = useSetting('dayStartsAt')
+  const [userName] = useSetting('userName')
   const [scheduledStart] = useSetting('scheduledChapterStart')
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
   const [practiceTotal, setPracticeTotal] = useState(0)
   const [startDateInput, setStartDateInput] = useState('')
   const [lengthDays, setLengthDays] = useState(DEFAULT_CHAPTER_DAYS)
+  const [openingQuoteText, setOpeningQuoteText] = useState('')
+  const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState('')
   const [busy, setBusy] = useState(false)
 
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
@@ -53,7 +57,9 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   useEffect(() => {
     setStartDateInput(scheduledStart?.startDate ?? addDays(todayDate, 1))
     setLengthDays(scheduledStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS)
-  }, [scheduledStart, todayDate])
+    setOpeningQuoteText(scheduledStart?.openingQuoteText ?? '')
+    setOpeningQuoteAuthor(scheduledStart?.openingQuoteAuthor ?? userName ?? '')
+  }, [scheduledStart, todayDate, userName])
 
   const progress = openChapter ? getChapterProgress(openChapter, todayDate) : null
 
@@ -137,6 +143,28 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold text-[var(--color-ink-soft)] block">
+              Opening line (unchangeable, shown on Storybook back cover)
+            </label>
+            <input
+              type="text"
+              maxLength={LIMITS.BACK_COVER_TEXT}
+              value={openingQuoteText}
+              onChange={(e) => setOpeningQuoteText(e.target.value)}
+              placeholder="A line or intention to open Chapter 1..."
+              className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
+            />
+            <input
+              type="text"
+              maxLength={LIMITS.USER_NAME}
+              value={openingQuoteAuthor}
+              onChange={(e) => setOpeningQuoteAuthor(e.target.value)}
+              placeholder="Author name (optional)"
+              className="w-full py-1 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] text-[var(--color-ink)]"
+            />
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -147,6 +175,8 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                   await startChapterAndClearPractice({
                     startDate: todayDate,
                     lengthDays,
+                    openingQuoteText: openingQuoteText.trim() || undefined,
+                    openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
                   })
                   await refresh()
                   onSettingsChanged?.()
@@ -168,10 +198,20 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                 setBusy(true)
                 try {
                   if (startDateInput <= todayDate) {
-                    await startChapterAndClearPractice({ startDate: todayDate, lengthDays })
+                    await startChapterAndClearPractice({
+                      startDate: todayDate,
+                      lengthDays,
+                      openingQuoteText: openingQuoteText.trim() || undefined,
+                      openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
+                    })
                     showToast('Chapter 1 started')
                   } else {
-                    await scheduleChapterStart({ startDate: startDateInput, lengthDays })
+                    await scheduleChapterStart({
+                      startDate: startDateInput,
+                      lengthDays,
+                      openingQuoteText: openingQuoteText.trim() || undefined,
+                      openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
+                    })
                     showToast(`Scheduled for ${formatDateForUser(startDateInput)}`)
                   }
                   await refresh()

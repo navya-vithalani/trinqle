@@ -93,6 +93,3 @@ Tags, charts, insights, the indexed search, the new-chapter Storybook and closin
 4. A full day for real: capture all day, Day Review at night, Save day. Skip Save day on another day and backfill it the next morning.
 5. Check the heatmap shading and the unsaved badge on the phone in light and dark themes.
 6. Backup and restore with media.
-
-## Release
-Tag **v3.0.0** on `main` with release notes covering the new model, capture, Studio, and the migration steps in `README.md`.

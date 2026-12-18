@@ -8,6 +8,7 @@ import {
   type AudioRecordingSession,
 } from '../../core/capture'
 import { deleteMedia, getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
+import { VoiceAudioPlayer, VoiceLevelBars } from '../components/VoiceWaveform'
 
 interface VoiceWidgetProps {
   label: string
@@ -43,6 +44,7 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
   const [urlsById, setUrlsById] = useState<Record<string, string>>({})
   const [recording, setRecording] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [dbLevel, setDbLevel] = useState(0)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [warningReached, setWarningReached] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -123,14 +125,19 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
           setElapsedSec(sec)
           setWarningReached(warn)
         },
+        onLevel: (level) => {
+          setDbLevel(level)
+        },
         onAutoStop: async (res) => {
           sessionRef.current = null
           setRecording(false)
+          setDbLevel(0)
           await persistAudioBlob(res.blob, res.mimeType, res.durationMs)
         },
         onError: (err) => {
           sessionRef.current = null
           setRecording(false)
+          setDbLevel(0)
           setErrorMsg(err.message)
         },
       })
@@ -146,6 +153,7 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
     if (!sess) return
     sessionRef.current = null
     setRecording(false)
+    setDbLevel(0)
     try {
       const res = await sess.stop()
       await persistAudioBlob(res.blob, res.mimeType, res.durationMs)
@@ -185,7 +193,7 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
               className="flex items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-1.5"
             >
               {urlsById[rec.id] ? (
-                <audio src={urlsById[rec.id]} controls className="flex-1 h-8 min-w-0" />
+                <VoiceAudioPlayer src={urlsById[rec.id]} className="flex-1" />
               ) : (
                 <span className="flex-1 text-[10px] text-[var(--color-ink-soft)] px-2">
                   Audio ({formatClock(rec.durationSec ?? 0)})
@@ -224,6 +232,7 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
                 {formatClock(elapsedSec)} / {formatClock(maxSeconds)}
               </span>
             </div>
+            <VoiceLevelBars level={dbLevel} paused={paused} />
             <div className="flex gap-1.5">
               <button
                 type="button"

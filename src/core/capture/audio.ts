@@ -37,6 +37,7 @@ export interface RecordAudioOptions {
   maxSeconds?: number
   warningSeconds?: number
   onTick?: (elapsedSec: number, remainingSec: number, warningReached: boolean) => void
+  onLevel?: (normalizedDb: number) => void
   onWarning?: (remainingSec: number) => void
   onAutoStop?: (result: RecordedAudioResult) => void
   onError?: (err: Error) => void
@@ -96,8 +97,57 @@ export function recordStreamAudio(
     if (shouldStopStream) stopMediaStream(stream)
   }
 
+  let levelTimer: number | null = null
+  let audioCtx: AudioContext | null = null
+  let analyserSource: MediaStreamAudioSourceNode | null = null
+
+  if (options.onLevel && typeof window !== 'undefined') {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (AudioCtx) {
+      try {
+        audioCtx = new AudioCtx()
+        analyserSource = audioCtx.createMediaStreamSource(stream)
+        const analyser = audioCtx.createAnalyser()
+        analyser.fftSize = 256
+        analyserSource.connect(analyser)
+        const samples = new Uint8Array(analyser.fftSize)
+        levelTimer = window.setInterval(() => {
+          if (settled || cancelled || paused) return
+          analyser.getByteTimeDomainData(samples)
+          let sumSq = 0
+          for (let i = 0; i < samples.length; i++) {
+            const norm = ((samples[i] ?? 128) - 128) / 128
+            sumSq += norm * norm
+          }
+          const rms = Math.sqrt(sumSq / samples.length)
+          const db = 20 * Math.log10(Math.max(rms, 1e-5))
+          const level = Math.max(0, Math.min(1, (db + 55) / 49))
+          options.onLevel?.(level)
+        }, 80)
+      } catch {
+        // Ignore AudioContext initialization failures; recording continues without meter
+      }
+    }
+  }
+
   const clearTimers = () => {
     window.clearInterval(tickTimer)
+    if (levelTimer !== null) {
+      window.clearInterval(levelTimer)
+      levelTimer = null
+    }
+    try {
+      analyserSource?.disconnect()
+    } catch {
+      // Ignore disconnect errors
+    }
+    analyserSource = null
+    if (audioCtx) {
+      void audioCtx.close().catch(() => {})
+      audioCtx = null
+    }
   }
 
   recorder.ondataavailable = (ev: BlobEvent) => {

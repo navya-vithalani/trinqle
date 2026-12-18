@@ -27,6 +27,8 @@ export interface ScheduledChapterStart {
   startDate: string // YYYY-MM-DD
   lengthDays: number // 20..45
   title?: string
+  openingQuoteText?: string
+  openingQuoteAuthor?: string
 }
 
 export interface DayIdentifierToggles {
@@ -552,6 +554,12 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
               : 28,
           ...(typeof rawSched.title === 'string' && rawSched.title.trim()
             ? { title: rawSched.title.trim() }
+            : {}),
+          ...(typeof rawSched.openingQuoteText === 'string' && rawSched.openingQuoteText.trim()
+            ? { openingQuoteText: rawSched.openingQuoteText.trim() }
+            : {}),
+          ...(typeof rawSched.openingQuoteAuthor === 'string' && rawSched.openingQuoteAuthor.trim()
+            ? { openingQuoteAuthor: rawSched.openingQuoteAuthor.trim() }
             : {}),
         }
       : null

@@ -10,7 +10,6 @@ import { PreferencesCard } from './PreferencesCard'
 import { PiqsieGreetingsCard } from './PiqsieGreetingsCard'
 import { WidgetSettingsCard } from './WidgetSettingsCard'
 import { ModulesSettingsCard } from './ModulesSettingsCard'
-import { TrackingExtrasCard } from './TrackingExtrasCard'
 import { NotificationsSettingsCard } from './NotificationsSettingsCard'
 import { VoiceCaptureSettingsCard } from './VoiceCaptureSettingsCard'
 import { StorybookSettingsCard } from './StorybookSettingsCard'
@@ -18,14 +17,19 @@ import { AboutPrivacyCard } from './AboutPrivacyCard'
 import { AutoBackupSettingsCard } from './AutoBackupSettingsCard'
 import { PrivacySettingsCard } from './PrivacySettingsCard'
 import { TrashStorageCard } from './TrashStorageCard'
+import { DevSandboxCard } from './DevSandboxCard'
 import { DevToolsCard } from './DevToolsCard'
+import { GoodInsightsGuideModal } from './GoodInsightsGuideModal'
 import { IconGuideModal } from './IconGuideModal'
 import { TermsPrivacyModal } from './TermsPrivacyModal'
+import { DEFAULT_APP_SETTINGS, loadAppSettings, type AppSettings } from '../../core/settings'
+import type { DemoSandboxSession } from '../../tools/devSandbox'
 
 interface SettingsScreenProps {
   onBack: () => void
   onSettingsChanged?: () => void
   onTestWidgetCapture?: () => void
+  onLaunchDemoSandbox?: (session: DemoSandboxSession) => void
   initialSection?: 'voice'
 }
 
@@ -33,12 +37,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onBack,
   onSettingsChanged,
   onTestWidgetCapture,
+  onLaunchDemoSandbox,
   initialSection,
 }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
+  const [isInsightsGuideOpen, setIsInsightsGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [devMode, setDevMode] = useState(() => isDevToolsEnabled())
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
+
+  useEffect(() => {
+    void loadAppSettings().then(setAppSettings).catch(() => {})
+  }, [])
 
   useBackLayer(true, onBack)
 
@@ -95,7 +106,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             showToast={showToast}
           />
           <ModulesSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
-          <TrackingExtrasCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <StorybookSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <NotificationsSettingsCard showToast={showToast} />
           <VoiceCaptureSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
@@ -110,8 +120,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             showToast={showToast}
           />
           <PrivacySettingsCard showToast={showToast} />
+          <DevSandboxCard
+            appSettings={appSettings}
+            onLaunchDemoSandbox={(session) => onLaunchDemoSandbox?.(session)}
+            showToast={showToast}
+          />
           <AboutPrivacyCard
             onOpenIconGuide={() => setIsIconGuideOpen(true)}
+            onOpenInsightsGuide={() => setIsInsightsGuideOpen(true)}
             onOpenTermsPrivacy={() => setIsTermsOpen(true)}
             onVersionTapUnlock={() => {
               const next = toggleDevToolsMode()
@@ -127,6 +143,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           )}
         </div>
       </main>
+
+      <GoodInsightsGuideModal
+        isOpen={isInsightsGuideOpen}
+        onClose={() => setIsInsightsGuideOpen(false)}
+      />
 
       <IconGuideModal
         isOpen={isIconGuideOpen}

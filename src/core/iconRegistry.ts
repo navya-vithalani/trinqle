@@ -520,6 +520,15 @@ export const ICON_REGISTRY = {
     where: 'Insights cards',
     details: 'You can filter for Discarded insights later in the Insights status dropdown.',
   },
+  insight_restore: {
+    id: 'insight_restore',
+    area: 'home_charts',
+    iconName: 'RotateCcw',
+    label: 'Restore insight',
+    meaning: 'Moves a discarded insight back to the active feed.',
+    where: 'Insights Discarded view',
+    details: 'Allows reviewing previously hidden insights anytime.',
+  },
   archive_clear_search: {
     id: 'archive_clear_search',
     area: 'home_charts',
@@ -944,6 +953,24 @@ export const ICON_REGISTRY = {
     meaning: 'Opens quick camera capture from the companion radial menu.',
     where: 'Companion quick capture menu',
     details: 'Supports photo snap and 30s video hold.',
+  },
+  studio_gallery: {
+    id: 'studio_gallery',
+    area: 'navigation',
+    iconName: 'LayoutGrid',
+    label: 'Studio gallery',
+    meaning: 'Opens preset jars and trinkets you can import into your Studio.',
+    where: 'Studio header',
+    details: 'Includes optional templates like Question of the Day.',
+  },
+  studio_save: {
+    id: 'studio_save',
+    area: 'navigation',
+    iconName: 'Check',
+    label: 'Save studio changes',
+    meaning: 'Reviews pending Studio edits and saves them to your device.',
+    where: 'Studio Edit Mode header',
+    details: 'Disabled until you have at least one staged draft change.',
   },
 } as const satisfies Record<string, IconRegistryEntry>
 

@@ -26,6 +26,7 @@ import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
 import { hasLegacyV2Database } from '../core/legacyCleanup'
 import { syncPracticeAndScheduledChapter } from '../core/practiceMode'
+import type { DemoSandboxSession } from '../tools/devSandbox'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
@@ -138,6 +139,7 @@ export const App: React.FC = () => {
     initialStep?: number
   } | null>(null)
   const [oldDataNoticeOpen, setOldDataNoticeOpen] = useState(false)
+  const [demoSandboxSession, setDemoSandboxSession] = useState<DemoSandboxSession | null>(null)
   const [cycleActiveToday, setCycleActiveToday] = useState(false)
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
@@ -545,6 +547,28 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[var(--color-bg)] flex justify-center">
       <div className="w-full max-w-[440px] min-h-screen bg-[var(--color-bg)] flex flex-col relative">
+        {demoSandboxSession && (
+          <div
+            role="status"
+            className="sticky top-0 z-50 px-3 py-2 bg-[var(--color-warn)] text-[var(--color-on-accent,var(--color-surface))] flex items-center justify-between gap-2 text-xs font-bold shadow"
+          >
+            <span className="break-words whitespace-normal">
+              3-Month Demo Sandbox (live data untouched)
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                await demoSandboxSession.exit()
+                setDemoSandboxSession(null)
+                await refreshSettings()
+                setRefreshTick((t) => t + 1)
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[var(--color-surface)] text-[var(--color-ink)] text-[11px] font-extrabold shrink-0"
+            >
+              Exit Sandbox
+            </button>
+          </div>
+        )}
         <PWAUpdateBanner />
         {storageNotPersisted && !storageWarningDismissed && (
           <div
@@ -611,6 +635,13 @@ export const App: React.FC = () => {
                   setQuickCaptureAnchor(null)
                   setQuickCaptureOpen(true)
                 }}
+                onLaunchDemoSandbox={(session) => {
+                  setDemoSandboxSession(session)
+                  setIsSettingsOpen(false)
+                  setActiveTab('home')
+                  void refreshSettings()
+                  setRefreshTick((t) => t + 1)
+                }}
               />
             </Suspense>
           </ErrorBoundary>
@@ -675,11 +706,18 @@ export const App: React.FC = () => {
                         setQuickCaptureOpen(true)
                       }}
                       onOpenDayReview={(req) => setDayReviewReq(req)}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                      onOpenDashboard={() => setActiveTab('dashboard')}
                     />
                   )}
 
-                  {activeTab === 'dashboard' && <DashboardScreen />}
-                  {activeTab === 'insights' && <InsightsScreen />}
+                  {activeTab === 'dashboard' && (
+                    <DashboardScreen
+                      refreshKey={refreshTick}
+                      onChartsChanged={() => setRefreshTick((k) => k + 1)}
+                    />
+                  )}
+                  {activeTab === 'insights' && <InsightsScreen refreshKey={refreshTick} />}
                   {activeTab === 'archive' && (
                     <ArchiveScreen
                       refreshKey={refreshTick}

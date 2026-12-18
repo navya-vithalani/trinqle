@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,12 +11,15 @@ import {
   Upload,
 } from 'lucide-react'
 import starterStudioRaw from '../../content/starter-studio.json'
+import { getAllCharacters } from '../../characters/registry'
+import { applyThemeById, getAllThemes } from '../../themes/registry'
 import { restoreBackupV5Zip } from '../../core/backupV5'
 import {
   DEFAULT_CHAPTER_DAYS,
   MAX_CHAPTER_DAYS,
   MIN_CHAPTER_DAYS,
 } from '../../core/chapters'
+import { LIMITS } from '../../core/limits'
 import { addDays, isDayReviewEndValidForBoundary, logicalDateFromBoundary } from '../../core/logicalDay'
 import { scheduleChapterStart, startChapterAndClearPractice } from '../../core/practiceMode'
 import {
@@ -31,20 +34,36 @@ import { useBackLayer } from '../hooks/useBackLayer'
 interface OnboardingModalProps {
   isOpen: boolean
   appSettings: AppSettings
+  sandboxMode?: boolean
+  onSandboxClose?: () => void
   onComplete: (action?: { openStudio?: { openImport?: boolean }; openGallery?: boolean }) => void
 }
 
-const TOTAL_STEPS = 5
+const TOTAL_STEPS = 6
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   appSettings,
+  sandboxMode = false,
+  onSandboxClose,
   onComplete,
 }) => {
-  useBackLayer(isOpen, () => {}, { blockBack: true, scrollLock: true })
+  useBackLayer(
+    isOpen,
+    () => {
+      if (sandboxMode) {
+        applyThemeById(appSettings.themeId)
+        onSandboxClose?.()
+      }
+    },
+    { blockBack: !sandboxMode, scrollLock: true }
+  )
 
   const [step, setStep] = useState(0)
   const [userName, setUserName] = useState(appSettings.userName || '')
+  const [themeId, setThemeId] = useState(appSettings.themeId || 'cutesy-light')
+  const [characterId, setCharacterId] = useState(appSettings.characterId || 'white-cat')
+
   const [dayStartsAt, setDayStartsAt] = useState(appSettings.dayStartsAt || '03:00')
   const [dayReviewStart, setDayReviewStart] = useState(appSettings.dayReviewStart || '21:00')
   const [dayReviewEnd, setDayReviewEnd] = useState(appSettings.dayReviewEnd || '03:00')
@@ -56,19 +75,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [studioBusy, setStudioBusy] = useState(false)
 
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
-  const [chapterChoice, setChapterChoice] = useState<'today' | 'schedule' | 'practice'>('today')
+  const [chapterChoice, setChapterChoice] = useState<'today' | 'schedule'>('today')
   const [scheduleDate, setScheduleDate] = useState(() => addDays(todayDate, 1))
   const [chapterLength, setChapterLength] = useState(DEFAULT_CHAPTER_DAYS)
   const [chapterTitle, setChapterTitle] = useState('')
+  const [openingQuoteText, setOpeningQuoteText] = useState('')
+  const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState(appSettings.userName || '')
+  const [authorTouched, setAuthorTouched] = useState(false)
   const [finishing, setFinishing] = useState(false)
 
   const backupInputRef = useRef<HTMLInputElement | null>(null)
 
+  useEffect(() => {
+    if (!authorTouched) {
+      setOpeningQuoteAuthor(userName)
+    }
+  }, [userName, authorTouched])
+
+  useEffect(() => {
+    if (isOpen && step === 1) {
+      applyThemeById(themeId)
+    }
+  }, [isOpen, step, themeId])
+
   if (!isOpen) return null
 
-  const saveDaySettings = async () => {
+  const themes = getAllThemes()
+  const characters = getAllCharacters()
+
+  const savePreferences = async () => {
+    if (sandboxMode) return
     await updateAppSettings({
       userName: userName.trim(),
+      themeId,
+      characterId,
       dayStartsAt,
       dayReviewStart,
       dayReviewEnd,
@@ -82,6 +122,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   const handleLoadStarter = async () => {
+    if (sandboxMode) {
+      setStudioStatus('Sandbox preview: Starter Studio simulated (live Studio untouched).')
+      return
+    }
     setStudioBusy(true)
     setStudioStatus(null)
     try {
@@ -95,6 +139,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   const handleRestoreBackup = async (file: File) => {
+    if (sandboxMode) {
+      setStudioStatus('Sandbox preview: backup restore disabled while previewing safely.')
+      return
+    }
     setStudioBusy(true)
     setStudioStatus(null)
     try {
@@ -114,35 +162,63 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
   }
 
+  const handleSkipOrCancel = async () => {
+    if (sandboxMode) {
+      applyThemeById(appSettings.themeId)
+      onSandboxClose?.()
+      return
+    }
+    // Skipping sets a tomorrow scheduled start (Practice Mode today) cleanly if nothing is open
+    await scheduleChapterStart({
+      startDate: addDays(todayDate, 1),
+      lengthDays: DEFAULT_CHAPTER_DAYS,
+    })
+    await saveAppSetting('onboardingDone', true)
+    onComplete()
+  }
+
   const finishOnboarding = async (followAction?: {
     openStudio?: { openImport?: boolean }
     openGallery?: boolean
   }) => {
+    if (sandboxMode) {
+      applyThemeById(appSettings.themeId)
+      onComplete(followAction)
+      return
+    }
     setFinishing(true)
     try {
-      await saveDaySettings()
+      await savePreferences()
+      const cleanQuoteText = openingQuoteText.trim() || undefined
+      const cleanQuoteAuthor = (openingQuoteAuthor.trim() || userName.trim()) || undefined
+
       if (chapterChoice === 'today') {
         await startChapterAndClearPractice({
           startDate: todayDate,
           lengthDays: chapterLength,
           title: chapterTitle.trim() || undefined,
+          openingQuoteText: cleanQuoteText,
+          openingQuoteAuthor: cleanQuoteAuthor,
         })
-      } else if (chapterChoice === 'schedule') {
-        if (scheduleDate <= todayDate) {
+      } else {
+        const chosenDate = scheduleDate || addDays(todayDate, 1)
+        if (chosenDate <= todayDate) {
           await startChapterAndClearPractice({
             startDate: todayDate,
             lengthDays: chapterLength,
             title: chapterTitle.trim() || undefined,
+            openingQuoteText: cleanQuoteText,
+            openingQuoteAuthor: cleanQuoteAuthor,
           })
         } else {
           await scheduleChapterStart({
-            startDate: scheduleDate,
+            startDate: chosenDate,
             lengthDays: chapterLength,
             title: chapterTitle.trim() || undefined,
+            openingQuoteText: cleanQuoteText,
+            openingQuoteAuthor: cleanQuoteAuthor,
           })
         }
-      } else {
-        await scheduleChapterStart(null)
       }
       await saveAppSetting('onboardingDone', true)
       onComplete(followAction)
@@ -152,7 +228,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   const handleNext = async () => {
-    if (step === 1 && !dayReviewAlwaysOpen) {
+    if (step === 2 && !dayReviewAlwaysOpen) {
       if (!isDayReviewEndValidForBoundary(dayReviewStart, dayReviewEnd, dayStartsAt)) {
         setTimeErr(`Day Review close time (${dayReviewEnd}) cannot cross Day starts at (${dayStartsAt}).`)
         return
@@ -176,19 +252,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <div className="w-full max-w-md rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         {/* Progress Header */}
         <header className="px-5 pt-4 pb-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-[var(--color-accent)]" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles size={16} className="text-[var(--color-accent)] shrink-0" />
               <span className="text-sm font-extrabold text-[var(--color-ink)]">
                 Welcome to Trinqle
               </span>
+              {sandboxMode && (
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/20 text-[var(--color-warn)]">
+                  Sandbox
+                </span>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => void finishOnboarding()}
-              className="text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              onClick={() => void handleSkipOrCancel()}
+              className="text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] shrink-0"
             >
-              Skip setup
+              {sandboxMode ? 'Exit preview' : 'Skip setup'}
             </button>
           </div>
           <div className="h-1.5 w-full rounded-full bg-[var(--color-line)] overflow-hidden">
@@ -217,6 +298,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={LIMITS.USER_NAME}
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
                   placeholder="Your name..."
@@ -227,6 +309,88 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {step === 1 && (
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-extrabold text-[var(--color-ink)]">
+                  Theme &amp; Companion
+                </h2>
+                <p className="text-xs text-[var(--color-ink-soft)]">
+                  Pick the look of your journal and your quiet companion. You can change either anytime in Profile.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold text-[var(--color-ink)] block">Theme</span>
+                <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-0.5">
+                  {themes.map((t) => {
+                    const selected = themeId === t.id
+                    const { bg, surface, ink, accent, accent2, line } = t.tokens.color
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setThemeId(t.id)
+                          applyThemeById(t.id)
+                        }}
+                        className={`p-2 rounded-xl border-2 text-left flex flex-col gap-1.5 transition-all ${
+                          selected
+                            ? 'border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/25'
+                            : 'border-[var(--color-line)]'
+                        }`}
+                        style={{ backgroundColor: surface, color: ink }}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-bold break-words whitespace-normal">
+                            {t.name}
+                          </span>
+                          {selected && <Check size={12} style={{ color: accent }} />}
+                        </div>
+                        <div
+                          className="h-4 rounded border flex items-center gap-1 px-1"
+                          style={{ backgroundColor: bg, borderColor: line }}
+                          aria-hidden="true"
+                        >
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: accent }} />
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: accent2 }} />
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold text-[var(--color-ink)] block">Companion</span>
+                <div className="grid grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-0.5">
+                  {characters.map((ch) => {
+                    const selected = characterId === ch.id
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setCharacterId(ch.id)}
+                        className={`p-2 rounded-xl border-2 flex flex-col items-center gap-1 text-center transition-all ${
+                          selected
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                            : 'border-[var(--color-line)] bg-[var(--color-bg)]'
+                        }`}
+                      >
+                        <img src={ch.svg} alt={ch.name} className="w-9 h-9 object-contain" />
+                        <span className="text-[11px] font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                          {ch.name}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
             <div className="space-y-4">
               <div className="space-y-1">
                 <h2 className="text-base font-extrabold text-[var(--color-ink)]">
@@ -310,7 +474,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {step === 2 && (
+          {step === 3 && (
             <div className="space-y-4">
               <div className="space-y-1">
                 <h2 className="text-base font-extrabold text-[var(--color-ink)]">
@@ -321,39 +485,44 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Droplets size={16} className="text-[var(--color-accent)]" />
-                    <span className="text-xs font-bold text-[var(--color-ink)]">
-                      Cycle Tracking
-                    </span>
+              <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Droplets size={18} className="text-[var(--color-danger)] shrink-0" />
+                    <div>
+                      <p className="text-xs font-extrabold text-[var(--color-ink)]">
+                        Period &amp; Cycle tracking
+                      </p>
+                      <p className="text-[11px] text-[var(--color-ink-soft)]">
+                        Gentle span logging &amp; optional cycle-day rules in Studio.
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={cycleEnabled}
-                    aria-label="Enable Cycle Tracking"
+                    aria-label="Enable Period and Cycle tracking"
                     onClick={() => setCycleEnabled((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors ${
                       cycleEnabled ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
                     }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
+                      className={`inline-block h-5 w-5 rounded-full bg-[var(--color-on-accent,var(--color-surface))] shadow transition ${
                         cycleEnabled ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
                   </button>
                 </div>
-                <p className="text-[11px] text-[var(--color-ink-soft)] leading-relaxed">
+                <p className="text-[10px] text-[var(--color-ink-soft)] pt-1 border-t border-[var(--color-line)]">
                   Observational pattern tracking only — never medical advice and never for contraception.
                 </p>
               </div>
             </div>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <div className="space-y-3.5">
               <div className="space-y-1">
                 <h2 className="text-base font-extrabold text-[var(--color-ink)]">
@@ -369,7 +538,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   type="button"
                   disabled={studioBusy}
                   onClick={() => void handleLoadStarter()}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-2"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <Sparkles size={14} />
                   <span>Use Starter Studio</span>
@@ -425,30 +594,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   {studioStatus}
                 </p>
               )}
-
-              <p className="text-[11px] text-[var(--color-ink-soft)] rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5">
-                <strong>Getting good insights:</strong> a few daily non-repeating trinkets (like mood, energy, and sleep) give charts and insights the clearest patterns to work with.
-              </p>
             </div>
           )}
 
-          {step === 4 && (
+          {step === 5 && (
             <div className="space-y-3.5">
               <div className="space-y-1">
                 <h2 className="text-base font-extrabold text-[var(--color-ink)]">
-                  Schedule your first chapter
+                  Chapter 1 start
                 </h2>
                 <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-                  A chapter is a 20–45 day span that becomes a Storybook. You can start right now, schedule a start date, or practice first.
+                  A chapter runs 20–45 days and wraps into a Storybook. Start right now or pick a future start date — every day before then runs cleanly in Practice Mode and can be adjusted anytime.
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 {(
                   [
                     { id: 'today', label: 'Start today', icon: Play },
-                    { id: 'schedule', label: 'Schedule', icon: Calendar },
-                    { id: 'practice', label: 'Practice first', icon: Sparkles },
+                    { id: 'schedule', label: 'Schedule start', icon: Calendar },
                   ] as const
                 ).map((opt) => {
                   const Icon = opt.icon
@@ -458,7 +622,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setChapterChoice(opt.id)}
-                      className={`py-2 px-2 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
                         active
                           ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
                           : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
@@ -471,65 +635,89 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 })}
               </div>
 
-              {chapterChoice !== 'practice' && (
-                <div className="space-y-2.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3">
-                  <div>
-                    <label className="text-[11px] font-bold text-[var(--color-ink)] block mb-1">
-                      Chapter 1 title (optional)
+              <div className="space-y-2.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3">
+                <div>
+                  <label className="text-[11px] font-bold text-[var(--color-ink)] block mb-1">
+                    Chapter 1 title (optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={LIMITS.CHAPTER_NAME}
+                    value={chapterTitle}
+                    onChange={(e) => setChapterTitle(e.target.value)}
+                    placeholder="e.g. Chapter One"
+                    className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {chapterChoice === 'schedule' && (
+                    <div>
+                      <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                        Start date
+                      </label>
+                      <input
+                        type="date"
+                        value={scheduleDate}
+                        min={todayDate}
+                        onChange={(e) => setScheduleDate(e.target.value)}
+                        className="w-full py-1.5 px-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
+                      />
+                    </div>
+                  )}
+                  <div className={chapterChoice === 'today' ? 'col-span-2' : ''}>
+                    <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                      Length ({MIN_CHAPTER_DAYS}–{MAX_CHAPTER_DAYS} days)
                     </label>
                     <input
-                      type="text"
-                      value={chapterTitle}
-                      onChange={(e) => setChapterTitle(e.target.value)}
-                      placeholder="e.g. Chapter One"
+                      type="number"
+                      min={MIN_CHAPTER_DAYS}
+                      max={MAX_CHAPTER_DAYS}
+                      value={chapterLength}
+                      onChange={(e) =>
+                        setChapterLength(
+                          Math.max(
+                            MIN_CHAPTER_DAYS,
+                            Math.min(
+                              MAX_CHAPTER_DAYS,
+                              Number(e.target.value || DEFAULT_CHAPTER_DAYS)
+                            )
+                          )
+                        )
+                      }
                       className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {chapterChoice === 'schedule' && (
-                      <div>
-                        <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-                          Start date
-                        </label>
-                        <input
-                          type="date"
-                          value={scheduleDate}
-                          min={todayDate}
-                          onChange={(e) => setScheduleDate(e.target.value)}
-                          className="w-full py-1.5 px-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
-                        />
-                      </div>
-                    )}
-                    <div className={chapterChoice === 'today' ? 'col-span-2' : ''}>
-                      <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
-                        Length ({MIN_CHAPTER_DAYS}–{MAX_CHAPTER_DAYS} days)
-                      </label>
-                      <input
-                        type="number"
-                        min={MIN_CHAPTER_DAYS}
-                        max={MAX_CHAPTER_DAYS}
-                        value={chapterLength}
-                        onChange={(e) =>
-                          setChapterLength(
-                            Math.max(
-                              MIN_CHAPTER_DAYS,
-                              Math.min(
-                                MAX_CHAPTER_DAYS,
-                                Number(e.target.value || DEFAULT_CHAPTER_DAYS)
-                              )
-                            )
-                          )
-                        }
-                        className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
-                      />
-                    </div>
-                  </div>
                 </div>
-              )}
 
-              {chapterChoice === 'practice' && (
-                <p className="text-xs text-[var(--color-ink-soft)] rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3">
-                  You&apos;ll start in <strong>Practice Mode</strong>. Past practice entries wipe automatically on day change so you can explore cleanly until Chapter 1 starts.
+                <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
+                  <label className="text-[11px] font-bold text-[var(--color-ink)] block">
+                    Opening line (unchangeable, shown on Storybook back cover)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={LIMITS.BACK_COVER_TEXT}
+                    value={openingQuoteText}
+                    onChange={(e) => setOpeningQuoteText(e.target.value)}
+                    placeholder="One line to open this chapter..."
+                    className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={LIMITS.USER_NAME}
+                    value={openingQuoteAuthor}
+                    onChange={(e) => {
+                      setAuthorTouched(true)
+                      setOpeningQuoteAuthor(e.target.value)
+                    }}
+                    placeholder="Name on quote (optional)"
+                    className="w-full py-1 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+                  />
+                </div>
+              </div>
+
+              {chapterChoice === 'schedule' && scheduleDate > todayDate && (
+                <p className="text-[11px] text-[var(--color-ink-soft)] rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-2.5">
+                  Until {scheduleDate}, you&apos;ll explore in <strong>Practice Mode</strong> (past practice entries clear each new day). You can edit this date anytime in Settings or from the Practice banner.
                 </p>
               )}
             </div>
@@ -556,7 +744,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             type="button"
             disabled={finishing}
             onClick={() => void handleNext()}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
           >
             {step === TOTAL_STEPS - 1 ? (
               <>

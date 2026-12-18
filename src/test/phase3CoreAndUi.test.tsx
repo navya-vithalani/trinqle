@@ -578,7 +578,7 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
     await snapDb.delete()
   })
 
-  it('OnboardingModal renders welcome step cleanly and sets onboardingDone on Start Practice', async () => {
+  it('OnboardingModal renders welcome, Theme & companion, and Day boundary steps cleanly', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -591,6 +591,12 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
         )
       })
       expect(container.textContent).toContain('Welcome to Trinqle')
+      await act(async () => {
+        Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Next')
+        )?.click()
+      })
+      await waitFor(() => container.textContent?.includes('Theme & Companion'))
       await act(async () => {
         Array.from(container.querySelectorAll('button')).find((b) =>
           b.textContent?.includes('Next')

@@ -39,6 +39,7 @@ import { isActiveOnDate } from '../../core/effectiveDating'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { PhotoViewer } from '../components/PhotoViewer'
+import { VoiceAudioPlayer } from '../components/VoiceWaveform'
 import {
   WordRangeSelector,
   type RangeBracket,
@@ -501,7 +502,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
               className="w-full max-h-64 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-ink)]"
             />
           ) : (
-            <audio src={mediaUrl} controls className="w-full" />
+            <VoiceAudioPlayer src={mediaUrl} audioClassName="w-full" />
           )}
         </div>
       )}

@@ -68,6 +68,16 @@ export class InsightRepository {
   }
 
   /**
+   * Gets all non-deleted insights across all runs, newest/highest score first.
+   */
+  async getAllInsights(): Promise<Insight[]> {
+    const all = await this.db.insights.toArray()
+    return all
+      .filter((i) => !i.deletedAt)
+      .sort((a, b) => b.createdAt - a.createdAt || b.score - a.score)
+  }
+
+  /**
    * Gets all insights for a specific run.
    */
   async getInsightsForRun(runId: string): Promise<Insight[]> {

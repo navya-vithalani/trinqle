@@ -18,14 +18,15 @@ import {
 import {
   Archive,
   ArrowLeft,
+  Check,
   Edit2,
   LayoutGrid,
   Plus,
   Redo2,
   RotateCcw,
-  Sparkles,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react'
 import { LibraryRepository } from '../../data/repositories'
 import type { Qubit } from '../../data/types'
@@ -76,8 +77,8 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
   const [importModalOpen, setImportModalOpen] = useState(initialOpenImport)
   const [galleryModalOpen, setGalleryModalOpen] = useState(initialOpenGallery)
-  const [insightsGuideOpen, setInsightsGuideOpen] = useState(false)
   const [summaryModalOpen, setSummaryModalOpen] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [unsavedExitOpen, setUnsavedExitOpen] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
@@ -173,10 +174,15 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   }
 
   useBackLayer(
-    Boolean(onBack) && !importModalOpen && !summaryModalOpen && !unsavedExitOpen,
+    Boolean(onBack) &&
+      !importModalOpen &&
+      !summaryModalOpen &&
+      !discardConfirmOpen &&
+      !unsavedExitOpen,
     handleRequestBack,
     { scrollLock: false }
   )
+  useBackLayer(discardConfirmOpen, () => setDiscardConfirmOpen(false), { scrollLock: true })
   useBackLayer(unsavedExitOpen, () => setUnsavedExitOpen(false), { scrollLock: true })
 
   const handleFormDragEnd = (event: DragEndEvent) => {
@@ -233,6 +239,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
   const handleDiscardEdits = () => {
     draft.discardDraft()
+    setDiscardConfirmOpen(false)
     setEditingJarId(null)
     setSelectedQubitId(null)
     setSelectedTrinketId(null)
@@ -258,134 +265,151 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   return (
     <div className={`space-y-3 ${sheetOpen ? 'pb-80' : 'pb-6'}`}>
       {/* Top Studio Header */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {onBack && (
-              <button
-                type="button"
-                data-icon-id="back_arrow"
-                aria-label={getIconAriaLabel('back_arrow')}
-                onClick={handleExitToProfile}
-                className="p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] shrink-0"
-              >
-                <ArrowLeft size={16} />
-              </button>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold text-[var(--color-ink)] break-words whitespace-normal">
-                Studio
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {onBack && (
             <button
               type="button"
-              data-icon-id="form_import_pack"
-              onClick={() => setImportModalOpen(true)}
-              aria-label="Import or Export Studio"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+              data-icon-id="back_arrow"
+              aria-label={getIconAriaLabel('back_arrow')}
+              onClick={handleExitToProfile}
+              className="p-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] shrink-0"
             >
-              <Upload size={13} />
-              <span>Import/Export</span>
+              <ArrowLeft size={16} />
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingJarId(null)
-                setSelectedQubitId(null)
-                setSelectedTrinketId(null)
-                setShowRetiredView((v) => !v)
-              }}
-              aria-pressed={showRetiredView}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                showRetiredView
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                  : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
-              }`}
-            >
-              <Archive size={13} />
-              <span>Retired ({retiredCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setGalleryModalOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
-            >
-              <LayoutGrid size={13} />
-              <span>Gallery</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={isEditMode}
-              onClick={() => {
-                setShowRetiredView(false)
-                setEditingJarId(null)
-                setSelectedQubitId(null)
-                setSelectedTrinketId(null)
-                setIsEditMode((v) => !v)
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
-                isEditMode
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                  : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
-              }`}
-            >
-              <Edit2 size={13} />
-              <span>Edit Mode</span>
-            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold text-[var(--color-ink)] break-words whitespace-normal">
+              Studio
+            </h1>
           </div>
         </div>
 
-        {/* Top Edit Controls Bar (Undo / Redo / Discard / Save) — leaves bottom completely empty */}
-        {showEditControls && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-accent)]/40 bg-[var(--color-surface)] px-3 py-2">
-            <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {showEditControls ? (
+            <>
               <button
                 type="button"
                 data-icon-id="form_undo"
                 disabled={!draft.canUndo}
                 aria-label={getIconAriaLabel('form_undo')}
+                title="Undo"
                 onClick={draft.undo}
-                className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35"
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] disabled:opacity-35"
               >
-                <Undo2 size={14} />
+                <Undo2 size={15} />
               </button>
+
               <button
                 type="button"
                 data-icon-id="form_redo"
                 disabled={!draft.canRedo}
                 aria-label={getIconAriaLabel('form_redo')}
+                title="Redo"
                 onClick={draft.redo}
-                className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-35"
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] disabled:opacity-35"
               >
-                <Redo2 size={14} />
+                <Redo2 size={15} />
               </button>
-            </div>
 
-            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleDiscardEdits}
-                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                data-icon-id="form_cancel_action"
+                aria-label="Discard"
+                title="Discard"
+                onClick={() => setDiscardConfirmOpen(true)}
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-danger)]"
               >
-                Discard
+                <X size={15} />
               </button>
+
               <button
                 type="button"
+                data-icon-id="studio_save"
                 disabled={!draft.diff.hasChanges}
+                aria-label={draft.diff.hasChanges ? `Save (${changeCount})` : 'Save'}
+                title={draft.diff.hasChanges ? `Save (${changeCount})` : 'Save'}
                 onClick={() => setSummaryModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+                className="relative p-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] disabled:opacity-40"
               >
-                Save{draft.diff.hasChanges ? ` (${changeCount})` : ''}
+                <Check size={15} />
+                {draft.diff.hasChanges && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--color-ink)] text-[var(--color-surface)] text-[9px] font-bold flex items-center justify-center">
+                    {changeCount}
+                  </span>
+                )}
               </button>
-            </div>
-          </div>
-        )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-icon-id="form_import_pack"
+                onClick={() => setImportModalOpen(true)}
+                aria-label="Import or Export Studio"
+                title="Import or Export Studio"
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]"
+              >
+                <Upload size={15} />
+              </button>
+
+              <button
+                type="button"
+                data-icon-id="studio_retire"
+                onClick={() => {
+                  setEditingJarId(null)
+                  setSelectedQubitId(null)
+                  setSelectedTrinketId(null)
+                  setShowRetiredView((v) => !v)
+                }}
+                aria-pressed={showRetiredView}
+                aria-label={`Retired (${retiredCount})`}
+                title={`Retired (${retiredCount})`}
+                className={`relative p-2 rounded-xl border transition-colors ${
+                  showRetiredView
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                    : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                }`}
+              >
+                <Archive size={15} />
+                {retiredCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--color-ink)] text-[var(--color-surface)] text-[9px] font-bold flex items-center justify-center">
+                    {retiredCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-icon-id="studio_gallery"
+                onClick={() => setGalleryModalOpen(true)}
+                aria-label="Gallery"
+                title="Gallery"
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]"
+              >
+                <LayoutGrid size={15} />
+              </button>
+
+              <button
+                type="button"
+                data-icon-id="studio_edit_item"
+                aria-pressed={isEditMode}
+                aria-label="Edit Mode"
+                title="Edit Mode"
+                onClick={() => {
+                  setShowRetiredView(false)
+                  setEditingJarId(null)
+                  setSelectedQubitId(null)
+                  setSelectedTrinketId(null)
+                  setIsEditMode(true)
+                }}
+                className="p-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]"
+              >
+                <Edit2 size={15} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {banner && (
@@ -786,31 +810,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   )}
                 </>
               )}
-              {/* Collapsible Guide: Getting good insights */}
-              <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3 space-y-1.5">
-                <button
-                  type="button"
-                  aria-expanded={insightsGuideOpen}
-                  onClick={() => setInsightsGuideOpen((v) => !v)}
-                  className="w-full flex items-center justify-between gap-2 text-left"
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
-                    <Sparkles size={13} className="text-[var(--color-accent)]" />
-                    <span>Getting good insights</span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-[var(--color-accent)]">
-                    {insightsGuideOpen ? 'Hide' : 'Tips'}
-                  </span>
-                </button>
-                {insightsGuideOpen && (
-                  <ul className="space-y-1 text-[11px] text-[var(--color-ink-soft)] pt-1 border-t border-[var(--color-line)] break-words whitespace-normal">
-                    <li>• Keep field kinds steady over time — retire &amp; create new instead of repurposing.</li>
-                    <li>• Use Yes/No “Unanswered becomes No” for daily habits so missed vs skipped days stay clear.</li>
-                    <li>• Add a couple of scale metrics (like Mood or Energy) so Insights can spot patterns later.</li>
-                    <li>• Save each Day Review cleanly; empty trinkets simply stay unlogged rather than zero.</li>
-                  </ul>
-                )}
-              </div>
             </div>
           )}
 
@@ -894,6 +893,41 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onConfirmSave={() => void handleConfirmSummarySave()}
         onCancel={() => setSummaryModalOpen(false)}
       />
+
+      {/* Discard Edit Confirmation */}
+      {discardConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Discard studio edits confirmation"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-xl)] bg-[var(--color-surface)] border border-[var(--color-line)] p-5 shadow-2xl space-y-3">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Discard studio edits?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)]">
+              {draft.diff.hasChanges
+                ? `Discard ${changeCount} unsaved studio ${changeCount === 1 ? 'change' : 'changes'} and exit Edit Mode?`
+                : 'Exit Edit Mode?'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDiscardConfirmOpen(false)}
+                className="flex-1 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink)]"
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardEdits}
+                className="flex-1 py-2 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Unsaved Exit Prompt */}
       {unsavedExitOpen && (

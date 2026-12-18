@@ -429,7 +429,36 @@ export class TrinqleDB extends Dexie {
   }
 }
 
-export const db = new TrinqleDB()
+const liveDb = new TrinqleDB()
+let activeDb: TrinqleDB = liveDb
+
+/**
+ * Redirects the default exported `db` proxy to an isolated TrinqleDB (e.g. Dev Sandbox mode)
+ * without mutating the user's real IndexedDB database.
+ */
+export function setActiveDatabase(nextDb: TrinqleDB): void {
+  activeDb = nextDb
+}
+
+export function resetActiveDatabase(): void {
+  activeDb = liveDb
+}
+
+export function getActiveDatabase(): TrinqleDB {
+  return activeDb
+}
+
+export function isSandboxDatabaseActive(): boolean {
+  return activeDb !== liveDb
+}
+
+export const db: TrinqleDB = new Proxy(liveDb, {
+  get(_target, prop) {
+    const target = activeDb
+    const value = Reflect.get(target, prop, target)
+    return typeof value === 'function' ? value.bind(target) : value
+  },
+})
 
 /**
  * Checks whether the legacy v2 database (`trinqle_db`) exists in IndexedDB.

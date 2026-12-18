@@ -9,10 +9,13 @@ import {
   FileText,
   GitBranch,
   Inbox,
+  Palette,
   Plus,
   RotateCcw,
+  Smile,
   Sparkles,
   Trash2,
+  Type,
   X,
 } from 'lucide-react'
 import {
@@ -57,14 +60,18 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
-import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
 
 const FACE_ICON_URLS = Object.fromEntries(
   RATING_FACE_STICKERS.map((f) => [f.rating, f.url])
 ) as Record<DayRating, string>
 
-const STEP_LABELS = ['Intro', '1. Inbox', '2. Entries', '3. Unlogged', '4. Overview'] as const
+const PROGRESS_STEPS = [
+  { stepNum: 1, label: '1. Inbox' },
+  { stepNum: 2, label: '2. Entries' },
+  { stepNum: 3, label: '3. Unlogged' },
+  { stepNum: 4, label: '4. Overview' },
+] as const
 
 interface DayReviewModalProps {
   isOpen: boolean
@@ -174,13 +181,18 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const [allStickers, setAllStickers] = useState<StickerItem[]>(BUILTIN_STICKERS)
 
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false)
+  const [wordModalOpen, setWordModalOpen] = useState(false)
+  const [colourModalOpen, setColourModalOpen] = useState(false)
+  const [wordSearch, setWordSearch] = useState('')
   const [saving, setSaving] = useState(false)
 
   useBackLayer(
-    isOpen && !stickerPickerOpen,
+    isOpen && !stickerPickerOpen && !wordModalOpen && !colourModalOpen,
     onClose,
     { scrollLock: true }
   )
+  useBackLayer(wordModalOpen, () => setWordModalOpen(false), { scrollLock: true })
+  useBackLayer(colourModalOpen, () => setColourModalOpen(false), { scrollLock: true })
 
   useEffect(() => {
     if (isOpen) {
@@ -543,8 +555,12 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         aria-modal="true"
         aria-label={`Day Review for ${formatDateForUser(date)}`}
       >
-        <div className="w-full max-w-md h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
-          {/* Top Header + Progress Bar */}
+        <div
+          className={`w-full max-w-md ${
+            step === 0 ? 'max-h-[86vh]' : 'h-[92vh]'
+          } bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl`}
+        >
+          {/* Top Header + Progress Bar (Progress bar starts at Step 1; Intro stays separate & uncluttered) */}
           <header className="shrink-0 px-4 pt-3 pb-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -554,11 +570,13 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                 <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
                   {readOnly
                     ? 'Read-only archived day'
-                    : date < todayLogicalDate
-                      ? 'Backfill past day'
-                      : isAlreadySaved
-                        ? 'Saved day'
-                        : 'Ready to wrap up'}
+                    : step === 0
+                      ? 'Day header & rating'
+                      : date < todayLogicalDate
+                        ? 'Backfill past day'
+                        : isAlreadySaved
+                          ? 'Saved day'
+                          : 'Wrap up your day'}
                 </p>
               </div>
               <button
@@ -572,180 +590,227 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
               </button>
             </div>
 
-            {/* Step Pills + Progress Bar */}
-            <div className="space-y-1.5">
-              <div className="h-1.5 w-full rounded-full bg-[var(--color-line)] overflow-hidden">
+            {step >= 1 && (
+              <div className="space-y-1.5">
                 <div
-                  className="h-full bg-[var(--color-accent)] transition-all duration-300"
-                  style={{ width: `${((step + 1) / STEP_LABELS.length) * 100}%` }}
-                />
+                  role="progressbar"
+                  aria-label="Day Review progress"
+                  aria-valuemin={1}
+                  aria-valuemax={PROGRESS_STEPS.length}
+                  aria-valuenow={step}
+                  className="h-1.5 w-full rounded-full bg-[var(--color-line)] overflow-hidden"
+                >
+                  <div
+                    className="h-full bg-[var(--color-accent)] transition-all duration-300"
+                    style={{ width: `${(step / PROGRESS_STEPS.length) * 100}%` }}
+                  />
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto">
+                  {PROGRESS_STEPS.map((st) => (
+                    <button
+                      key={st.stepNum}
+                      type="button"
+                      onClick={() => setStep(st.stepNum)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-colors ${
+                        step === st.stepNum
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                          : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                      }`}
+                    >
+                      {st.label}
+                      {st.stepNum === 1 && unresolvedCount > 0 ? ` (${unresolvedCount})` : ''}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {STEP_LABELS.map((lbl, idx) => (
-                  <button
-                    key={lbl}
-                    type="button"
-                    onClick={() => {
-                      if (step === 0) void persistHeaderDraft()
-                      setStep(idx)
-                    }}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 transition-colors ${
-                      step === idx
-                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                        : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >
-                    {lbl}
-                    {idx === 1 && unresolvedCount > 0 ? ` (${unresolvedCount})` : ''}
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </header>
 
           {/* Scrollable Step Body */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-            {/* Step 0: Intro / Day Summary */}
-            {step === 0 && (
-              <div className="space-y-4">
+            {/* Separate Intro Screen (v2 Sticker / Word / Colour layout + Day Title + Rating faces) */}
+            {step === 0 && (() => {
+              const enabledIdentifiers = [
+                ...(dayIdentifiers.sticker ? ['sticker' as const] : []),
+                ...(dayIdentifiers.word ? ['word' as const] : []),
+                ...(dayIdentifiers.colour ? ['colour' as const] : []),
+              ]
+              const isSingleBesideTitle = enabledIdentifiers.length === 1
+              const isRowAboveTitle = enabledIdentifiers.length >= 2
+
+              const renderIdentifierTile = (
+                kind: 'sticker' | 'word' | 'colour',
+                compactRow: boolean
+              ) => {
+                const baseBox = compactRow
+                  ? 'h-14 px-2.5 flex items-center justify-center gap-2 rounded-[var(--radius-m)] border-2 transition-all active:scale-95 disabled:opacity-75 overflow-hidden'
+                  : 'aspect-square w-full p-1.5 flex flex-col items-center justify-center gap-1 rounded-[var(--radius-m)] border-2 transition-all active:scale-95 disabled:opacity-75 overflow-hidden'
+
+                if (kind === 'sticker') {
+                  return (
+                    <button
+                      key="sticker"
+                      type="button"
+                      disabled={readOnly}
+                      aria-label="Pick sticker"
+                      onClick={() => setStickerPickerOpen(true)}
+                      className={`${baseBox} border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)]`}
+                    >
+                      {activeSticker ? (
+                        <img
+                          src={activeSticker.url}
+                          alt={activeSticker.name}
+                          className={compactRow ? 'w-9 h-9 object-contain shrink-0' : 'w-11 h-11 object-contain'}
+                        />
+                      ) : (
+                        <>
+                          <Smile size={compactRow ? 18 : 22} className="text-[var(--color-ink-soft)] shrink-0" />
+                          {compactRow && (
+                            <span className="text-xs font-semibold text-[var(--color-ink-soft)]">
+                              Sticker
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  )
+                }
+
+                if (kind === 'word') {
+                  return (
+                    <button
+                      key="word"
+                      type="button"
+                      disabled={readOnly}
+                      aria-label="Word of the day"
+                      onClick={() => {
+                        setWordSearch('')
+                        setWordModalOpen(true)
+                      }}
+                      className={`${baseBox} ${
+                        activeWord
+                          ? 'border-solid border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)]'
+                          : 'border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)]'
+                      }`}
+                    >
+                      <Type size={compactRow ? 15 : 18} className="shrink-0" />
+                      <span className={`${compactRow ? 'text-xs' : 'text-[10px]'} font-bold text-center break-words whitespace-normal`}>
+                        {activeWord ? activeWord.name : 'Word'}
+                      </span>
+                    </button>
+                  )
+                }
+
+                return (
+                  <button
+                    key="colour"
+                    type="button"
+                    disabled={readOnly}
+                    aria-label="Day colour"
+                    onClick={() => setColourModalOpen(true)}
+                    className={`${baseBox} ${
+                      activeSwatch
+                        ? 'border-solid border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-ink)]'
+                        : 'border-dashed border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)]'
+                    }`}
+                  >
+                    {activeSwatch ? (
+                      <span
+                        className={`${compactRow ? 'w-5 h-5' : 'w-6 h-6'} rounded-full border border-[var(--color-ink)]/20 shrink-0`}
+                        style={{ backgroundColor: activeSwatch.hex }}
+                      />
+                    ) : (
+                      <Palette size={compactRow ? 16 : 18} className="shrink-0" />
+                    )}
+                    <span className={`${compactRow ? 'text-xs' : 'text-[10px]'} font-bold text-center break-words whitespace-normal`}>
+                      {activeSwatch ? activeSwatch.label : 'Colour'}
+                    </span>
+                  </button>
+                )
+              }
+
+              const titleBlock = (
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--color-ink)] block">
+                  <label htmlFor="day-review-title-input" className="text-xs font-bold text-[var(--color-ink)] block">
                     Day title (optional)
                   </label>
                   <input
+                    id="day-review-title-input"
                     type="text"
                     aria-label="Day title"
                     disabled={readOnly}
                     maxLength={LIMITS.DAY_TITLE}
                     value={dayTitle}
                     onChange={(e) => setDayTitle(e.target.value)}
-                    placeholder="Give this day a short title..."
-                    className="w-full py-2 px-3 rounded-xl border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-sm font-semibold text-[var(--color-ink)]"
+                    placeholder="e.g. Rainy cafe morning & deep focus"
+                    className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
                   />
                 </div>
+              )
 
-                {/* Day Rating (1..5 faces) */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[var(--color-ink)]">Day rating</span>
-                    {dayRating && (
-                      <span className="text-xs font-bold text-[var(--color-accent)]">
-                        {DAY_RATING_LABELS[dayRating]}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {([1, 2, 3, 4, 5] as const).map((r) => {
-                      const active = dayRating === r
-                      return (
-                        <button
-                          key={r}
-                          type="button"
-                          disabled={readOnly}
-                          aria-pressed={active}
-                          aria-label={DAY_RATING_LABELS[r]}
-                          onClick={() => setDayRating(active ? undefined : r)}
-                          className={`py-2 px-1 rounded-xl border-2 flex flex-col items-center gap-1 transition-all ${
-                            active
-                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12'
-                              : 'border-[var(--color-line)] bg-[var(--color-bg)] opacity-75'
-                          }`}
-                        >
-                          <img src={FACE_ICON_URLS[r]} alt={DAY_RATING_LABELS[r]} className="w-6 h-6" />
-                          <span className="text-[10px] font-bold text-[var(--color-ink)]">
-                            {DAY_RATING_LABELS[r]}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+              return (
+                <div className="space-y-4">
+                  {isRowAboveTitle && (
+                    <div className="space-y-3">
+                      <div
+                        className={`grid gap-2.5 ${
+                          enabledIdentifiers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                        }`}
+                      >
+                        {enabledIdentifiers.map((k) => renderIdentifierTile(k, true))}
+                      </div>
+                      {titleBlock}
+                    </div>
+                  )}
 
-                {/* Activated Day Identifiers */}
-                {(dayIdentifiers.sticker || dayIdentifiers.word || dayIdentifiers.colour) && (
-                  <div className="space-y-3 pt-2 border-t border-[var(--color-line)]">
-                    {dayIdentifiers.sticker && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[var(--color-ink)]">Day sticker</span>
-                        <div className="flex items-center gap-2">
-                          {activeSticker && (
-                            <img
-                              src={activeSticker.url}
-                              alt={activeSticker.name}
-                              className="w-7 h-7 object-contain"
-                            />
-                          )}
+                  {isSingleBesideTitle && (
+                    <div className="grid grid-cols-4 gap-3 items-stretch">
+                      <div className="col-span-1">{renderIdentifierTile(enabledIdentifiers[0], false)}</div>
+                      <div className="col-span-3 flex flex-col justify-center">{titleBlock}</div>
+                    </div>
+                  )}
+
+                  {enabledIdentifiers.length === 0 && titleBlock}
+
+                  {/* Day Rating (1..5 faces) */}
+                  <div className="p-3 bg-[var(--color-bg)] rounded-[var(--radius-m)] border-2 border-[var(--color-line)] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[var(--color-ink)]">Day rating</span>
+                      {dayRating && (
+                        <span className="text-xs font-bold text-[var(--color-accent)]">
+                          {DAY_RATING_LABELS[dayRating]}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {([1, 2, 3, 4, 5] as const).map((r) => {
+                        const active = dayRating === r
+                        return (
                           <button
+                            key={r}
                             type="button"
                             disabled={readOnly}
-                            onClick={() => setStickerPickerOpen(true)}
-                            className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+                            aria-pressed={active}
+                            aria-label={DAY_RATING_LABELS[r]}
+                            onClick={() => setDayRating(active ? undefined : r)}
+                            className={`py-2 px-1 rounded-xl border-2 flex flex-col items-center gap-1 transition-all ${
+                              active
+                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12'
+                                : 'border-[var(--color-line)] bg-[var(--color-surface)] opacity-75'
+                            }`}
                           >
-                            {activeSticker ? 'Change' : 'Pick sticker'}
+                            <img src={FACE_ICON_URLS[r]} alt={DAY_RATING_LABELS[r]} className="w-6 h-6" />
+                            <span className="text-[10px] font-bold text-[var(--color-ink)]">
+                              {DAY_RATING_LABELS[r]}
+                            </span>
                           </button>
-                          {stickerId && !readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => setStickerId(undefined)}
-                              className="text-[11px] font-semibold text-[var(--color-ink-soft)]"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {dayIdentifiers.word && (
-                      <div className="space-y-1">
-                        <span className="text-xs font-bold text-[var(--color-ink)] block">
-                          Word of the day
-                        </span>
-                        <SearchableLibrarySelect
-                          libraryId={WORDS_LIBRARY_ID}
-                          items={wordsItems}
-                          value={wordItemId}
-                          placeholder="Choose or add a word..."
-                          ariaLabel="Word of the day"
-                          disabled={readOnly}
-                          onChange={setWordItemId}
-                          onItemCreated={(created) => setItems((prev) => [...prev, created])}
-                        />
-                      </div>
-                    )}
-
-                    {dayIdentifiers.colour && (
-                      <div className="space-y-1.5">
-                        <span className="text-xs font-bold text-[var(--color-ink)] block">
-                          Day colour
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {COLOR_SWATCHES.map((sw) => {
-                            const picked = colorKey === sw.key
-                            return (
-                              <button
-                                key={sw.key}
-                                type="button"
-                                disabled={readOnly}
-                                aria-label={sw.label}
-                                aria-pressed={picked}
-                                onClick={() => setColorKey(picked ? undefined : sw.key)}
-                                className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                                  picked
-                                    ? 'border-[var(--color-ink)] scale-110 shadow-sm'
-                                    : 'border-[var(--color-line)]'
-                                }`}
-                                style={{ backgroundColor: sw.hex }}
-                              />
-                            )
-                          })}
-                        </div>
-                      </div>
-                    )}
+                        )
+                      })}
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )
+            })()}
 
             {/* Step 1: Remaining Inbox & Drafts */}
             {step === 1 && (
@@ -1231,18 +1296,20 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
 
           {/* Footer Navigation */}
           <footer className="shrink-0 border-t-2 border-[var(--color-line)] bg-[var(--color-bg)] px-4 py-2.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={step === 0}
-              onClick={() => {
-                if (step === 0) return
-                setStep((s) => Math.max(0, s - 1))
-              }}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-40"
-            >
-              <ArrowLeft size={13} />
-              <span>Back</span>
-            </button>
+            {step > 0 ? (
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.max(0, s - 1))}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)]"
+              >
+                <ArrowLeft size={13} />
+                <span>{step === 1 ? 'Intro' : 'Back'}</span>
+              </button>
+            ) : (
+              <span className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                Optional summary
+              </span>
+            )}
 
             <div className="flex items-center gap-2">
               {!readOnly && isAlreadySaved && step === 4 && (
@@ -1263,7 +1330,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                     if (step === 0) void persistHeaderDraft()
                     setStep((s) => Math.min(4, s + 1))
                   }}
-                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                 >
                   <span>Continue</span>
                   <ArrowRight size={13} />
@@ -1272,7 +1339,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                 >
                   Close
                 </button>
@@ -1281,7 +1348,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSaveDay()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
                 >
                   <Check size={14} />
                   <span>{saving ? 'Saving...' : 'Save day'}</span>
@@ -1298,6 +1365,182 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         onClose={() => setStickerPickerOpen(false)}
         onSelectSticker={(id) => setStickerId(id)}
       />
+
+      {/* v2 Word of the Day Picker Modal */}
+      {wordModalOpen && dayIdentifiers.word && !readOnly && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Word of the day picker"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[80vh] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Word of the day</h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label="Close word picker"
+                onClick={() => setWordModalOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={LIMITS.LIBRARY_ITEM_NAME}
+                  placeholder="Search or create a word..."
+                  value={wordSearch}
+                  onChange={(e) => setWordSearch(e.target.value)}
+                  className="flex-1 p-2 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
+                />
+                {wordSearch.trim() &&
+                  !wordsItems.some(
+                    (w) => w.name.toLowerCase() === wordSearch.trim().toLowerCase()
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const created = await new LibraryRepository().createItem(
+                          WORDS_LIBRARY_ID,
+                          wordSearch.trim()
+                        )
+                        setItems((prev) => [...prev, created])
+                        setWordItemId(created.id)
+                        setWordModalOpen(false)
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold shrink-0"
+                    >
+                      <Plus size={12} />
+                      <span>Add</span>
+                    </button>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {wordsItems
+                  .filter((w) =>
+                    w.name.toLowerCase().includes(wordSearch.trim().toLowerCase())
+                  )
+                  .map((w) => {
+                    const active = w.id === wordItemId
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => {
+                          setWordItemId(active ? '' : w.id)
+                          setWordModalOpen(false)
+                        }}
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs border-2 transition-all ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-transparent font-bold'
+                            : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink)]'
+                        }`}
+                      >
+                        <span>{w.name}</span>
+                        {active && <Check size={12} />}
+                      </button>
+                    )
+                  })}
+                {wordsItems.length === 0 && !wordSearch.trim() && (
+                  <p className="text-xs text-[var(--color-ink-soft)] italic py-2">
+                    Type a word above to create your first entry.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {activeWord && (
+              <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWordItemId('')
+                    setWordModalOpen(false)
+                  }}
+                  className="px-4 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* v2 Day Colour Swatches Picker Modal */}
+      {colourModalOpen && dayIdentifiers.colour && !readOnly && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Day colour picker"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[75vh] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Day colour</h3>
+              <button
+                type="button"
+                data-icon-id="modal_close"
+                aria-label="Close colour picker"
+                onClick={() => setColourModalOpen(false)}
+                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-3 gap-2.5 overflow-y-auto">
+              {COLOR_SWATCHES.map((sw) => {
+                const active = colorKey === sw.key
+                return (
+                  <button
+                    key={sw.key}
+                    type="button"
+                    onClick={() => {
+                      setColorKey(active ? undefined : sw.key)
+                      setColourModalOpen(false)
+                    }}
+                    className={`flex items-center gap-2 p-2.5 rounded-[var(--radius-m)] border-2 text-xs font-medium transition-all ${
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-bg)] font-bold'
+                        : 'border-[var(--color-line)] bg-[var(--color-surface)]'
+                    }`}
+                  >
+                    <span
+                      className="w-5 h-5 rounded-full border border-[var(--color-ink)]/20 shrink-0"
+                      style={{ backgroundColor: sw.hex }}
+                    />
+                    <span className="text-[var(--color-ink)] break-words whitespace-normal">
+                      {sw.label}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {activeSwatch && (
+              <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColorKey(undefined)
+                    setColourModalOpen(false)
+                  }}
+                  className="px-4 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </>
   )
 }

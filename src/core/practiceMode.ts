@@ -1,7 +1,8 @@
 import { db as defaultDb, type TrinqleDB } from '../data/db'
 import { ChapterRepository, MediaRepository } from '../data/repositories'
-import type { Chapter } from '../data/types'
+import type { Chapter, ChapterQuote } from '../data/types'
 import { DEFAULT_CHAPTER_DAYS, MAX_CHAPTER_DAYS, MIN_CHAPTER_DAYS } from './chapters'
+import { clampText, LIMITS } from './limits'
 import { addDays } from './logicalDay'
 import { getDefaultMediaFileAdapter, hardDeleteMedia, type MediaFileAdapter } from './media'
 import { loadAppSettings, saveAppSetting, type ScheduledChapterStart } from './settings'
@@ -156,6 +157,21 @@ export function clampChapterLength(days: number): number {
   return Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, Math.round(days)))
 }
 
+function buildOpeningQuote(
+  text: string | undefined,
+  author: string | undefined,
+  date: string
+): ChapterQuote | undefined {
+  const clean = clampText((text ?? '').trim(), LIMITS.BACK_COVER_TEXT)
+  if (!clean) return undefined
+  const cleanAuthor = clampText((author ?? '').trim(), LIMITS.USER_NAME) || 'Me'
+  return {
+    text: clean,
+    name: cleanAuthor,
+    date,
+  }
+}
+
 /**
  * Schedules a future (or today) Chapter 1 start in settings.
  */
@@ -168,6 +184,12 @@ export async function scheduleChapterStart(
         startDate: schedule.startDate,
         lengthDays: clampChapterLength(schedule.lengthDays),
         ...(schedule.title?.trim() ? { title: schedule.title.trim() } : {}),
+        ...(schedule.openingQuoteText?.trim()
+          ? { openingQuoteText: clampText(schedule.openingQuoteText.trim(), LIMITS.BACK_COVER_TEXT) }
+          : {}),
+        ...(schedule.openingQuoteAuthor?.trim()
+          ? { openingQuoteAuthor: clampText(schedule.openingQuoteAuthor.trim(), LIMITS.USER_NAME) }
+          : {}),
       }
     : null
   await saveAppSetting('scheduledChapterStart', normalized, db)
@@ -181,6 +203,8 @@ export async function startChapterAndClearPractice(
     startDate: string
     lengthDays?: number
     title?: string
+    openingQuoteText?: string
+    openingQuoteAuthor?: string
     db?: TrinqleDB
     fileAdapter?: MediaFileAdapter
   }
@@ -195,6 +219,7 @@ export async function startChapterAndClearPractice(
     startDate: params.startDate,
     plannedEndDate,
     title: params.title,
+    openingQuote: buildOpeningQuote(params.openingQuoteText, params.openingQuoteAuthor, params.startDate),
   })
   await saveAppSetting('scheduledChapterStart', null, db)
   await db.refreshChapterGuardCache()
@@ -230,6 +255,8 @@ export async function syncPracticeAndScheduledChapter(
       startDate: sched.startDate,
       lengthDays: sched.lengthDays,
       title: sched.title,
+      openingQuoteText: sched.openingQuoteText,
+      openingQuoteAuthor: sched.openingQuoteAuthor,
       db,
       fileAdapter: options.fileAdapter,
     })

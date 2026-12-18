@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Cycle, Day, Entry } from '../../data/types'
 import { getColorSwatch } from '../../core/colors'
@@ -59,6 +59,9 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
   const [initY, initM] = todayLogicalDate.split('-').map(Number)
   const [year, setYear] = useState(initY || 2026)
   const [month, setMonth] = useState(initM || 1) // 1..12
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
+  const lastSwipeAtRef = useRef<number>(0)
 
   const dayByDate = useMemo(() => {
     const map = new Map<string, Day>()
@@ -104,10 +107,39 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
     setMonth(next.getMonth() + 1)
   }
 
+  const commitSwipe = (dx: number, dy: number) => {
+    if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+    const now = Date.now()
+    if (now - lastSwipeAtRef.current < 150) return
+    lastSwipeAtRef.current = now
+    stepMonth(dx < 0 ? 1 : -1)
+  }
+
   return (
     <section
       aria-label="Month Calendar"
-      className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3"
+      onTouchStart={(e) => {
+        const t = e.touches[0]
+        if (t) touchStartRef.current = { x: t.clientX, y: t.clientY }
+      }}
+      onTouchEnd={(e) => {
+        const start = touchStartRef.current
+        touchStartRef.current = null
+        const t = e.changedTouches[0]
+        if (!start || !t) return
+        commitSwipe(t.clientX - start.x, t.clientY - start.y)
+      }}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'touch') return
+        pointerStartRef.current = { x: e.clientX, y: e.clientY }
+      }}
+      onPointerUp={(e) => {
+        const start = pointerStartRef.current
+        pointerStartRef.current = null
+        if (e.pointerType === 'touch' || !start) return
+        commitSwipe(e.clientX - start.x, e.clientY - start.y)
+      }}
+      className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 touch-pan-y"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">

@@ -62,4 +62,4 @@ Using tags in analysis (phase 5), Storybook rendering of tags (phase 6).
 6. In an entry with a People library qubit, tap a tagged name in its text, choose Add to People, and see the name picked while the text stays the same.
 
 ## Release
-Tag **v3.1.0** on `main` (or include this phase in v3.0.0, as decided).
+Tag **v3.0.0** on `main`
