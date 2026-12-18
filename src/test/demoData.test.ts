@@ -4,7 +4,6 @@ import { seedDemoDataV3 } from '../tools/demoData'
 import { TrinqleDB } from '../data/db'
 import { validateStudioImportFile } from '../core/studioPack/validator'
 import starterStudioRaw from '../content/starter-studio.json'
-import analyticStudioRaw from '../content/analytic-studio.json'
 
 describe('Seeded Demo Data Generator (v3)', () => {
   let db: TrinqleDB
@@ -14,9 +13,8 @@ describe('Seeded Demo Data Generator (v3)', () => {
     await db.open()
   })
 
-  it('validates starter-studio.json and analytic-studio.json', () => {
+  it('validates unified starter-studio.json cleanly', () => {
     expect(validateStudioImportFile(starterStudioRaw).valid).toBe(true)
-    expect(validateStudioImportFile(analyticStudioRaw).valid).toBe(true)
   })
 
   it('seeds open and closed chapters, days, entries, answers, and cycles', async () => {

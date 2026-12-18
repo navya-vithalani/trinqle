@@ -69,7 +69,12 @@ export function saveNotificationPrefs(prefs: NotificationPrefs): void {
 
 export async function enableDeviceReminders(
   prefs: NotificationPrefs = loadNotificationPrefs(),
-  options?: { ceremonyTime?: string; dayChangeTime?: string }
+  options?: {
+    ceremonyTime?: string
+    dayChangeTime?: string
+    dayReviewStart?: string
+    dayReviewAlwaysOpen?: boolean
+  }
 ): Promise<{ success: boolean; permission: NotificationPermission; error?: string }> {
   if (!isNativePlatform()) {
     return {
@@ -94,6 +99,8 @@ export async function enableDeviceReminders(
   const syncRes = await syncNativeLocalNotifications(prefs, {
     ceremonyTime: options?.ceremonyTime || prefs.ceremonyTime,
     formWindowEnd: options?.dayChangeTime,
+    dayReviewStart: options?.dayReviewStart,
+    dayReviewAlwaysOpen: options?.dayReviewAlwaysOpen,
     enabledOverride: true,
   })
   return {
@@ -117,7 +124,12 @@ export async function disableDeviceReminders(): Promise<{ success: boolean; erro
  */
 export async function syncDevicePrefs(
   prefs: NotificationPrefs,
-  options?: { ceremonyTime?: string; dayChangeTime?: string }
+  options?: {
+    ceremonyTime?: string
+    dayChangeTime?: string
+    dayReviewStart?: string
+    dayReviewAlwaysOpen?: boolean
+  }
 ): Promise<{ success: boolean; error?: string }> {
   saveNotificationPrefs(prefs)
 
@@ -128,8 +140,32 @@ export async function syncDevicePrefs(
   const res = await syncNativeLocalNotifications(prefs, {
     ceremonyTime: options?.ceremonyTime || prefs.ceremonyTime,
     formWindowEnd: options?.dayChangeTime,
+    dayReviewStart: options?.dayReviewStart,
+    dayReviewAlwaysOpen: options?.dayReviewAlwaysOpen,
   })
   return { success: res.success, error: res.error }
+}
+
+/**
+ * Syncs the stored nightly reminder time and native schedule whenever Day Review window settings change.
+ */
+export async function syncDayReviewReminderSetting(params: {
+  dayReviewStart: string
+  dayReviewAlwaysOpen: boolean
+  ceremonyTime?: string
+  dayChangeTime?: string
+}): Promise<void> {
+  const current = loadNotificationPrefs()
+  const updated: NotificationPrefs = {
+    ...current,
+    dailyReminderTime: params.dayReviewStart || current.dailyReminderTime,
+  }
+  await syncDevicePrefs(updated, {
+    ceremonyTime: params.ceremonyTime,
+    dayChangeTime: params.dayChangeTime,
+    dayReviewStart: params.dayReviewStart,
+    dayReviewAlwaysOpen: params.dayReviewAlwaysOpen,
+  })
 }
 
 /**
@@ -210,6 +246,8 @@ export async function syncNativeNotificationsOnBoot(options?: {
   activeChapter?: { plannedEndDate: string; status: 'open' | 'closed' } | null
   ceremonyTime?: string
   formWindowEnd?: string
+  dayReviewStart?: string
+  dayReviewAlwaysOpen?: boolean
 }): Promise<void> {
   if (!isNativeAndroid()) return
   await ensureNativeNotificationChannel()

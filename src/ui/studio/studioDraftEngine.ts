@@ -153,7 +153,6 @@ export function computeStudioDiff(
       details.push(`shape ${prev.shape ?? DEFAULT_TRINKET_SHAPE} -> ${t.shape ?? DEFAULT_TRINKET_SHAPE}`)
     }
     if (prev.repeats !== t.repeats) details.push(t.repeats ? 'repeats enabled' : 'repeats disabled')
-    if (prev.gated !== t.gated) details.push(t.gated ? 'gated enabled' : 'gated disabled')
     if (Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture)) {
       details.push(t.pinToCapture ? 'pinned to quick capture' : 'unpinned from quick capture')
     }
@@ -330,7 +329,6 @@ export async function commitStudioDraft(
         shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
         order: t.order,
         repeats: t.repeats,
-        gated: t.gated,
         pinToCapture: t.pinToCapture,
         label: t.label,
         rating: t.rating,
@@ -353,7 +351,6 @@ export async function commitStudioDraft(
         (prev.shape ?? DEFAULT_TRINKET_SHAPE) !== (t.shape ?? DEFAULT_TRINKET_SHAPE) ||
         prev.order !== t.order ||
         prev.repeats !== t.repeats ||
-        prev.gated !== t.gated ||
         Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture) ||
         stableJson(prev.label) !== stableJson(t.label) ||
         stableJson(prev.rating) !== stableJson(t.rating) ||
@@ -368,7 +365,6 @@ export async function commitStudioDraft(
           shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
           order: t.order,
           repeats: t.repeats,
-          gated: t.gated,
           pinToCapture: t.pinToCapture,
           label: t.label,
           rating: t.rating,

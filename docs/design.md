@@ -62,6 +62,6 @@ Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
   - In Form View, each Trinket's title and `<` / `>` / `+ Add` controls sit **above/outside** the card box so horizontally sliding repeat cards animate cleanly underneath a stable header.
 - **Entries, Validation & Inline Sub-Entries:**
   - Sub-entries created via **Add inside** render inline downward inside the parent Entry modal container (V2 sub-question style) so the whole entry tree validates and saves together from the parent footer.
-  - Saving blocks on unanswered gated trinkets (`Yes`/`No` pills; explicit `No` skips required checks), empty required labels/ratings, and unfilled visible `core` qubits—auto-scrolling to the offending field and pulsating its label.
+  - Saving blocks on empty required labels/ratings and unfilled visible `core` qubits—auto-scrolling to the offending field and pulsating its label.
   - Swiping saved entries shows **Logged** (and **Edited** when modified later) timestamps in the card header and hides unanswered or condition-hidden fields.
 - **Preserved V2 Surfaces:** Home Chapter Countdown Strip (`HomeBannerCarousel` + `ChapterDetailsModal` + `StorybookBuilderModal`), `DashboardScreen`, `InsightsScreen`, and `ArchiveScreen` preserve their V2 layout shells with explicit `"Placeholder until phase ..."` notices until their respective Phases (3, 5, and 6) activate.

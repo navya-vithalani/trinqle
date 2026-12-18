@@ -1,0 +1,214 @@
+import React, { useEffect, useState } from 'react'
+import { Calendar, Play, Sparkles, Trash2 } from 'lucide-react'
+import { ChapterRepository } from '../../data/repositories'
+import type { Chapter } from '../../data/types'
+import {
+  DEFAULT_CHAPTER_DAYS,
+  MAX_CHAPTER_DAYS,
+  MIN_CHAPTER_DAYS,
+  getChapterProgress,
+} from '../../core/chapters'
+import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
+import {
+  clearPracticeData,
+  getPracticeDataSummary,
+  scheduleChapterStart,
+  startChapterAndClearPractice,
+} from '../../core/practiceMode'
+import { formatDateForUser } from '../../core/settings'
+import { useSetting } from '../hooks/useSetting'
+
+interface ChapterScheduleCardProps {
+  onSettingsChanged?: () => void
+  showToast: (msg: string) => void
+}
+
+export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
+  onSettingsChanged,
+  showToast,
+}) => {
+  const [dayStartsAt] = useSetting('dayStartsAt')
+  const [scheduledStart] = useSetting('scheduledChapterStart')
+  const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
+  const [practiceTotal, setPracticeTotal] = useState(0)
+  const [startDateInput, setStartDateInput] = useState('')
+  const [lengthDays, setLengthDays] = useState(DEFAULT_CHAPTER_DAYS)
+  const [busy, setBusy] = useState(false)
+
+  const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
+
+  const refresh = async () => {
+    const [ch, pSummary] = await Promise.all([
+      new ChapterRepository().getOpenChapter(),
+      getPracticeDataSummary(),
+    ])
+    setOpenChapter(ch ?? null)
+    setPracticeTotal(pSummary.total)
+  }
+
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  useEffect(() => {
+    setStartDateInput(scheduledStart?.startDate ?? addDays(todayDate, 1))
+    setLengthDays(scheduledStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS)
+  }, [scheduledStart, todayDate])
+
+  const progress = openChapter ? getChapterProgress(openChapter, todayDate) : null
+
+  return (
+    <div className="sticker-card p-4 space-y-3">
+      <div className="pb-1 border-b border-[var(--color-line)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Calendar size={16} className="text-[var(--color-accent)]" />
+          <h2 className="text-sm font-bold text-[var(--color-ink)]">Chapter &amp; Practice Mode</h2>
+        </div>
+        <span
+          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            openChapter
+              ? 'bg-[var(--color-success)]/15 text-[var(--color-success)]'
+              : 'bg-[var(--color-warn)]/15 text-[var(--color-warn)]'
+          }`}
+        >
+          {openChapter ? 'Active Chapter' : 'Practice Mode'}
+        </span>
+      </div>
+
+      {openChapter && progress ? (
+        <div className="space-y-1 text-xs text-[var(--color-ink-soft)]">
+          <p className="font-bold text-[var(--color-ink)]">
+            {openChapter.title || 'Current Chapter'} — Day {progress.currentDayNumber} of {progress.totalDays}
+          </p>
+          <p>
+            Started {formatDateForUser(openChapter.startDate)} · Planned end{' '}
+            {formatDateForUser(openChapter.plannedEndDate)}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3 text-xs space-y-1">
+            <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
+              <Sparkles size={13} className="text-[var(--color-warn)]" />
+              <span>Practice Mode is active</span>
+            </div>
+            <p className="text-[11px] text-[var(--color-ink-soft)]">
+              Past practice entries clear automatically on day rollover and when Chapter 1 starts.
+            </p>
+            {scheduledStart && (
+              <p className="text-[11px] font-bold text-[var(--color-accent)]">
+                Scheduled start: {formatDateForUser(scheduledStart.startDate)} ({scheduledStart.lengthDays} days)
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                Start date
+              </label>
+              <input
+                type="date"
+                value={startDateInput}
+                min={todayDate}
+                onChange={(e) => setStartDateInput(e.target.value)}
+                className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-[var(--color-ink-soft)] block mb-0.5">
+                Length ({MIN_CHAPTER_DAYS}–{MAX_CHAPTER_DAYS}d)
+              </label>
+              <input
+                type="number"
+                min={MIN_CHAPTER_DAYS}
+                max={MAX_CHAPTER_DAYS}
+                value={lengthDays}
+                onChange={(e) =>
+                  setLengthDays(
+                    Math.max(
+                      MIN_CHAPTER_DAYS,
+                      Math.min(MAX_CHAPTER_DAYS, Number(e.target.value || DEFAULT_CHAPTER_DAYS))
+                    )
+                  )
+                }
+                className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await startChapterAndClearPractice({
+                    startDate: todayDate,
+                    lengthDays,
+                  })
+                  await refresh()
+                  onSettingsChanged?.()
+                  showToast('Chapter 1 started')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              className="flex-1 py-2 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1"
+            >
+              <Play size={12} />
+              <span>Start today</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busy || !startDateInput}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  if (startDateInput <= todayDate) {
+                    await startChapterAndClearPractice({ startDate: todayDate, lengthDays })
+                    showToast('Chapter 1 started')
+                  } else {
+                    await scheduleChapterStart({ startDate: startDateInput, lengthDays })
+                    showToast(`Scheduled for ${formatDateForUser(startDateInput)}`)
+                  }
+                  await refresh()
+                  onSettingsChanged?.()
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              className="flex-1 py-2 px-3 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+            >
+              Schedule start
+            </button>
+          </div>
+
+          {practiceTotal > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await clearPracticeData()
+                  await refresh()
+                  onSettingsChanged?.()
+                  showToast('Practice data cleared')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              className="w-full py-2 px-3 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 text-[var(--color-danger)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 size={13} />
+              <span>Clear practice data ({practiceTotal})</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

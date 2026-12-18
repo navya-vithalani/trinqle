@@ -18,10 +18,14 @@ import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { getBackupStatus, type BackupStatusInfo } from '../core/backupV5'
 import { maybeCreateWeeklySnapshot } from '../core/snapshots'
 import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
+import { OldDataNoticeModal } from './components/OldDataNoticeModal'
+import { OnboardingModal } from './onboarding/OnboardingModal'
 import { syncNativeWidget } from '../core/native/widget'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
+import { hasLegacyV2Database } from '../core/legacyCleanup'
+import { syncPracticeAndScheduledChapter } from '../core/practiceMode'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
@@ -53,6 +57,9 @@ const InboxScreen = lazy(() =>
 )
 const EntryModal = lazy(() =>
   import('./screens/EntryModal').then((m) => ({ default: m.EntryModal }))
+)
+const DayReviewModal = lazy(() =>
+  import('./screens/DayReviewModal').then((m) => ({ default: m.DayReviewModal }))
 )
 
 import { applyThemeById } from '../themes/registry'
@@ -116,7 +123,8 @@ export const App: React.FC = () => {
   const [voiceSettingsOverlayOpen, setVoiceSettingsOverlayOpen] = useState(false)
   const [studioOverlay, setStudioOverlay] = useState<{
     openImport?: boolean
-    sample?: 'starter' | 'analytic'
+    sample?: 'starter'
+    openGallery?: boolean
   } | null>(null)
   const [inboxOverlay, setInboxOverlay] = useState<{
     initialCaptureId?: string | null
@@ -124,6 +132,12 @@ export const App: React.FC = () => {
   const [standaloneEntryReq, setStandaloneEntryReq] = useState<
     (OpenEntryFromCaptureRequest & { resumeDraft?: EntryDraftPayload }) | null
   >(null)
+  const [dayReviewReq, setDayReviewReq] = useState<{
+    date: string
+    readOnly?: boolean
+    initialStep?: number
+  } | null>(null)
+  const [oldDataNoticeOpen, setOldDataNoticeOpen] = useState(false)
   const [cycleActiveToday, setCycleActiveToday] = useState(false)
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
@@ -150,6 +164,7 @@ export const App: React.FC = () => {
   const bootNotifSyncedRef = useRef(false)
   const bootWeeklySnapCheckedRef = useRef(false)
   const bootBackupPromptCheckedRef = useRef(false)
+  const bootOldDataCheckedRef = useRef(false)
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
@@ -254,17 +269,33 @@ export const App: React.FC = () => {
             activeChapter: openChapter,
             ceremonyTime: appSettings.ceremonyTime,
             formWindowEnd: appSettings.dayStartsAt,
+            dayReviewStart: appSettings.dayReviewStart,
+            dayReviewAlwaysOpen: appSettings.dayReviewAlwaysOpen,
           })
         )
         .catch(() => {})
     }
-  }, [settingsLoaded, appSettings.ceremonyTime, appSettings.dayStartsAt])
+  }, [
+    settingsLoaded,
+    appSettings.ceremonyTime,
+    appSettings.dayStartsAt,
+    appSettings.dayReviewStart,
+    appSettings.dayReviewAlwaysOpen,
+  ])
 
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
     if (!bootWeeklySnapCheckedRef.current) {
       bootWeeklySnapCheckedRef.current = true
       void maybeCreateWeeklySnapshot().catch(() => {})
+    }
+    if (!bootOldDataCheckedRef.current) {
+      bootOldDataCheckedRef.current = true
+      void hasLegacyV2Database()
+        .then((exists) => {
+          if (exists) setOldDataNoticeOpen(true)
+        })
+        .catch(() => {})
     }
     if (!bootBackupPromptCheckedRef.current) {
       bootBackupPromptCheckedRef.current = true
@@ -308,6 +339,22 @@ export const App: React.FC = () => {
       cancelled = true
     }
   }, [settingsLoaded, isLocked, todayLogicalStr, refreshTick])
+
+  useEffect(() => {
+    if (!settingsLoaded || isLocked) return
+    let cancelled = false
+    void syncPracticeAndScheduledChapter(todayLogicalStr)
+      .then((res) => {
+        if (!cancelled && (res.wipedPastPractice || res.activatedChapter)) {
+          setRefreshTick((t) => t + 1)
+          void refreshSettings()
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [settingsLoaded, isLocked, todayLogicalStr, refreshSettings])
 
   useEffect(() => {
     if (!isNativePlatform()) return
@@ -406,7 +453,6 @@ export const App: React.FC = () => {
     refreshTick,
     appSettings.userName,
     appSettings.modules.cycle,
-    appSettings.modules.qotd,
     appSettings.greetingSettings,
   ])
 
@@ -443,7 +489,9 @@ export const App: React.FC = () => {
       !isCyclePageOpen &&
       !studioOverlay &&
       !inboxOverlay &&
-      !standaloneEntryReq,
+      !standaloneEntryReq &&
+      !dayReviewReq &&
+      !oldDataNoticeOpen,
     handleTabBack
   )
   useBackLayer(Boolean(studioOverlay), () => {
@@ -537,6 +585,7 @@ export const App: React.FC = () => {
                 <StudioScreen
                   initialOpenImport={studioOverlay.openImport}
                   initialSample={studioOverlay.sample}
+                  initialOpenGallery={studioOverlay.openGallery}
                   onBack={() => {
                     setStudioOverlay(null)
                     setRefreshTick((t) => t + 1)
@@ -625,13 +674,21 @@ export const App: React.FC = () => {
                         setQuickCaptureAnchor(anchor ?? null)
                         setQuickCaptureOpen(true)
                       }}
+                      onOpenDayReview={(req) => setDayReviewReq(req)}
                     />
                   )}
 
                   {activeTab === 'dashboard' && <DashboardScreen />}
                   {activeTab === 'insights' && <InsightsScreen />}
                   {activeTab === 'archive' && (
-                    <ArchiveScreen onOpenInbox={() => setInboxOverlay({})} />
+                    <ArchiveScreen
+                      refreshKey={refreshTick}
+                      onOpenInbox={(captureId) =>
+                        setInboxOverlay(captureId ? { initialCaptureId: captureId } : {})
+                      }
+                      onOpenDayReview={(req) => setDayReviewReq(req)}
+                      onOpenEntry={(req) => setStandaloneEntryReq(req)}
+                    />
                   )}
 
                   {activeTab === 'profile' && (
@@ -694,6 +751,9 @@ export const App: React.FC = () => {
               studioOverlay ||
               inboxOverlay ||
               standaloneEntryReq ||
+              dayReviewReq ||
+              oldDataNoticeOpen ||
+              !appSettings.onboardingDone ||
               isCyclePopupOpen ||
               isIconGuideOpen ||
               isTermsOpen ||
@@ -807,6 +867,65 @@ export const App: React.FC = () => {
                     setStandaloneEntryReq(null)
                     setInboxOverlay({ initialCaptureId: captureId })
                   }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
+        <OldDataNoticeModal
+          isOpen={oldDataNoticeOpen && settingsLoaded && !isLocked && appSettings.onboardingDone}
+          onClose={() => setOldDataNoticeOpen(false)}
+          onDeleted={() => setRefreshTick((t) => t + 1)}
+        />
+
+        <OnboardingModal
+          isOpen={settingsLoaded && !isLocked && !appSettings.onboardingDone}
+          appSettings={appSettings}
+          onComplete={(action) => {
+            void refreshSettings()
+            setRefreshTick((t) => t + 1)
+            if (action?.openStudio || action?.openGallery) {
+              setStudioOverlay({
+                openImport: action.openStudio?.openImport,
+                openGallery: action.openGallery,
+              })
+            }
+          }}
+        />
+
+        {dayReviewReq && (
+          <div className="relative z-40">
+            <ErrorBoundary compact fallbackLabel="Unable to open Day Review">
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-40 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                    Loading…
+                  </div>
+                }
+              >
+                <DayReviewModal
+                  isOpen
+                  date={dayReviewReq.date}
+                  todayLogicalDate={todayLogicalStr}
+                  readOnly={dayReviewReq.readOnly}
+                  initialStep={dayReviewReq.initialStep}
+                  refreshKey={refreshTick}
+                  showWhenCtx={{
+                    date: dayReviewReq.date,
+                    now: new Date(),
+                    dayStartsAt: appSettings.dayStartsAt,
+                    cycleActive: cycleActiveToday,
+                  }}
+                  onClose={() => {
+                    setDayReviewReq(null)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onSaved={() => {
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onOpenEntry={(req) => setStandaloneEntryReq(req)}
+                  onOpenCapture={(captureId) => setInboxOverlay({ initialCaptureId: captureId })}
                 />
               </Suspense>
             </ErrorBoundary>

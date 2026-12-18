@@ -140,14 +140,6 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           <label className="inline-flex items-center gap-1.5">
             <input
               type="checkbox"
-              checked={trinket.gated}
-              onChange={(e) => patch({ gated: e.target.checked })}
-            />
-            <span>Gated</span>
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <input
-              type="checkbox"
               disabled={pinDisabled}
               checked={Boolean(trinket.pinToCapture)}
               onChange={(e) => patch({ pinToCapture: e.target.checked })}
@@ -156,11 +148,16 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           </label>
         </div>
 
-        {/* Entry Label (3-option toggle) & Rating (5-option dropdown) */}
+        {/* Entry Label (None / Text / Library or Auto) & Rating (5-option dropdown) */}
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-[var(--color-ink-soft)]">Entry label</span>
-            <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
+            {trinket.label.mode === 'auto' ? (
+              <span className="px-2.5 py-1 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 text-[11px] font-bold text-[var(--color-ink)]">
+                Auto (Question of the Day)
+              </span>
+            ) : (
+              <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 shrink-0">
               {(
                 [
                   { id: 'none', label: 'None' },
@@ -196,7 +193,8 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
                   </button>
                 )
               })}
-            </div>
+              </div>
+            )}
           </div>
 
           {trinket.label.mode === 'library' && (

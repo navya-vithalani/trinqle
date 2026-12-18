@@ -152,8 +152,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
     .filter(({ child }) => !child.deleted)
 
   const canNestMore = depth < MAX_ENTRY_NESTING_DEPTH
-  const isGateOpen = !trinket.gated || node.gatedOn === true
-  const gateTargetKey = `${node.localId}:gate`
   const labelTargetKey = `${node.localId}:label`
   const ratingTargetKey = `${node.localId}:rating`
 
@@ -214,52 +212,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
         </div>
       </div>
 
-      {/* Inline Gate Yes/No */}
-      {trinket.gated && (
-        <div
-          id={`entry-field-${gateTargetKey}`}
-          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs"
-        >
-          <span
-            className={`core-label-glow ${
-              pulsingKey === gateTargetKey ? 'core-label-nudge' : ''
-            }`}
-          >
-            Occurred today?
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={readOnly}
-              aria-pressed={node.gatedOn === true}
-              onClick={() => onPatchNode(path, (n) => ({ ...n, gatedOn: true }))}
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                node.gatedOn === true
-                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                  : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              Yes
-            </button>
-            <button
-              type="button"
-              disabled={readOnly}
-              aria-pressed={node.gatedOn === false}
-              onClick={() => onPatchNode(path, (n) => ({ ...n, gatedOn: false }))}
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                node.gatedOn === false
-                  ? 'border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-surface)]'
-                  : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-              }`}
-            >
-              No
-            </button>
-          </div>
-        </div>
-      )}
-
-      {isGateOpen && (
-        <>
           {trinket.label.mode === 'text' && (
             <div id={`entry-field-${labelTargetKey}`}>
               <input
@@ -489,8 +441,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
               </button>
             </div>
           )}
-        </>
-      )}
     </div>
   )
 }

@@ -1,0 +1,207 @@
+import React, { useMemo, useState } from 'react'
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react'
+import type { Cycle, Day, Entry } from '../../data/types'
+import { getColorSwatch } from '../../core/colors'
+import { getIconAriaLabel } from '../../core/iconRegistry'
+import {
+  formatDateForUser,
+  type DateFormatPreset,
+  type HeatmapMarkerMode,
+} from '../../core/settings'
+import { RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
+
+interface BasicCalendarCardProps {
+  todayLogicalDate: string
+  days: Day[]
+  entries: Entry[]
+  cycles: Cycle[]
+  weekStart: 'Monday' | 'Sunday'
+  dateFormat: DateFormatPreset
+  heatmapMarker: HeatmapMarkerMode
+  stickersById: Map<string, StickerItem>
+  onSelectDate: (date: string) => void
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+const FACE_URL_BY_RATING = Object.fromEntries(
+  RATING_FACE_STICKERS.map((f) => [f.rating, f.url])
+) as Record<number, string>
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
+  todayLogicalDate,
+  days,
+  entries,
+  cycles,
+  weekStart,
+  dateFormat,
+  heatmapMarker,
+  stickersById,
+  onSelectDate,
+}) => {
+  const [initY, initM] = todayLogicalDate.split('-').map(Number)
+  const [year, setYear] = useState(initY || 2026)
+  const [month, setMonth] = useState(initM || 1) // 1..12
+
+  const dayByDate = useMemo(() => {
+    const map = new Map<string, Day>()
+    for (const d of days) {
+      if (!d.deletedAt) map.set(d.date, d)
+    }
+    return map
+  }, [days])
+
+  const entryCountByDate = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const e of entries) {
+      if (!e.deletedAt) {
+        map.set(e.date, (map.get(e.date) ?? 0) + 1)
+      }
+    }
+    return map
+  }, [entries])
+
+  const weekdayHeaders =
+    weekStart === 'Sunday'
+      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+      : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+  const cells = useMemo(() => {
+    const daysInMonth = new Date(year, month, 0).getDate()
+    const firstDow = new Date(year, month - 1, 1).getDay() // 0=Sun..6=Sat
+    const leadingBlanks = weekStart === 'Sunday' ? firstDow : (firstDow + 6) % 7
+    const out: Array<{ date: string; dayNum: number } | null> = []
+    for (let i = 0; i < leadingBlanks; i++) out.push(null)
+    for (let d = 1; d <= daysInMonth; d++) {
+      out.push({
+        date: `${year}-${pad2(month)}-${pad2(d)}`,
+        dayNum: d,
+      })
+    }
+    return out
+  }, [year, month, weekStart])
+
+  const stepMonth = (delta: number) => {
+    const next = new Date(year, month - 1 + delta, 1)
+    setYear(next.getFullYear())
+    setMonth(next.getMonth() + 1)
+  }
+
+  return (
+    <section
+      aria-label="Month Calendar"
+      className="rounded-3xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="p-1.5 rounded-xl bg-[var(--color-accent)]/12 text-[var(--color-accent)] shrink-0">
+            <CalendarIcon size={15} />
+          </span>
+          <h3 className="text-xs font-extrabold text-[var(--color-ink)]">
+            {MONTH_NAMES[month - 1]} {year}
+          </h3>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-icon-id="jar_prev"
+            aria-label={getIconAriaLabel('jar_prev')}
+            onClick={() => stepMonth(-1)}
+            className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            data-icon-id="jar_next"
+            aria-label={getIconAriaLabel('jar_next')}
+            onClick={() => stepMonth(1)}
+            className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {weekdayHeaders.map((w) => (
+          <div key={w} className="text-[10px] font-bold text-[var(--color-ink-soft)] py-0.5">
+            {w}
+          </div>
+        ))}
+
+        {cells.map((cell, idx) => {
+          if (!cell) {
+            return <div key={`blank-${idx}`} className="aspect-square" />
+          }
+          const isFuture = cell.date > todayLogicalDate
+          const isToday = cell.date === todayLogicalDate
+          const day = dayByDate.get(cell.date)
+          const count = entryCountByDate.get(cell.date) ?? 0
+          const isSaved = Boolean(day?.savedAt)
+          const sticker = day?.stickerId ? stickersById.get(day.stickerId) : undefined
+          const swatch = day?.colorKey ? getColorSwatch(day.colorKey) : undefined
+          const hasCycle = cycles.some(
+            (c) => !c.deletedAt && c.startDate <= cell.date && (!c.endDate || c.endDate >= cell.date)
+          )
+
+          return (
+            <button
+              key={cell.date}
+              type="button"
+              disabled={isFuture}
+              onClick={() => onSelectDate(cell.date)}
+              aria-label={`${formatDateForUser(cell.date, { preset: dateFormat })}${count > 0 ? `, ${count} entries` : ''}${isSaved ? ', saved' : ''}`}
+              style={
+                heatmapMarker === 'swatch' && swatch
+                  ? { backgroundColor: swatch.hex }
+                  : undefined
+              }
+              className={`relative aspect-square rounded-xl border flex flex-col items-center justify-center p-0.5 text-[11px] font-bold transition-colors ${
+                isFuture
+                  ? 'border-transparent opacity-30 cursor-default text-[var(--color-ink-soft)]'
+                  : isToday
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
+                    : isSaved || count > 0
+                      ? 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)]'
+                      : 'border-[var(--color-line)]/50 bg-transparent text-[var(--color-ink-soft)]'
+              }`}
+            >
+              <span className="leading-none text-[10px]">{cell.dayNum}</span>
+              {heatmapMarker === 'face' && day?.dayRating && FACE_URL_BY_RATING[day.dayRating] ? (
+                <img src={FACE_URL_BY_RATING[day.dayRating]} alt="" className="w-3.5 h-3.5 mt-0.5" />
+              ) : heatmapMarker === 'sticker' && sticker ? (
+                <img src={sticker.url} alt="" className="w-3.5 h-3.5 mt-0.5" />
+              ) : (
+                count > 0 && (
+                  <span className="mt-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" />
+                )
+              )}
+              {hasCycle && (
+                <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-danger)]" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}

@@ -7,6 +7,7 @@ import {
   type DateFormatPreset,
 } from '../../core/settings'
 import { isDayReviewEndValidForBoundary } from '../../core/logicalDay'
+import { syncDayReviewReminderSetting } from '../../core/notifications/client'
 import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -30,6 +31,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
   const [dayReviewStart, setDayReviewStart] = useSetting('dayReviewStart')
   const [dayReviewEnd, setDayReviewEnd] = useSetting('dayReviewEnd')
   const [dayReviewAlwaysOpen, setDayReviewAlwaysOpen] = useSetting('dayReviewAlwaysOpen')
+  const [ceremonyTime] = useSetting('ceremonyTime')
   const [timeFormat, setTimeFormat] = useSetting('timeFormat')
   const [weekStart, setWeekStart] = useSetting('weekStart')
   const [dateFormat, setDateFormat] = useSetting('dateFormat')
@@ -88,6 +90,12 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
                   await setDayReviewEnd(dayStartsAt)
                 }
                 await setDayReviewAlwaysOpen(nextAlwaysOpen)
+                void syncDayReviewReminderSetting({
+                  dayReviewStart,
+                  dayReviewAlwaysOpen: nextAlwaysOpen,
+                  ceremonyTime,
+                  dayChangeTime: dayStartsAt,
+                })
                 onSettingsChanged?.()
                 showToast(nextAlwaysOpen ? 'Day Review always open' : 'Day Review uses window')
               }}
@@ -112,6 +120,12 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
                     return
                   }
                   await setDayReviewStart(nextStart)
+                  void syncDayReviewReminderSetting({
+                    dayReviewStart: nextStart,
+                    dayReviewAlwaysOpen,
+                    ceremonyTime,
+                    dayChangeTime: dayStartsAt,
+                  })
                   onSettingsChanged?.()
                   showToast('Day Review window updated')
                 }}

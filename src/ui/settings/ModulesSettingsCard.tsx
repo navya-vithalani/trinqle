@@ -1,14 +1,7 @@
-import React, { useMemo, useState } from 'react'
-import { Droplets, HelpCircle } from 'lucide-react'
+import React, { useState } from 'react'
+import { Droplets } from 'lucide-react'
 import { useSetting } from '../hooks/useSetting'
-import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useBackLayer } from '../hooks/useBackLayer'
-import { listQotdThemes } from '../../core/qotd'
-import {
-  loadNotificationPrefs,
-  saveNotificationPrefs,
-  syncDevicePrefs,
-} from '../../core/notifications/client'
 
 interface ModulesSettingsCardProps {
   onSettingsChanged?: () => void
@@ -22,46 +15,8 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
   const [modules, setModules] = useSetting('modules')
   const [cyclePredictions, setCyclePredictions] = useSetting('cyclePredictions')
   const [cycleDisclaimerSeen, setCycleDisclaimerSeen] = useSetting('cycleDisclaimerSeen')
-  const [qotdThemes, setQotdThemes] = useSetting('qotdThemes')
-  const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
-  const [timeFormat] = useSetting('timeFormat')
   const [showDisclaimerModal, setShowDisclaimerModal] = useState(false)
   useBackLayer(showDisclaimerModal, () => setShowDisclaimerModal(false), { scrollLock: true })
-
-  const availableThemes = useMemo(() => listQotdThemes(), [])
-  const activeValidThemes = useMemo(() => {
-    const validIds = new Set(availableThemes.map((t) => t.id))
-    return (qotdThemes || []).filter((id) => validIds.has(id))
-  }, [availableThemes, qotdThemes])
-
-  const syncQotdPushPrefs = async (nextTime: string | null) => {
-    const current = loadNotificationPrefs()
-    const updated = {
-      ...current,
-      qotdReminder: Boolean(nextTime),
-      qotdReminderTime: nextTime || current.qotdReminderTime || '20:00',
-    }
-    saveNotificationPrefs(updated)
-    await syncDevicePrefs(updated)
-  }
-
-  const toggleTheme = async (themeId: string) => {
-    const current = activeValidThemes
-    let next: string[]
-    if (current.length === 0) {
-      // Currently all themes active: clicking one selects only that theme
-      next = [themeId]
-    } else if (current.includes(themeId)) {
-      next = current.filter((t) => t !== themeId)
-    } else {
-      next = [...current, themeId]
-      if (next.length >= availableThemes.length) {
-        next = []
-      }
-    }
-    await setQotdThemes(next)
-    onSettingsChanged?.()
-  }
 
   return (
     <div className="sticker-card p-4 space-y-4">
@@ -179,127 +134,6 @@ export const ModulesSettingsCard: React.FC<ModulesSettingsCardProps> = ({
           </div>
         </div>
       )}
-
-      {/* Question of the Day (QOTD) Controls */}
-      <div className="pt-3 border-t border-[var(--color-line)] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <HelpCircle size={15} className="text-[var(--color-accent)] shrink-0" />
-            <span className="text-xs font-bold text-[var(--color-ink)] block">
-              Question of the Day
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(modules.qotd)}
-            aria-label="Question of the Day"
-            onClick={async () => {
-              let isNowOn = false
-              await setModules((prev) => {
-                isNowOn = !prev.qotd
-                return { ...prev, qotd: isNowOn }
-              })
-              onSettingsChanged?.()
-              showToast(`Question of the Day ${isNowOn ? 'enabled' : 'hidden'}`)
-            }}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-              modules.qotd ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                modules.qotd ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
-        </div>
-
-        {modules.qotd && (
-          <div className="space-y-3 pl-2 border-l-2 border-[var(--color-line)]">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[var(--color-ink)]">
-                  Prompt themes
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  {activeValidThemes.length === 0
-                    ? `All (${availableThemes.length})`
-                    : `${activeValidThemes.length} selected`}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await setQotdThemes([])
-                    onSettingsChanged?.()
-                  }}
-                  aria-pressed={activeValidThemes.length === 0}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors ${
-                    activeValidThemes.length === 0
-                      ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                      : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  All themes
-                </button>
-                {availableThemes.map((t) => {
-                  const isPicked = activeValidThemes.includes(t.id)
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => void toggleTheme(t.id)}
-                      aria-pressed={isPicked}
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors ${
-                        isPicked
-                          ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                          : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-[var(--color-ink)] block">
-                QOTD reminder time
-              </span>
-              <div className="flex items-center gap-1.5">
-                <PreferenceTimeInput
-                  ariaLabel="QOTD reminder time"
-                  value={qotdReminderTime || ''}
-                  placeholder="Pick time"
-                  defaultDraft="20:00"
-                  timeFormat={timeFormat}
-                  onChange={async (val) => {
-                    await setQotdReminderTime(val || null)
-                    await syncQotdPushPrefs(val || null)
-                    onSettingsChanged?.()
-                  }}
-                />
-                {qotdReminderTime && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await setQotdReminderTime(null)
-                      await syncQotdPushPrefs(null)
-                      onSettingsChanged?.()
-                    }}
-                    className="text-[10px] font-bold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                  >
-                    Off
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

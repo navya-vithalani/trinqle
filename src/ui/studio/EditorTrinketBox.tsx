@@ -105,7 +105,6 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
                     <span>Repeats</span>
                   </span>
                 )}
-                {trinket.gated && <span>· Gated</span>}
                 {trinket.label.mode !== 'none' && (
                   <span>· Label ({trinket.label.mode})</span>
                 )}

@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
-import { AnswerRepository, DraftRepository, EntryRepository, LibraryRepository, StudioRepository } from '../data/repositories'
+import { AnswerRepository, ChapterRepository, DraftRepository, EntryRepository, LibraryRepository, StudioRepository } from '../data/repositories'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
 import { logicalDateFromBoundary } from '../core/logicalDay'
 import { HomeScreen } from '../ui/screens/HomeScreen'
@@ -120,7 +120,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('JarModal auto-saves Form View drafts, warns on dirty exit, displays jar description, and blocks unfilled core/gated fields', async () => {
+  it('JarModal auto-saves Form View drafts, warns on dirty exit, displays jar description, and blocks unfilled core fields', async () => {
     const todayDate = logicalDateFromBoundary(new Date(), '03:00')
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({
@@ -699,7 +699,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         )
       })
 
-      await waitFor(() => container.querySelector('div[aria-label^="Chapter strip:"]'))
+      await waitFor(() => container.querySelector('[aria-label^="Chapter strip:"], [aria-label="Practice Mode"]'))
       expect(container.textContent).not.toContain('Cycle tracking')
       expect(container.textContent).not.toContain('Open Cycle')
     } finally {
@@ -709,6 +709,12 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
   }, 15_000)
 
   it('HomeScreen renders V2 Chapter Strip, opens Chapter Overview, and launches Storybook Builder UI preview', async () => {
+    await new ChapterRepository().createChapter({
+      startDate: '2026-12-01',
+      title: 'Chapter One',
+    })
+    await db.refreshChapterGuardCache()
+
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -829,13 +835,12 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       await act(async () => {
         root.render(<HomeScreen appSettings={DEFAULT_APP_SETTINGS} onOpenStudio={() => {}} />)
       })
-      await waitFor(() => container.textContent?.includes('Practice · until Phase 3'))
+      await waitFor(() => container.textContent?.includes('Practice Mode'))
 
       await act(async () => {
         root.render(<StorybookSettingsCard showToast={() => {}} />)
       })
       expect(container.textContent).toContain('Closing ceremony time')
-      expect(container.textContent).toContain('ignored until Chapters')
 
       const onTimeChange = vi.fn()
       await act(async () => {

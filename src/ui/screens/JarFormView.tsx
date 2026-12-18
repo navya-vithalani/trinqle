@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Bookmark, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { Bookmark, ChevronLeft, ChevronRight, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import {
   AnswerRepository,
   DraftRepository,
@@ -19,6 +19,7 @@ import type {
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
 import { validateEntryFields } from '../../core/entryValidation'
+import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
@@ -147,7 +148,8 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
       qMap.set(q.trinketId, [...(qMap.get(q.trinketId) ?? []), q])
     }
     setQubitsByTrinket(qMap)
-    setItemsById(new Map(allItems.map((i) => [i.id, i])))
+    const itemsMap = new Map(allItems.map((i) => [i.id, i]))
+    setItemsById(itemsMap)
 
     const answerByEntry = new Map<string, Record<string, AnswerValue>>()
     for (const ans of dayAnswers as Answer[]) {
@@ -184,7 +186,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               localId: liveEntry.id,
               entryId: liveEntry.id,
               trinketId: trinket.id,
-              gatedOn: trinket.gated ? true : undefined,
               label: liveEntry.label,
               rating: liveEntry.rating,
               starred: liveEntry.starred,
@@ -212,7 +213,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               localId: e.id,
               entryId: e.id,
               trinketId: t.id,
-              gatedOn: t.gated ? true : undefined,
               label: e.label,
               rating: e.rating,
               starred: e.starred,
@@ -224,7 +224,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
           reconciled.push({
             localId: generateUUIDv7(),
             trinketId: t.id,
-            gatedOn: t.gated ? undefined : true,
             answers: {},
           })
         }
@@ -241,25 +240,45 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
       const savedList = (dayEntries as Entry[]).filter((e) => e.trinketId === t.id && !e.parentEntryId)
       if (savedList.length > 0) {
         for (const e of savedList) {
+            built.push({
+              localId: e.id,
+              entryId: e.id,
+              trinketId: t.id,
+              label: e.label,
+              labelMeta: e.labelMeta,
+              rating: e.rating,
+              starred: e.starred,
+              answers: { ...(answerByEntry.get(e.id) ?? {}) },
+            })
+          }
+        } else if (t.label.mode === 'auto' && t.label.source === 'qotd') {
+          const picked = await pickAndApplyQotdForDate({
+            date,
+            trinket: t,
+            rerollCount: 0,
+            qubits: qMap.get(t.id) ?? [],
+            itemsById: itemsMap,
+          })
+          const initAns: Record<string, AnswerValue> = {}
+          if (picked.autofillItem && picked.autofillQubitId) {
+            itemsMap.set(picked.autofillItem.id, picked.autofillItem)
+            setItemsById(new Map(itemsMap))
+            initAns[picked.autofillQubitId] = picked.autofillItem.id
+          }
           built.push({
-            localId: e.id,
-            entryId: e.id,
+            localId: generateUUIDv7(),
             trinketId: t.id,
-            gatedOn: t.gated ? true : undefined,
-            label: e.label,
-            rating: e.rating,
-            starred: e.starred,
-            answers: { ...(answerByEntry.get(e.id) ?? {}) },
+            label: { text: picked.labelText },
+            labelMeta: picked.labelMeta,
+            answers: initAns,
+          })
+        } else {
+          built.push({
+            localId: generateUUIDv7(),
+            trinketId: t.id,
+            answers: {},
           })
         }
-      } else {
-        built.push({
-          localId: generateUUIDv7(),
-          trinketId: t.id,
-          gatedOn: t.gated ? undefined : true,
-          answers: {},
-        })
-      }
     }
 
     setDraftEntries(built)
@@ -314,7 +333,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         const issue = validateEntryFields({
           trinket: t,
           visibleQubits,
-          gatedOn: card.gatedOn,
           label: card.label,
           rating: card.rating,
           answers: card.answers,
@@ -435,7 +453,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             const fresh: JarFormDraftEntry = {
               localId: generateUUIDv7(),
               trinketId: trinket.id,
-              gatedOn: trinket.gated ? undefined : true,
               answers: {},
             }
             updateEntriesAndAutoSaveDraft((prev) => [...prev, fresh])
@@ -602,10 +619,8 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                         })
                       )
 
-                      const gateTargetKey = `${card.localId}:gate`
                       const labelTargetKey = `${card.localId}:label`
                       const ratingTargetKey = `${card.localId}:rating`
-                      const isGateOpen = !trinket.gated || card.gatedOn === true
 
                       return (
                         <div
@@ -657,53 +672,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                             )}
                           </div>
 
-                          {/* Gated Trinket Yes/No Selector */}
-                          {trinket.gated && (
-                            <div
-                              id={`jar-form-${gateTargetKey}`}
-                              className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
-                            >
-                              <span
-                                className={`core-label-glow ${
-                                  pulsingKey === gateTargetKey ? 'core-label-nudge' : ''
-                                }`}
-                              >
-                                Occurred today?
-                              </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={readOnly}
-                                  aria-pressed={card.gatedOn === true}
-                                  onClick={() => patchCard(card.localId, { gatedOn: true })}
-                                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
-                                    card.gatedOn === true
-                                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                                  }`}
-                                >
-                                  Yes
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={readOnly}
-                                  aria-pressed={card.gatedOn === false}
-                                  onClick={() => patchCard(card.localId, { gatedOn: false })}
-                                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
-                                    card.gatedOn === false
-                                      ? 'border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-surface)]'
-                                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                                  }`}
-                                >
-                                  No
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Body Fields (hidden when gated and not Yes) */}
-                          {isGateOpen && (
-                            <>
                               {trinket.label.mode === 'text' && (
                                 <div id={`jar-form-${labelTargetKey}`} className="pt-0.5 pb-1">
                                   <input
@@ -724,6 +692,49 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                         : 'border-[var(--color-line)]'
                                     }`}
                                   />
+                                </div>
+                              )}
+
+                              {trLabel.mode === 'auto' && trLabel.source === 'qotd' && (
+                                <div className="rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/8 p-2.5 flex items-start justify-between gap-2">
+                                  <p className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                                    {card.label && 'text' in card.label ? card.label.text : 'Question of the Day'}
+                                  </p>
+                                  {!readOnly && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void pickAndApplyQotdForDate({
+                                          date,
+                                          trinket,
+                                          rerollCount: (card.labelMeta?.rerolls ?? 0) + 1,
+                                          qubits: qubitsByTrinket.get(trinket.id) ?? [],
+                                          itemsById,
+                                          excludeEntryId: card.entryId,
+                                        }).then((picked) => {
+                                          if (picked.autofillItem) {
+                                            setItemsById((prev) => {
+                                              const next = new Map(prev)
+                                              next.set(picked.autofillItem!.id, picked.autofillItem!)
+                                              return next
+                                            })
+                                          }
+                                          patchCard(card.localId, {
+                                            label: { text: picked.labelText },
+                                            labelMeta: picked.labelMeta,
+                                            answers:
+                                              picked.autofillQubitId && picked.autofillItem
+                                                ? { ...card.answers, [picked.autofillQubitId]: picked.autofillItem.id }
+                                                : card.answers,
+                                          })
+                                        })
+                                      }}
+                                      className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[10px] font-bold text-[var(--color-ink)]"
+                                    >
+                                      <RotateCcw size={11} />
+                                      <span>Re-roll</span>
+                                    </button>
+                                  )}
                                 </div>
                               )}
 
@@ -801,8 +812,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                   )
                                 })}
                               </div>
-                            </>
-                          )}
                         </div>
                       )
                     })}

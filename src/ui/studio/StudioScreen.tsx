@@ -19,9 +19,11 @@ import {
   Archive,
   ArrowLeft,
   Edit2,
+  LayoutGrid,
   Plus,
   Redo2,
   RotateCcw,
+  Sparkles,
   Undo2,
   Upload,
 } from 'lucide-react'
@@ -38,6 +40,7 @@ import { JarEditorModal } from './JarEditorModal'
 import { LibraryManagerView } from './LibraryManagerView'
 import { QubitSheet } from './QubitSheet'
 import { StudioChangeSummaryModal } from './StudioChangeSummaryModal'
+import { StudioGalleryModal } from './StudioGalleryModal'
 import { StudioImportExportModal } from './StudioImportExportModal'
 import { TrinketSheet } from './TrinketSheet'
 import { useStudioDraft } from './useStudioDraft'
@@ -46,7 +49,8 @@ interface StudioScreenProps {
   onBack?: () => void
   initialTab?: 'jars' | 'libraries' | 'retired'
   initialOpenImport?: boolean
-  initialSample?: 'starter' | 'analytic'
+  initialSample?: 'starter'
+  initialOpenGallery?: boolean
 }
 
 type StudioTab = 'jars' | 'libraries'
@@ -56,6 +60,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   initialTab = 'jars',
   initialOpenImport = false,
   initialSample,
+  initialOpenGallery = false,
 }) => {
   const [themeId] = useSetting('themeId')
   const draft = useStudioDraft()
@@ -70,6 +75,8 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const [selectedQubitId, setSelectedQubitId] = useState<string | null>(null)
 
   const [importModalOpen, setImportModalOpen] = useState(initialOpenImport)
+  const [galleryModalOpen, setGalleryModalOpen] = useState(initialOpenGallery)
+  const [insightsGuideOpen, setInsightsGuideOpen] = useState(false)
   const [summaryModalOpen, setSummaryModalOpen] = useState(false)
   const [unsavedExitOpen, setUnsavedExitOpen] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
@@ -301,6 +308,15 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             >
               <Archive size={13} />
               <span>Retired ({retiredCount})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGalleryModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+            >
+              <LayoutGrid size={13} />
+              <span>Gallery</span>
             </button>
 
             <button
@@ -548,6 +564,14 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       <Upload size={14} />
                       <span>Import Starter</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setGalleryModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
+                    >
+                      <LayoutGrid size={14} />
+                      <span>Gallery</span>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -762,6 +786,31 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   )}
                 </>
               )}
+              {/* Collapsible Guide: Getting good insights */}
+              <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3 space-y-1.5">
+                <button
+                  type="button"
+                  aria-expanded={insightsGuideOpen}
+                  onClick={() => setInsightsGuideOpen((v) => !v)}
+                  className="w-full flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
+                    <Sparkles size={13} className="text-[var(--color-accent)]" />
+                    <span>Getting good insights</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--color-accent)]">
+                    {insightsGuideOpen ? 'Hide' : 'Tips'}
+                  </span>
+                </button>
+                {insightsGuideOpen && (
+                  <ul className="space-y-1 text-[11px] text-[var(--color-ink-soft)] pt-1 border-t border-[var(--color-line)] break-words whitespace-normal">
+                    <li>• Keep field kinds steady over time — retire &amp; create new instead of repurposing.</li>
+                    <li>• Use Yes/No “Unanswered becomes No” for daily habits so missed vs skipped days stay clear.</li>
+                    <li>• Add a couple of scale metrics (like Mood or Energy) so Insights can spot patterns later.</li>
+                    <li>• Save each Day Review cleanly; empty trinkets simply stay unlogged rather than zero.</li>
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 
@@ -902,6 +951,24 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onImported={async (msg) => {
           setBanner(msg)
           await draft.reload()
+        }}
+      />
+
+      {/* Studio Preset Gallery */}
+      <StudioGalleryModal
+        isOpen={galleryModalOpen}
+        activeJars={draft.activeJars}
+        activeTrinkets={draft.activeTrinkets}
+        selectedJarId={selectedJarId}
+        effectiveDate={draft.effectiveDate}
+        onClose={() => setGalleryModalOpen(false)}
+        onImported={async (msg, nextJarId) => {
+          setBanner(msg)
+          await draft.reload()
+          if (nextJarId) {
+            setTab('jars')
+            setSelectedJarId(nextJarId)
+          }
         }}
       />
     </div>

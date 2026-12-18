@@ -4,6 +4,7 @@ import { TrinqleDB } from '../data/db'
 import { DEFAULT_GREETING_SETTINGS } from '../core/greetingPrefs'
 import { loadAppSettings, saveAppSetting } from '../core/settings'
 import {
+  buildGreetingContext,
   evaluateCondition,
   interpolateTokens,
   evaluateGreetings,
@@ -210,5 +211,161 @@ describe('Greetings Engine', () => {
     expect(restored.greetingSettings.topics.quotes).toBe(false)
     expect(restored.greetingSettings.customLines).toHaveLength(1)
     expect(restored.greetingSettings.customLines[0].text).toBe('Keep breathing gently.')
+    await db.delete()
+  })
+
+  it('derives dynamic Studio alias metrics over recent 3 days and skips unconfigured aliases', async () => {
+    const db = new TrinqleDB(`test_greet_alias_${Date.now()}_${Math.random()}`)
+    await db.open()
+    try {
+      const now = Date.now()
+      await db.trinkets.bulkPut([
+        {
+          id: 'tr_mood',
+          jarId: 'jar_ci',
+          title: 'Mood',
+          order: 1,
+          repeats: true,
+          label: { mode: 'none' },
+          rating: { mode: 'none' },
+          children: [],
+          suggestOnTag: false,
+          importKey: 'check-in',
+          validFrom: '2026-12-01',
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'tr_sleep',
+          jarId: 'jar_sl',
+          title: 'Sleep',
+          order: 1,
+          repeats: false,
+          label: { mode: 'none' },
+          rating: { mode: 'none' },
+          children: [],
+          suggestOnTag: false,
+          importKey: 'sleep',
+          validFrom: '2026-12-01',
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+      await db.qubits.bulkPut([
+        {
+          id: 'q_mood',
+          trinketId: 'tr_mood',
+          kind: 'scale',
+          title: 'Mood',
+          order: 1,
+          level: 'core',
+          config: { display: 'faces' },
+          inherit: false,
+          importKey: 'mood',
+          validFrom: '2026-12-01',
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'q_sleep',
+          trinketId: 'tr_sleep',
+          kind: 'time',
+          title: 'Asleep',
+          order: 1,
+          level: 'core',
+          config: { mode: 'range', accepts: ['duration'] },
+          inherit: false,
+          importKey: 'sleep-duration',
+          validFrom: '2026-12-01',
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+      await db.settings.put({
+        key: 'studio_aliases',
+        value: {
+          mood: 'check-in.mood.value',
+          sleepMinutes: 'sleep.sleep-duration.minutes',
+        },
+      })
+
+      // Last 3 days relative to 2026-12-10: 12-09, 12-08, 12-07
+      await db.answers.bulkPut([
+        {
+          id: 'a1',
+          entryId: 'e1',
+          date: '2026-12-09',
+          trinketId: 'tr_mood',
+          qubitId: 'q_mood',
+          value: 8,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'a2',
+          entryId: 'e2',
+          date: '2026-12-08',
+          trinketId: 'tr_mood',
+          qubitId: 'q_mood',
+          value: 6,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'a3',
+          entryId: 'e3',
+          date: '2026-12-05',
+          trinketId: 'tr_mood',
+          qubitId: 'q_mood',
+          value: 4,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'a4',
+          entryId: 'e4',
+          date: '2026-12-04',
+          trinketId: 'tr_mood',
+          qubitId: 'q_mood',
+          value: 4,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 's1',
+          entryId: 'e5',
+          date: '2026-12-09',
+          trinketId: 'tr_sleep',
+          qubitId: 'q_sleep',
+          value: { durationMin: 300 }, // 5h -> low
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 's2',
+          entryId: 'e6',
+          date: '2026-12-08',
+          trinketId: 'tr_sleep',
+          qubitId: 'q_sleep',
+          value: { durationMin: 480 }, // 8h
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+
+      const { context } = await buildGreetingContext(new Date(2026, 11, 10, 14, 0, 0), db)
+      expect(context.mood3).toBe(7)
+      expect(context.moodDelta).toBe(3)
+      expect(context.sleep3Hours).toBe(6.5)
+      expect(context.sleepLowDays3).toBe(1)
+      expect(context.water3avg).toBeUndefined()
+      expect(context.exerciseDays3).toBeUndefined()
+    } finally {
+      await db.delete()
+    }
   })
 })

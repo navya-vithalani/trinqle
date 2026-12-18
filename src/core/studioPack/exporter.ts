@@ -174,7 +174,6 @@ export async function exportStudioFile(
           ...(tr.color ? { color: tr.color } : {}),
           shape: tr.shape ?? DEFAULT_TRINKET_SHAPE,
           repeats: tr.repeats,
-          gated: tr.gated,
           ...(tr.pinToCapture ? { pinToCapture: true } : {}),
           ...(tr.suggestOnTag !== undefined ? { suggestOnTag: tr.suggestOnTag } : {}),
           label,

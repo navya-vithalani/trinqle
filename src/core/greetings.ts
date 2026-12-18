@@ -3,6 +3,7 @@ import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import { addDays, isDayReviewWindowOpen, logicalDateFromBoundary } from './logicalDay'
 import { calculateChapterDuration } from './chapters'
+import { deriveTimeValue, type TimeValue } from './timeValue'
 import {
   DEFAULT_GREETING_SETTINGS,
   type GreetingSettings,
@@ -148,13 +149,13 @@ const TONE_OVERRIDES: Record<string, Partial<Record<GreetingTone, string[]>>> = 
     warm: ['Good morning. Hope today treats you gently.', 'Morning! A calm start awaits.'],
     playful: ['Rise and shine! Fresh day, fresh page.', 'Morning! Ready for whatever today brings?'],
     calm: ['A quiet morning. Take today at your own pace.', 'Soft start to the morning.'],
-    direct: ['Morning. Tonight’s form opens at {{windowEnd}} or your evening window.'],
+    direct: ['Morning. Day Review opens later at your evening window.'],
   },
   afternoon: {
     warm: ['Good afternoon. Hope the day is flowing nicely.', 'Halfway through the day — hope you’re doing okay.'],
     playful: ['Afternoon check-in wave! How’s the day going?'],
     calm: ['A steady pause in the afternoon.'],
-    direct: ['Afternoon. Keep an eye on how the day feels for tonight.'],
+    direct: ['Afternoon. Keep an eye on how the day feels for Day Review.'],
   },
   evening: {
     warm: ['Good evening. Wind down whenever you are ready.', 'Evening! Take a few quiet minutes for yourself.'],
@@ -163,16 +164,16 @@ const TONE_OVERRIDES: Record<string, Partial<Record<GreetingTone, string[]>>> = 
     direct: ['Good evening. Ready to log today.'],
   },
   'diary-open': {
-    warm: ['Tonight’s journal is open whenever you want a few quiet minutes.'],
-    playful: ['Journal doors are wide open! Come spill tonight’s thoughts.'],
-    calm: ['Tonight’s pages are open and unhurried.'],
-    direct: ['Nightly journal is open. Tap Tonight’s journal to fill it in.'],
+    warm: ['Day Review is open whenever you want a few quiet minutes.'],
+    playful: ['Day Review is open! Come wrap up today’s thoughts.'],
+    calm: ['Today’s Day Review is open and unhurried.'],
+    direct: ['Day Review is open. Tap Day Review when you’re ready.'],
   },
   'filled-today': {
-    warm: ['Tonight is all logged. Rest well when you’re ready.'],
+    warm: ['Day Review is saved. Rest well when you’re ready.'],
     playful: ['All checked in for today! Gold star for showing up.'],
     calm: ['Today’s page is tucked away safely.'],
-    direct: ['Today’s entry is complete.'],
+    direct: ['Today’s Day Review is saved.'],
   },
   fallback: {
     warm: ['Glad you’re here today.'],
@@ -362,7 +363,7 @@ export async function buildGreetingContext(
     dayReviewAlwaysOpen: false,
     weekStart: 'Monday' as const,
     timeFormat: '12h' as const,
-    modules: { cycle: false, qotd: true, trackingExtras: { streaks: false, targets: false } },
+    modules: { cycle: false, trackingExtras: { streaks: false, targets: false } },
   }))
 
   const dateStr = logicalDateFromBoundary(now, settings.dayStartsAt)
@@ -451,7 +452,134 @@ export async function buildGreetingContext(
     backupDaysAgo = Math.round((Date.now() - backupSetting.value) / 86400000)
   }
 
-  // Note: Studio alias-derived greeting metrics are wired in Phase 3 (task 3.5b).
+  // Studio-driven QOTD availability & dynamic Studio aliases over recent days
+  const [trinketsAll, qubitsAll, aliasesRec] = await Promise.all([
+    db.trinkets.filter((t) => !t.deletedAt && t.validTo === null).toArray(),
+    db.qubits.filter((q) => !q.deletedAt && q.validTo === null).toArray(),
+    db.settings.get('studio_aliases'),
+  ])
+
+  const qotdModuleEnabled = trinketsAll.some(
+    (t) => t.importKey === 'qotd' || (t.label.mode === 'auto' && t.label.source === 'qotd')
+  )
+
+  const aliasMetrics: Partial<GreetingContext> = {}
+  const aliases =
+    aliasesRec?.value && typeof aliasesRec.value === 'object'
+      ? (aliasesRec.value as Record<string, string>)
+      : {}
+
+  const aliasEntries = Object.entries(aliases).filter(([, ref]) => typeof ref === 'string' && ref.includes('.'))
+  if (aliasEntries.length > 0) {
+    const trinketKeyById = new Map(trinketsAll.map((t) => [t.id, t.importKey]))
+    const qubitIdByAlias = new Map<string, { qubitId: string; metric: string }>()
+    for (const [aliasName, ref] of aliasEntries) {
+      const parts = ref.split('.')
+      if (parts.length !== 3) continue
+      const [trKey, qKey, metric] = parts
+      const matched = qubitsAll.find(
+        (q) => q.importKey === qKey && trinketKeyById.get(q.trinketId) === trKey
+      )
+      if (matched) {
+        qubitIdByAlias.set(aliasName, { qubitId: matched.id, metric })
+      }
+    }
+
+    if (qubitIdByAlias.size > 0) {
+      const windowStart = addDays(dateStr, -14)
+      const windowEndDate = addDays(dateStr, -1)
+      const recentAnswers = await db.answers
+        .where('date')
+        .between(windowStart, windowEndDate, true, true)
+        .filter((a) => !a.deletedAt)
+        .toArray()
+
+      const targetQubitIds = new Set(Array.from(qubitIdByAlias.values()).map((v) => v.qubitId))
+      const answersByQubitDate = new Map<string, Map<string, number>>()
+      for (const ans of recentAnswers) {
+        if (!targetQubitIds.has(ans.qubitId)) continue
+        let numVal: number | null = null
+        if (typeof ans.value === 'number' && Number.isFinite(ans.value)) {
+          numVal = ans.value
+        } else if (typeof ans.value === 'boolean') {
+          numVal = ans.value ? 1 : 0
+        } else if (ans.value && typeof ans.value === 'object' && !Array.isArray(ans.value)) {
+          if ('start' in ans.value || 'end' in ans.value || 'durationMin' in ans.value) {
+            const derived = deriveTimeValue(ans.value as TimeValue)
+            if (typeof derived.durationMin === 'number') {
+              numVal = derived.durationMin
+            }
+          }
+        }
+        if (numVal === null) continue
+        const byDate = answersByQubitDate.get(ans.qubitId) ?? new Map<string, number>()
+        byDate.set(ans.date, (byDate.get(ans.date) ?? 0) + numVal)
+        answersByQubitDate.set(ans.qubitId, byDate)
+      }
+
+      const last3Dates = [addDays(dateStr, -1), addDays(dateStr, -2), addDays(dateStr, -3)]
+      const baselineDates: string[] = []
+      for (let i = 4; i <= 14; i++) baselineDates.push(addDays(dateStr, -i))
+
+      const getValsForDates = (aliasName: string, dates: string[]): number[] => {
+        const spec = qubitIdByAlias.get(aliasName)
+        if (!spec) return []
+        const byDate = answersByQubitDate.get(spec.qubitId)
+        if (!byDate) return []
+        const out: number[] = []
+        for (const d of dates) {
+          const v = byDate.get(d)
+          if (v !== undefined) out.push(v)
+        }
+        return out
+      }
+
+      const moodVals = getValsForDates('mood', last3Dates)
+      if (moodVals.length > 0) {
+        const m3 = moodVals.reduce((a, b) => a + b, 0) / moodVals.length
+        aliasMetrics.mood3 = Number(m3.toFixed(2))
+        const baseVals = getValsForDates('mood', baselineDates)
+        if (baseVals.length >= 2) {
+          const baseAvg = baseVals.reduce((a, b) => a + b, 0) / baseVals.length
+          aliasMetrics.moodDelta = Number((m3 - baseAvg).toFixed(2))
+        }
+      }
+
+      const sleepVals = getValsForDates('sleepMinutes', last3Dates)
+      if (sleepVals.length > 0) {
+        const hoursList = sleepVals.map((m) => m / 60)
+        aliasMetrics.sleep3Hours = Number(
+          (hoursList.reduce((a, b) => a + b, 0) / hoursList.length).toFixed(2)
+        )
+        aliasMetrics.sleepLowDays3 = hoursList.filter((h) => h < 6).length
+      }
+
+      const exSpec = qubitIdByAlias.get('exercise')
+      if (exSpec) {
+        const exByDate = answersByQubitDate.get(exSpec.qubitId)
+        if (exByDate && exByDate.size > 0) {
+          aliasMetrics.exerciseDays3 = last3Dates.filter((d) => (exByDate.get(d) ?? 0) > 0).length
+        }
+      }
+
+      const stSpec = qubitIdByAlias.get('studyMinutes')
+      if (stSpec) {
+        const stByDate = answersByQubitDate.get(stSpec.qubitId)
+        if (stByDate && stByDate.size > 0) {
+          aliasMetrics.studyDays3 = last3Dates.filter((d) => (stByDate.get(d) ?? 0) > 0).length
+          aliasMetrics.studyMinutes3 = last3Dates.reduce((sum, d) => sum + (stByDate.get(d) ?? 0), 0)
+        }
+      }
+
+      const waterVals = getValsForDates('water', last3Dates)
+      if (waterVals.length > 0) {
+        aliasMetrics.water3avg = Number(
+          (waterVals.reduce((a, b) => a + b, 0) / waterVals.length).toFixed(2)
+        )
+      }
+    }
+  }
+
   const context: GreetingContext = {
     daysOfData,
     loggingStreak,
@@ -473,7 +601,8 @@ export async function buildGreetingContext(
     backupDaysAgo,
     userName: settings.userName || undefined,
     cycleModuleEnabled: Boolean(settings.modules?.cycle),
-    qotdModuleEnabled: Boolean(settings.modules?.qotd),
+    qotdModuleEnabled,
+    ...aliasMetrics,
   }
 
   return { context, dateStr }

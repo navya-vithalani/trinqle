@@ -4,6 +4,7 @@ import { WORDS_LIBRARY_ID, WORDS_LIBRARY_NAME } from './types'
 import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from '../core/media'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from '../core/snapshots'
+import { deleteOldV2Data } from '../core/legacyCleanup'
 
 function clearTrinqleLocalStorage(): void {
   try {
@@ -48,6 +49,7 @@ export async function deleteAllData(
   const fileAdapter = options.fileAdapter ?? getDefaultMediaFileAdapter()
   await fileAdapter.clearAll?.()
   await db.deleteAllData()
+  await deleteOldV2Data({ snapshotsDb: options.snapshotsDb ?? defaultSnapshotsDb }).catch(() => {})
   clearTrinqleLocalStorage()
 
   const now = Date.now()

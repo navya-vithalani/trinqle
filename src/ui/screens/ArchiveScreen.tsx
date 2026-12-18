@@ -1,43 +1,147 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { CloudRain, FolderArchive, Image as ImageIcon, Inbox, Search, Star, Upload, X } from 'lucide-react'
-import { ChapterRepository, DayRepository } from '../../data/repositories'
-import type { Chapter, Day } from '../../data/types'
+import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { getTheme } from '../../themes/registry'
+import {
+  loadArchiveBundle,
+  loadFrozenChapterForViewer,
+  type ArchiveDayPreview,
+  type ArchivePhotoRecord,
+} from '../../core/archiveData'
+import {
+  loadAndSearchArchiveV3,
+  type ArchiveDaySearchGroup,
+  type ArchiveSearchHit,
+  type ArchiveSearchSourceKind,
+} from '../../core/basicSearch'
 import { DAY_RATING_LABELS } from '../../core/colors'
-import { formatDateForUser } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { formatDateForUser } from '../../core/settings'
+import { BookViewer } from '../book/BookViewer'
+import { LegacyImportModal } from '../components/LegacyImportModal'
+import { PhotoViewer } from '../components/PhotoViewer'
+import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
 
-type SourceFilter = 'all' | 'text' | 'library' | 'day_header' | 'reflections'
+type SourceFilter = ArchiveSearchSourceKind
 
-/**
- * Exact V2 Archive UI shell preserved cleanly over the v3 schema.
- * Storybook rendering, Chapter ZIP import & full-text archive search activate in Phase 3 & Phase 6.
- */
 interface ArchiveScreenProps {
-  onOpenInbox?: () => void
+  refreshKey?: number
+  onOpenInbox?: (initialCaptureId?: string | null) => void
+  onOpenDayReview?: (req: { date: string; readOnly?: boolean; initialStep?: number }) => void
+  onOpenEntry?: (req: OpenEntryFromCaptureRequest) => void
 }
 
-export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => {
+export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
+  refreshKey = 0,
+  onOpenInbox,
+  onOpenDayReview,
+  onOpenEntry,
+}) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [exactPhrase, setExactPhrase] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'bestMatch'>('newest')
+
   const [closedChapters, setClosedChapters] = useState<Chapter[]>([])
-  const [greatDays, setGreatDays] = useState<Day[]>([])
-  const [awfulDays, setAwfulDays] = useState<Day[]>([])
+  const [greatDays, setGreatDays] = useState<ArchiveDayPreview[]>([])
+  const [awfulDays, setAwfulDays] = useState<ArchiveDayPreview[]>([])
+  const [photos, setPhotos] = useState<ArchivePhotoRecord[]>([])
+  const [searchResults, setSearchResults] = useState<ArchiveDaySearchGroup[]>([])
+  const [searching, setSearching] = useState(false)
+
   const [notice, setNotice] = useState<string | null>(null)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null)
+  const [viewerBook, setViewerBook] = useState<{
+    chapterId: string
+    frozen: ChapterFrozen
+    photos: ChapterPhoto[]
+  } | null>(null)
+
+  const loadArchive = useCallback(async () => {
+    const bundle = await loadArchiveBundle()
+    setClosedChapters(bundle.closedChapters)
+    setGreatDays(bundle.greatDays)
+    setAwfulDays(bundle.toughDays)
+    setPhotos((prev) => {
+      for (const p of prev) {
+        if (p.url.startsWith('blob:')) URL.revokeObjectURL(p.url)
+      }
+      return bundle.photos
+    })
+  }, [])
 
   useEffect(() => {
-    void (async () => {
-      const [closed, allDays] = await Promise.all([
-        new ChapterRepository().getClosedChapters(),
-        new DayRepository().getAllDays().catch(() => []),
-      ])
-      setClosedChapters(closed)
-      setGreatDays(allDays.filter((d) => !d.deletedAt && d.dayRating === 5))
-      setAwfulDays(allDays.filter((d) => !d.deletedAt && d.dayRating === 1))
-    })()
+    void loadArchive()
+  }, [loadArchive, refreshKey])
+
+  useEffect(() => {
+    return () => {
+      for (const p of photos) {
+        if (p.url.startsWith('blob:')) URL.revokeObjectURL(p.url)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    const q = searchQuery.trim()
+    if (!q) {
+      setSearchResults([])
+      setSearching(false)
+      return
+    }
+    let cancelled = false
+    setSearching(true)
+    const timer = window.setTimeout(() => {
+      void loadAndSearchArchiveV3({
+        query: q,
+        sourceKind: sourceFilter,
+        exactPhrase,
+        sortBy,
+      })
+        .then((groups) => {
+          if (!cancelled) setSearchResults(groups)
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
+    }, 120)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [searchQuery, sourceFilter, exactPhrase, sortBy, refreshKey])
+
+  const handleOpenStorybook = async (chapter: Chapter) => {
+    const { frozen, photos: chPhotos } = await loadFrozenChapterForViewer(chapter.id)
+    if (!frozen) {
+      setNotice('This chapter has no frozen storybook snapshot yet (chapter closing activates in Phase 6).')
+      return
+    }
+    setViewerBook({
+      chapterId: chapter.id,
+      frozen,
+      photos: chPhotos,
+    })
+  }
+
+  const handleOpenSearchHit = (hit: ArchiveSearchHit) => {
+    if (hit.kind === 'entry' && hit.entryId && hit.trinketId && onOpenEntry) {
+      onOpenEntry({
+        date: hit.date,
+        trinketId: hit.trinketId,
+        entryId: hit.entryId,
+      })
+      return
+    }
+    if (hit.kind === 'capture' && hit.captureId && onOpenInbox) {
+      onOpenInbox(hit.captureId)
+      return
+    }
+    onOpenDayReview?.({ date: hit.date })
+  }
 
   const isSearching = searchQuery.trim().length > 0
 
@@ -60,9 +164,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
             </button>
             <button
               type="button"
-              onClick={() =>
-                setNotice('Chapter ZIP / Legacy chapter import arrives cleanly in Phase 6.')
-              }
+              onClick={() => setImportModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] shrink-0"
             >
               <Upload size={13} />
@@ -98,51 +200,54 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
         </div>
       </div>
 
-      {/* Phase 3 / Phase 6 UI Preservation Notice */}
-      <div className="rounded-2xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-surface)] p-3.5 space-y-1">
-        <p className="text-xs font-bold text-[var(--color-accent)]">
-          Placeholder until phase 3
-        </p>
-        <p className="text-xs text-[var(--color-ink-soft)]">
-          Archive full-text search activates in Phase 3, and closed Storybook viewer &amp; legacy import activate in Phase 6.
-        </p>
-      </div>
-
       {notice && (
-        <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]">
-          {notice}
+        <div
+          role="status"
+          className="rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-ink)] flex items-center justify-between gap-2"
+        >
+          <span className="break-words whitespace-normal">{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-[11px] font-bold text-[var(--color-accent)] shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
+      {/* Search Mode vs Carousels Mode */}
       {isSearching ? (
         <div className="space-y-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          {/* Source Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { key: 'all', label: 'All Sources' },
-                { key: 'text', label: 'Writing' },
-                { key: 'library', label: 'Tags' },
-                { key: 'day_header', label: 'Titles & Highlights' },
-                { key: 'reflections', label: 'QOTD & Reflections' },
+                { id: 'all', label: 'All' },
+                { id: 'text', label: 'Writing' },
+                { id: 'library', label: 'Tags' },
+                { id: 'day_header', label: 'Day title & words' },
+                { id: 'reflections', label: 'QOTD & Captures' },
               ] as const
-            ).map((chip) => (
+            ).map((opt) => (
               <button
-                key={chip.key}
+                key={opt.id}
                 type="button"
-                onClick={() => setSourceFilter(chip.key)}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 transition-all ${
-                  sourceFilter === chip.key
-                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                aria-pressed={sourceFilter === opt.id}
+                onClick={() => setSourceFilter(opt.id)}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-colors ${
+                  sourceFilter === opt.id
+                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                    : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
                 }`}
               >
-                {chip.label}
+                {opt.label}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center justify-between text-xs px-1 text-[var(--color-ink-soft)] gap-2 flex-wrap">
-            <label className="flex items-center gap-1.5 cursor-pointer">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-1.5 cursor-pointer text-[var(--color-ink-soft)]">
               <input
                 type="checkbox"
                 checked={exactPhrase}
@@ -176,9 +281,55 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
             </div>
           </div>
 
-          <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-            Full-text search across entries and days activates in Phase 3 (&ldquo;{searchQuery}&rdquo;).
-          </div>
+          {searching ? (
+            <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+              Searching…
+            </div>
+          ) : searchResults.length === 0 ? (
+            <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
+              No matches found for &ldquo;{searchQuery.trim()}&rdquo;.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {searchResults.map((group) => (
+                <div
+                  key={group.date}
+                  className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenDayReview?.({ date: group.date })}
+                    className="w-full flex items-center justify-between gap-2 text-left"
+                  >
+                    <span className="text-xs font-extrabold text-[var(--color-ink)]">
+                      {group.dayTitle || formatDateForUser(group.date)}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[var(--color-accent)] shrink-0">
+                      {formatDateForUser(group.date, { includeYear: false })}
+                    </span>
+                  </button>
+
+                  <div className="space-y-1.5">
+                    {group.hits.map((hit) => (
+                      <button
+                        key={hit.id}
+                        type="button"
+                        onClick={() => handleOpenSearchHit(hit)}
+                        className="w-full text-left rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 space-y-0.5 hover:border-[var(--color-accent)]"
+                      >
+                        <p className="text-[10px] font-bold text-[var(--color-accent)]">
+                          {hit.sourceLabel}
+                        </p>
+                        <p className="text-xs text-[var(--color-ink)] break-words whitespace-normal">
+                          {hit.snippet}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-6">
@@ -212,9 +363,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
                     <button
                       key={ch.id}
                       type="button"
-                      onClick={() =>
-                        setNotice('Closed Storybook reader activates in Phase 6.')
-                      }
+                      onClick={() => void handleOpenStorybook(ch)}
                       aria-label={`Open Storybook: ${ch.title || 'Chapter'}`}
                       className="w-[158px] h-[222px] shrink-0 snap-start rounded-r-2xl rounded-l-md overflow-hidden relative text-left flex flex-col justify-between p-3.5 shadow-lg border border-[var(--color-line)]"
                       style={{
@@ -227,6 +376,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
                       <div className="space-y-1">
                         <span className="text-[9px] font-extrabold uppercase tracking-wider opacity-80 block">
                           {theme.name}
+                          {ch.legacy ? ' · Legacy' : ''}
                         </span>
                         <h3 className="text-sm font-extrabold leading-snug break-words">
                           {ch.title || 'Untitled Chapter'}
@@ -254,25 +404,30 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
               <div className="sticker-card p-5 text-center space-y-1.5">
                 <Star size={22} className="mx-auto text-[var(--color-warn)] opacity-60" />
                 <p className="text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Days rated {DAY_RATING_LABELS[5]} will appear here.
+                  Days rated {DAY_RATING_LABELS[4]} or {DAY_RATING_LABELS[5]} will appear here.
                 </p>
               </div>
             ) : (
               <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
-                {greatDays.map((day) => (
+                {greatDays.map(({ day, highlightPreview, isReadOnly }) => (
                   <button
                     key={day.date}
                     type="button"
-                    onClick={() => setNotice('Opening past Archive days activates in Phase 3.')}
+                    onClick={() => onOpenDayReview?.({ date: day.date, readOnly: isReadOnly })}
                     className="w-[228px] shrink-0 snap-start text-left rounded-2xl border-2 border-[var(--color-warn)]/45 bg-[var(--color-warn)]/12 p-3.5 space-y-1.5"
                   >
                     <div className="flex items-center justify-between text-[10px] font-bold text-[var(--color-warn)]">
-                      <span>{DAY_RATING_LABELS[5]}</span>
+                      <span>{day.dayRating ? DAY_RATING_LABELS[day.dayRating] : 'Great'}</span>
                       <span>{formatDateForUser(day.date, { includeYear: false })}</span>
                     </div>
                     <h3 className="text-xs font-bold text-[var(--color-ink)] break-words">
                       {day.title || formatDateForUser(day.date)}
                     </h3>
+                    {highlightPreview && (
+                      <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                        {highlightPreview}
+                      </p>
+                    )}
                   </button>
                 ))}
               </div>
@@ -288,25 +443,30 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
               <div className="sticker-card p-5 text-center space-y-1.5">
                 <CloudRain size={22} className="mx-auto text-[var(--color-ink-soft)] opacity-55" />
                 <p className="text-xs font-semibold text-[var(--color-ink-soft)]">
-                  Difficult days rated {DAY_RATING_LABELS[1]} collect here for perspective.
+                  Difficult days rated {DAY_RATING_LABELS[1]} or {DAY_RATING_LABELS[2]} collect here for perspective.
                 </p>
               </div>
             ) : (
               <div className="flex gap-3 overflow-x-auto pb-1 snap-x">
-                {awfulDays.map((day) => (
+                {awfulDays.map(({ day, highlightPreview, isReadOnly }) => (
                   <button
                     key={day.date}
                     type="button"
-                    onClick={() => setNotice('Opening past Archive days activates in Phase 3.')}
+                    onClick={() => onOpenDayReview?.({ date: day.date, readOnly: isReadOnly })}
                     className="w-[228px] shrink-0 snap-start text-left rounded-2xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1.5"
                   >
                     <div className="flex items-center justify-between text-[10px] font-bold text-[var(--color-ink-soft)]">
-                      <span>{DAY_RATING_LABELS[1]}</span>
+                      <span>{day.dayRating ? DAY_RATING_LABELS[day.dayRating] : 'Low'}</span>
                       <span>{formatDateForUser(day.date, { includeYear: false })}</span>
                     </div>
                     <h3 className="text-xs font-bold text-[var(--color-ink)] break-words">
                       {day.title || formatDateForUser(day.date)}
                     </h3>
+                    {highlightPreview && (
+                      <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                        {highlightPreview}
+                      </p>
+                    )}
                   </button>
                 ))}
               </div>
@@ -316,16 +476,68 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({ onOpenInbox }) => 
           {/* Carousel 4: Photos */}
           <section className="space-y-2.5" aria-label="Photos carousel">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-soft)] px-0.5">
-              Photos
+              Photos ({photos.length})
             </h2>
-            <div className="sticker-card p-5 text-center space-y-1.5">
-              <ImageIcon size={22} className="mx-auto text-[var(--color-ink-soft)] opacity-55" />
-              <p className="text-xs font-semibold text-[var(--color-ink-soft)]">
-                Photos saved across entries &amp; chapters will browse here in Phase 2 &amp; Phase 6.
-              </p>
-            </div>
+            {photos.length === 0 ? (
+              <div className="sticker-card p-5 text-center space-y-1.5">
+                <ImageIcon size={22} className="mx-auto text-[var(--color-ink-soft)] opacity-55" />
+                <p className="text-xs font-semibold text-[var(--color-ink-soft)]">
+                  Photos saved in entries, captures &amp; imported chapters will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x">
+                {photos.map((photo, idx) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setPhotoViewerIndex(idx)}
+                    aria-label={photo.caption || (photo.date ? `Photo from ${photo.date}` : 'Photo')}
+                    className="w-28 h-28 shrink-0 snap-start rounded-2xl overflow-hidden border border-[var(--color-line)] bg-[var(--color-surface)] relative"
+                  >
+                    <img
+                      src={photo.url}
+                      alt={photo.caption || 'Saved memory'}
+                      className="w-full h-full object-cover"
+                    />
+                    {photo.date && (
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-[var(--color-ink)]/70 text-[9px] font-bold text-[var(--color-surface)]">
+                        {formatDateForUser(photo.date, { includeYear: false })}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         </div>
+      )}
+
+      <LegacyImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={(msg) => {
+          setNotice(msg)
+          void loadArchive()
+        }}
+      />
+
+      {photoViewerIndex !== null && photos.length > 0 && (
+        <PhotoViewer
+          isOpen
+          photos={photos}
+          initialIndex={photoViewerIndex}
+          onClose={() => setPhotoViewerIndex(null)}
+        />
+      )}
+
+      {viewerBook && (
+        <BookViewer
+          chapterId={viewerBook.chapterId}
+          frozen={viewerBook.frozen as never}
+          frozenPhotos={viewerBook.photos as never}
+          onClose={() => setViewerBook(null)}
+        />
       )}
     </div>
   )

@@ -7,7 +7,6 @@ import { importStudioFile } from '../core/studioPack/importer'
 import { exportStudioFile } from '../core/studioPack/exporter'
 import { seedDemoDataV3 } from '../tools/demoData'
 import starterStudioRaw from '../content/starter-studio.json'
-import analyticStudioRaw from '../content/analytic-studio.json'
 import type { StudioImportFile } from '../data/types'
 
 const WORKED_EXAMPLE: StudioImportFile = {
@@ -173,9 +172,8 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     await db.delete()
   })
 
-  it('validates starter-studio.json, analytic-studio.json, and worked example cleanly', () => {
+  it('validates starter-studio.json and worked example cleanly', () => {
     expect(validateStudioImportFile(starterStudioRaw).valid).toBe(true)
-    expect(validateStudioImportFile(analyticStudioRaw).valid).toBe(true)
     expect(validateStudioImportFile(WORKED_EXAMPLE).valid).toBe(true)
   })
 

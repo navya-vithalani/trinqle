@@ -10,7 +10,6 @@ describe('Entry Inheritance (read-time only)', () => {
       title: 'Trip',
       order: 1,
       repeats: true,
-      gated: false,
       label: { mode: 'text' },
       rating: { mode: 'none' },
       children: ['tr_meal'],

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Database, AlertCircle, RefreshCw } from 'lucide-react'
 import { importStudioFile } from '../../core/studioPack/importer'
-import analyticStudioRaw from '../../content/analytic-studio.json'
+import starterStudioRaw from '../../content/starter-studio.json'
 
 interface DevToolsCardProps {
   onDataReloaded: () => void
@@ -38,14 +38,14 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
     }
   }
 
-  const handleLoadAnalyticStudio = async () => {
+  const handleLoadStarterStudio = async () => {
     setDemoAlert(null)
     try {
-      await importStudioFile(analyticStudioRaw, { mode: 'update' })
-      showToast('Loaded Analytic Studio sample')
+      await importStudioFile(starterStudioRaw, { mode: 'update' })
+      showToast('Loaded Starter Studio')
       onDataReloaded()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load analytic Studio'
+      const msg = err instanceof Error ? err.message : 'Failed to load Starter Studio'
       setDemoAlert(msg)
       showToast(msg)
     }
@@ -76,10 +76,10 @@ export const DevToolsCard: React.FC<DevToolsCardProps> = ({
         />
         <button
           type="button"
-          onClick={() => void handleLoadAnalyticStudio()}
+          onClick={() => void handleLoadStarterStudio()}
           className="py-2 px-3 rounded-[var(--radius-pill)] border border-[var(--color-accent2)]/50 bg-[var(--color-surface)] text-[var(--color-accent2)] font-semibold text-xs active:scale-95 shrink-0"
         >
-          Load Analytic Studio
+          Load Starter Studio
         </button>
       </div>
       <button

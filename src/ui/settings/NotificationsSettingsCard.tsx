@@ -25,6 +25,8 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
   const [qotdReminderTime, setQotdReminderTime] = useSetting('qotdReminderTime')
   const [ceremonyTime] = useSetting('ceremonyTime')
   const [dayStartsAt] = useSetting('dayStartsAt')
+  const [dayReviewStart] = useSetting('dayReviewStart')
+  const [dayReviewAlwaysOpen] = useSetting('dayReviewAlwaysOpen')
   const [timeFormat] = useSetting('timeFormat')
   const [remindersSupported, setRemindersSupported] = useState(false)
   const [permission, setPermission] = useState<NotificationPermission>('default')
@@ -71,9 +73,15 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
         const res = await enableDeviceReminders(
           {
             ...prefs,
+            dailyReminderTime: dayReviewStart,
             chapterPlannedEndDate,
           },
-          { ceremonyTime, dayChangeTime: dayStartsAt }
+          {
+            ceremonyTime,
+            dayChangeTime: dayStartsAt,
+            dayReviewStart,
+            dayReviewAlwaysOpen,
+          }
         )
         setPermission(res.permission)
         if (res.success) {
@@ -107,6 +115,8 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
       const syncRes = await syncDevicePrefs(updated, {
         ceremonyTime,
         dayChangeTime: dayStartsAt,
+        dayReviewStart,
+        dayReviewAlwaysOpen,
       })
       if (!syncRes.success) {
         const msg = syncRes.error || 'Failed to sync reminder preferences'
@@ -226,40 +236,42 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
 
       {remindersSupported && remindersEnabled && (
         <div className="space-y-3 pt-2 border-t border-[var(--color-line)]">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[var(--color-ink)] block">
-                Daily Journal Reminder
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(prefs.dailyReminder)}
-                aria-label="Daily Journal Reminder"
-                onClick={() => handleUpdatePrefs({ dailyReminder: !prefs.dailyReminder })}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  prefs.dailyReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
-                    prefs.dailyReminder ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {prefs.dailyReminder && (
-              <div className="flex items-center justify-between gap-2 pl-2 border-l-2 border-[var(--color-line)]">
-                <span className="text-[11px] text-[var(--color-ink-soft)]">Reminder Time</span>
-                <PreferenceTimeInput
-                  ariaLabel="Daily reminder time"
-                  value={prefs.dailyReminderTime || '21:00'}
-                  timeFormat={timeFormat}
-                  onChange={(val) => handleUpdatePrefs({ dailyReminderTime: val })}
-                />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-[var(--color-ink)] block">
+                  Day Review Reminder
+                </span>
+                <span className="text-[10px] text-[var(--color-ink-soft)] block">
+                  {dayReviewAlwaysOpen
+                    ? 'Off while Day Review is open 24/7'
+                    : `Fires when Day Review opens (${formatTimeByPreference(dayReviewStart, timeFormat)})`}
+                </span>
               </div>
-            )}
+              {!dayReviewAlwaysOpen && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(prefs.dailyReminder)}
+                  aria-label="Day Review Reminder"
+                  onClick={() =>
+                    handleUpdatePrefs({
+                      dailyReminder: !prefs.dailyReminder,
+                      dailyReminderTime: dayReviewStart,
+                    })
+                  }
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                    prefs.dailyReminder ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[var(--color-on-accent,white)] shadow-md transition ${
+                      prefs.dailyReminder ? 'translate-x-4' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between">

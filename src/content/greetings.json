@@ -1,7 +1,7 @@
 {
  "formatVersion": 1,
  "_doc": {
-  "how": "Greetings are code-owned (not editable in the app). Evaluate every rule; keep matches; take the highest priority tier; pick one line at random (seeded by date + rule id so it is stable for the day). A rule matches when ALL of its conditions are true; empty 'when' always matches. Rules using an alias the form does not define are skipped.",
+  "how": "Greetings are code-owned (not editable in the app). Evaluate every rule; keep matches; take the highest priority tier; pick one line at random (seeded by date + rule id so it is stable for the day). A rule matches when ALL of its conditions are true; empty 'when' always matches. Rules using an alias the studio does not define are skipped.",
   "ops": [
    "<",
    "<=",
@@ -30,7 +30,7 @@
    "memorableDayLast3",
    "backupDaysAgo"
   ],
-  "aliasKeys": "Derived from the form pack 'aliases' over the last 3 days vs baseline: mood3, moodDelta, sleep3Hours, sleepLowDays3 (< 6 h), exerciseDays3, studyDays3, studyMinutes3, water3avg",
+  "aliasKeys": "Derived from the active Studio 'aliases' over the last 3 days vs baseline: mood3, moodDelta, sleep3Hours, sleepLowDays3 (< 6 h), exerciseDays3, studyDays3, studyMinutes3, water3avg",
   "rules": "No emojis in any line."
  },
  "rules": [
@@ -47,7 +47,7 @@
    "lines": [
     "Hi, nice to meet you.",
     "A fresh start. Let's see what your days look like.",
-    "Welcome. Fill in your first night when the diary opens."
+    "Welcome. Fill in your first night when Day Review opens."
    ]
   },
   {
@@ -194,7 +194,7 @@
     "Still getting to know you.",
     "Day {{daysOfData}} of learning your rhythm.",
     "Give me a week and I'll start noticing things.",
-    "What's up? Tell me about today when the diary opens.",
+    "What's up? Tell me about today when Day Review opens.",
     "Early days. Every night adds to the picture."
    ]
   },
@@ -576,8 +576,8 @@
     }
    ],
    "lines": [
-    "Still up? The diary is open until {{windowEnd}}.",
-    "Late one. The diary is open whenever you are."
+    "Still up? Day Review is open until {{windowEnd}}.",
+    "Late one. Day Review is open whenever you are."
    ]
   },
   {
@@ -591,7 +591,7 @@
     }
    ],
    "lines": [
-    "The diary is open. Whenever you're ready.",
+    "Day Review is open. Whenever you're ready.",
     "Tonight's page is waiting.",
     "Ready when you are."
    ]
@@ -644,7 +644,7 @@
     }
    ],
    "lines": [
-    "Evening. The diary opens soon.",
+    "Evening. Day Review opens soon.",
     "Winding down soon?",
     "Almost time to write the day down."
    ]

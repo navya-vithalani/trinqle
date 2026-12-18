@@ -29,7 +29,6 @@ const baseTrinket: Trinket = {
   title: 'Sleep',
   order: 1,
   repeats: false,
-  gated: false,
   label: { mode: 'none' },
   rating: { mode: 'none' },
   children: [],

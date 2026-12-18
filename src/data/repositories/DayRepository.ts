@@ -33,6 +33,7 @@ export class DayRepository {
     const sanitized: Day = {
       ...day,
       title: day.title !== undefined ? clampText(day.title, LIMITS.DAY_TITLE) : undefined,
+      highlight: day.highlight !== undefined ? clampText(day.highlight, LIMITS.LONG_TEXT) : undefined,
       updatedAt: day.updatedAt ?? now,
       tz: day.tz || getLocalTimeZone(),
     }

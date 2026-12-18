@@ -150,7 +150,7 @@ export class DraftRepository {
             throw new Error(`Trinket ${item.trinketId} does not belong to jar ${jarId}`)
           }
 
-          if (item.deleted || (trinket.gated && item.gatedOn === false)) {
+          if (item.deleted) {
             if (item.entryId) {
               await softDeleteEntryCascadeInTx(this.db, item.entryId, now)
             }
@@ -178,6 +178,7 @@ export class DraftRepository {
             entry = {
               ...existing,
               label: item.label,
+              labelMeta: item.labelMeta ?? existing.labelMeta,
               rating: item.rating,
               starred: item.starred ?? existing.starred,
               updatedAt: now,
@@ -198,6 +199,7 @@ export class DraftRepository {
               instance: nextInst,
               parentEntryId: item.parentEntryId,
               label: item.label,
+              labelMeta: item.labelMeta,
               rating: item.rating,
               starred: Boolean(item.starred),
               createdAt: now,

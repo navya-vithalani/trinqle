@@ -2,6 +2,7 @@ import type {
   Answer,
   AnswerValue,
   Entry,
+  EntryLabelMeta,
   EntryLabelValue,
   Item,
   MediaAnswerValue,
@@ -17,9 +18,9 @@ export interface EntryDraftNode {
   entryId?: string
   trinketId: string
   starred: boolean
-  gatedOn?: boolean
   labelText: string
   labelItemId: string
+  labelMeta?: EntryLabelMeta
   rating?: number
   answers: Record<string, AnswerValue>
   linksToAdd: Array<{ targetEntryId: string; label?: string }>
@@ -132,7 +133,7 @@ export function getVisibleQubitsForNode(params: {
 }
 
 export interface EntryValidationIssue {
-  fieldKind: 'gate' | 'label' | 'rating' | 'qubit'
+  fieldKind: 'label' | 'rating' | 'qubit'
   qubitId?: string
   message: string
 }
@@ -192,25 +193,12 @@ export function isEntryLabelMissing(
 export function validateEntryFields(params: {
   trinket: Trinket
   visibleQubits: Qubit[]
-  gatedOn: boolean | undefined
   label?: EntryLabelValue
   rating?: number
   answers: Record<string, AnswerValue>
   inheritedValues?: Map<string, AnswerValue>
 }): EntryValidationIssue | null {
-  const { trinket, visibleQubits, gatedOn, label, rating, answers, inheritedValues } = params
-
-  if (trinket.gated) {
-    if (gatedOn === undefined) {
-      return {
-        fieldKind: 'gate',
-        message: `Please answer Yes or No for "${trinket.title}".`,
-      }
-    }
-    if (gatedOn === false) {
-      return null
-    }
-  }
+  const { trinket, visibleQubits, label, rating, answers, inheritedValues } = params
 
   if (isEntryLabelMissing(trinket, label)) {
     return {

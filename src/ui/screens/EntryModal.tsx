@@ -4,6 +4,7 @@ import {
   ChevronRight,
   GitBranch,
   Link2,
+  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react'
@@ -40,6 +41,7 @@ import {
   type EntryDraftNode,
 } from '../../core/entryValidation'
 import { getEntryDisplayLabel } from '../../core/inheritance'
+import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { formatDateForUser } from '../../core/settings'
@@ -317,9 +319,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         entryId: ent.id,
         trinketId: ent.trinketId,
         starred: Boolean(ent.starred),
-        gatedOn: true,
         labelText: ent.label && 'text' in ent.label ? ent.label.text : '',
         labelItemId: ent.label && 'itemId' in ent.label ? ent.label.itemId : '',
+        labelMeta: ent.labelMeta,
         rating: ent.rating,
         answers: valMap,
         linksToAdd: [],
@@ -338,14 +340,38 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       nextRoot = await buildNodeFromPersisted(loadedEntry)
     } else {
       const targetTr = trMap.get(trinketId)
+      const targetQubits = (everyQubit as Qubit[]).filter((q) => q.trinketId === trinketId)
+      let initLabelText = initialLabelText ?? ''
+      let initLabelMeta = undefined
+      const initAnswers: Record<string, AnswerValue> = initialAnswers ? { ...initialAnswers } : {}
+
+      if (targetTr?.label.mode === 'auto' && targetTr.label.source === 'qotd') {
+        const picked = await pickAndApplyQotdForDate({
+          date,
+          trinket: targetTr,
+          rerollCount: 0,
+          qubits: targetQubits,
+          itemsById: iMap,
+        })
+        initLabelText = picked.labelText
+        initLabelMeta = picked.labelMeta
+        if (picked.autofillItem && picked.autofillQubitId) {
+          iMap.set(picked.autofillItem.id, picked.autofillItem)
+          setItemsById(new Map(iMap))
+          if (!initAnswers[picked.autofillQubitId]) {
+            initAnswers[picked.autofillQubitId] = picked.autofillItem.id
+          }
+        }
+      }
+
       nextRoot = {
         localId: generateUUIDv7(),
         trinketId,
         starred: false,
-        gatedOn: targetTr?.gated ? undefined : true,
-        labelText: initialLabelText ?? '',
+        labelText: initLabelText,
         labelItemId: '',
-        answers: initialAnswers ? { ...initialAnswers } : {},
+        labelMeta: initLabelMeta,
+        answers: initAnswers,
         linksToAdd: [],
         linksToRemove: [],
         children: [],
@@ -583,7 +609,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const issue = validateEntryFields({
       trinket: tr,
       visibleQubits: visQubits,
-      gatedOn: node.gatedOn,
       label,
       rating: node.rating,
       answers: node.answers,
@@ -601,11 +626,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       }
     }
 
-    if (!tr.gated || node.gatedOn === true) {
-      for (const child of node.children) {
-        const childErr = validateTreeRecursive(child, [...chain, child])
-        if (childErr) return childErr
-      }
+    for (const child of node.children) {
+      const childErr = validateTreeRecursive(child, [...chain, child])
+      if (childErr) return childErr
     }
     return null
   }
@@ -626,15 +649,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     const tr = trMap.get(node.trinketId)
-    if (tr?.gated && node.gatedOn === false) {
-      if (node.entryId) {
-        await entryRepo.softDeleteEntry(node.entryId)
-      }
-      return undefined
-    }
 
     let label: EntryLabelValue | undefined
-    if (tr?.label.mode === 'text' && node.labelText.trim()) {
+    if ((tr?.label.mode === 'text' || tr?.label.mode === 'auto') && node.labelText.trim()) {
       label = { text: node.labelText.trim() }
     } else if (tr?.label.mode === 'library' && node.labelItemId) {
       label = { itemId: node.labelItemId }
@@ -643,6 +660,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const saved = node.entryId
       ? await entryRepo.updateEntry(node.entryId, {
           label,
+          labelMeta: node.labelMeta,
           rating: node.rating,
           starred: node.starred,
         })
@@ -651,20 +669,20 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           trinketId: node.trinketId,
           parentEntryId: nodeParentId,
           label,
+          labelMeta: node.labelMeta,
           rating: node.rating,
           starred: node.starred,
         })
 
-    const shouldPersistAnswers = !tr?.gated || node.gatedOn === true
     const trQubits = qubitsByTrinket.get(node.trinketId) ?? []
     const valuesByQubitId: Record<string, AnswerValue | undefined> = {}
     for (const q of trQubits) {
-      const val = shouldPersistAnswers ? node.answers[q.id] : undefined
+      const val = node.answers[q.id]
       valuesByQubitId[q.id] = val ?? undefined
     }
     for (const [qId, val] of Object.entries(node.answers)) {
       if (!(qId in valuesByQubitId)) {
-        valuesByQubitId[qId] = shouldPersistAnswers ? (val ?? undefined) : undefined
+        valuesByQubitId[qId] = val ?? undefined
       }
     }
 
@@ -682,10 +700,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       })
     }
 
-    if (shouldPersistAnswers) {
-      for (const child of node.children) {
-        await saveTreeRecursive(child, saved.id, entryRepo, answerRepo, linkRepo, trMap)
-      }
+    for (const child of node.children) {
+      await saveTreeRecursive(child, saved.id, entryRepo, answerRepo, linkRepo, trMap)
     }
     return saved.id
   }
@@ -729,27 +745,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           .getElementById(`entry-field-${validationIssue.targetKey}`)
           ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
       })
-      return
-    }
-
-    if (rootTrinket.gated && rootDraft.gatedOn === false) {
-      setSaving(true)
-      clearPulse()
-      try {
-        if (rootDraft.entryId) {
-          await new EntryRepository().softDeleteEntry(rootDraft.entryId)
-        }
-        if (activeDraftId) {
-          await new DraftRepository().deleteEntryDraft(activeDraftId)
-        }
-        setDiscardPromptOpen(false)
-        onSaved?.(`Marked ${rootTrinket.title} as No`)
-        onClose()
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to save entry')
-      } finally {
-        setSaving(false)
-      }
       return
     }
 
@@ -818,7 +813,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       localId: generateUUIDv7(),
       trinketId: childTrinket.id,
       starred: false,
-      gatedOn: childTrinket.gated ? undefined : true,
       labelText: '',
       labelItemId: '',
       answers: {},
@@ -870,8 +864,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     : []
 
   const hasLabelInput = rootTrinket.label.mode !== 'none'
-  const isRootGateOpen = !rootTrinket.gated || rootDraft.gatedOn === true
-  const rootGateTargetKey = `${rootDraft.localId}:gate`
   const rootLabelTargetKey = `${rootDraft.localId}:label`
   const rootRatingTargetKey = `${rootDraft.localId}:rating`
 
@@ -1065,7 +1057,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           </div>
 
-          {isRootGateOpen && rootTrinket.label.mode === 'text' && (
+          {rootTrinket.label.mode === 'text' && (
             <div id={`entry-field-${rootLabelTargetKey}`} className="pt-0.5 pb-1">
               <input
                 type="text"
@@ -1082,7 +1074,53 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
-          {isRootGateOpen && labelCfg.mode === 'library' && (
+          {labelCfg.mode === 'auto' && labelCfg.source === 'qotd' && (
+            <div className="rounded-2xl border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/8 p-3 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal leading-snug">
+                  {rootDraft.labelText || 'Question of the Day'}
+                </p>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void pickAndApplyQotdForDate({
+                        date,
+                        trinket: rootTrinket,
+                        rerollCount: (rootDraft.labelMeta?.rerolls ?? 0) + 1,
+                        qubits: rootQubits,
+                        itemsById,
+                        excludeEntryId: rootDraft.entryId,
+                      }).then((picked) => {
+                        if (picked.autofillItem) {
+                          setItemsById((prev) => {
+                            const next = new Map(prev)
+                            next.set(picked.autofillItem!.id, picked.autofillItem!)
+                            return next
+                          })
+                        }
+                        patchNode([], (n) => ({
+                          ...n,
+                          labelText: picked.labelText,
+                          labelMeta: picked.labelMeta,
+                          answers:
+                            picked.autofillQubitId && picked.autofillItem
+                              ? { ...n.answers, [picked.autofillQubitId]: picked.autofillItem.id }
+                              : n.answers,
+                        }))
+                      })
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)]"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Re-roll</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {labelCfg.mode === 'library' && (
             <div id={`entry-field-${rootLabelTargetKey}`} className="pt-0.5 pb-1">
               <SearchableLibrarySelect
                 libraryId={labelCfg.libraryId}
@@ -1104,7 +1142,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
-          {isRootGateOpen && rootTrinket.rating.mode === 'scale' && (
+          {rootTrinket.rating.mode === 'scale' && (
             <div id={`entry-field-${rootRatingTargetKey}`} className="pt-1 w-fit">
               <ScaleWidget
                 label="Rating"
@@ -1164,56 +1202,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
-          {rootTrinket.gated && (
-            <div
-              id={`entry-field-${rootGateTargetKey}`}
-              className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]"
-            >
-              <span
-                className={`core-label-glow ${
-                  pulsingKey === rootGateTargetKey ? 'core-label-nudge' : ''
-                }`}
-              >
-                Occurred today?
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  aria-pressed={rootDraft.gatedOn === true}
-                  onClick={() => patchNode([], (n) => ({ ...n, gatedOn: true }))}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
-                    rootDraft.gatedOn === true
-                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  aria-pressed={rootDraft.gatedOn === false}
-                  onClick={() => patchNode([], (n) => ({ ...n, gatedOn: false }))}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
-                    rootDraft.gatedOn === false
-                      ? 'border-[var(--color-ink)] bg-[var(--color-ink)] text-[var(--color-surface)]'
-                      : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  No
-                </button>
-              </div>
-            </div>
-          )}
-
-          {rootTrinket.gated && rootDraft.gatedOn !== true ? (
-            <div className="rounded-2xl border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] p-4 text-center text-xs text-[var(--color-ink-soft)]">
-              {rootDraft.gatedOn === false
-                ? 'Marked as No — inner fields are skipped for this day.'
-                : 'Select Yes or No above to continue.'}
-            </div>
-          ) : rootVisibleQubits.length === 0 ? (
+          {rootVisibleQubits.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] p-4 text-center text-xs text-[var(--color-ink-soft)]">
               No active qubits for this trinket.
             </div>
@@ -1398,7 +1387,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           {renderInlinePickers([], baseDepth)}
 
           {/* Inline Nested Sub-Entries Section (V2 style nested inside parent container) */}
-          {isRootGateOpen && visibleRootChildren.length > 0 && (
+          {visibleRootChildren.length > 0 && (
             <div className="space-y-2.5 pt-1">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
                 <GitBranch size={11} className="text-[var(--color-accent)]" />
@@ -1489,7 +1478,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   <button
                     type="button"
                     data-icon-id="entry_nest"
-                    disabled={!canNestOnRoot || !isRootGateOpen}
+                    disabled={!canNestOnRoot}
                     title={
                       canNestOnRoot
                         ? 'Add nested sub-entry inside'

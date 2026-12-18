@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react'
-import { Droplets, ShieldAlert, BookMarked, Sliders, X } from 'lucide-react'
+import { Droplets, ShieldAlert, BookMarked, Sliders, Sparkles, X } from 'lucide-react'
 import type { Chapter } from '../../data/types'
 import { getChapterProgress } from '../../core/chapters'
-import { formatTimeByPreference } from '../../core/settings'
+import { formatDateForUser, formatTimeByPreference, type ScheduledChapterStart } from '../../core/settings'
 
 interface CycleBannerData {
   dayLabel: string
@@ -17,9 +17,11 @@ interface HomeBannerCarouselProps {
   previewsRemaining?: number
   isPreCloseDismissed: boolean
   isPracticeMode?: boolean
+  scheduledChapterStart?: ScheduledChapterStart | null
   cycleBanner?: CycleBannerData | null
   onDismissPreClose: () => void
   onOpenChapterDetails: () => void
+  onOpenPracticeDetails?: () => void
   onOpenBuilder: () => void
   onOpenPreview?: () => void
   onOpenCyclePopup?: () => void
@@ -36,9 +38,11 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   previewsRemaining = 3,
   isPreCloseDismissed,
   isPracticeMode = false,
+  scheduledChapterStart = null,
   cycleBanner,
   onDismissPreClose,
   onOpenChapterDetails,
+  onOpenPracticeDetails,
   onOpenBuilder,
   onOpenPreview,
   onOpenCyclePopup,
@@ -47,7 +51,8 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   const [activeSlide, setActiveSlide] = useState(0)
 
   const progress = getChapterProgress(activeChapter, todayLogicalDate)
-  const isFinalTwoDays = progress.daysRemaining <= 2
+  const isPastPlannedEnd = !isPracticeMode && todayLogicalDate > activeChapter.plannedEndDate
+  const isFinalTwoDays = !isPracticeMode && !isPastPlannedEnd && progress.daysRemaining <= 2
   const chapterWorkingName = activeChapter.title || 'New Chapter'
 
   const renderCycleBannerCard = (standalone = false) => {
@@ -101,7 +106,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                 </h4>
                 <p className="text-xs opacity-90 mt-0.5 break-words">
                   Preview is open now — build your storybook before the closing ceremony locks at{' '}
-                  {ceremonyTimeLabel} (ceremony time ignored until Phase 3 / Phase 6).
+                  {ceremonyTimeLabel}.
                 </p>
               </div>
             </div>
@@ -177,47 +182,76 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
         onScroll={handleScroll}
         className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none"
       >
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={`Chapter strip: ${chapterWorkingName}`}
-          onClick={onOpenChapterDetails}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              onOpenChapterDetails()
-            }
-          }}
-          className={`w-full shrink-0 snap-center cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 shadow-xs hover:border-[var(--color-accent)] ${
-            isFinalTwoDays
-              ? 'bg-[var(--color-warn)]/15 border-[var(--color-warn)]'
-              : 'bg-[var(--color-surface)] border-[var(--color-line)]'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1 shrink-0">
-              {isFinalTwoDays && <ShieldAlert size={12} className="text-[var(--color-warn)]" />}
-              Day {progress.currentDayNumber}/{progress.totalDays}
-            </span>
+        {isPracticeMode ? (
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Practice Mode"
+            onClick={() => (onOpenPracticeDetails ? onOpenPracticeDetails() : onOpenChapterDetails())}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (onOpenPracticeDetails) onOpenPracticeDetails()
+                else onOpenChapterDetails()
+              }
+            }}
+            className="w-full shrink-0 snap-center cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-warn)]/60 bg-[var(--color-warn)]/10 shadow-xs hover:border-[var(--color-warn)]"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[11px] font-bold text-[var(--color-warn)] uppercase tracking-wider flex items-center gap-1 shrink-0">
+                <Sparkles size={12} />
+                <span>Practice</span>
+              </span>
 
-            <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words whitespace-normal leading-snug">
-              {chapterWorkingName}
-              {isPracticeMode && (
-                <span className="ml-1.5 inline-block align-middle text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)]">
-                  Practice · until Phase 3
-                </span>
-              )}
-            </span>
+              <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words whitespace-normal leading-snug">
+                Practice Mode
+              </span>
 
-            <span
-              className={`text-xs font-bold shrink-0 ${
-                isFinalTwoDays ? 'text-[var(--color-warn)]' : 'text-[var(--color-accent)]'
-              }`}
-            >
-              {progress.daysRemaining} days to go
-            </span>
+              <span className="text-xs font-bold text-[var(--color-accent)] shrink-0">
+                {scheduledChapterStart
+                  ? `Starts ${formatDateForUser(scheduledChapterStart.startDate)}`
+                  : 'Schedule Chapter 1'}
+              </span>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={`Chapter strip: ${chapterWorkingName}`}
+            onClick={onOpenChapterDetails}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onOpenChapterDetails()
+              }
+            }}
+            className={`w-full shrink-0 snap-center cursor-pointer transition-all select-none active:scale-[0.99] px-4 py-2.5 rounded-[var(--radius-m)] border-2 shadow-xs hover:border-[var(--color-accent)] ${
+              isFinalTwoDays
+                ? 'bg-[var(--color-warn)]/15 border-[var(--color-warn)]'
+                : 'bg-[var(--color-surface)] border-[var(--color-line)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1 shrink-0">
+                {isFinalTwoDays && <ShieldAlert size={12} className="text-[var(--color-warn)]" />}
+                Day {progress.currentDayNumber}/{progress.totalDays}
+              </span>
+
+              <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words whitespace-normal leading-snug">
+                {chapterWorkingName}
+              </span>
+
+              <span
+                className={`text-xs font-bold shrink-0 ${
+                  isFinalTwoDays ? 'text-[var(--color-warn)]' : 'text-[var(--color-accent)]'
+                }`}
+              >
+                {isPastPlannedEnd ? 'Closing in Phase 6' : `${progress.daysRemaining} days to go`}
+              </span>
+            </div>
+          </div>
+        )}
 
         {renderCycleBannerCard(false)}
       </div>

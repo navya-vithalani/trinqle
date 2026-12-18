@@ -58,7 +58,6 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
           "icon": "Sparkles",
           "shape": "star",
           "repeats": true,
-          "gated": false,
           "pinToCapture": true,
           "label": { "mode": "text" },
           "rating": { "mode": "scale", "display": "triangles" },
@@ -132,7 +131,6 @@ Lucide icon names (unknown names fall back to `Circle`):
 ## 3. Trinket Options
 
 - `repeats` (boolean): `false` = at most one entry per logical day (e.g. Sleep, Mood, Bath); `true` = multiple entries per day (e.g. Moment, Meal, Exercise).
-- `gated` (boolean): adds a header checkbox; qubits stay hidden until checked.
 - `pinToCapture` (boolean, optional): pins this trinket to the quick-capture radial menu. **At most 3 trinkets** in the whole Studio may set `pinToCapture: true`.
 - `label`:
   - `{ "mode": "none" }`
@@ -157,7 +155,7 @@ Lucide icon names (unknown names fall back to `Circle`):
 Allowed `kind` values and `config` shapes:
 
 1. `yesno`
-   - `config`: `{ "tracking"?: { "mode": "yesno", "want": "yes" | "no" } }`
+   - `config`: `{ "noOnSavedDay"?: boolean (default true), "tracking"?: { "mode": "yesno", "want": "yes" | "no" } }`
 2. `scale` (stored 0..10 internally; divisions are fixed by display: `stars`=5, `triangles`=7, `slider`=10, `blocks`=10)
    - `config`: `{ "display": "stars" | "slider" | "blocks" | "triangles", "tracking"?: { "mode": "compare", "op": "gte" | "lte" | "eq", "value": number } }`
 3. `number`

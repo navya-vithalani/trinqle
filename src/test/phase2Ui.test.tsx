@@ -278,7 +278,9 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       await waitFor(() =>
         homeContainer.textContent?.includes('2 items waiting in Inbox') ? true : null
       )
-      const chapterEl = homeContainer.querySelector('[aria-label^="Chapter strip:"]') as HTMLElement
+      const chapterEl = homeContainer.querySelector(
+        '[aria-label^="Chapter strip:"], [aria-label="Practice Mode"]'
+      ) as HTMLElement
       const inboxBannerBtn = Array.from(homeContainer.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('2 items waiting in Inbox')
       ) as HTMLButtonElement

@@ -2,8 +2,8 @@
   "format": "trinqle-studio",
   "formatVersion": 1,
   "meta": {
-    "name": "Everyday Starter Studio",
-    "description": "A balanced everyday journal covering daily pulse, moments, thoughts, social life, creative activities, routines, and evening reflection.",
+    "name": "Trinqle Starter Studio",
+    "description": "Journal-friendly daily capture, moments, reflections, and insight-ready metrics.",
     "author": "Trinqle"
   },
   "settings": {
@@ -86,6 +86,54 @@
           "name": "Idea"
         }
       ]
+    },
+    {
+      "key": "workout-modes",
+      "name": "Workout Modes",
+      "color": "sage",
+      "underline": "dashed",
+      "autoTag": true,
+      "items": [
+        {
+          "name": "Walk"
+        },
+        {
+          "name": "Run"
+        },
+        {
+          "name": "Strength"
+        },
+        {
+          "name": "Yoga"
+        },
+        {
+          "name": "Sports"
+        }
+      ]
+    },
+    {
+      "key": "recovery-habits",
+      "name": "Recovery Habits",
+      "color": "mint",
+      "underline": "dotted",
+      "autoTag": true,
+      "items": [
+        {
+          "name": "Stretching"
+        },
+        {
+          "name": "Sunlight"
+        },
+        {
+          "name": "Breathing"
+        },
+        {
+          "name": "Meditation"
+        },
+        {
+          "name": "Early wind-down"
+        }
+      ]
     }
   ],
   "jars": [
@@ -101,7 +149,6 @@
           "title": "Sleep",
           "icon": "BedDouble",
           "repeats": false,
-          "gated": false,
           "label": {
             "mode": "none"
           },
@@ -132,7 +179,9 @@
               "title": "Remembered a dream?",
               "kind": "yesno",
               "level": "extra",
-              "config": {}
+              "config": {
+                "noOnSavedDay": true
+              }
             },
             {
               "key": "sleep-dreams",
@@ -159,7 +208,6 @@
           "title": "Check-In",
           "icon": "SunMoon",
           "repeats": false,
-          "gated": false,
           "pinToCapture": true,
           "label": {
             "mode": "none"
@@ -223,7 +271,6 @@
           "title": "Water",
           "icon": "Droplets",
           "repeats": false,
-          "gated": false,
           "label": {
             "mode": "none"
           },
@@ -254,11 +301,39 @@
           "shape": "hexagon"
         },
         {
+          "key": "daily-steps",
+          "title": "Steps",
+          "icon": "Footprints",
+          "repeats": false,
+          "shape": "square",
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
+          "qubits": [
+            {
+              "key": "steps-count",
+              "title": "Step count",
+              "kind": "number",
+              "level": "core",
+              "config": {
+                "unit": "steps",
+                "min": 0,
+                "max": 50000,
+                "step": 500,
+                "aggregate": "last",
+                "zeroOnSavedDay": true
+              }
+            }
+          ]
+        },
+        {
           "key": "period-log",
           "title": "Cycle Check",
           "icon": "Moon",
           "repeats": false,
-          "gated": true,
           "label": {
             "mode": "none"
           },
@@ -307,7 +382,6 @@
           "title": "Moment",
           "icon": "Sparkles",
           "repeats": true,
-          "gated": false,
           "pinToCapture": true,
           "label": {
             "mode": "text"
@@ -386,7 +460,6 @@
           "title": "Meal",
           "icon": "Utensils",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -436,7 +509,6 @@
           "title": "Small Win",
           "icon": "Star",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -472,7 +544,6 @@
           "title": "Thought",
           "icon": "Feather",
           "repeats": true,
-          "gated": false,
           "pinToCapture": true,
           "label": {
             "mode": "library",
@@ -498,7 +569,9 @@
               "title": "Actionable?",
               "kind": "yesno",
               "level": "extra",
-              "config": {}
+              "config": {
+                "noOnSavedDay": true
+              }
             },
             {
               "key": "thought-next-step",
@@ -524,7 +597,6 @@
           "title": "Voice Memo",
           "icon": "Headphones",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -560,7 +632,6 @@
           "title": "Link & Rabbit Hole",
           "icon": "Compass",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -604,7 +675,6 @@
           "title": "Conversation",
           "icon": "MessageCircle",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "library",
             "libraryKey": "people"
@@ -655,7 +725,6 @@
           "title": "Hangout",
           "icon": "Coffee",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -711,7 +780,6 @@
           "title": "Reached Out",
           "icon": "Heart",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "library",
             "libraryKey": "people"
@@ -749,7 +817,6 @@
           "title": "Study & Deep Work",
           "icon": "GraduationCap",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "library",
             "libraryKey": "topics"
@@ -785,6 +852,15 @@
                 "multiline": true,
                 "tags": true
               }
+            },
+            {
+              "key": "study-flow",
+              "title": "Focus quality",
+              "kind": "scale",
+              "level": "extra",
+              "config": {
+                "display": "stars"
+              }
             }
           ],
           "shape": "square"
@@ -794,7 +870,6 @@
           "title": "Creative & Projects",
           "icon": "Code",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -852,7 +927,6 @@
           "title": "Reading & Watching",
           "icon": "BookOpen",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -900,7 +974,6 @@
           "title": "Activity",
           "icon": "Activity",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -962,7 +1035,6 @@
           "title": "Movement",
           "icon": "Dumbbell",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "text"
           },
@@ -988,6 +1060,17 @@
               }
             },
             {
+              "key": "exercise-mode",
+              "title": "Activity type",
+              "kind": "library",
+              "level": "extra",
+              "config": {
+                "libraryKey": "workout-modes",
+                "multi": true,
+                "creatable": true
+              }
+            },
+            {
               "key": "exercise-notes",
               "title": "Session Notes",
               "kind": "text",
@@ -1005,7 +1088,6 @@
           "title": "Outdoors & Walk",
           "icon": "Footprints",
           "repeats": true,
-          "gated": false,
           "label": {
             "mode": "none"
           },
@@ -1047,7 +1129,6 @@
           "title": "Reset & Bath",
           "icon": "Bath",
           "repeats": false,
-          "gated": true,
           "label": {
             "mode": "none"
           },
@@ -1064,7 +1145,8 @@
                 "tracking": {
                   "mode": "yesno",
                   "want": "yes"
-                }
+                },
+                "noOnSavedDay": true
               }
             }
           ],
@@ -1075,7 +1157,6 @@
           "title": "Weekly Reset",
           "icon": "Sprout",
           "repeats": false,
-          "gated": true,
           "label": {
             "mode": "none"
           },
@@ -1098,7 +1179,8 @@
                 "tracking": {
                   "mode": "yesno",
                   "want": "yes"
-                }
+                },
+                "noOnSavedDay": true
               }
             },
             {
@@ -1113,6 +1195,32 @@
             }
           ],
           "shape": "square"
+        },
+        {
+          "key": "recovery",
+          "title": "Recovery",
+          "icon": "Feather",
+          "repeats": false,
+          "shape": "blob",
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "none"
+          },
+          "qubits": [
+            {
+              "key": "recovery-tags",
+              "title": "Habits",
+              "kind": "library",
+              "level": "extra",
+              "config": {
+                "libraryKey": "recovery-habits",
+                "multi": true,
+                "creatable": true
+              }
+            }
+          ]
         }
       ],
       "description": "Movement, outdoors walks, self-care, and weekend resets."
@@ -1129,7 +1237,6 @@
           "title": "Evening Wrap",
           "icon": "PenLine",
           "repeats": false,
-          "gated": false,
           "label": {
             "mode": "none"
           },
@@ -1171,7 +1278,6 @@
           "title": "Screen Time",
           "icon": "Smartphone",
           "repeats": false,
-          "gated": false,
           "label": {
             "mode": "none"
           },
@@ -1205,7 +1311,6 @@
           "title": "Monthly Snapshot",
           "icon": "CalendarCheck",
           "repeats": false,
-          "gated": true,
           "label": {
             "mode": "none"
           },
@@ -1233,6 +1338,42 @@
             }
           ],
           "shape": "diamond"
+        },
+        {
+          "key": "chapter-review",
+          "title": "Chapter Review",
+          "icon": "BookOpen",
+          "repeats": false,
+          "shape": "star",
+          "label": {
+            "mode": "none"
+          },
+          "rating": {
+            "mode": "scale",
+            "display": "stars"
+          },
+          "showWhen": {
+            "chapterDay": {
+              "from": "end",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          },
+          "qubits": [
+            {
+              "key": "chapter-lesson",
+              "title": "What mattered most this chapter?",
+              "kind": "text",
+              "level": "extra",
+              "config": {
+                "multiline": true,
+                "tags": true
+              }
+            }
+          ]
         }
       ],
       "description": "Evening wrap-up, screen time check, and monthly milestones."

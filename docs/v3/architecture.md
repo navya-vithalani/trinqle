@@ -39,7 +39,7 @@ The main surfaces: Home, Archive (search, Storybooks, carousels), Dashboard, Ins
 - **Star (highlight):** a star on an entry marks it as a highlight of its day. The day's highlight sentence is built from starred entries and captures the user labelled.
 - **Structuring screen:** where a capture is turned into entries: file it, select sentences and make entries from them, tag words.
 - **Studio:** the editor where the user builds jars, trinkets, qubits and libraries.
-- **Gallery:** a catalogue of the presets built into the app (today only QOTD). Presets cannot be created, edited or imported; they can only be picked.
+- **Gallery:** a catalogue of the presets built into the app (including Question of the Day and starter trinket templates such as Gratitude, Sleep Log, Quick Mood Check-in, Photo Moment, and Weekly Review). Presets cannot be created or imported by users; they can be picked into any jar and edited once added.
 - **Studio import:** a JSON file that creates or updates a whole Studio at once.
 
 ## 3. Data model
@@ -49,14 +49,14 @@ All records have `id` (UUIDv7), `createdAt`, `updatedAt` and an optional `delete
 ### 3.1 Structure
 
 - **jars:** `title`, `icon` (Icon Registry key), `color` (palette token), `order`, `defaultView` ('icons' or 'form', default 'icons'; see section 7), `showWhen?`, `importKey?`.
-- **trinkets:** `jarId`, `title`, `icon?`, `order`, `repeats` (boolean: one entry per day, or many), `gated` (boolean: a checkbox in the header; the rest shows only when on), `label` (section 3.3), `rating` (section 3.3), `children` (trinket ids suggested in the 'Add inside' menu), `suggestOnTag` (boolean, default true; only meaningful when the label mode is 'library'; see section 6), `pinToCapture?` (boolean; show this trinket in the quick-capture menu, at most three trinkets; see section 4), `showWhen?`, `importKey?`.
+- **trinkets:** `jarId`, `title`, `icon?`, `order`, `repeats` (boolean: one entry per day, or many), `label` (section 3.3), `rating` (section 3.3), `children` (trinket ids suggested in the 'Add inside' menu), `suggestOnTag` (boolean, default true; only meaningful when the label mode is 'library'; see section 6), `pinToCapture?` (boolean; show this trinket in the quick-capture menu, at most three trinkets; see section 4), `showWhen?`, `importKey?`.
 - **qubits:** `trinketId`, `kind`, `title`, `order`, `level` ('core' or 'extra'), `config` (by kind), `inherit` (boolean, default true for kinds time and library), `showInCalendar?` (boolean; show this qubit as a calendar layer), `showOnCycle?` (boolean; show its trend on the Cycle screen), `showWhen?`, `importKey?`.
 - **libraries:** `name`, `color` (palette token), `underline` ('solid', 'dotted', 'dashed', 'wavy', 'double'), `autoTag` (boolean, default true; see section 6), `retired?`, `importKey?`.
 - **items:** `libraryId`, `name`, `aliases` (string array), `retired?`, `mergedInto?`.
 
 ### 3.2 Qubit kinds and their configs
 
-- **yesno:** `tracking?` (target rule: want yes or no).
+- **yesno:** `noOnSavedDay?` (boolean, default true; when on, visible unanswered `yesno` qubits on existing entries default to `No` when a day is saved—zero-entry trinkets never get fabricated entries), `tracking?` (target rule: want yes or no).
 - **scale:** `display` ('stars', 'slider', 'blocks', 'faces'), `tracking?` (compare target). Stored 0 to 10 internally whatever the display (stars=5, faces=5, slider=10, blocks=10 divisions).
 - **number:** `unit?`, `min?`, `max?`, `aggregate?` ('sum', 'avg', 'last'; legacy 'mean' accepted as 'avg'), `tracking?` (compare target), `zeroOnSavedDay?` (boolean).
 - **text:** `multiline` (boolean), `maxLength?`, `tags` (boolean, default true). Plain text only: no formatting. Line breaks are kept.
@@ -108,7 +108,7 @@ Nested time never double-counts. In analysis, overlapping time ranges are merged
 
 Every jar, trinket and qubit keeps one permanent id for life, so renaming or restructuring never breaks old data, charts or insights.
 
-- **Edited in place:** names, icons, colours, order, display options (such as how a scale looks), label and rating settings, `children`, `showWhen`, `repeats`, `gated`, targets, limits and similar settings. Old answers keep their stored values and are read with the current settings.
+- **Edited in place:** names, icons, colours, order, display options (such as how a scale looks), label and rating settings, `children`, `showWhen`, `repeats`, targets, limits and similar settings. Old answers keep their stored values and are read with the current settings.
 - **Adding** a trinket or a qubit never touches old data. A qubit applies only to dates from its `validFrom`: earlier days do not show it, and analysis makes no claim about its absence there, even on saved days.
 - **Retiring** sets `validTo`. Existing entries and answers stay readable and are shown on the days that have them; new entries on later dates no longer offer it. Restoring clears `validTo`.
 - **Changes of meaning are blocked:** a qubit's kind, a library qubit's library, a number's unit. The editor says so and offers **Retire this and create a new one**. The old and new qubit are separate series in every chart and insight; they are never stitched together.
@@ -190,9 +190,9 @@ Five tabs: Archive, Dashboard, Home, Insights, Profile (labels and icons vary by
 The Studio replaces any older form editor. It has:
 
 - **Jars:** create, reorder, icon, colour, showWhen (including a time window), retire.
-- **Trinkets:** title, icon, repeats, gated, label mode, rating mode, children, showWhen, qubits (add, reorder, kind, config, level, inherit, showInCalendar, showOnCycle, showWhen). Edits follow section 3.7: in place, with changes of meaning blocked.
+- **Trinkets:** title, icon, repeats, label mode, rating mode, children, showWhen, qubits (add, reorder, kind, config, level, inherit, showInCalendar, showOnCycle, showWhen). Edits follow section 3.7: in place, with changes of meaning blocked.
 - **Libraries:** a large manager: libraries on one side, items on the other; rename, retire, merge items, aliases, colour, underline style, the auto-tag switch, and usage counts.
-- **Gallery:** a catalogue of the presets built into the app. The user can use them but not create or import new ones. Adding a preset lets the user choose options (for QOTD, which themes) and the jar it goes into. QOTD is the only preset today: a trinket with an 'auto' label drawn from the built-in question bank (with re-roll), a theme qubit filled automatically from the prompt, and a text qubit for the answer.
+- **Gallery:** a catalogue of built-in presets (accessible from the Gallery button next to Edit Mode in Studio). QOTD is the built-in auto-prompt preset (with re-roll and automatic theme qubit); additional editable trinket presets (Gratitude, Sleep Log, Quick Mood Check-in, Photo Moment, Weekly Review) can also be added into any jar.
 - **Studio import and export:** a whole Studio as one JSON file (section 11). Imports never delete anything. A Studio import file can only pick built-in presets (section 11).
 
 ## 9. How analysis, Dashboard, Insights, Explore and Search work
@@ -288,7 +288,7 @@ A single JSON file, UTF-8, with this shape (all top-level sections except `forma
   "jars": [
     { "key": "", "title": "", "icon": "", "color": "", "defaultView": "icons", "showWhen": {},
       "trinkets": [
-        { "key": "", "title": "", "icon": "", "repeats": false, "gated": false, "pinToCapture": false,
+        { "key": "", "title": "", "icon": "", "repeats": false, "pinToCapture": false,
           "label": { "mode": "none" },
           "rating": { "mode": "none" },
           "children": [],
@@ -313,7 +313,7 @@ Field notes:
 - `label` and `rating`: labels are `{ "mode": "none" }`, `{ "mode": "text" }` or `{ "mode": "library", "libraryKey": "..." }` (the 'auto' mode exists only inside built-in presets and is not allowed in files); ratings are `{ "mode": "none" }` or `{ "mode": "scale", "display": "stars" }`.
 - `suggestOnTag`: optional boolean (default true) on a trinket whose label mode is 'library'; set false to stop tag suggestions for it. `children`: trinket keys. `qubit.config.libraryKey` refers to a library key. Time qubits take `accepts`, `anchor`, `snapMinutes`. Qubits may set `showInCalendar` and `showOnCycle`; libraries may set `autoTag` (default true).
 - `aliases`: an optional map from a short semantic name (for example `mood`, `sleepMinutes`, `exercise`, `study`, `studyMinutes`, `water`, `bath`, `screenHours`, `happiness`, `energy`) to a target written as `trinketKey.qubitKey.metric`, where metric is `value` (scale or number), `done` (yes/no), `minutes` (time) or `written` (text). The app stores the map as a setting, includes it in Studio exports, and uses it for the companion's greetings (their rules read recent mood, sleep, exercise and so on through these names). Rules that need an alias the Studio does not define are skipped. An Update import merges the map by name.
-- `presets`: each entry picks one of the app's built-in presets by `id` and adds it to the jar with the given `jarKey`. The file cannot define a preset, and an unknown id fails validation. The only built-in preset is `qotd`; its `options` may hold an optional `themes` list (all themes if omitted; the Gallery screen shows the theme ids).
+- `presets`: each entry picks one of the app's built-in presets by `id` (such as `qotd`, `gratitude`, `sleep-log`, `mood-check-in`, `photo-moment`, `weekly-review`) and adds it to the jar with the given `jarKey`. The file cannot define custom preset logic, and an unknown id fails validation. For `qotd`, `options` may hold an optional `themes` list (all themes if omitted; the Gallery screen shows the theme ids).
 - The import mode is chosen in the app when importing, not in the file: **Add** (create what is new, skip matches) or **Update** (also update titles and settings of matched records, in place, following section 3.7; new trinkets and qubits are dated from the import date; an attempt to change the kind or library of an existing qubit is rejected for that qubit with an error). Importing never deletes data and never changes past answers.
 
 ### 11.1 A small worked example
@@ -399,7 +399,7 @@ Field notes:
             { "key": "slept", "title": "Slept", "kind": "time", "level": "core",
               "config": { "accepts": ["start", "end", "duration"], "anchor": "endsOnDay" } }
           ] },
-        { "key": "bath", "title": "Bath", "icon": "Droplets", "repeats": false, "gated": true,
+        { "key": "bath", "title": "Bath", "icon": "Droplets", "repeats": false,
           "label": { "mode": "none" },
           "rating": { "mode": "none" },
           "qubits": [
@@ -446,12 +446,12 @@ Field notes:
 
 1. The file is valid JSON, `format` is `trinqle-studio` and `formatVersion` is 1.
 2. Every `key` is unique within its kind (libraries, jars, trinkets; qubit keys are unique across the whole file), uses only letters, digits, '-' and '_', and is at most 40 characters.
-3. Every `libraryKey` refers to an existing library; every `children` entry refers to an existing trinket key; every `jarKey` in `presets` refers to an existing jar; every preset `id` is a built-in preset (only `qotd`); a trinket never lists itself as a child.
+3. Every `libraryKey` refers to an existing library; every `children` entry refers to an existing trinket key; every `jarKey` in `presets` refers to an existing jar; every preset `id` is a known built-in preset; a trinket never lists itself as a child.
 4. Colours and underline styles use only the allowed tokens. Time windows use 'HH:mm'. Weekdays are 0 to 6.
 5. Qubit kinds are only: yesno, scale, number, text, time, library, photo, video, voice, link. `library` qubits need `libraryKey`. Scale and rating displays are only stars, slider, blocks or faces. Video `maxSeconds` is at most 30.
 6. Label mode 'library' needs `libraryKey`; mode 'auto' needs a known `source` and is never allowed in a file. A rating or label is never required.
 7. A trinket with `repeats: false` has exactly one entry per day. Do not use it for things that can happen several times a day.
-8. Jars should number about 9 or fewer; trinkets should have about 8 or fewer qubits. `gated`, `repeats`, `suggestOnTag`, `pinToCapture`, `autoTag`, `showInCalendar` and `showOnCycle` are booleans.
+8. Jars should number about 9 or fewer; trinkets should have about 8 or fewer qubits. `repeats`, `suggestOnTag`, `pinToCapture`, `autoTag`, `showInCalendar` and `showOnCycle` are booleans.
 9. Every alias target refers to an existing trinket key and qubit key in the file, with a metric valid for that qubit's kind.
 10. `defaultView` is `icons` or `form`. At most three trinkets set `pinToCapture`. `showWhen.answer` is disallowed on jars and may only reference a `qubitKey` in the same trinket. `settings.dayReview.to` may not cross `Day starts at` (unless `alwaysOpen` is true).
 11. An Update import never changes the kind or library of an existing qubit (section 3.7); such an entry is reported as an error for that qubit.
@@ -474,23 +474,24 @@ All tables are created once, in phase 1, even if some stay empty until a later p
 ### 14.1 Saved days and absence
 - Nothing is required, and **Save day is never blocked**.
 - Entries and captures are written the moment they are saved. `savedAt` on the day is only a marker that the day was reviewed; it never decides whether data exists.
-- On a saved day: an empty yes/no qubit in a visible trinket counts as No, a trinket with no entries counts as 0 entries, and a number counts as 0 only with `zeroOnSavedDay`. Scales, ratings, text, library picks and times stay empty. A qubit is judged only on dates from its `validFrom`. A trinket hidden on that date (its own date-level `showWhen`, its jar's date-level `showWhen`, or an inactive validity range; `timeWindow` is excluded) is never judged. Unsaved days make no claims of absence.
+- On a saved day: an empty yes/no qubit (with `noOnSavedDay` enabled, default true) inside an **existing entry** counts as No (entries are never fabricated for zero-entry trinkets), a trinket with no entries counts as 0 entries, and a number counts as 0 only with `zeroOnSavedDay`. Scales, ratings, text, library picks and times stay empty. A qubit is judged only on dates from its `validFrom`. A trinket hidden on that date (its own date-level `showWhen`, its jar's date-level `showWhen`, or an inactive validity range; `timeWindow` is excluded) is never judged. Unsaved days make no claims of absence.
 
 ### 14.2 Day Review
-It walks through the day in this order, and lets the user add or edit anything on the way:
-1. **Captures** of the day: review, relabel, file, keep or delete.
-2. **Entries** by jar (swipeable cards for repeating trinkets, nested entries indented), each with its star.
-3. **Empty trinkets:** every visible trinket with no entry that day (ignoring `timeWindow`), with the note that these will count as zero or No when the day is saved, and an Add button on each.
-4. The day **title**, the day **rating** (1 to 5) and the **identifiers** (sticker, word, colour; one of the three kinds), with a preview of the highlight sentence.
+It uses a 5-step flow with a top progress bar and lets the user add, jump, or edit anything on the way:
+0. **Intro (Day summary):** the day **title**, **rating** (1 to 5), and activated **identifiers** (sticker, word, colour).
+1. **Remaining Inbox & Drafts:** waiting Inbox captures, saved Entry drafts, and unsaved Jar form drafts for the day.
+2. **Saved Entries & Captures:** all saved entries (grouped by jar, swipeable/browsable with edit option and star) and captures of the day, noting that visible unanswered `yesno` qubits (with default-No enabled) on existing entries count as `No` when saved.
+3. **Empty Trinkets:** every visible trinket with zero entries that day (ignoring `timeWindow`), noting they will be marked as not done / no entry, with an Add button on each.
+4. **Reading Overview & Save:** full reading-mode day overview (entries by jar with nesting, captures, identifiers) + auto-generated **highlight sentence** preview, with quick edit links before final **Save day**.
 **Save day** sets `savedAt`. Reopening a saved day clears `savedAt` and its derived absence facts.
 
 ### 14.3 The day's highlight sentence
-There is no highlights text field. The sentence is built when read, in the second person, for example "What stood out today: Puff, the cafe visit and a long walk." It uses **starred entries** (their label, library item name, or the trinket's title when there is no label) and **captures whose label the user wrote** (auto labels never count), in time order, at most five, with identical texts (ignoring case) listed once. Nothing is shown when there are none. It is used in the Day Review preview, calendar previews, the Day page, Great and Tough days and the Storybook; when a chapter closes, the sentence for each day is frozen as text in the snapshot. Legacy chapters keep their old highlight text.
+There is no highlights text field. The sentence is built when read, in the second person, with varied natural phrasing (for example "What stood out today: Puff, the cafe visit and a long walk."). It uses **starred entries** (their label, library item name, or the trinket's title when there is no label) and **captures whose label the user wrote** (auto labels never count), in time order, at most five, with identical texts (ignoring case, including when a filed capture's label matches a starred entry's label) listed once. Nothing is shown when there are none. It is used in the Day Review preview, calendar previews, the Day page, Great and Tough days and the Storybook; when a chapter closes, the sentence for each day is frozen as text in the snapshot. Legacy chapters keep their old highlight text.
 
 ### 14.4 Day settings
 Two independent settings:
 - **Day starts at** (default 03:00): decides which date a moment belongs to; before this time it counts as the previous day. The `logicalDate` helper uses it, and `timeWindow` rules follow it.
-- **Day Review window** (default 21:00 to 03:00, with an optional **Always open (24/7)** switch): when the Day Review card is open. `dayReview.to` cannot cross `Day starts at`. The nightly reminder fires when it opens.
+- **Day Review window** (default 21:00 to 03:00, with an optional **Always open (24/7)** switch): when the Day Review card is open. `dayReview.to` cannot cross `Day starts at`. The nightly reminder fires when the window opens (and is disabled while Always open 24/7 is enabled).
 Changing one never changes the other.
 
 ### 14.5 Backfill and editing past days
@@ -502,9 +503,8 @@ Changing one never changes the other.
 ## 15. Chapters, scheduled start and practice mode
 
 - Onboarding and Settings let the user **schedule the first chapter**: a start date and a length (20 to 45 days), or start today, or decide later.
-- While there is **no active chapter** the app is in **practice mode**. Everything works (Studio, jar grid, capture, Day Review, charts, search), and saving works, but every record created is stamped `practice: true` by one central database hook (on entries, answers, answerLinks, captures, captureLinks, media, spans and days). A banner says so. Practice records have no chapter.
-- **Clear practice data** (Settings and the banner) deletes all practice-stamped records and their media files, and leaves the Studio, libraries and settings untouched.
-- When the scheduled start date arrives (checked on app open, using the logical day), the app creates the chapter, offers to clear practice data (default: clear), and leaves practice mode.
+- While there is **no active chapter** the app is in **practice mode**. Everything works during the current logical day (Studio, jar grid, capture, Day Review, inbox), and saving works, with every record created stamped `practice: true` by one central database hook (on entries, answers, answerLinks, captures, captureLinks, media, spans and days). The Home chapter strip displays **"Practice Mode"** and opens a details/schedule sheet. Practice records have no chapter.
+- **Auto-wipe on day change & chapter start:** past practice data (`date < todayLogicalDate`) automatically wipes on logical day rollover, and all remaining practice data wipes automatically (without keeping it) when a scheduled chapter start date arrives or when a chapter starts. **Clear practice data** (Settings and the Practice Mode sheet) also lets the user clear practice records immediately while leaving the Studio, libraries and settings untouched.
 - Imported legacy chapters are never practice data.
 - In practice mode, backfill and the unsaved badge are not offered; practice days carry a practice mark.
 
@@ -530,8 +530,6 @@ The importer reads the v2 chapter archive (`formatVersion 2`) and creates a **cl
 
 ## 19. Built-in presets
 
-Presets ship inside the app and cannot be created, edited or imported. The only preset is `qotd`:
-
-- trinket **Question of the Day**: `repeats: false`, label mode `auto` with source `qotd` (the day's prompt from the built-in bank, re-rollable; `labelMeta` stores `{ source: 'qotd', promptId, rerolls }`), no rating.
-- Qubits: **Theme** (library qubit, library "QOTD themes", filled automatically from the prompt, `autofill: 'labelSource.theme'`) and **Answer** (multiline text, taggable).
-- Import options: which prompt themes to include, and the jar to place it in. The prompt bank, themes and rotation logic come from the existing QOTD module.
+Presets ship inside the app and cannot be created or imported by users. They live in the Studio **Gallery** (beside Edit Mode):
+- **Question of the Day (`qotd`):** `repeats: false`, label mode `auto` with source `qotd` (the day's prompt from the built-in bank, re-rollable; `labelMeta` stores `{ source: 'qotd', promptId, rerolls }`), no rating, **Theme** library qubit (`autofill: 'labelSource.theme'`), and **Answer** multiline text qubit. Import options: prompt themes and target jar.
+- **Additional editable trinket presets:** **Gratitude**, **Sleep Log**, **Quick Mood Check-in**, **Photo Moment**, and **Weekly Review** — each creates a normal editable trinket in the chosen jar.

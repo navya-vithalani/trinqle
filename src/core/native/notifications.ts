@@ -75,6 +75,8 @@ export function buildNativeNotificationSchedules(
     activeChapter?: Pick<Chapter, 'plannedEndDate' | 'status'> | null
     ceremonyTime?: string
     formWindowEnd?: string
+    dayReviewStart?: string
+    dayReviewAlwaysOpen?: boolean
     now?: Date
   }
 ): LocalNotificationSchema[] {
@@ -82,13 +84,17 @@ export function buildNativeNotificationSchedules(
   const notifications: LocalNotificationSchema[] = []
   const channelId = TRINQLE_REMINDERS_CHANNEL_ID
 
-  // 1. Daily nightly journal reminder
-  if (prefs.dailyReminder) {
-    const { hour, minute } = parseHourMinute(prefs.dailyReminderTime, 21, 0)
+  // 1. Daily Day Review reminder (tied to dayReviewStart; skipped in 24/7 mode)
+  if (prefs.dailyReminder && !options?.dayReviewAlwaysOpen) {
+    const { hour, minute } = parseHourMinute(
+      options?.dayReviewStart || prefs.dailyReminderTime,
+      21,
+      0
+    )
     notifications.push({
       id: NATIVE_NOTIFICATION_IDS.DAILY,
       title: 'Trinqle',
-      body: "Tonight's journal is ready.",
+      body: 'Day Review is open.',
       channelId,
       isExactNotification: false,
       foreground: true,
@@ -275,6 +281,8 @@ export async function syncNativeLocalNotifications(
     activeChapter?: Pick<Chapter, 'plannedEndDate' | 'status'> | null
     ceremonyTime?: string
     formWindowEnd?: string
+    dayReviewStart?: string
+    dayReviewAlwaysOpen?: boolean
     enabledOverride?: boolean
   }
 ): Promise<{ success: boolean; scheduledCount: number; error?: string }> {
@@ -300,6 +308,8 @@ export async function syncNativeLocalNotifications(
     activeChapter: options?.activeChapter,
     ceremonyTime: options?.ceremonyTime,
     formWindowEnd: options?.formWindowEnd,
+    dayReviewStart: options?.dayReviewStart,
+    dayReviewAlwaysOpen: options?.dayReviewAlwaysOpen,
   })
 
   if (items.length === 0) {

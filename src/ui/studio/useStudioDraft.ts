@@ -282,7 +282,6 @@ export function useStudioDraft() {
         shape: DEFAULT_TRINKET_SHAPE,
         order: maxOrder + 1,
         repeats: false,
-        gated: false,
         pinToCapture: false,
         label: { mode: 'none' },
         rating: { mode: 'none' },

@@ -88,7 +88,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
   const switchKind = (nextKind: QubitKind) => {
     let nextCfg: QubitConfig = {}
-    if (nextKind === 'scale') nextCfg = { display: 'triangles' }
+    if (nextKind === 'yesno') nextCfg = { noOnSavedDay: true }
+    else if (nextKind === 'scale') nextCfg = { display: 'triangles' }
     else if (nextKind === 'time') nextCfg = { mode: 'range', snapMinutes: 5 }
     else if (nextKind === 'media') nextCfg = { allows: 'both', maxSeconds: 30 }
     else if (nextKind === 'voice') nextCfg = { maxSeconds: 300 }
@@ -503,6 +504,17 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
               {showAdvanced && (
                 <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2 text-xs">
+                  {qubit.kind === 'yesno' && (
+                    <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                      <input
+                        type="checkbox"
+                        checked={yesNoCfg.noOnSavedDay !== false}
+                        onChange={(e) => patchConfig({ noOnSavedDay: e.target.checked })}
+                      />
+                      <span>Unanswered becomes No on saved day</span>
+                    </label>
+                  )}
+
                   {qubit.kind === 'text' && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[var(--color-ink-soft)]">Max characters</span>

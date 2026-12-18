@@ -54,7 +54,14 @@ const VALID_TIME_MODES: ReadonlySet<string> = new Set(['range', 'point'])
 const VALID_TIME_ACCEPTS: ReadonlySet<string> = new Set(['start', 'end', 'duration', 'at'])
 const VALID_TIME_ANCHORS: ReadonlySet<string> = new Set(['startsOnDay', 'endsOnDay'])
 const VALID_MEDIA_ALLOWS: ReadonlySet<string> = new Set(['photo', 'video', 'both'])
-const VALID_PRESETS: ReadonlySet<string> = new Set(['qotd'])
+const VALID_PRESETS: ReadonlySet<string> = new Set([
+  'qotd',
+  'gratitude',
+  'sleep-log',
+  'mood-check-in',
+  'photo-moment',
+  'weekly-review',
+])
 
 const VALID_METRICS_BY_KIND: Record<string, ReadonlySet<string>> = {
   yesno: new Set(['done']),
@@ -356,9 +363,6 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           if (typeof tr.repeats !== 'boolean') {
             errors.push({ path: `${tp}.repeats`, message: 'repeats must be a boolean' })
           }
-          if (tr.gated !== undefined && typeof tr.gated !== 'boolean') {
-            errors.push({ path: `${tp}.gated`, message: 'gated must be a boolean' })
-          }
           if (tr.suggestOnTag !== undefined && typeof tr.suggestOnTag !== 'boolean') {
             errors.push({ path: `${tp}.suggestOnTag`, message: 'suggestOnTag must be a boolean' })
           }
@@ -475,6 +479,13 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                   errors.push({
                     path: `${qp}.config.libraryKey`,
                     message: `Unknown libraryKey "${String(cfg.libraryKey)}"`,
+                  })
+                }
+              } else if (qKindStr === 'yesno') {
+                if (cfg.noOnSavedDay !== undefined && typeof cfg.noOnSavedDay !== 'boolean') {
+                  errors.push({
+                    path: `${qp}.config.noOnSavedDay`,
+                    message: 'noOnSavedDay must be a boolean',
                   })
                 }
               } else if (qKindStr === 'scale') {

@@ -67,3 +67,34 @@
   4. Voice capture playback + manual dictation/transcript -> filing; `Media` & `Voice` qubits inside entries.
   5. Entry **Save draft** (beside Save & from validation warning) -> Home/Inbox resume -> final Save.
   6. Full Backup v5 export -> **Delete all data** -> restore Full ZIP -> verify media bytes return; inspect Storage & **Empty trash** in Settings.
+
+---
+
+## Phase 3: Day, Chapters & Onboarding — Complete
+
+### Delivered
+- **Pre-Phase 3 Bug Fixes & Model Refinements:**
+  - Enabled closed-chapter Backup v5 restore (`TrinqleDB.runBypassingClosedGuard` skipping `practice` stamping) without weakening write protection.
+  - Aligned `StudioRepository.getLogicalTodayStr` to `'day_starts_at'`, removed the `"Open anyway"` bypass button on inactive jars, removed the 3-day `canBackfill` limit (`targetDate >= chapterStartDate && targetDate < todayLogicalDate`), and removed `gated` / `gatedOn` trinket gating in favor of Day Review unlogged-trinket review.
+  - Added Yes/No `noOnSavedDay?: boolean` (default `true`) under Qubit Advanced settings so visible unanswered Yes/No fields inside *existing* entries resolve to `No` on saved days without fabricating entries for empty trinkets.
+  - Merged analytic metrics & libraries into [`src/content/starter-studio.json`](../../src/content/starter-studio.json) (deleting `analytic-studio.json`) and upgraded [`src/tools/demoData.ts`](../../src/tools/demoData.ts) to seed v3 open + closed chapters, days, nested entries, captures, and day identifiers (default 45d).
+- **Onboarding, Practice Mode & Old v2 Data Cleanup ([`OnboardingModal.tsx`](../../src/ui/onboarding/OnboardingModal.tsx), [`practiceMode.ts`](../../src/core/practiceMode.ts), [`PracticeModeModal.tsx`](../../src/ui/components/PracticeModeModal.tsx), [`ChapterScheduleCard.tsx`](../../src/ui/settings/ChapterScheduleCard.tsx), [`legacyCleanup.ts`](../../src/core/legacyCleanup.ts), [`OldDataNoticeModal.tsx`](../../src/ui/components/OldDataNoticeModal.tsx)):**
+  - Built 5-step onboarding (Name -> Day boundary & Day Review window -> Optional Cycle toggle -> Empty / Starter Studio / Backup ZIP / Gallery -> Start Chapter 1 today, Schedule Chapter 1, or Practice Mode).
+  - Implemented Option B Practice Mode: stamps practice records cleanly, wipes prior practice days (`date < todayLogicalDate`) automatically on day rollover, wipes all practice data when scheduled Chapter 1 starts, renders `"Practice Mode"` on `HomeBannerCarousel` opening `PracticeModeModal`, and adds Chapter Scheduling in Settings.
+  - Tied nightly Day Review reminder directly to `dayReviewStart` (disabled in 24/7 mode) and added startup detection/cleanup for legacy `trinqle_db` while preserving v3 snapshots.
+- **Multi-Step Day Review, Auto-Highlights & Home Heatmap/Calendar ([`DayReviewModal.tsx`](../../src/ui/screens/DayReviewModal.tsx), [`highlights.ts`](../../src/core/highlights.ts), [`heatmap.ts`](../../src/core/heatmap.ts), [`ChapterHeatmapCard.tsx`](../../src/ui/home/ChapterHeatmapCard.tsx), [`BasicCalendarCard.tsx`](../../src/ui/home/BasicCalendarCard.tsx)):**
+  - Replaced Home Day Review placeholder with live Day Review card + Open-Chapter Incomplete Past Days backfill banner + Chapter Heatmap (`0` empty + 4 quantile steps by total non-deleted entries including nested entries + amber incomplete badges) + Week-Start-aware Basic Calendar.
+  - Implemented 5-step Day Review with progress bar: Intro (title, 1–5 rating faces, activated sticker/word/colour identifiers) -> Screen 1 (waiting Inbox captures + Entry drafts + Jar form drafts) -> Screen 2 (saved entries & captures with star/edit + Yes/No unanswered note) -> Screen 3 (zero-entry visible trinkets marked not done / no entry) -> Screen 4 (reading overview, deduplicated auto-highlight sentence from user-labeled captures + starred entry labels, inline highlight edit, final **Save day** setting `savedAt`).
+- **Studio Gallery, QOTD Preset & Dynamic Greeting Aliases ([`studioPresets.ts`](../../src/core/studioPresets.ts), [`StudioGalleryModal.tsx`](../../src/ui/studio/StudioGalleryModal.tsx), [`qotdEntryHelper.ts`](../../src/core/qotdEntryHelper.ts), [`greetings.ts`](../../src/core/greetings.ts)):**
+  - Removed the QOTD settings toggle; added a **Gallery** button beside **Edit Mode** in `StudioScreen` with **Question of the Day** (`auto` prompt, no-repeat within chapter, **Re-roll**, `QOTD themes` autofill) plus 5 editable presets (`Gratitude`, `Sleep`, `Mood Check-in`, `Photo Moment`, `Weekly Review`), executing `studio_pending_presets` automatically on Studio import.
+  - Updated greetings copy for Day Review and wired dynamic `'studio_aliases'` calculation (`mood3`, `moodDelta`, `sleep3Hours`, `sleepLowDays3`, `exerciseDays3`, `studyDays3`, `studyMinutes3`, `water3avg`) over recent days.
+- **Basic Search & Minimal Archive + Legacy v2 Chapter ZIP Import ([`basicSearch.ts`](../../src/core/basicSearch.ts), [`legacyChapterImport.ts`](../../src/core/legacyChapterImport.ts), [`archiveData.ts`](../../src/core/archiveData.ts), [`LegacyImportModal.tsx`](../../src/ui/components/LegacyImportModal.tsx), [`ArchiveScreen.tsx`](../../src/ui/screens/ArchiveScreen.tsx)):**
+  - Wired Archive live in-memory search across entry labels/answers, captures, and day headers; wired Great Days / Tough Days carousels with highlight previews opening `DayReviewModal`; wired live Photos carousel opening `PhotoViewer`; and built `importLegacyChapterZip` (`skip` / `overwrite` / `copy` conflict resolution, `legacy: true` closed read-only chapters + `BookViewer`).
+
+### Owner Manual Checks
+- Automated verification: `npm run lint`, `npx tsc --noEmit`, `npx vitest run`, `npm run build`, and Playwright mobile E2E (`390x844`) green.
+- **Owner manual checks (PWA + tagged Android APK):**
+  1. Fresh Onboarding -> Starter Studio -> Schedule Chapter vs Practice Mode -> Home `"Practice Mode"` banner -> Day Review 24/7 toggle & timed window.
+  2. Complete a day in the 5-step Day Review (Inbox/Drafts, Saved Entries with star & unanswered Yes/No notice, Unlogged Trinkets, Overview + editable auto-highlight sentence + Save day).
+  3. Studio **Gallery** -> import a preset (and open QOTD -> Re-roll -> check `Theme` autofill).
+  4. Verify Chapter Heatmap tile counts (nested entries included), amber past-day incomplete badges, Basic Calendar navigation, Archive Search, and importing a legacy v2 Chapter ZIP -> reading it in `BookViewer`.

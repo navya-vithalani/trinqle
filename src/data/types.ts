@@ -104,6 +104,7 @@ export type QubitKind =
 export type NumberAggregate = 'sum' | 'avg' | 'last'
 
 export interface YesNoQubitConfig {
+  noOnSavedDay?: boolean // default true: visible unanswered yes/no on existing entries becomes No on saved day
   tracking?: QubitTracking
 }
 
@@ -201,7 +202,6 @@ export interface Trinket extends EffectiveDatedRecord {
   shape?: TrinketShape
   order: number
   repeats: boolean
-  gated: boolean
   label: TrinketLabelConfig
   rating: TrinketRatingConfig
   children: string[] // trinket ids suggested first in 'Add inside'
@@ -374,6 +374,7 @@ export interface Day {
   stickerId?: string
   wordItemId?: string
   colorKey?: ColorKey
+  highlight?: string
   backfilled?: boolean
   savedAt?: number
   editedAt?: number
@@ -492,8 +493,8 @@ export interface JarFormDraftEntry {
   entryId?: string // existing entry id if editing saved entry
   trinketId: string
   parentEntryId?: string
-  gatedOn?: boolean
   label?: EntryLabelValue
+  labelMeta?: EntryLabelMeta
   rating?: number
   starred?: boolean
   answers: Record<string, AnswerValue> // keyed by qubitId
@@ -514,9 +515,9 @@ export interface EntryDraftNodeSnapshot {
   entryId?: string
   trinketId: string
   starred: boolean
-  gatedOn?: boolean
   labelText: string
   labelItemId: string
+  labelMeta?: EntryLabelMeta
   rating?: number
   answers: Record<string, AnswerValue>
   linksToAdd: Array<{ targetEntryId: string; label?: string }>
@@ -600,7 +601,6 @@ export interface StudioImportTrinket {
   color?: ColorKey
   shape?: TrinketShape
   repeats: boolean
-  gated?: boolean
   pinToCapture?: boolean
   suggestOnTag?: boolean
   label?: StudioImportLabel

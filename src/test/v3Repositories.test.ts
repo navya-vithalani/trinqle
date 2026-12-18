@@ -469,29 +469,28 @@ describe('Trinqle v3 Database & Repositories', () => {
     const deletedLink = await db.entryLinks.get(link.id)
     expect(deletedLink?.deletedAt).toBeDefined()
 
-    // Gated entry switched to No soft-deletes existing row in saveJarFormDraftAtomic
-    const gatedTr = await studioRepo.createTrinket({
+    // Deleted entry soft-deletes existing row in saveJarFormDraftAtomic
+    const vitaminTr = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Vitamin',
-      gated: true,
       validFrom: '2026-12-01',
     })
-    const gatedEntry = await entryRepo.createEntry({ date: '2026-12-10', trinketId: gatedTr.id })
+    const vitaminEntry = await entryRepo.createEntry({ date: '2026-12-10', trinketId: vitaminTr.id })
     await draftRepo.saveJarFormDraftAtomic(jar.id, '2026-12-10', [
-      { localId: gatedEntry.id, entryId: gatedEntry.id, trinketId: gatedTr.id, gatedOn: false, answers: {} },
+      { localId: vitaminEntry.id, entryId: vitaminEntry.id, trinketId: vitaminTr.id, deleted: true, answers: {} },
     ])
-    expect(await entryRepo.getEntryById(gatedEntry.id)).toBeUndefined()
+    expect(await entryRepo.getEntryById(vitaminEntry.id)).toBeUndefined()
 
     // retireAndCreateNewQubit clears dependent sibling showWhen.answer while preserving weekdays
     const qBase = await studioRepo.createQubit({
-      trinketId: gatedTr.id,
+      trinketId: vitaminTr.id,
       kind: 'number',
       title: 'Amount',
       config: { unit: 'ml' },
       validFrom: '2026-12-01',
     })
     const qDependent = await studioRepo.createQubit({
-      trinketId: gatedTr.id,
+      trinketId: vitaminTr.id,
       kind: 'text',
       title: 'Notes',
       showWhen: { weekdays: [1, 3], answer: { qubitId: qBase.id, op: 'truthy' } },

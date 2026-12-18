@@ -19,7 +19,7 @@ interface ProfileScreenProps {
   onOpenSettings?: () => void
   onSettingsChanged?: () => void
   initialOpenStudio?: boolean
-  onOpenStudio?: (options?: { openImport?: boolean; sample?: 'starter' | 'analytic' }) => void
+  onOpenStudio?: (options?: { openImport?: boolean; sample?: 'starter' }) => void
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({

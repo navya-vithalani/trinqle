@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, FileJson, Upload, X, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import starterStudio from '../../content/starter-studio.json'
-import analyticStudio from '../../content/analytic-studio.json'
 import { exportStudioFile } from '../../core/studioPack/exporter'
 import {
   importStudioFile,
@@ -19,7 +18,7 @@ import type { StudioDiffResult } from './studioDraftEngine'
 
 interface StudioImportExportModalProps {
   isOpen: boolean
-  initialSample?: 'starter' | 'analytic'
+  initialSample?: 'starter'
   onClose: () => void
   onImported: (message: string) => void
 }
@@ -62,10 +61,6 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
       setRawPack(starterStudio)
       setSourceLabel('Starter Studio')
       void runPreview(starterStudio, mode)
-    } else if (initialSample === 'analytic') {
-      setRawPack(analyticStudio)
-      setSourceLabel('Analytic Studio')
-      void runPreview(analyticStudio, mode)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialSample])
@@ -268,19 +263,7 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
             >
               <FileJson size={14} />
-              <span>Starter sample</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRawPack(analyticStudio)
-                setSourceLabel('Analytic Studio')
-                void runPreview(analyticStudio, mode)
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
-            >
-              <FileJson size={14} />
-              <span>Analytic sample</span>
+              <span>Starter Studio</span>
             </button>
           </div>
         </div>

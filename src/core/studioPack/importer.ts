@@ -20,6 +20,7 @@ import { generateUUIDv7 } from '../ids'
 import { formatDate } from '../logicalDay'
 import { LIMITS, clampText } from '../limits'
 import { normalizeScaleDisplay } from '../triangles'
+import { applyPendingStudioPresets } from '../studioPresets'
 import { validateStudioImportFile, type StudioValidationIssue } from './validator'
 
 export type StudioImportMode = 'add' | 'update'
@@ -77,6 +78,12 @@ function mapQubitConfig(
       libraryId: resolvedId,
       multi: Boolean(cfg.multi),
       creatable: cfg.creatable !== false,
+    }
+  }
+  if (kind === 'yesno') {
+    return {
+      ...cfg,
+      noOnSavedDay: cfg.noOnSavedDay !== false,
     }
   }
   if (kind === 'scale') {
@@ -496,7 +503,6 @@ export async function importStudioFile(
                 icon: trSpec.icon ?? existingTr.icon,
                 order: tIdx + 1,
                 repeats: trSpec.repeats,
-                gated: trSpec.gated ?? false,
                 label: resolvedLabel,
                 rating: resolvedRating,
                 children: resolvedChildren,
@@ -518,7 +524,6 @@ export async function importStudioFile(
               shape: trSpec.shape ?? DEFAULT_TRINKET_SHAPE,
               order: tIdx + 1,
               repeats: trSpec.repeats,
-              gated: trSpec.gated ?? false,
               label: resolvedLabel,
               rating: resolvedRating,
               children: resolvedChildren,
@@ -621,12 +626,16 @@ export async function importStudioFile(
         }
       }
 
-      // 5. Store pending presets so Phase 3 Gallery/Preset applier can execute them
+      // 5. Store pending presets so preset applier executes them right after import
       if (file.presets && file.presets.length > 0) {
         await db.settings.put({ key: 'studio_pending_presets', value: file.presets })
       }
     }
   )
+
+  if (file.presets && file.presets.length > 0) {
+    await applyPendingStudioPresets(db, effectiveDate)
+  }
 
   return {
     success: true,

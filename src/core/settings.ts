@@ -23,6 +23,12 @@ export interface CompanionPosition {
   yRatio: number
 }
 
+export interface ScheduledChapterStart {
+  startDate: string // YYYY-MM-DD
+  lengthDays: number // 20..45
+  title?: string
+}
+
 export interface DayIdentifierToggles {
   sticker: boolean
   word: boolean
@@ -70,6 +76,7 @@ export interface AppSettings {
   lastDataBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
+  scheduledChapterStart: ScheduledChapterStart | null
   voiceMode: VoiceMode
   companionMode: CompanionMode
   companionPosition: CompanionPosition | null
@@ -130,6 +137,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lastDataBackupAt: null,
   onboardingDone: false,
   firstNightPromptShown: false,
+  scheduledChapterStart: null,
   voiceMode: 'off',
   companionMode: 'resting',
   companionPosition: null,
@@ -180,6 +188,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   lastDataBackupAt: 'last_data_backup_timestamp',
   onboardingDone: 'onboardingDone',
   firstNightPromptShown: 'firstNightPromptShown',
+  scheduledChapterStart: 'scheduledChapterStart',
   voiceMode: 'voiceMode',
   companionMode: 'companionMode',
   companionPosition: 'companionPosition',
@@ -529,6 +538,24 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
 
   const greetingSettings = sanitizeGreetingSettings(map.get('greetingSettings'))
 
+  const rawSched = map.get('scheduledChapterStart') as Partial<ScheduledChapterStart> | null | undefined
+  const scheduledChapterStart: ScheduledChapterStart | null =
+    rawSched &&
+    typeof rawSched === 'object' &&
+    typeof rawSched.startDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(rawSched.startDate)
+      ? {
+          startDate: rawSched.startDate,
+          lengthDays:
+            typeof rawSched.lengthDays === 'number' && Number.isFinite(rawSched.lengthDays)
+              ? Math.max(20, Math.min(45, Math.round(rawSched.lengthDays)))
+              : 28,
+          ...(typeof rawSched.title === 'string' && rawSched.title.trim()
+            ? { title: rawSched.title.trim() }
+            : {}),
+        }
+      : null
+
   return {
     schemaVersion,
     userName,
@@ -572,6 +599,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       map.get('firstNightPromptShown'),
       DEFAULT_APP_SETTINGS.firstNightPromptShown
     ),
+    scheduledChapterStart,
     voiceMode,
     companionMode,
     companionPosition,

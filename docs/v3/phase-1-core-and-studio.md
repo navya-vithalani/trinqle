@@ -33,7 +33,7 @@ Database hooks reject writes to entries, answers, answerLinks, captures, capture
 ### 1.6 Studio editor
 Replace the old form editor. Profile shows **Studio** instead of Forms. Screens:
 - Jars: list, reorder (existing drag and drop), create and edit (title, icon, colour from the palette tokens, default view (icons or form), `showWhen`), retire and restore.
-- Trinkets within a jar: title, icon, repeats, gated, label mode (none, text, library), rating mode, children, `suggestOnTag`, show in quick capture (at most three trinkets; the editor says so), `showWhen`.
+- Trinkets within a jar: title, icon, repeats, label mode (none, text, library), rating mode, children, `suggestOnTag`, show in quick capture (at most three trinkets; the editor says so), `showWhen`.
 - Qubits: kind-specific configuration for yesno, scale, number (with `'sum' | 'avg' | 'last'` aggregate), text, time, library and link now (photo, video (30s cap) and voice configuration is accepted by the data model and validation, and their widgets arrive in phase 2), plus v2 `tracking` target config and the optional `showInCalendar` and `showOnCycle` flags. Adding a qubit to an existing trinket is allowed at any time; earlier days simply have no answer (architecture 3.7).
 - A **Retired** view for jars, trinkets and qubits, with restore.
 - A basic library manager: list, add, rename, retire, merge items. Colour, underline style, aliases and the auto-tag switch come in phase 4.
@@ -56,7 +56,7 @@ Replace the old form editor. Profile shows **Studio** instead of Forms. Screens:
 - Entry screen (takes the date as a parameter, so Day Review can reuse it for past days): label (if the trinket has a label mode), rating (if enabled), a **star** button (marks the entry as a highlight of the day), qubits, nested entries, an **Add inside** button that lists the trinket's `children` first, then all others, and a **Related entries** section (`entryLinks`) to link/unlink related entries without nesting.
 - Qubit widgets for yesno, scale, number, text (plain text, no Markdown), library (reuse the existing picker with create on the spot) and link (URL plus the user's own title; never fetch previews). Reuse the existing widgets where they fit.
 - New **time widget**: shows the clock inputs and a duration field; any two of start, end and duration can be entered and the third is shown as derived; a Point option for a single time. Includes the anchor behaviour. Derived fields are marked as calculated. **Long-pressing any clock field offers Now**, which fills that field with the current minute (long-pressing End is the usual case: the end is now, and entering a duration or a start later calculates the rest). The time picker also has a visible **Now** button, so the action is discoverable and accessible. A lone start or end is a point, shown as such, and is never expanded into a range. It replaces the old time range widget and fits the existing time picker look.
-- Gated trinkets: a header checkbox hides the rest of the entry until it is on.
+- **Removed in pre-Phase 3 cleanup:** gated trinkets were replaced by standard zero-entry Day Review handling.
 
 ### 1.9 Nesting and inheritance
 - Add inside creates a child entry with `parentEntryId`, depth capped at 3.

@@ -22,11 +22,12 @@ import {
   CaptureRepository,
   ChapterRepository,
   CycleRepository,
+  DayRepository,
   DraftRepository,
   EntryRepository,
   StudioRepository,
 } from '../../data/repositories'
-import type { Chapter, Cycle, Entry, Jar, Trinket } from '../../data/types'
+import type { Chapter, Cycle, Day, Entry, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getBackupStatus, type BackupStatusInfo } from '../../core/backupV5'
 import { getChapterProgress } from '../../core/chapters'
@@ -34,21 +35,26 @@ import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { describeShowWhenRule, isJarActiveNow, type ShowWhenContext } from '../../core/showWhen'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
-import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
-import { formatTimeByPreference, type AppSettings } from '../../core/settings'
+import { addDays, isDayReviewWindowOpen, logicalDateFromBoundary } from '../../core/logicalDay'
+import { formatDateForUser, formatTimeByPreference, type AppSettings } from '../../core/settings'
+import { BUILTIN_STICKERS, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
+import { PracticeModeModal } from '../components/PracticeModeModal'
 import { CharacterStage } from '../components/CharacterStage'
+import { BasicCalendarCard } from '../home/BasicCalendarCard'
+import { ChapterHeatmapCard } from '../home/ChapterHeatmapCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { JarModal } from './JarModal'
 
 interface HomeScreenProps {
   appSettings: AppSettings
-  onOpenStudio: (options?: { openImport?: boolean; sample?: 'starter' | 'analytic' }) => void
+  onOpenStudio: (options?: { openImport?: boolean; sample?: 'starter'; openGallery?: boolean }) => void
   onOpenCyclePopup?: () => void
   onOpenInbox?: () => void
   onOpenQuickCapture?: (anchorRect?: { x: number; y: number }) => void
+  onOpenDayReview?: (req: { date: string; readOnly?: boolean; initialStep?: number }) => void
 }
 
 interface SortableHomeJarTileProps {
@@ -117,6 +123,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenCyclePopup,
   onOpenInbox,
   onOpenQuickCapture,
+  onOpenDayReview,
 }) => {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -129,8 +136,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
+  const [todayDay, setTodayDay] = useState<Day | null>(null)
+  const [allDays, setAllDays] = useState<Day[]>([])
+  const [allEntries, setAllEntries] = useState<Entry[]>([])
+  const [stickersById, setStickersById] = useState<Map<string, StickerItem>>(
+    () => new Map(BUILTIN_STICKERS.map((s) => [s.id, s]))
+  )
+  const [incompletePastDates, setIncompletePastDates] = useState<string[]>([])
   const [chapterDetailsOpen, setChapterDetailsOpen] = useState(false)
+  const [practiceModalOpen, setPracticeModalOpen] = useState(false)
   const [builderOpen, setBuilderOpen] = useState(false)
+  const [practiceToast, setPracticeToast] = useState<string | null>(null)
   const [preCloseDismissed, setPreCloseDismissed] = useState(false)
   const [greetingText, setGreetingText] = useState('')
   const [inactiveJarPrompt, setInactiveJarPrompt] = useState<Jar | null>(null)
@@ -155,6 +171,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const entryRepo = new EntryRepository()
       const cycleRepo = new CycleRepository()
       const chapterRepo = new ChapterRepository()
+      const dayRepo = new DayRepository()
       const captureRepo = new CaptureRepository()
       const draftRepo = new DraftRepository()
 
@@ -162,29 +179,62 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         activeJars,
         activeTrinkets,
         dayEntries,
+        everyDay,
+        everyEntry,
         allCycles,
         activeCh,
+        currentDayRecord,
         greet,
         inboxCaptures,
         inboxDrafts,
         bStatus,
+        customStickers,
       ] = await Promise.all([
         studioRepo.getJars(),
         studioRepo.getTrinkets(),
         entryRepo.getEntriesForDate(todayDate),
+        dayRepo.getAllDays(),
+        entryRepo.getAllEntries(),
         cycleRepo.getAllCycles(),
         chapterRepo.getOpenChapter(),
+        dayRepo.getDay(todayDate),
         buildGreetingContext(new Date()).catch(() => null),
         captureRepo.listCaptures({ status: 'inbox' }).catch(() => []),
         draftRepo.listEntryDrafts().catch(() => []),
         getBackupStatus().catch(() => null),
+        loadCustomStickerItems().catch(() => []),
       ])
 
       setJars(activeJars)
       setTrinkets(activeTrinkets)
       setEntriesOnDate(dayEntries)
+      setAllDays(everyDay)
+      setAllEntries(everyEntry)
       setCycles(allCycles)
       setOpenChapter(activeCh ?? null)
+      setTodayDay(currentDayRecord ?? null)
+      const sMap = new Map<string, StickerItem>(BUILTIN_STICKERS.map((s) => [s.id, s]))
+      for (const s of customStickers) sMap.set(s.id, s)
+      setStickersById(sMap)
+
+      if (activeCh && activeCh.startDate < todayDate) {
+        const yesterday = addDays(todayDate, -1)
+        const existingDays = await dayRepo.getDaysInDateRange(activeCh.startDate, yesterday)
+        const savedSet = new Set(existingDays.filter((d) => Boolean(d.savedAt)).map((d) => d.date))
+        const missing: string[] = []
+        let cursor = activeCh.startDate
+        let guard = 0
+        while (cursor <= yesterday && guard < 180) {
+          if (!savedSet.has(cursor)) {
+            missing.push(cursor)
+          }
+          cursor = addDays(cursor, 1)
+          guard += 1
+        }
+        setIncompletePastDates(missing)
+      } else {
+        setIncompletePastDates([])
+      }
 
       const totalWaiting = inboxCaptures.length + inboxDrafts.length
       setInboxCount(totalWaiting)
@@ -263,8 +313,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const displayChapter: Chapter = useMemo(
     () =>
       openChapter ?? {
-        id: 'preview-chapter',
-        title: 'Current Chapter',
+        id: 'practice-chapter',
+        title: 'Practice Mode',
         startDate: todayDate,
         plannedEndDate: addDays(todayDate, 27),
         status: 'open',
@@ -280,10 +330,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     appSettings.ceremonyTime || '09:00',
     appSettings.timeFormat
   )
+  const reviewWindowOpen = isDayReviewWindowOpen(
+    new Date(),
+    appSettings.dayReviewStart,
+    appSettings.dayReviewEnd,
+    appSettings.dayReviewAlwaysOpen
+  )
 
   return (
     <div className="space-y-5 pb-6">
-      {/* V2 Chapter Strip Carousel (live chapter mechanics complete in Phase 6) */}
+      {practiceToast && (
+        <div
+          role="status"
+          className="px-3.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+        >
+          {practiceToast}
+        </div>
+      )}
+
+      {/* Chapter Strip Carousel (Practice Mode or Open Chapter) */}
       <section className="space-y-1">
         <HomeBannerCarousel
           activeChapter={displayChapter}
@@ -291,6 +356,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           ceremonyTimeLabel={ceremonyTimeLabel}
           isPreCloseDismissed={preCloseDismissed}
           isPracticeMode={!openChapter}
+          scheduledChapterStart={appSettings.scheduledChapterStart}
           cycleBanner={
             appSettings.modules.cycle
               ? {
@@ -302,6 +368,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           }
           onDismissPreClose={() => setPreCloseDismissed(true)}
           onOpenChapterDetails={() => setChapterDetailsOpen(true)}
+          onOpenPracticeDetails={() => setPracticeModalOpen(true)}
           onOpenBuilder={() => setBuilderOpen(true)}
           onOpenCyclePopup={onOpenCyclePopup}
         />
@@ -489,16 +556,115 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Phase 3 Placeholder */}
-      <div className="rounded-2xl border-2 border-dashed border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-1">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
-          <Moon size={14} className="text-[var(--color-accent)]" />
-          <span>Day Review &amp; Heatmap</span>
+      {/* Incomplete Past Days Banner (open chapter days before today without savedAt) */}
+      {incompletePastDates.length > 0 && onOpenDayReview && (
+        <div className="rounded-2xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3.5 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-extrabold text-[var(--color-ink)]">
+                {incompletePastDates.length} incomplete past{' '}
+                {incompletePastDates.length === 1 ? 'day' : 'days'} in chapter
+              </p>
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                Review &amp; save past chapter days so your chapter overview stays complete.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenDayReview({ date: incompletePastDates[0] })}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+            >
+              Review oldest
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {incompletePastDates.slice(0, 7).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onOpenDayReview({ date: d })}
+                className="px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
+              >
+                {formatDateForUser(d, { preset: appSettings.dateFormat })}
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="text-[11px] font-semibold text-[var(--color-accent)]">
-          Placeholder until phase 3
-        </p>
-      </div>
+      )}
+
+      {/* Day Review Home Banner */}
+      {(reviewWindowOpen || Boolean(todayDay?.savedAt)) && onOpenDayReview ? (
+        <button
+          type="button"
+          onClick={() => onOpenDayReview({ date: todayDate })}
+          className="w-full text-left rounded-2xl border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 p-3.5 flex items-start justify-between gap-3 transition-colors hover:bg-[var(--color-accent)]/15"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="p-2 rounded-xl bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
+              <Moon size={16} />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-extrabold text-[var(--color-ink)]">
+                  Day Review
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)]">
+                  {todayDay?.savedAt ? 'Saved today' : 'Open now'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                {todayDay?.savedAt
+                  ? todayDay.highlight || 'Day saved. Tap to review or adjust anything.'
+                  : appSettings.dayReviewAlwaysOpen
+                    ? '24/7 mode is on. Review today when ready.'
+                    : `Window open until ${formatTimeByPreference(appSettings.dayReviewEnd, appSettings.timeFormat)}.`}
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold">
+            {todayDay?.savedAt ? 'View' : 'Start'}
+          </span>
+        </button>
+      ) : (
+        <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[var(--color-ink-soft)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <Moon size={14} className="text-[var(--color-accent)] shrink-0" />
+            <span className="break-words whitespace-normal">
+              Day Review opens at {formatTimeByPreference(appSettings.dayReviewStart, appSettings.timeFormat)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Chapter Heatmap & Basic Month Calendar */}
+      <ChapterHeatmapCard
+        chapter={displayChapter}
+        todayLogicalDate={todayDate}
+        days={allDays}
+        entries={allEntries}
+        cycles={cycles}
+        dateFormat={appSettings.dateFormat}
+        heatmapMarker={appSettings.heatmapMarker}
+        stickersById={stickersById}
+        isPracticeMode={!openChapter}
+        onSelectDate={(selectedDate) => {
+          onOpenDayReview?.({ date: selectedDate })
+        }}
+      />
+
+      <BasicCalendarCard
+        todayLogicalDate={todayDate}
+        days={allDays}
+        entries={allEntries}
+        cycles={cycles}
+        weekStart={appSettings.weekStart}
+        dateFormat={appSettings.dateFormat}
+        heatmapMarker={appSettings.heatmapMarker}
+        stickersById={stickersById}
+        onSelectDate={(selectedDate) => {
+          onOpenDayReview?.({ date: selectedDate })
+        }}
+      />
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}
       <JarModal
@@ -539,6 +705,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         isOpen={builderOpen}
         chapter={displayChapter}
         onClose={() => setBuilderOpen(false)}
+      />
+
+      <PracticeModeModal
+        isOpen={practiceModalOpen}
+        todayLogicalDate={todayDate}
+        scheduledChapterStart={appSettings.scheduledChapterStart}
+        onClose={() => setPracticeModalOpen(false)}
+        onChanged={(msg) => {
+          setPracticeToast(msg)
+          void loadHome()
+        }}
       />
     </div>
   )

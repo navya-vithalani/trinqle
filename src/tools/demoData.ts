@@ -10,6 +10,7 @@ import type {
 } from '../data/types'
 import {
   AnswerRepository,
+  CaptureRepository,
   ChapterRepository,
   DayRepository,
   EntryLinkRepository,
@@ -18,9 +19,12 @@ import {
   StudioRepository,
 } from '../data/repositories'
 import { importStudioFile } from '../core/studioPack/importer'
-import { addDays, getLocalTimeZone, logicalDateFromBoundary } from '../core/logicalDay'
+import { addDays, getLocalTimeZone, logicalDateFromBoundary, parseDate } from '../core/logicalDay'
 import { formatMinutesToHHMM } from '../core/timeValue'
-import analyticStudioRaw from '../content/analytic-studio.json'
+import { BUILTIN_STICKERS } from '../core/stickers'
+import { COLOR_SWATCHES } from '../core/colors'
+import { WORDS_LIBRARY_ID } from '../data/types'
+import starterStudioRaw from '../content/starter-studio.json'
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
@@ -57,14 +61,14 @@ export async function seedDemoDataV3(
   options: SeedDemoOptions = {}
 ): Promise<SeedDemoSummary> {
   const rng = mulberry32(options.seed ?? 20261216)
-  const totalDays = Math.max(7, Math.min(60, options.daysCount ?? 28))
+  const totalDays = Math.max(7, Math.min(120, options.daysCount ?? 45))
   const today = options.today ?? logicalDateFromBoundary(new Date(), '03:00')
   const startDate = addDays(today, -(totalDays - 1))
 
   await db.deleteAllData()
   await db.refreshChapterGuardCache()
 
-  const studioFile = options.studio ?? (analyticStudioRaw as StudioImportFile)
+  const studioFile = options.studio ?? (starterStudioRaw as StudioImportFile)
   await importStudioFile(studioFile, { mode: 'add', effectiveDate: startDate }, db)
 
   const studioRepo = new StudioRepository(db)
@@ -72,10 +76,17 @@ export async function seedDemoDataV3(
   const entryRepo = new EntryRepository(db)
   const entryLinkRepo = new EntryLinkRepository(db)
   const answerRepo = new AnswerRepository(db)
+  const captureRepo = new CaptureRepository(db)
   const dayRepo = new DayRepository(db)
   const chapterRepo = new ChapterRepository(db)
 
   await libRepo.ensureWordsLibrary()
+  const seedWords = ['Steady', 'Curious', 'Quiet', 'Warm', 'Focused']
+  const wordItemIds: string[] = []
+  for (const w of seedWords) {
+    const item = await libRepo.createItem(WORDS_LIBRARY_ID, w)
+    wordItemIds.push(item.id)
+  }
 
   const trinkets = await studioRepo.getTrinkets()
   const qubits = await studioRepo.getQubits()
@@ -149,17 +160,38 @@ export async function seedDemoDataV3(
       // Leave the most recent past day occasionally unsaved to exercise incomplete-day UI
       const isSaved = i < totalDays - 1 && rng() > 0.12
       const dayRating = (Math.floor(rng() * 5) + 1) as DayRating
+      const stickerPick = BUILTIN_STICKERS[Math.floor(rng() * BUILTIN_STICKERS.length)]
+      const colorPick = COLOR_SWATCHES[Math.floor(rng() * COLOR_SWATCHES.length)]
+      const wordPick = wordItemIds[Math.floor(rng() * wordItemIds.length)]
 
       const day: Day = {
         date,
         chapterId: ch.id,
         title: `Day ${i + 1}`,
         dayRating: isSaved ? dayRating : undefined,
+        stickerId: isSaved ? stickerPick?.id : undefined,
+        wordItemId: isSaved ? wordPick : undefined,
+        colorKey: isSaved ? colorPick?.key : undefined,
         savedAt: isSaved ? Date.now() - (totalDays - i) * 3600_000 : undefined,
         updatedAt: Date.now(),
         tz,
       }
       await dayRepo.saveDay(day)
+
+      // Seed synthetic captures (some user-labeled for highlights & Inbox/Archive testing)
+      if (rng() < 0.45) {
+        const capAt = parseDate(date).getTime() + (9 + Math.floor(rng() * 11)) * 3600_000
+        const hasUserLabel = rng() < 0.5
+        await captureRepo.createCapture({
+          type: 'text',
+          date,
+          at: capAt,
+          text: `Quick synthetic thought recorded on ${date} while walking outside.`,
+          label: hasUserLabel ? `Afternoon thought (${i + 1})` : undefined,
+          labelAuto: !hasUserLabel,
+          status: i === totalDays - 1 ? 'inbox' : rng() < 0.5 ? 'kept' : 'inbox',
+        })
+      }
 
       let lastRootEntryId: string | undefined
 

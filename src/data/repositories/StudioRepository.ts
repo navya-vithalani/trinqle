@@ -209,7 +209,6 @@ export class StudioRepository {
     shape?: Trinket['shape']
     order?: number
     repeats?: boolean
-    gated?: boolean
     label?: TrinketLabelConfig
     rating?: TrinketRatingConfig
     children?: string[]
@@ -235,7 +234,6 @@ export class StudioRepository {
       shape: params.shape ?? DEFAULT_TRINKET_SHAPE,
       order: params.order ?? maxOrder + 1,
       repeats: params.repeats ?? false,
-      gated: params.gated ?? false,
       label: params.label ?? { mode: 'none' },
       rating: params.rating ?? { mode: 'none' },
       children: params.children ?? [],
@@ -264,7 +262,6 @@ export class StudioRepository {
         | 'shape'
         | 'order'
         | 'repeats'
-        | 'gated'
         | 'label'
         | 'rating'
         | 'children'
@@ -372,6 +369,11 @@ export class StudioRepository {
     const maxOrder = existing.reduce((max, q) => Math.max(max, q.order), 0)
     const defaultInherit = params.kind === 'time' || params.kind === 'library'
     const validFrom = params.validFrom || (await this.getLogicalTodayStr())
+    const baseCfg = (params.config ?? {}) as Record<string, unknown>
+    const resolvedConfig: QubitConfig =
+      params.kind === 'yesno'
+        ? { ...baseCfg, noOnSavedDay: baseCfg.noOnSavedDay !== false }
+        : (params.config ?? {})
     const qubit: Qubit = {
       id: params.id || generateUUIDv7(now),
       trinketId: params.trinketId,
@@ -379,7 +381,7 @@ export class StudioRepository {
       title: clampText(params.title.trim() || 'Untitled qubit', LIMITS.PART_LABEL),
       order: params.order ?? maxOrder + 1,
       level: params.level ?? 'extra',
-      config: params.config ?? {},
+      config: resolvedConfig,
       inherit: params.inherit ?? defaultInherit,
       showInCalendar: params.showInCalendar,
       showOnCycle: params.showOnCycle,

@@ -37,6 +37,15 @@ export class EntryRepository {
       .sort((a, b) => a.instance - b.instance || a.createdAt - b.createdAt)
   }
 
+  async getAllEntries(): Promise<Entry[]> {
+    return this.db.entries.filter((e) => !e.deletedAt).toArray()
+  }
+
+  async getEntriesInDateRange(startDate: string, endDate: string): Promise<Entry[]> {
+    const list = await this.db.entries.where('date').between(startDate, endDate, true, true).toArray()
+    return list.filter((e) => !e.deletedAt)
+  }
+
   async getEntriesForTrinketAndDate(date: string, trinketId: string): Promise<Entry[]> {
     const list = await this.db.entries.where('[date+trinketId]').equals([date, trinketId]).toArray()
     return list

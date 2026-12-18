@@ -5,6 +5,7 @@ import { isNativePlatform } from '../../core/native/platform'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { DayTimeSettingsCard } from './DayTimeSettingsCard'
 import { DaySetupCard } from './DaySetupCard'
+import { ChapterScheduleCard } from './ChapterScheduleCard'
 import { PreferencesCard } from './PreferencesCard'
 import { PiqsieGreetingsCard } from './PiqsieGreetingsCard'
 import { WidgetSettingsCard } from './WidgetSettingsCard'
@@ -84,6 +85,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <main className="flex-1 p-4 space-y-4 pb-12 overflow-y-auto">
         <div className="space-y-4">
           <DayTimeSettingsCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
+          <ChapterScheduleCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <DaySetupCard onSettingsChanged={onSettingsChanged} showToast={showToast} />
           <PreferencesCard onSettingsChanged={onSettingsChanged} />
           <PiqsieGreetingsCard onSettingsChanged={onSettingsChanged} />

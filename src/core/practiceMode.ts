@@ -1,0 +1,245 @@
+import { db as defaultDb, type TrinqleDB } from '../data/db'
+import { ChapterRepository, MediaRepository } from '../data/repositories'
+import type { Chapter } from '../data/types'
+import { DEFAULT_CHAPTER_DAYS, MAX_CHAPTER_DAYS, MIN_CHAPTER_DAYS } from './chapters'
+import { addDays } from './logicalDay'
+import { getDefaultMediaFileAdapter, hardDeleteMedia, type MediaFileAdapter } from './media'
+import { loadAppSettings, saveAppSetting, type ScheduledChapterStart } from './settings'
+
+export interface PracticeClearResult {
+  clearedDays: number
+  clearedEntries: number
+  clearedAnswers: number
+  clearedCaptures: number
+  clearedMedia: number
+}
+
+/**
+ * Counts live practice-stamped records across primary tables.
+ */
+export async function getPracticeDataSummary(
+  db: TrinqleDB = defaultDb
+): Promise<{ entries: number; captures: number; days: number; total: number }> {
+  const [entries, captures, days] = await Promise.all([
+    db.entries.filter((e) => Boolean(e.practice)).count(),
+    db.captures.filter((c) => Boolean(c.practice)).count(),
+    db.days.filter((d) => Boolean(d.practice)).count(),
+  ])
+  return { entries, captures, days, total: entries + captures + days }
+}
+
+/**
+ * Deletes practice-stamped records and unreferenced practice media files.
+ * When `beforeDate` is provided (Option B rollover), only records strictly older
+ * than `beforeDate` (`date < beforeDate`) are removed; today's practice data stays intact.
+ * Studio, libraries, chapters, and settings are never touched.
+ */
+export async function clearPracticeData(
+  options: {
+    db?: TrinqleDB
+    fileAdapter?: MediaFileAdapter
+    beforeDate?: string
+  } = {}
+): Promise<PracticeClearResult> {
+  const db = options.db ?? defaultDb
+  const fileAdapter = options.fileAdapter ?? getDefaultMediaFileAdapter()
+  const beforeDate = options.beforeDate
+
+  const matchesDate = (date?: string) => (beforeDate ? Boolean(date && date < beforeDate) : true)
+
+  let clearedDays = 0
+  let clearedEntries = 0
+  let clearedAnswers = 0
+  let clearedCaptures = 0
+
+  const affectedEntryIds = new Set<string>()
+  const affectedCaptureIds = new Set<string>()
+
+  await db.transaction(
+    'rw',
+    [
+      db.days,
+      db.entries,
+      db.entryLinks,
+      db.answers,
+      db.answerLinks,
+      db.captures,
+      db.captureLinks,
+      db.spans,
+      db.drafts,
+      db.chapters,
+    ],
+    async () => {
+      const [
+        pDays,
+        pEntries,
+        pAnswers,
+        pAnswerLinks,
+        pCaptures,
+        pCaptureLinks,
+        pSpans,
+        allDrafts,
+      ] = await Promise.all([
+        db.days.filter((d) => Boolean(d.practice) && matchesDate(d.date)).toArray(),
+        db.entries.filter((e) => Boolean(e.practice) && matchesDate(e.date)).toArray(),
+        db.answers.filter((a) => Boolean(a.practice) && matchesDate(a.date)).toArray(),
+        db.answerLinks.filter((l) => Boolean(l.practice) && matchesDate(l.date)).toArray(),
+        db.captures.filter((c) => Boolean(c.practice) && matchesDate(c.date)).toArray(),
+        db.captureLinks.filter((l) => Boolean(l.practice) && matchesDate(l.date)).toArray(),
+        db.spans.filter((s) => Boolean(s.practice) && matchesDate(s.date)).toArray(),
+        db.drafts.toArray(),
+      ])
+
+      for (const e of pEntries) affectedEntryIds.add(e.id)
+      for (const c of pCaptures) affectedCaptureIds.add(c.id)
+
+      clearedDays = pDays.length
+      clearedEntries = pEntries.length
+      clearedAnswers = pAnswers.length
+      clearedCaptures = pCaptures.length
+
+      if (pAnswerLinks.length > 0) await db.answerLinks.bulkDelete(pAnswerLinks.map((x) => x.id))
+      if (pAnswers.length > 0) await db.answers.bulkDelete(pAnswers.map((x) => x.id))
+      if (pCaptureLinks.length > 0) await db.captureLinks.bulkDelete(pCaptureLinks.map((x) => x.id))
+      if (pSpans.length > 0) await db.spans.bulkDelete(pSpans.map((x) => x.id))
+
+      if (affectedEntryIds.size > 0) {
+        const entryIdArr = Array.from(affectedEntryIds)
+        const [outLinks, inLinks] = await Promise.all([
+          db.entryLinks.where('fromEntryId').anyOf(entryIdArr).toArray(),
+          db.entryLinks.where('toEntryId').anyOf(entryIdArr).toArray(),
+        ])
+        const delELinkIds = Array.from(new Set([...outLinks, ...inLinks].map((l) => l.id)))
+        if (delELinkIds.length > 0) await db.entryLinks.bulkDelete(delELinkIds)
+      }
+
+      if (pEntries.length > 0) await db.entries.bulkDelete(pEntries.map((x) => x.id))
+      if (pCaptures.length > 0) await db.captures.bulkDelete(pCaptures.map((x) => x.id))
+      if (pDays.length > 0) await db.days.bulkDelete(pDays.map((x) => x.date))
+
+      // Also clear practice drafts matching the date window when no chapter is open
+      const staleDraftIds = allDrafts
+        .filter((d) => matchesDate(d.date))
+        .map((d) => d.id)
+      if (staleDraftIds.length > 0) {
+        await db.drafts.bulkDelete(staleDraftIds)
+      }
+    }
+  )
+
+  // Clean up practice media records no longer referenced by any remaining live capture or answer
+  const mediaRepo = new MediaRepository(db)
+  const [practiceMedia, referencedIds] = await Promise.all([
+    db.media.filter((m) => Boolean(m.practice)).toArray(),
+    mediaRepo.getReferencedMediaIds(),
+  ])
+
+  let clearedMedia = 0
+  for (const rec of practiceMedia) {
+    if (!referencedIds.has(rec.id)) {
+      await hardDeleteMedia(rec.id, { db, fileAdapter })
+      clearedMedia += 1
+    }
+  }
+
+  return {
+    clearedDays,
+    clearedEntries,
+    clearedAnswers,
+    clearedCaptures,
+    clearedMedia,
+  }
+}
+
+export function clampChapterLength(days: number): number {
+  if (!Number.isFinite(days)) return DEFAULT_CHAPTER_DAYS
+  return Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, Math.round(days)))
+}
+
+/**
+ * Schedules a future (or today) Chapter 1 start in settings.
+ */
+export async function scheduleChapterStart(
+  schedule: ScheduledChapterStart | null,
+  db: TrinqleDB = defaultDb
+): Promise<void> {
+  const normalized: ScheduledChapterStart | null = schedule
+    ? {
+        startDate: schedule.startDate,
+        lengthDays: clampChapterLength(schedule.lengthDays),
+        ...(schedule.title?.trim() ? { title: schedule.title.trim() } : {}),
+      }
+    : null
+  await saveAppSetting('scheduledChapterStart', normalized, db)
+}
+
+/**
+ * Clears all practice data and creates the new open chapter immediately.
+ */
+export async function startChapterAndClearPractice(
+  params: {
+    startDate: string
+    lengthDays?: number
+    title?: string
+    db?: TrinqleDB
+    fileAdapter?: MediaFileAdapter
+  }
+): Promise<Chapter> {
+  const db = params.db ?? defaultDb
+  const lengthDays = clampChapterLength(params.lengthDays ?? DEFAULT_CHAPTER_DAYS)
+  const plannedEndDate = addDays(params.startDate, lengthDays - 1)
+
+  await clearPracticeData({ db, fileAdapter: params.fileAdapter })
+  const chapterRepo = new ChapterRepository(db)
+  const chapter = await chapterRepo.createChapter({
+    startDate: params.startDate,
+    plannedEndDate,
+    title: params.title,
+  })
+  await saveAppSetting('scheduledChapterStart', null, db)
+  await db.refreshChapterGuardCache()
+  return chapter
+}
+
+/**
+ * Runs on app open and logical day rollover:
+ * - If an open chapter exists: no-op.
+ * - If no open chapter exists and a scheduled start date has arrived: clears all practice data,
+ *   creates the new open chapter, and exits practice mode.
+ * - Otherwise (still in Practice Mode, Option B): wipes past practice records (`date < todayLogicalDate`)
+ *   so practice data never persists across days.
+ */
+export async function syncPracticeAndScheduledChapter(
+  todayLogicalDate: string,
+  options: { db?: TrinqleDB; fileAdapter?: MediaFileAdapter } = {}
+): Promise<{
+  activatedChapter: Chapter | null
+  wipedPastPractice: PracticeClearResult | null
+}> {
+  const db = options.db ?? defaultDb
+  const chapterRepo = new ChapterRepository(db)
+  const openChapter = await chapterRepo.getOpenChapter()
+  if (openChapter) {
+    return { activatedChapter: null, wipedPastPractice: null }
+  }
+
+  const settings = await loadAppSettings(db)
+  const sched = settings.scheduledChapterStart
+  if (sched && sched.startDate <= todayLogicalDate) {
+    const activatedChapter = await startChapterAndClearPractice({
+      startDate: sched.startDate,
+      lengthDays: sched.lengthDays,
+      title: sched.title,
+      db,
+      fileAdapter: options.fileAdapter,
+    })
+    return { activatedChapter, wipedPastPractice: null }
+  }
+
+  const wipedPastPractice = await clearPracticeData({
+    db,
+    fileAdapter: options.fileAdapter,
+    beforeDate: todayLogicalDate,
+  })
+  return { activatedChapter: null, wipedPastPractice }
+}
