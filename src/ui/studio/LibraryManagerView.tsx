@@ -47,6 +47,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const [editingItemAliases, setEditingItemAliases] = useState('')
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null)
   const [mergeTargetId, setMergeTargetId] = useState<string>('')
+  const [selectedLibNameDraft, setSelectedLibNameDraft] = useState('')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   useBackLayer(addModalOpen, () => setAddModalOpen(false), { scrollLock: true })
@@ -81,6 +82,21 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   }, [loadData])
 
   const selectedLib = libraries.find((l) => l.id === selectedLibId)
+
+  useEffect(() => {
+    setSelectedLibNameDraft(selectedLib?.name ?? '')
+  }, [selectedLib?.id, selectedLib?.name])
+
+  const commitLibraryNameDraft = async () => {
+    if (!selectedLib || selectedLib.id === WORDS_LIBRARY_ID) return
+    const trimmed = selectedLibNameDraft.trim()
+    if (!trimmed) {
+      setSelectedLibNameDraft(selectedLib.name)
+      return
+    }
+    if (trimmed === selectedLib.name) return
+    await handleUpdateSelectedLibrary({ name: trimmed })
+  }
 
   const handleCreateLibrary = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -128,6 +144,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedLib || !newItemName.trim()) return
+    const targetLower = newItemName.trim().toLowerCase()
+    const duplicate = items.find((i) => i.name.trim().toLowerCase() === targetLower)
+    if (duplicate) {
+      setStatusMsg(`"${duplicate.name}" already exists in ${selectedLib.name}.`)
+      return
+    }
     const repo = new LibraryRepository()
     const aliases = newItemAliases
       .split(',')
@@ -143,8 +165,16 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const handleSaveItemEdit = async (itemId: string) => {
     const repo = new LibraryRepository()
-    if (editingItemName.trim()) {
-      await repo.renameItem(itemId, editingItemName.trim())
+    const nextName = editingItemName.trim()
+    if (nextName) {
+      const duplicate = items.find(
+        (i) => i.id !== itemId && i.name.trim().toLowerCase() === nextName.toLowerCase()
+      )
+      if (duplicate) {
+        setStatusMsg(`"${duplicate.name}" already exists. Use Merge to combine items.`)
+        return
+      }
+      await repo.renameItem(itemId, nextName)
     }
     const aliases = editingItemAliases
       .split(',')
@@ -278,9 +308,15 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                   Name
                   <input
                     type="text"
-                    value={selectedLib.name}
+                    value={selectedLibNameDraft}
                     disabled={selectedLib.id === WORDS_LIBRARY_ID}
-                    onChange={(e) => void handleUpdateSelectedLibrary({ name: e.target.value })}
+                    onChange={(e) => setSelectedLibNameDraft(e.target.value)}
+                    onBlur={() => void commitLibraryNameDraft()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur()
+                      }
+                    }}
                     className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] disabled:opacity-60"
                   />
                 </label>

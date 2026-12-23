@@ -523,7 +523,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const suggestedOrder = new Map(targetTr.children.map((id, idx) => [id, idx]))
       return allTrinkets
         .filter((cand) => {
-          if (cand.validTo || cand.deletedAt) return false
+          if (cand.deletedAt || !isActiveOnDate(cand, date)) return false
           if (cand.id === targetTr.id) return false
           if (!cand.repeats && usedToday.has(cand.id)) return false
           return true
@@ -537,7 +537,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           return a.order - b.order
         })
     },
-    [rootDraft, trinketsById, entriesOnDate, allTrinkets]
+    [rootDraft, trinketsById, entriesOnDate, allTrinkets, date]
   )
 
   const getLinkableForPath = useCallback(
@@ -573,7 +573,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     if (!tr) return null
 
     const trQubits = (qubitsByTrinket.get(node.trinketId) ?? []).filter(
-      (q) => !q.validTo && !q.deletedAt
+      (q) => !q.deletedAt && (isActiveOnDate(q, date) || q.id in node.answers)
     )
     const inhMap = buildInheritedMapForNodeChain({
       chain,

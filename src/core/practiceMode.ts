@@ -79,6 +79,7 @@ export async function clearPracticeData(
         pCaptures,
         pCaptureLinks,
         pSpans,
+        pEntryLinks,
         allDrafts,
       ] = await Promise.all([
         db.days.filter((d) => Boolean(d.practice) && matchesDate(d.date)).toArray(),
@@ -88,6 +89,7 @@ export async function clearPracticeData(
         db.captures.filter((c) => Boolean(c.practice) && matchesDate(c.date)).toArray(),
         db.captureLinks.filter((l) => Boolean(l.practice) && matchesDate(l.date)).toArray(),
         db.spans.filter((s) => Boolean(s.practice) && matchesDate(s.date)).toArray(),
+        db.entryLinks.filter((l) => Boolean(l.practice) && matchesDate(l.fromDate)).toArray(),
         db.drafts.toArray(),
       ])
 
@@ -104,13 +106,18 @@ export async function clearPracticeData(
       if (pCaptureLinks.length > 0) await db.captureLinks.bulkDelete(pCaptureLinks.map((x) => x.id))
       if (pSpans.length > 0) await db.spans.bulkDelete(pSpans.map((x) => x.id))
 
-      if (affectedEntryIds.size > 0) {
+      if (affectedEntryIds.size > 0 || pEntryLinks.length > 0) {
         const entryIdArr = Array.from(affectedEntryIds)
-        const [outLinks, inLinks] = await Promise.all([
-          db.entryLinks.where('fromEntryId').anyOf(entryIdArr).toArray(),
-          db.entryLinks.where('toEntryId').anyOf(entryIdArr).toArray(),
-        ])
-        const delELinkIds = Array.from(new Set([...outLinks, ...inLinks].map((l) => l.id)))
+        const [outLinks, inLinks] =
+          entryIdArr.length > 0
+            ? await Promise.all([
+                db.entryLinks.where('fromEntryId').anyOf(entryIdArr).toArray(),
+                db.entryLinks.where('toEntryId').anyOf(entryIdArr).toArray(),
+              ])
+            : [[], []]
+        const delELinkIds = Array.from(
+          new Set([...pEntryLinks, ...outLinks, ...inLinks].map((l) => l.id))
+        )
         if (delELinkIds.length > 0) await db.entryLinks.bulkDelete(delELinkIds)
       }
 

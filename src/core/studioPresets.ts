@@ -358,7 +358,7 @@ async function buildBlueprint(
             accepts: ['start', 'end', 'duration'],
             anchor: 'endsOnDay',
             snapMinutes: 15,
-            tracking: { targetHours: 7.5 },
+            tracking: { mode: 'duration', op: 'gte', minutes: 450 },
           },
           inherit: false,
         },

@@ -190,8 +190,9 @@ export class LibraryRepository {
   }
 
   /**
-   * Merges a source item into a target item across answerLinks, answers, entries (library labels),
+   * Merges a source item into a target item across open-chapter answerLinks, answers, entries (library labels),
    * spans, and days (`wordItemId`), preserving aliases onto the target.
+   * Closed chapters remain static and untouched on disk, while `source.mergedInto` lets Insights unify history.
    */
   async mergeItems(
     _libraryId: string,
@@ -202,6 +203,7 @@ export class LibraryRepository {
       return
     }
     const now = Date.now()
+    await this.db.refreshChapterGuardCache()
     await this.db.transaction(
       'rw',
       [
@@ -249,6 +251,7 @@ export class LibraryRepository {
         )
 
         for (const link of links) {
+          if (this.db.isDateClosed(link.date)) continue
           if (existingTargetAnswerIds.has(link.answerId)) {
             await this.db.answerLinks.delete(link.id)
           } else {
@@ -263,6 +266,7 @@ export class LibraryRepository {
 
         const allAnswers = await this.db.answers.filter((a) => !a.deletedAt).toArray()
         for (const ans of allAnswers) {
+          if (this.db.isDateClosed(ans.date)) continue
           if (ans.value === sourceItemId) {
             await this.db.answers.put({ ...ans, value: targetItemId, updatedAt: now })
           } else if (Array.isArray(ans.value) && ans.value.includes(sourceItemId)) {
@@ -277,6 +281,7 @@ export class LibraryRepository {
           .filter((e) => !e.deletedAt && Boolean(e.label && 'itemId' in e.label && e.label.itemId === sourceItemId))
           .toArray()
         for (const entry of affectedEntries) {
+          if (this.db.isDateClosed(entry.date)) continue
           await this.db.entries.put({
             ...entry,
             label: { itemId: targetItemId },
@@ -286,6 +291,7 @@ export class LibraryRepository {
 
         const affectedSpans = await this.db.spans.where('itemId').equals(sourceItemId).toArray()
         for (const span of affectedSpans) {
+          if (this.db.isDateClosed(span.date)) continue
           await this.db.spans.put({ ...span, itemId: targetItemId, updatedAt: now })
         }
 
@@ -293,6 +299,7 @@ export class LibraryRepository {
           .filter((d) => !d.deletedAt && d.wordItemId === sourceItemId)
           .toArray()
         for (const day of affectedDays) {
+          if (this.db.isDateClosed(day.date)) continue
           await this.db.days.put({ ...day, wordItemId: targetItemId, updatedAt: now })
         }
       }

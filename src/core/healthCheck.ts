@@ -41,6 +41,7 @@ export interface DataHealthReport {
   orphanAnswerLinkIds: string[]
   orphanCaptureLinkIds: string[]
   orphanEntryLinkIds: string[]
+  orphanSpanIds: string[]
   missingMediaIds: string[]
   unreferencedMediaIds: string[]
   untrackedMediaPaths: string[]
@@ -68,6 +69,7 @@ export async function runDataHealthCheck(
     captures,
     captureLinks,
     entryLinks,
+    spans,
     days,
   ] = await Promise.all([
     isStoragePersisted(),
@@ -82,6 +84,7 @@ export async function runDataHealthCheck(
     db.captures.toArray(),
     db.captureLinks.toArray(),
     db.entryLinks.toArray(),
+    db.spans.toArray(),
     db.days.toArray(),
   ])
 
@@ -109,6 +112,7 @@ export async function runDataHealthCheck(
   const orphanAnswerLinkIds: string[] = []
   const orphanCaptureLinkIds: string[] = []
   const orphanEntryLinkIds: string[] = []
+  const orphanSpanIds: string[] = []
 
   for (const e of entries) {
     if (e.deletedAt) continue
@@ -183,6 +187,24 @@ export async function runDataHealthCheck(
     }
   }
 
+  for (const sp of spans) {
+    if (sp.deletedAt) continue
+    const missingParent =
+      (sp.sourceType === 'answer' && !liveAnswerIds.has(sp.sourceId)) ||
+      (sp.sourceType === 'entryLabel' && !liveEntryIds.has(sp.sourceId)) ||
+      ((sp.sourceType === 'capture' || sp.sourceType === 'captureTranscript') &&
+        !liveCaptureIds.has(sp.sourceId))
+    if (missingParent) {
+      orphanSpanIds.push(sp.id)
+      issues.push({
+        id: `span:${sp.id}`,
+        category: 'orphan_link',
+        label: `Orphaned tag span (${sp.date})`,
+        detail: `References missing ${sp.sourceType}`,
+      })
+    }
+  }
+
   for (const d of days) {
     if (d.deletedAt) continue
     if (d.dayRating !== undefined && (d.dayRating < 1 || d.dayRating > 5)) {
@@ -245,6 +267,7 @@ export async function runDataHealthCheck(
     orphanAnswerLinkIds,
     orphanCaptureLinkIds,
     orphanEntryLinkIds,
+    orphanSpanIds,
     missingMediaIds,
     unreferencedMediaIds,
     untrackedMediaPaths: mediaOrphans.untrackedFiles,
@@ -271,32 +294,38 @@ export async function fixDataHealthIssues(
   const now = Date.now()
   let cleanedCount = 0
 
-  await db.transaction(
-    'rw',
-    [db.entries, db.answers, db.answerLinks, db.captureLinks, db.entryLinks, db.chapters],
-    async () => {
-      for (const id of report.orphanEntryIds) {
-        await db.entries.update(id, { deletedAt: now, updatedAt: now })
-        cleanedCount += 1
+  await db.runBypassingClosedGuard(async () => {
+    await db.transaction(
+      'rw',
+      [db.entries, db.answers, db.answerLinks, db.captureLinks, db.entryLinks, db.spans, db.chapters],
+      async () => {
+        for (const id of report.orphanEntryIds) {
+          await db.entries.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
+        for (const id of report.orphanAnswerIds) {
+          await db.answers.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
+        for (const id of report.orphanAnswerLinkIds) {
+          await db.answerLinks.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
+        for (const id of report.orphanCaptureLinkIds) {
+          await db.captureLinks.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
+        for (const id of report.orphanEntryLinkIds) {
+          await db.entryLinks.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
+        for (const id of report.orphanSpanIds ?? []) {
+          await db.spans.update(id, { deletedAt: now, updatedAt: now })
+          cleanedCount += 1
+        }
       }
-      for (const id of report.orphanAnswerIds) {
-        await db.answers.update(id, { deletedAt: now, updatedAt: now })
-        cleanedCount += 1
-      }
-      for (const id of report.orphanAnswerLinkIds) {
-        await db.answerLinks.update(id, { deletedAt: now, updatedAt: now })
-        cleanedCount += 1
-      }
-      for (const id of report.orphanCaptureLinkIds) {
-        await db.captureLinks.update(id, { deletedAt: now, updatedAt: now })
-        cleanedCount += 1
-      }
-      for (const id of report.orphanEntryLinkIds) {
-        await db.entryLinks.update(id, { deletedAt: now, updatedAt: now })
-        cleanedCount += 1
-      }
-    }
-  )
+    )
+  })
 
   for (const id of report.unreferencedMediaIds) {
     await hardDeleteMedia(id, { db, fileAdapter })

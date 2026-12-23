@@ -8,8 +8,8 @@
 
 ### 4.1 Spans
 - `spans` repository: create, update rating, delete; `sourceType` in `answer`, `entryLabel`, `capture` and `captureTranscript` (the user-written text version); offsets into the plain text plus a copy of the quoted text; `itemId`; optional rating 0 to 10; `auto` (true when the app created the tag) and `rejected` (true when the user removed an automatic tag; the span is kept hidden so it is not created again).
-- Closed-chapter hooks apply. Deleting an item or merging items updates spans (merge points spans at the target item).
-- When **Use text** copies a capture's text into a text qubit (phase 2.5), its tags (rejected automatic ones included) are copied with it and their offsets adjusted.
+- Closed-chapter hooks apply. Deleting an item or merging items updates open-chapter spans in place (closed chapters stay static on disk while `mergedInto` unifies Insights cleanly).
+- When **Use text** (or excerpt **Make entry**) copies a capture's text into a text qubit (phase 2.5), spans fully inside that range (rejected automatic ones included) are copied with offsets shifted by `-range.start`; partially overlapping spans at boundaries are dropped.
 - Tests, including offset validation against the quote and the copy on Use text.
 
 ### 4.2 Tagged text rendering
@@ -17,16 +17,16 @@
 - Use it in entry screens, the structuring screen, the Inbox, the Day Review and everywhere user text is read. Text is plain; line breaks are kept.
 
 ### 4.3 Tag mode and the popups
-- Text qubits (and capture text, text versions of voice captures, entry labels) gain two modes: **Edit** (cursor and keyboard) and **Tag mode** (no cursor; tap a word, tap a second word to select the range; long-press on any word—including already-tagged words—also starts or extends a range selection across existing tags). In Edit mode, tapping a tag just moves the cursor.
-- **Selection popup** (after selecting a range in Tag mode): **Tag** (choose a library, then pick an item or create one on the spot), **Rate** (optional rating for that tag, in the user's chosen display), and **Make entry**. Make entry works on a capture (as in phase 2.5) and on a text answer of an entry (the new entry becomes a child of that entry).
+- Text qubits (and capture text, text versions of voice captures, plus non-auto entry labels when enabled per trinket) can toggle anytime between **Edit** (cursor and keyboard) and **Tag mode** (no cursor; tap a word, tap a second word to select the range; long-press on any word—including already-tagged words—also starts or extends a range selection across existing tags). Unsaved modal entries stage spans in draft state until Save. Punctuation is tokenized separately with trailing punctuation excluded.
+- **Selection popup** (after selecting a range in Tag mode): **Tag** (choose a library, then pick an item or create one on the spot—with an optional unchecked **Add as alias** toggle when selected text differs from the item name), **Rate** (optional rating for that tag, using the tag-rating display preference in Settings), and **Make entry**. Make entry works on a capture (as in phase 2.5) and on a text answer of an entry (the new entry becomes a child of that entry).
 - **Tag popup** (after tapping an existing tag in Tag mode, automatic or manual): the library and item, **Remove tag**, **Rate**, **Add to [qubit]** (4.5b) and the tag-to-entry shortcut (4.5). Nothing is removed by the tap itself; removing is an explicit choice, so a mis-tap does no harm. Removing an automatic tag marks it `rejected`.
 - Editing text that already has tags re-anchors tags by the stored quote; any tag touching the edited region is dropped, with an undo toast.
 
 ### 4.4 Auto-tagging and aliases
-- **Auto-tagging:** when text is saved, every known item name and alias found in it is tagged automatically (`auto: true`). Matching is whole-word and case-insensitive; the longest match wins; pronouns and very short words are never matched; a name that exists in two libraries is left untagged (the user can tag it). Rejected tags are not created again for that text. Auto-tagging is not retroactive: adding an item or alias later does not change existing text (see `backlog.md`).
+- **Auto-tagging:** when text is saved, every known item name and alias found in it is tagged automatically (`auto: true`). Matching is whole-word and case-insensitive; the longest match wins; no minimum character length or hardcoded pronoun list is applied; a name that exists in two libraries is left untagged (the user can tag it). Rejected tags are not created again for that text. Auto-tagging is not retroactive: adding an item or alias later does not change existing text (see `backlog.md`).
 - Each library has an **auto-tag** switch (default on). Libraries of common words (such as "Home") can turn it off.
 - Auto tags count like any other tag in analysis; removing a wrong one is how the user corrects the data.
-- **Aliases:** if a selected text differs from the item's name, offer to add it as an **alias** (a toast with undo; confirmation is required, never silent). Never offer pronouns or very short words.
+- **Aliases:** never auto-added or silently saved. Only saved when the user explicitly turns on the **Add as alias** toggle inside the tag popup when linking mismatched text.
 
 ### 4.5 Tag-to-entry shortcuts
 When the tapped tag's library is the **label library** of one or more trinkets (with `suggestOnTag` on), the tag popup offers a shortcut such as **Add Meal: Puff**; if several trinkets share the library, a small menu lists them. Choosing one creates an entry of that trinket with the item as its label and links the tagged sentence to it with its range:

@@ -30,7 +30,8 @@ import type { DemoSandboxSession } from '../tools/devSandbox'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
-import type { AnswerValue, EntryDraftPayload } from '../data/types'
+import type { AnswerValue, Chapter, Cycle, EntryDraftPayload } from '../data/types'
+import type { ShowWhenContext } from '../core/showWhen'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -140,7 +141,8 @@ export const App: React.FC = () => {
   } | null>(null)
   const [oldDataNoticeOpen, setOldDataNoticeOpen] = useState(false)
   const [demoSandboxSession, setDemoSandboxSession] = useState<DemoSandboxSession | null>(null)
-  const [cycleActiveToday, setCycleActiveToday] = useState(false)
+  const [allCycles, setAllCycles] = useState<Cycle[]>([])
+  const [allChapters, setAllChapters] = useState<Chapter[]>([])
   const [pendingCaptureRoute, setPendingCaptureRoute] = useState(false)
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false)
   const [quickCaptureAnchor, setQuickCaptureAnchor] = useState<{ x: number; y: number } | null>(
@@ -324,23 +326,60 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
     let cancelled = false
-    void new CycleRepository()
-      .getAllCycles()
-      .then((allCycles) => {
+    void Promise.all([
+      new CycleRepository().getAllCycles(),
+      new ChapterRepository().getAllChapters(),
+    ])
+      .then(([cyclesList, chaptersList]) => {
         if (cancelled) return
-        const active = allCycles.some(
-          (c) =>
-            !c.deletedAt &&
-            c.startDate <= todayLogicalStr &&
-            (!c.endDate || c.endDate >= todayLogicalStr)
-        )
-        setCycleActiveToday(active)
+        setAllCycles(cyclesList)
+        setAllChapters(chaptersList)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [settingsLoaded, isLocked, todayLogicalStr, refreshTick])
+
+  const buildShowWhenCtxForDate = useCallback(
+    (targetDate: string): ShowWhenContext => {
+      const cycleActive = allCycles.some(
+        (c) =>
+          !c.deletedAt &&
+          c.startDate <= targetDate &&
+          (!c.endDate || c.endDate >= targetDate)
+      )
+      const ch = allChapters.find(
+        (c) =>
+          !c.deletedAt &&
+          targetDate >= c.startDate &&
+          targetDate <= (c.endDate || c.plannedEndDate)
+      )
+      return {
+        date: targetDate,
+        now: new Date(),
+        dayStartsAt: appSettings.dayStartsAt,
+        cycleActive,
+        chapterBounds: ch
+          ? { startDate: ch.startDate, endDate: ch.endDate || ch.plannedEndDate }
+          : undefined,
+        ignoreTimeWindow: targetDate !== todayLogicalStr,
+      }
+    },
+    [allCycles, allChapters, appSettings.dayStartsAt, todayLogicalStr]
+  )
+
+  const isDateClosed = useCallback(
+    (targetDate: string): boolean =>
+      allChapters.some(
+        (c) =>
+          !c.deletedAt &&
+          c.status === 'closed' &&
+          targetDate >= c.startDate &&
+          targetDate <= (c.endDate || c.plannedEndDate)
+      ),
+    [allChapters]
+  )
 
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
@@ -806,12 +845,7 @@ export const App: React.FC = () => {
         <QuickCaptureSheet
           isOpen={quickCaptureOpen}
           anchorPoint={quickCaptureAnchor}
-          showWhenCtx={{
-            date: todayLogicalStr,
-            now: new Date(),
-            dayStartsAt: appSettings.dayStartsAt,
-            cycleActive: cycleActiveToday,
-          }}
+          showWhenCtx={buildShowWhenCtxForDate(todayLogicalStr)}
           onClose={() => {
             setQuickCaptureOpen(false)
             setQuickCaptureAnchor(null)
@@ -887,12 +921,8 @@ export const App: React.FC = () => {
                   }
                   captureAttachContext={standaloneEntryReq.captureAttachContext}
                   resumeDraft={standaloneEntryReq.resumeDraft}
-                  showWhenCtx={{
-                    date: standaloneEntryReq.date,
-                    now: new Date(),
-                    dayStartsAt: appSettings.dayStartsAt,
-                    cycleActive: cycleActiveToday,
-                  }}
+                  readOnly={isDateClosed(standaloneEntryReq.date)}
+                  showWhenCtx={buildShowWhenCtxForDate(standaloneEntryReq.date)}
                   onClose={() => {
                     setStandaloneEntryReq(null)
                     setRefreshTick((t) => t + 1)
@@ -946,15 +976,10 @@ export const App: React.FC = () => {
                   isOpen
                   date={dayReviewReq.date}
                   todayLogicalDate={todayLogicalStr}
-                  readOnly={dayReviewReq.readOnly}
+                  readOnly={Boolean(dayReviewReq.readOnly || isDateClosed(dayReviewReq.date))}
                   initialStep={dayReviewReq.initialStep}
                   refreshKey={refreshTick}
-                  showWhenCtx={{
-                    date: dayReviewReq.date,
-                    now: new Date(),
-                    dayStartsAt: appSettings.dayStartsAt,
-                    cycleActive: cycleActiveToday,
-                  }}
+                  showWhenCtx={buildShowWhenCtxForDate(dayReviewReq.date)}
                   onClose={() => {
                     setDayReviewReq(null)
                     setRefreshTick((t) => t + 1)

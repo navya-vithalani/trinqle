@@ -358,8 +358,10 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       if (e.deletedAt) continue
       const tr = trinketsById.get(e.trinketId)
       if (!tr) continue
-      const trQubits = qubits.filter((q) => q.trinketId === tr.id && isQubitVisible(q, dateShowWhenCtx))
       const entAns = answersByEntryId.get(e.id) ?? []
+      const trQubits = qubits.filter(
+        (q) => q.trinketId === tr.id && isQubitVisible(q, { ...dateShowWhenCtx, answers: entAns })
+      )
       const ansByQ = new Map(entAns.map((a) => [a.qubitId, a.value]))
       for (const q of trQubits) {
         if (
@@ -382,8 +384,11 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         captures,
         trinketsById,
         itemsById,
+        answers,
+        qubits,
+        dayStartsAt,
       }),
-    [date, entries, captures, trinketsById, itemsById]
+    [date, entries, captures, trinketsById, itemsById, answers, qubits, dayStartsAt]
   )
 
   const wordsItems = useMemo(
@@ -466,8 +471,14 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const renderEntryTreeOverview = (entry: Entry, depth: number): React.ReactNode => {
     const tr = trinketsById.get(entry.trinketId)
     const label = getEntryDisplayLabel(entry, tr, itemsById)
+    const entAnswers = answersByEntryId.get(entry.id) ?? []
+    const answeredQubitIds = new Set(entAnswers.map((a) => a.qubitId))
     const trQubits = qubits.filter(
-      (q) => q.trinketId === entry.trinketId && !q.deletedAt && isActiveOnDate(q, date)
+      (q) =>
+        q.trinketId === entry.trinketId &&
+        !q.deletedAt &&
+        isActiveOnDate(q, date) &&
+        (isQubitVisible(q, { ...dateShowWhenCtx, answers: entAnswers }) || answeredQubitIds.has(q.id))
     )
     const effective = resolveEffectiveAnswersForEntry({
       entry,
@@ -517,7 +528,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
               eff?.value,
               itemsById,
               timeFormat,
-              true
+              isAlreadySaved
             )
             if (!formatted.text) return null
             return (

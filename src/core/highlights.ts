@@ -1,9 +1,10 @@
-import type { Capture, Entry, Item, Trinket } from '../data/types'
+import type { Answer, Capture, Entry, Item, Qubit, Trinket } from '../data/types'
 import { getEntryDisplayLabel } from './inheritance'
+import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from './timeValue'
 
 interface HighlightCandidate {
   text: string
-  at: number
+  sortKey: number
 }
 
 function stableDateHash(date: string): number {
@@ -39,15 +40,45 @@ export function collectDayHighlightItems(params: {
   captures: Capture[]
   trinketsById: Map<string, Trinket>
   itemsById: Map<string, Item>
+  answers?: Answer[]
+  qubits?: Qubit[]
+  dayStartsAt?: string
 }): string[] {
-  const { entries, captures, trinketsById, itemsById } = params
+  const { entries, captures, trinketsById, itemsById, answers = [], qubits = [], dayStartsAt = '03:00' } = params
   const candidates: HighlightCandidate[] = []
+
+  const [bh, bm] = dayStartsAt.split(':')
+  const boundaryMin = Number(bh || 3) * 60 + Number(bm || 0)
+  const timeQubitIds = new Set(qubits.filter((q) => !q.deletedAt && q.kind === 'time').map((q) => q.id))
+  const answersByEntry = new Map<string, Answer[]>()
+  for (const a of answers) {
+    if (a.deletedAt) continue
+    answersByEntry.set(a.entryId, [...(answersByEntry.get(a.entryId) ?? []), a])
+  }
+
+  // Compute comparable chronological keys (entries with time values sort within the logical day before untimed records)
+  const baseDayMs =
+    entries[0]?.createdAt ?? captures[0]?.at ?? captures[0]?.createdAt ?? 0
+
+  const getEntrySortKey = (e: Entry): number => {
+    const entAnswers = answersByEntry.get(e.id) ?? []
+    for (const ans of entAnswers) {
+      if (!timeQubitIds.has(ans.qubitId) || typeof ans.value !== 'object' || ans.value === null) continue
+      const derived = deriveTimeValue(ans.value as TimeValue)
+      const clock = derived.start ?? derived.pointClock
+      if (clock) {
+        const off = toLogicalDayOffsetMinutes(clock, boundaryMin)
+        if (off !== null) return off * 60_000 + (e.createdAt % 60_000)
+      }
+    }
+    return baseDayMs + e.createdAt
+  }
 
   for (const e of entries) {
     if (e.deletedAt || !e.starred) continue
     const label = getEntryDisplayLabel(e, trinketsById.get(e.trinketId), itemsById).trim()
     if (label) {
-      candidates.push({ text: label, at: e.createdAt })
+      candidates.push({ text: label, sortKey: getEntrySortKey(e) })
     }
   }
 
@@ -55,11 +86,20 @@ export function collectDayHighlightItems(params: {
     if (c.deletedAt || c.labelAuto) continue
     const label = c.label.trim()
     if (label) {
-      candidates.push({ text: label, at: c.at || c.createdAt })
+      const d = new Date(c.at || c.createdAt)
+      const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      const off = toLogicalDayOffsetMinutes(hhmm, boundaryMin)
+      candidates.push({
+        text: label,
+        sortKey:
+          timeQubitIds.size > 0 && off !== null
+            ? off * 60_000 + ((c.at || c.createdAt) % 60_000)
+            : baseDayMs + (c.at || c.createdAt),
+      })
     }
   }
 
-  candidates.sort((a, b) => a.at - b.at)
+  candidates.sort((a, b) => a.sortKey - b.sortKey)
 
   const seenLower = new Set<string>()
   const unique: string[] = []
@@ -84,6 +124,9 @@ export function buildDayHighlightSentence(params: {
   captures: Capture[]
   trinketsById: Map<string, Trinket>
   itemsById: Map<string, Item>
+  answers?: Answer[]
+  qubits?: Qubit[]
+  dayStartsAt?: string
 }): string | null {
   const items = collectDayHighlightItems(params)
   if (items.length === 0) return null

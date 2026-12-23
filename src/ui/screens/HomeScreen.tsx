@@ -125,6 +125,13 @@ const SortableHomeJarTile: React.FC<SortableHomeJarTileProps> = ({
   )
 }
 
+function getJarGridColsClass(jarCount: number): 'grid-cols-3' | 'grid-cols-4' {
+  if (jarCount <= 0) return 'grid-cols-3'
+  const empty3 = (3 - (jarCount % 3)) % 3
+  const empty4 = (4 - (jarCount % 4)) % 4
+  return empty4 < empty3 ? 'grid-cols-4' : 'grid-cols-3'
+}
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   appSettings,
   onOpenStudio,
@@ -145,6 +152,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
   const [cycles, setCycles] = useState<Cycle[]>([])
+  const [closedChapters, setClosedChapters] = useState<Chapter[]>([])
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
   const [todayDay, setTodayDay] = useState<Day | null>(null)
   const [allDays, setAllDays] = useState<Day[]>([])
@@ -194,7 +202,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         everyDay,
         everyEntry,
         allCycles,
-        activeCh,
+        allChapters,
         currentDayRecord,
         greet,
         inboxCaptures,
@@ -209,7 +217,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         dayRepo.getAllDays(),
         entryRepo.getAllEntries(),
         cycleRepo.getAllCycles(),
-        chapterRepo.getOpenChapter(),
+        chapterRepo.getAllChapters(),
         dayRepo.getDay(todayDate),
         buildGreetingContext(new Date()).catch(() => null),
         captureRepo.listCaptures({ status: 'inbox' }).catch(() => []),
@@ -219,6 +227,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         loadBasicDashboardData(todayDate).catch(() => null),
       ])
 
+      const activeCh = allChapters.find((c) => !c.deletedAt && c.status === 'open')
+      setClosedChapters(allChapters.filter((c) => !c.deletedAt && c.status === 'closed'))
       setJars(activeJars)
       setTrinkets(activeTrinkets)
       setEntriesOnDate(dayEntries)
@@ -302,14 +312,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [cycles, todayDate]
   )
 
+  const isDateClosed = useCallback(
+    (d: string) =>
+      closedChapters.some(
+        (c) => d >= c.startDate && d <= (c.endDate || c.plannedEndDate)
+      ),
+    [closedChapters]
+  )
+
   const showWhenCtx: ShowWhenContext = useMemo(
     () => ({
       date: todayDate,
       now: new Date(),
       dayStartsAt: appSettings.dayStartsAt,
       cycleActive: cycleActiveToday,
+      chapterBounds: openChapter
+        ? {
+            startDate: openChapter.startDate,
+            endDate: openChapter.endDate || openChapter.plannedEndDate,
+          }
+        : undefined,
     }),
-    [todayDate, appSettings.dayStartsAt, cycleActiveToday]
+    [todayDate, appSettings.dayStartsAt, cycleActiveToday, openChapter]
   )
 
   const entryCountByJar = useMemo(() => {
@@ -591,7 +615,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             }}
           >
             <SortableContext items={jars.map((j) => j.id)} strategy={rectSortingStrategy}>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5 pt-1">
+              <div className={`grid ${getJarGridColsClass(jars.length)} gap-x-3 gap-y-5 pt-1`}>
                 {jars.map((jar) => {
                   const activeNow = isJarActiveNow(jar, showWhenCtx)
                   const count = entryCountByJar.get(jar.id) ?? 0
@@ -707,7 +731,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         stickersById={stickersById}
         isPracticeMode={!openChapter}
         onSelectDate={(selectedDate) => {
-          onOpenDayReview?.({ date: selectedDate })
+          onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
         }}
       />
 
@@ -721,7 +745,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         heatmapMarker={appSettings.heatmapMarker}
         stickersById={stickersById}
         onSelectDate={(selectedDate) => {
-          onOpenDayReview?.({ date: selectedDate })
+          onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
         }}
       />
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
 export interface RangeSelection {
   start: number
@@ -59,6 +59,9 @@ export const WordRangeSelector: React.FC<WordRangeSelectorProps> = ({
   onSelectRange,
 }) => {
   const [anchorTokenIdx, setAnchorTokenIdx] = useState<number | null>(null)
+  useEffect(() => {
+    setAnchorTokenIdx(null)
+  }, [text])
   const tokens = useMemo(() => tokenizeWithOffsets(text), [text])
 
   const wordTokens = useMemo(() => tokens.filter((t) => !t.isWhitespace), [tokens])

@@ -262,6 +262,7 @@ export class TrinqleDB extends Dexie {
 
     this.entryLinks.hook('creating', (_pk, obj) => {
       assertDateOpen(obj.fromDate)
+      stampPractice(obj)
     })
     this.entryLinks.hook('updating', (mods, _pk, obj) => {
       assertDateOpen(obj.fromDate)
@@ -376,6 +377,16 @@ export class TrinqleDB extends Dexie {
     this.chapterFrozen.hook('deleting', (_pk, obj) => {
       assertChapterIdOpen(obj?.chapterId)
     })
+  }
+
+  isDateClosed(date: string): boolean {
+    if (!date) return false
+    for (const span of this.closedChaptersCache.values()) {
+      if (date >= span.startDate && date <= span.endDate) {
+        return true
+      }
+    }
+    return false
   }
 
   async refreshChapterGuardCache(): Promise<void> {

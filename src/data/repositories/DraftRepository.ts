@@ -124,6 +124,7 @@ export class DraftRepository {
         this.db.entryLinks,
         this.db.captureLinks,
         this.db.captures,
+        this.db.spans,
         this.db.drafts,
         this.db.chapters,
       ],

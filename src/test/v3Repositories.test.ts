@@ -12,6 +12,9 @@ import {
   StudioRepository,
   QubitMeaningChangeError,
 } from '../data/repositories'
+import { resolveCanonicalItemId } from '../core/effectiveDating'
+import { applyStudioPreset } from '../core/studioPresets'
+import { DEFAULT_APP_SETTINGS } from '../core/settings'
 import { resolveEffectiveAnswersForEntry } from '../core/inheritance'
 import { isJarActiveNow, isQubitVisible, isTrinketVisible } from '../core/showWhen'
 import { isAnswerMissingForQubit } from '../core/entryValidation'
@@ -503,5 +506,95 @@ describe('Trinqle v3 Database & Repositories', () => {
     )
     const updatedSibling = await studioRepo.getQubitById(qDependent.id)
     expect(updatedSibling?.showWhen).toEqual({ weekdays: [1, 3] })
+  })
+
+  it('merges items in open chapters while keeping closed chapters immutable and resolves canonical IDs', async () => {
+    const now = Date.now()
+    await db.chapters.bulkPut([
+      {
+        id: 'ch-closed',
+        title: 'Closed Ch',
+        startDate: '2026-11-01',
+        plannedEndDate: '2026-11-25',
+        status: 'open',
+        themeId: DEFAULT_APP_SETTINGS.themeId,
+        characterId: DEFAULT_APP_SETTINGS.characterId,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'ch-open',
+        title: 'Open Ch',
+        startDate: '2026-12-01',
+        plannedEndDate: '2026-12-25',
+        status: 'open',
+        themeId: DEFAULT_APP_SETTINGS.themeId,
+        characterId: DEFAULT_APP_SETTINGS.characterId,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    const lib = await libRepo.createLibrary({ name: 'Places' })
+    const itemOld = await libRepo.createItem(lib.id, 'Cafe A')
+    const itemNew = await libRepo.createItem(lib.id, 'Cafe B')
+
+    const jar = await studioRepo.createJar({ title: 'Daily', color: 'sage', icon: 'Sun', validFrom: '2026-11-01' })
+    const tr = await studioRepo.createTrinket({
+      jarId: jar.id,
+      title: 'Visit',
+      label: { mode: 'library', libraryId: lib.id },
+      validFrom: '2026-11-01',
+    })
+    const qNote = await studioRepo.createQubit({
+      trinketId: tr.id,
+      kind: 'text',
+      title: 'Notes',
+      validFrom: '2026-11-01',
+    })
+    expect((qNote.config as { tags?: boolean }).tags).toBe(true)
+
+    const closedEntry = await entryRepo.createEntry({
+      date: '2026-11-10',
+      trinketId: tr.id,
+      label: { itemId: itemOld.id },
+    })
+    const openEntry = await entryRepo.createEntry({
+      date: '2026-12-10',
+      trinketId: tr.id,
+      label: { itemId: itemOld.id },
+    })
+    await answerRepo.setAnswer(openEntry.id, qNote.id, 'Met at Cafe A')
+
+    await db.runBypassingClosedGuard(async () => {
+      await db.chapters.update('ch-closed', {
+        status: 'closed',
+        endDate: '2026-11-25',
+        closedAt: now,
+      })
+    })
+    await db.refreshChapterGuardCache()
+
+    // Merging succeeds even when old item is referenced inside a closed chapter
+    await libRepo.mergeItems(lib.id, itemOld.id, itemNew.id)
+
+    const closedEntryAfter = await db.entries.get(closedEntry.id)
+    const openEntryAfter = await db.entries.get(openEntry.id)
+    expect(closedEntryAfter?.label).toEqual({ itemId: itemOld.id })
+    expect(openEntryAfter?.label).toEqual({ itemId: itemNew.id })
+
+    const allItems = await libRepo.getAllItems()
+    const itemsMap = new Map(allItems.map((i) => [i.id, i]))
+    expect(resolveCanonicalItemId(itemOld.id, itemsMap)).toBe(itemNew.id)
+
+    // sleep-log preset conforms to QubitTracking duration schema
+    const presetRes = await applyStudioPreset({ id: 'sleep-log', effectiveDate: '2026-12-01', db })
+    const presetQubits = await studioRepo.getQubits(presetRes.trinket.id)
+    const asleepQ = presetQubits.find((q) => q.kind === 'time')
+    expect((asleepQ?.config as { tracking?: unknown }).tracking).toEqual({
+      mode: 'duration',
+      op: 'gte',
+      minutes: 450,
+    })
   })
 })

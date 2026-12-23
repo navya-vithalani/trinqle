@@ -58,6 +58,19 @@ export async function softDeleteEntryCascadeInTx(
     }
   }
 
+  const answerIdSet = new Set(answerIds)
+  const relatedSpans = await db.spans
+    .filter(
+      (sp) =>
+        !sp.deletedAt &&
+        ((sp.sourceType === 'entryLabel' && toDeleteIds.has(sp.sourceId)) ||
+          (sp.sourceType === 'answer' && answerIdSet.has(sp.sourceId)))
+    )
+    .toArray()
+  for (const sp of relatedSpans) {
+    await db.spans.update(sp.id, { deletedAt: now, updatedAt: now })
+  }
+
   const cLinks = await db.captureLinks.where('entryId').anyOf(entryIdList).toArray()
   const affectedCaptureIds = new Set<string>()
   for (const link of cLinks) {

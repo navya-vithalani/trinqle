@@ -30,3 +30,22 @@ export function filterActiveItems<T extends EffectiveDated>(
 ): T[] {
   return items.filter((item) => isActiveOnDate(item, date))
 }
+
+/**
+ * Follows `mergedInto` pointers (with cycle safety) so Insights & historical analytics
+ * seamlessly aggregate merged items even in closed chapters whose rows stay immutable.
+ */
+export function resolveCanonicalItemId(
+  itemId: string,
+  itemsById: Pick<Map<string, { mergedInto?: string }>, 'get'>
+): string {
+  let current = itemId
+  const seen = new Set<string>()
+  while (!seen.has(current)) {
+    seen.add(current)
+    const next = itemsById.get(current)?.mergedInto
+    if (!next || next === current) break
+    current = next
+  }
+  return current
+}

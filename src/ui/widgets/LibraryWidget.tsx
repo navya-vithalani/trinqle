@@ -27,6 +27,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   const libraryId = config?.libraryId || ''
   const isMulti = config?.multi ?? false
   const isCreatable = config?.creatable ?? true
+  const maxSelections = isMulti && typeof config?.max === 'number' && config.max > 0 ? config.max : undefined
 
   const [items, setItems] = useState<Item[]>([])
   const [search, setSearch] = useState('')
@@ -116,13 +117,17 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
     return byName ? byName.id : tok
   })
 
+  const atMaxLimit = Boolean(
+    isMulti && maxSelections !== undefined && selectedIds.length >= maxSelections
+  )
+
   const toggleItem = (itemId: string) => {
     if (disabled) return
 
     if (isMulti) {
       if (selectedIds.includes(itemId)) {
         onChange(selectedIds.filter((id) => id !== itemId))
-      } else {
+      } else if (!atMaxLimit) {
         onChange([...selectedIds, itemId])
       }
     } else {
@@ -143,7 +148,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
 
   const handleCreate = async () => {
     const trimmed = search.trim()
-    if (!trimmed || !libraryId) return
+    if (!trimmed || !libraryId || atMaxLimit) return
 
     const newItem = await libRepo.createItem(libraryId, trimmed)
     setItems((prev) => [...prev, newItem])
@@ -257,7 +262,13 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
                   menuPos ? 'z-[80]' : 'absolute left-0 right-0 top-full mt-1 z-[80]'
                 } bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-m)] shadow-xl max-h-48 overflow-y-auto divide-y divide-[var(--color-line)]`}
               >
-                {isCreatable && search.trim() && !exactMatchExists && (
+                {atMaxLimit && (
+                  <div className="px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-ink-soft)] bg-[var(--color-bg)]">
+                    Limit reached (max {maxSelections}). Remove one to change picks.
+                  </div>
+                )}
+
+                {isCreatable && !atMaxLimit && search.trim() && !exactMatchExists && (
                   <button
                     type="button"
                     onClick={handleCreate}
@@ -270,12 +281,18 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
 
                 {filteredItems.map((item) => {
                   const isSelected = selectedIds.includes(item.id)
+                  const optionDisabled = !isSelected && atMaxLimit
                   return (
                     <button
                       key={item.id}
                       type="button"
+                      disabled={optionDisabled}
                       onClick={() => toggleItem(item.id)}
-                      className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between gap-2 hover:bg-[var(--color-bg)] transition-colors ${
+                      className={`w-full text-left p-2.5 text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+                        optionDisabled
+                          ? 'opacity-45 cursor-not-allowed'
+                          : 'hover:bg-[var(--color-bg)]'
+                      } ${
                         isSelected ? 'font-bold text-[var(--color-accent)]' : 'text-[var(--color-ink)]'
                       }`}
                     >

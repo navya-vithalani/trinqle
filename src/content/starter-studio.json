@@ -586,7 +586,8 @@
                 }
               },
               "config": {
-                "multiline": false
+                "multiline": false,
+                "tags": true
               }
             }
           ],
@@ -1267,7 +1268,8 @@
               "kind": "text",
               "level": "extra",
               "config": {
-                "multiline": false
+                "multiline": false,
+                "tags": true
               }
             }
           ],

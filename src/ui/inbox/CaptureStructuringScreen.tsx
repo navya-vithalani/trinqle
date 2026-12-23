@@ -16,6 +16,7 @@ import {
 import {
   CaptureRepository,
   EntryRepository,
+  LibraryRepository,
   MediaRepository,
   StudioRepository,
 } from '../../data/repositories'
@@ -25,11 +26,13 @@ import {
   type CaptureAttachContext,
   type CaptureLink,
   type Entry,
+  type Item,
   type Jar,
   type MediaRecord,
   type Qubit,
   type Trinket,
 } from '../../data/types'
+import { getEntryDisplayLabel } from '../../core/inheritance'
 import { getMediaUrl, revokeMediaUrl } from '../../core/media'
 import { getColorSwatch } from '../../core/colors'
 import { formatDateTimeForUser, formatDateForUser } from '../../core/settings'
@@ -95,6 +98,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [qubits, setQubits] = useState<Qubit[]>([])
+  const [items, setItems] = useState<Item[]>([])
 
   const [labelInput, setLabelInput] = useState('')
   const [transcriptInput, setTranscriptInput] = useState('')
@@ -139,6 +143,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     const capRepo = new CaptureRepository()
     const entryRepo = new EntryRepository()
     const studioRepo = new StudioRepository()
+    const libRepo = new LibraryRepository()
     const mediaRepo = new MediaRepository()
 
     const cap = await capRepo.getCaptureById(captureId)
@@ -154,11 +159,12 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     }
     setAttachDate((prev) => prev || cap.date)
 
-    const [capLinks, allJars, allTrinkets, allQubits, entriesOnCapDate, mRec] = await Promise.all([
+    const [capLinks, allJars, allTrinkets, allQubits, allItems, entriesOnCapDate, mRec] = await Promise.all([
       capRepo.getLinksForCapture(cap.id),
-      studioRepo.getJars(),
-      studioRepo.getTrinkets(),
-      studioRepo.getQubits(),
+      studioRepo.getJars({ includeRetired: true }),
+      studioRepo.getTrinkets(undefined, { includeRetired: true }),
+      studioRepo.getQubits(undefined, { includeRetired: true }),
+      libRepo.getAllItems(),
       entryRepo.getEntriesForDate(cap.date),
       cap.mediaId ? mediaRepo.getById(cap.mediaId) : Promise.resolve(undefined),
     ])
@@ -167,6 +173,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     setJars(allJars)
     setTrinkets(allTrinkets)
     setQubits(allQubits)
+    setItems(allItems)
     setDayEntries(entriesOnCapDate)
 
     const entMap = new Map<string, Entry>()
@@ -218,6 +225,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
 
   const jarById = useMemo(() => new Map(jars.map((j) => [j.id, j])), [jars])
   const trinketById = useMemo(() => new Map(trinkets.map((t) => [t.id, t])), [trinkets])
+  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
 
   const primaryLink = useMemo(() => links.find((l) => !l.range), [links])
   const primaryEntry = primaryLink ? linkedEntriesById.get(primaryLink.entryId) : undefined
@@ -251,22 +259,31 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     )
   }
 
+  const isMediaQubitCompatible = (q: Qubit, capType: Capture['type']): boolean => {
+    if (capType === 'voice') return q.kind === 'voice'
+    if (capType === 'photo' || capType === 'video') {
+      if (q.kind !== 'media') return false
+      const allows = (q.config as { allows?: string }).allows ?? 'both'
+      return allows === 'both' || allows === capType
+    }
+    return false
+  }
+
   const workingText = capture.type === 'text' ? capture.text ?? '' : capture.transcript ?? ''
-  const activeTrinkets = trinkets.filter((t) => isActiveOnDate(t, capture.date))
+  const activeTrinkets = trinkets.filter((t) => {
+    if (!isActiveOnDate(t, capture.date)) return false
+    const jar = jarById.get(t.jarId)
+    if (jar && (jar.deletedAt || !isActiveOnDate(jar, capture.date))) return false
+    return true
+  })
   const selectedTrinket = trinketById.get(pickedTrinketId)
   const selectedTrinketQubits = qubits.filter(
     (q) => q.trinketId === pickedTrinketId && isActiveOnDate(q, capture.date)
   )
   const compatibleTextQubits = selectedTrinketQubits.filter((q) => q.kind === 'text')
-  const compatibleMediaQubits = selectedTrinketQubits.filter((q) => {
-    if (capture.type === 'voice') return q.kind === 'voice'
-    if (capture.type === 'photo' || capture.type === 'video') {
-      if (q.kind !== 'media') return false
-      const allows = (q.config as { allows?: string }).allows ?? 'both'
-      return allows === 'both' || allows === capture.type
-    }
-    return false
-  })
+  const compatibleMediaQubits = selectedTrinketQubits.filter((q) =>
+    isMediaQubitCompatible(q, capture.type)
+  )
 
   const saveLabel = async () => {
     const updated = await new CaptureRepository().updateCapture(capture.id, {
@@ -311,11 +328,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       ? qubits.filter((q) => q.trinketId === defaultTr.id && isActiveOnDate(q, capture.date))
       : []
     const firstTextQ = defaultQubits.find((q) => q.kind === 'text')
-    const firstMediaQ = defaultQubits.find((q) => {
-      if (capture.type === 'voice') return q.kind === 'voice'
-      if (capture.type === 'photo' || capture.type === 'video') return q.kind === 'media'
-      return false
-    })
+    const firstMediaQ = defaultQubits.find((q) => isMediaQubitCompatible(q, capture.type))
     setUseTextQubitId(workingText.trim() && firstTextQ ? firstTextQ.id : '')
     setUseMediaQubitId(capture.mediaId && firstMediaQ ? firstMediaQ.id : '')
     setFileModalMode(mode)
@@ -648,8 +661,8 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                     }}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <span className="font-bold text-[var(--color-ink)] block truncate">
-                      {tr?.title ?? 'Entry'}{' '}
+                    <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
+                      {ent ? getEntryDisplayLabel(ent, tr, itemsById) : tr?.title ?? 'Entry'}{' '}
                       <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
                         ({l.range ? 'Excerpt' : 'Primary'})
                       </span>
@@ -719,9 +732,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                       (q) => q.trinketId === nextId && isActiveOnDate(q, capture.date)
                     )
                     const tq = nextQubits.find((q) => q.kind === 'text')
-                    const mq = nextQubits.find((q) =>
-                      capture.type === 'voice' ? q.kind === 'voice' : q.kind === 'media'
-                    )
+                    const mq = nextQubits.find((q) => isMediaQubitCompatible(q, capture.type))
                     setUseTextQubitId(workingText.trim() && tq ? tq.id : '')
                     setUseMediaQubitId(capture.mediaId && mq ? mq.id : '')
                   }}
@@ -752,9 +763,11 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                       const d = depthByEntryId.get(ent.id) ?? 1
                       const atLimit = d >= MAX_ENTRY_NESTING_DEPTH
                       const tr = trinketById.get(ent.trinketId)
+                      const entLabel = getEntryDisplayLabel(ent, tr, itemsById)
+                      const suffix = tr && entLabel !== tr.title ? ` — ${tr.title}` : ''
                       return (
                         <option key={ent.id} value={ent.id} disabled={atLimit}>
-                          {tr?.title ?? 'Entry'}{atLimit ? ' (Depth 3 limit reached)' : ` (Level ${d})`}
+                          {entLabel}{suffix}{atLimit ? ' (Depth 3 limit reached)' : ` (Level ${d})`}
                         </option>
                       )
                     })}
@@ -904,6 +917,8 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
               ) : (
                 attachCandidates.map((ent) => {
                   const tr = trinketById.get(ent.trinketId)
+                  const entLabel = getEntryDisplayLabel(ent, tr, itemsById)
+                  const suffix = tr && entLabel !== tr.title ? ` — ${tr.title}` : ''
                   const alreadyLinked = links.some((l) => l.entryId === ent.id && !l.range)
                   return (
                     <button
@@ -921,7 +936,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                       }}
                       className="w-full text-left rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)] hover:border-[var(--color-accent)] disabled:opacity-45"
                     >
-                      {tr?.title ?? 'Entry'}
+                      {entLabel}{suffix}
                       {alreadyLinked ? ' (Already attached)' : ''}
                     </button>
                   )

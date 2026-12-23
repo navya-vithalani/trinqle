@@ -373,7 +373,13 @@ export class StudioRepository {
     const resolvedConfig: QubitConfig =
       params.kind === 'yesno'
         ? { ...baseCfg, noOnSavedDay: baseCfg.noOnSavedDay !== false }
-        : (params.config ?? {})
+        : params.kind === 'text'
+          ? {
+              ...baseCfg,
+              multiline: baseCfg.multiline !== false,
+              tags: baseCfg.tags !== false,
+            }
+          : (params.config ?? {})
     const qubit: Qubit = {
       id: params.id || generateUUIDv7(now),
       trinketId: params.trinketId,

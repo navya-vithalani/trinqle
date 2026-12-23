@@ -377,4 +377,72 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
 
     await snapDb.delete()
   })
+
+  it('emptyTrash and fixDataHealthIssues handle closed-chapter soft-deleted rows and orphan spans cleanly', async () => {
+    const adapter = new InMemoryMediaFileAdapter()
+    const snapDb = new SnapshotsDB(`snaps-closed-${Date.now()}`)
+    await snapDb.open()
+
+    const now = Date.now()
+    await db.chapters.put({
+      id: 'ch-closed-trash',
+      title: 'February',
+      startDate: '2026-02-01',
+      plannedEndDate: '2026-02-28',
+      status: 'open',
+      themeId: DEFAULT_APP_SETTINGS.themeId,
+      characterId: DEFAULT_APP_SETTINGS.characterId,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const studioRepo = new StudioRepository(db)
+    const capRepo = new CaptureRepository(db)
+    const entryRepo = new EntryRepository(db)
+    const jar = await studioRepo.createJar({ title: 'Journal', color: 'sage', icon: 'Sun', validFrom: '2026-02-01' })
+    const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Note', validFrom: '2026-02-01' })
+
+    const deadEntry = await entryRepo.createEntry({ date: '2026-02-05', trinketId: trinket.id, label: { text: 'Trash entry' } })
+    await entryRepo.softDeleteEntry(deadEntry.id)
+
+    const deadCap = await capRepo.createCapture({ type: 'text', text: 'Trash capture', date: '2026-02-06' })
+    await capRepo.softDeleteCapture(deadCap.id)
+
+    await db.spans.put({
+      id: 'orphan-span-closed',
+      sourceType: 'entryLabel',
+      sourceId: 'nonexistent-entry-id',
+      itemId: 'item-x',
+      date: '2026-02-07',
+      start: 0,
+      end: 5,
+      quote: 'hello',
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    await db.runBypassingClosedGuard(async () => {
+      await db.chapters.update('ch-closed-trash', {
+        status: 'closed',
+        endDate: '2026-02-28',
+        closedAt: now,
+      })
+    })
+    await db.refreshChapterGuardCache()
+
+    const report = await runDataHealthCheck({ db, fileAdapter: adapter })
+    expect(report.orphanSpanIds).toContain('orphan-span-closed')
+    const fixRes = await fixDataHealthIssues(report, { db, fileAdapter: adapter, snapshotsDb: snapDb })
+    expect(fixRes.cleanedCount).toBeGreaterThanOrEqual(1)
+    expect((await db.spans.get('orphan-span-closed'))?.deletedAt).toBeDefined()
+
+    const purged = await emptyTrash({ db, fileAdapter: adapter })
+    expect(purged.purgedEntries).toBe(1)
+    expect(purged.purgedCaptures).toBe(1)
+    expect(await db.entries.get(deadEntry.id)).toBeUndefined()
+    expect(await db.captures.get(deadCap.id)).toBeUndefined()
+    expect(await db.spans.get('orphan-span-closed')).toBeUndefined()
+
+    await snapDb.delete()
+  })
 })

@@ -218,6 +218,7 @@ export class EntryRepository {
         this.db.entryLinks,
         this.db.captureLinks,
         this.db.captures,
+        this.db.spans,
         this.db.chapters,
       ],
       fn

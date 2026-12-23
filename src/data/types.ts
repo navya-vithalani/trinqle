@@ -267,6 +267,7 @@ export interface EntryLink extends BaseRecord {
   toEntryId: string
   fromDate: string // YYYY-MM-DD of fromEntryId
   label?: string
+  practice?: boolean
 }
 
 export interface MediaAnswerValue {

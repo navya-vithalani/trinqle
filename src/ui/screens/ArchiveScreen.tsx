@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { CloudRain, FolderArchive, Image as ImageIcon, Inbox, Search, Star, Upload, X } from 'lucide-react'
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { getTheme } from '../../themes/registry'
@@ -58,17 +58,18 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     photos: ChapterPhoto[]
   } | null>(null)
 
+  const photoUrlsRef = useRef<string[]>([])
+
   const loadArchive = useCallback(async () => {
     const bundle = await loadArchiveBundle()
     setClosedChapters(bundle.closedChapters)
     setGreatDays(bundle.greatDays)
     setAwfulDays(bundle.toughDays)
-    setPhotos((prev) => {
-      for (const p of prev) {
-        if (p.url.startsWith('blob:')) URL.revokeObjectURL(p.url)
-      }
-      return bundle.photos
-    })
+    for (const url of photoUrlsRef.current) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    }
+    photoUrlsRef.current = bundle.photos.map((p) => p.url)
+    setPhotos(bundle.photos)
   }, [])
 
   useEffect(() => {
@@ -77,11 +78,11 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
 
   useEffect(() => {
     return () => {
-      for (const p of photos) {
-        if (p.url.startsWith('blob:')) URL.revokeObjectURL(p.url)
+      for (const url of photoUrlsRef.current) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
       }
+      photoUrlsRef.current = []
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

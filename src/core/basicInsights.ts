@@ -14,6 +14,7 @@ import {
   StudioRepository,
 } from '../data/repositories'
 import type { Insight, LibraryQubitConfig, YesNoQubitConfig } from '../data/types'
+import { resolveCanonicalItemId } from './effectiveDating'
 import { generateUUIDv7 } from './ids'
 
 export interface BasicInsightItem {
@@ -189,10 +190,11 @@ export async function generateBasicInsights(): Promise<{
       const dr = dayRatingByDate.get(a.date)
       for (const id of a.value) {
         if (typeof id !== 'string') continue
-        const cur = itemCounts.get(id) ?? { count: 0, ratings: [] }
+        const canonicalId = resolveCanonicalItemId(id, itemById)
+        const cur = itemCounts.get(canonicalId) ?? { count: 0, ratings: [] }
         cur.count += 1
         if (dr !== undefined) cur.ratings.push(dr)
-        itemCounts.set(id, cur)
+        itemCounts.set(canonicalId, cur)
       }
     }
   }

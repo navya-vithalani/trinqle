@@ -365,7 +365,11 @@ export function useStudioDraft() {
               ? { mode: 'range', snapMinutes: 5 }
               : kind === 'media'
                 ? { allows: 'both', maxSeconds: 30 }
-                : {},
+                : kind === 'text'
+                  ? { multiline: true, tags: true }
+                  : kind === 'yesno'
+                    ? { noOnSavedDay: true }
+                    : {},
         inherit: kind === 'time' || kind === 'library',
         showInCalendar: false,
         showOnCycle: false,

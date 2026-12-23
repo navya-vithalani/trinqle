@@ -461,14 +461,6 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                 />
                 <span>Multiline</span>
               </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={Boolean(textCfg.tags)}
-                  onChange={(e) => patchConfig({ tags: e.target.checked })}
-                />
-                <span>Auto-tag library items</span>
-              </label>
             </div>
           )}
 
@@ -516,21 +508,31 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                   )}
 
                   {qubit.kind === 'text' && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--color-ink-soft)]">Max characters</span>
-                      <input
-                        type="number"
-                        min={10}
-                        max={LIMITS.LONG_TEXT}
-                        value={textCfg.maxLength ?? ''}
-                        placeholder="Default"
-                        onChange={(e) =>
-                          patchConfig({
-                            maxLength: e.target.value ? Number(e.target.value) : undefined,
-                          })
-                        }
-                        className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
-                      />
+                    <div className="space-y-2">
+                      <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                        <input
+                          type="checkbox"
+                          checked={textCfg.tags !== false}
+                          onChange={(e) => patchConfig({ tags: e.target.checked })}
+                        />
+                        <span>Allow tagging &amp; auto-tagging</span>
+                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-ink-soft)]">Max characters</span>
+                        <input
+                          type="number"
+                          min={10}
+                          max={LIMITS.LONG_TEXT}
+                          value={textCfg.maxLength ?? ''}
+                          placeholder="Default"
+                          onChange={(e) =>
+                            patchConfig({
+                              maxLength: e.target.value ? Number(e.target.value) : undefined,
+                            })
+                          }
+                          className="w-24 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -615,19 +617,33 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
                   {qubit.kind === 'time' && (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[var(--color-ink-soft)]">Day anchor</span>
-                        <select
-                          aria-label="Time anchor"
-                          value={timeCfg.anchor ?? 'startsOnDay'}
-                          onChange={(e) =>
-                            patchConfig({ anchor: e.target.value as 'startsOnDay' | 'endsOnDay' })
-                          }
-                          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
-                        >
-                          <option value="startsOnDay">Starts on day</option>
-                          <option value="endsOnDay">Ends on day</option>
-                        </select>
+                      <div className="space-y-1">
+                        <span className="font-semibold text-[var(--color-ink-soft)] block">Day anchor</span>
+                        <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5" role="group" aria-label="Time anchor">
+                          {(
+                            [
+                              { value: 'startsOnDay', label: 'Starts on day' },
+                              { value: 'endsOnDay', label: 'Ends on day' },
+                            ] as const
+                          ).map((opt) => {
+                            const active = (timeCfg.anchor ?? 'startsOnDay') === opt.value
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => patchConfig({ anchor: opt.value })}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                                    : 'text-[var(--color-ink-soft)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
                       <div className="space-y-1">
                         <span className="font-semibold text-[var(--color-ink-soft)] block">Accepted inputs</span>
@@ -665,22 +681,39 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                         Optional target (off by default)
                       </span>
                       {qubit.kind === 'yesno' && (
-                        <select
-                          aria-label="Yes/No target"
-                          value={yesNoCfg.tracking?.mode === 'yesno' ? yesNoCfg.tracking.want : ''}
-                          onChange={(e) =>
-                            patchConfig({
-                              tracking: e.target.value
-                                ? { mode: 'yesno', want: e.target.value as 'yes' | 'no' }
-                                : undefined,
-                            })
-                          }
-                          className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                        >
-                          <option value="">No target</option>
-                          <option value="yes">Aim for Yes</option>
-                          <option value="no">Aim for No</option>
-                        </select>
+                        <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5" role="group" aria-label="Yes/No target">
+                          {(
+                            [
+                              { value: '', label: 'No target' },
+                              { value: 'yes', label: 'Aim for Yes' },
+                              { value: 'no', label: 'Aim for No' },
+                            ] as const
+                          ).map((opt) => {
+                            const currentVal = yesNoCfg.tracking?.mode === 'yesno' ? yesNoCfg.tracking.want : ''
+                            const active = currentVal === opt.value
+                            return (
+                              <button
+                                key={opt.label}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() =>
+                                  patchConfig({
+                                    tracking: opt.value
+                                      ? { mode: 'yesno', want: opt.value }
+                                      : undefined,
+                                  })
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                                    : 'text-[var(--color-ink-soft)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            )
+                          })}
+                        </div>
                       )}
                       {(qubit.kind === 'scale' || qubit.kind === 'number') && (
                         <div className="flex items-center gap-1.5">

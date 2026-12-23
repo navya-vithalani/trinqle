@@ -222,24 +222,32 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
 
   it('EntryModal renders sub-entries inline, blocks saving without required labels/ratings, and saves whole tree together', async () => {
     const studioRepo = new StudioRepository()
-    const jar = await studioRepo.createJar({ title: 'Moments', color: 'amber', icon: 'Sparkles' })
+    const jar = await studioRepo.createJar({
+      title: 'Moments',
+      color: 'amber',
+      icon: 'Sparkles',
+      validFrom: '2026-12-01',
+    })
     const parentTr = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Moment',
       repeats: true,
       label: { mode: 'text' },
       rating: { mode: 'scale', display: 'triangles' },
+      validFrom: '2026-12-01',
     })
     const childTr = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Snack',
       repeats: true,
       label: { mode: 'text' },
+      validFrom: '2026-12-01',
     })
     const loggedSingleTr = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Daily Check',
       repeats: false,
+      validFrom: '2026-12-01',
     })
     await new EntryRepository().createEntry({ date: '2026-12-16', trinketId: loggedSingleTr.id })
 
