@@ -176,6 +176,7 @@ export async function exportStudioFile(
           repeats: tr.repeats,
           ...(tr.pinToCapture ? { pinToCapture: true } : {}),
           ...(tr.suggestOnTag !== undefined ? { suggestOnTag: tr.suggestOnTag } : {}),
+          ...(tr.tagLabel !== undefined ? { tagLabel: tr.tagLabel } : {}),
           label,
           rating,
           children: tr.children

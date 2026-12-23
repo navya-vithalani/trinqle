@@ -206,6 +206,7 @@ export interface Trinket extends EffectiveDatedRecord {
   rating: TrinketRatingConfig
   children: string[] // trinket ids suggested first in 'Add inside'
   suggestOnTag: boolean
+  tagLabel?: boolean // default true when label.mode === 'text' (false when mode === 'auto')
   pinToCapture?: boolean
   showWhen?: ShowWhenRule
   importKey?: string
@@ -267,6 +268,10 @@ export interface EntryLink extends BaseRecord {
   toEntryId: string
   fromDate: string // YYYY-MM-DD of fromEntryId
   label?: string
+  sourceType?: 'answer' | 'entryLabel'
+  sourceId?: string
+  range?: { start: number; end: number }
+  quote?: string
   practice?: boolean
 }
 
@@ -502,6 +507,27 @@ export interface JarFormDraftEntry {
   deleted?: boolean
 }
 
+export interface CopiedSpanSeed {
+  start: number
+  end: number
+  quote: string
+  itemId: string
+  rating?: number
+  auto?: boolean
+  rejected?: boolean
+}
+
+export interface DraftSpanItem {
+  id: string
+  start: number
+  end: number
+  quote: string
+  itemId: string
+  rating?: number
+  auto?: boolean
+  rejected?: boolean
+}
+
 export interface CaptureAttachContext {
   captureId: string
   mode: 'file' | 'make' | 'attach'
@@ -509,6 +535,7 @@ export interface CaptureAttachContext {
   usedTextQubitId?: string
   usedMediaQubitId?: string
   moveExistingChildren?: boolean
+  copiedSpans?: CopiedSpanSeed[]
 }
 
 export interface EntryDraftNodeSnapshot {
@@ -521,7 +548,15 @@ export interface EntryDraftNodeSnapshot {
   labelMeta?: EntryLabelMeta
   rating?: number
   answers: Record<string, AnswerValue>
-  linksToAdd: Array<{ targetEntryId: string; label?: string }>
+  stagedSpansBySource?: Record<string, DraftSpanItem[]>
+  linksToAdd: Array<{
+    targetEntryId: string
+    label?: string
+    sourceType?: 'answer' | 'entryLabel'
+    sourceId?: string
+    range?: { start: number; end: number }
+    quote?: string
+  }>
   linksToRemove?: string[]
   deleted?: boolean
   children: EntryDraftNodeSnapshot[]
@@ -604,6 +639,7 @@ export interface StudioImportTrinket {
   repeats: boolean
   pinToCapture?: boolean
   suggestOnTag?: boolean
+  tagLabel?: boolean
   label?: StudioImportLabel
   rating?: StudioImportRating
   children?: string[]

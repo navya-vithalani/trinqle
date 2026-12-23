@@ -4,9 +4,22 @@ import {
   AnswerRepository,
   EntryRepository,
   LibraryRepository,
+  SpanRepository,
   StudioRepository,
 } from '../../data/repositories'
-import type { Answer, AnswerValue, Entry, Item, MediaAnswerValue, Qubit, Trinket } from '../../data/types'
+import type {
+  Answer,
+  AnswerValue,
+  Entry,
+  Item,
+  Library,
+  MediaAnswerValue,
+  Qubit,
+  Span,
+  Trinket,
+} from '../../data/types'
+import { TaggedText } from '../tagging/TaggedText'
+import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
 import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from '../../core/timeValue'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
@@ -90,6 +103,8 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   const [allDateEntries, setAllDateEntries] = useState<Entry[]>([])
   const [answersByEntryId, setAnswersByEntryId] = useState<Map<string, Answer[]>>(new Map())
   const [itemsById, setItemsById] = useState<Map<string, Item>>(new Map())
+  const [librariesById, setLibrariesById] = useState<Map<string, Library>>(new Map())
+  const [spansBySourceKey, setSpansBySourceKey] = useState<Map<string, Span[]>>(new Map())
   const [activeIdx, setActiveIdx] = useState(0)
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
 
@@ -101,8 +116,9 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
     const entryRepo = new EntryRepository()
     const answerRepo = new AnswerRepository()
     const libRepo = new LibraryRepository()
+    const spanRepo = new SpanRepository()
 
-    const [tr, everyTrinket, trQubits, everyQubit, targetEntries, dayEntries, dayAnswers, items] =
+    const [tr, everyTrinket, trQubits, everyQubit, targetEntries, dayEntries, dayAnswers, items, libs, daySpans] =
       await Promise.all([
         studioRepo.getTrinketById(trinketId),
         studioRepo.getTrinkets(undefined, { includeRetired: true }),
@@ -112,6 +128,8 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
         entryRepo.getEntriesForDate(date),
         answerRepo.getAnswersForDate(date),
         libRepo.getAllItems(),
+        libRepo.getAllLibraries(),
+        spanRepo.getSpansForDate(date),
       ])
 
     setTrinket(tr ?? null)
@@ -127,6 +145,13 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
     }
     setAnswersByEntryId(aMap)
     setItemsById(new Map(items.map((i) => [i.id, i])))
+    setLibrariesById(new Map(libs.map((l) => [l.id, l])))
+    const spMap = new Map<string, Span[]>()
+    for (const sp of daySpans) {
+      const key = `${sp.sourceType}:${sp.sourceId}`
+      spMap.set(key, [...(spMap.get(key) ?? []), sp])
+    }
+    setSpansBySourceKey(spMap)
   }, [isOpen, date, trinketId])
 
   useEffect(() => {
@@ -280,7 +305,18 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-[var(--color-ink)] break-words whitespace-normal">
-                    {getEntryDisplayLabel(activeCard.entry, trinket ?? undefined, itemsById)}
+                    {activeCard.entry.label && 'text' in activeCard.entry.label ? (
+                      <TaggedText
+                        text={activeCard.entry.label.text}
+                        spans={buildRenderUnderlines(
+                          spansBySourceKey.get(`entryLabel:${activeCard.entry.id}`) ?? [],
+                          librariesById,
+                          itemsById
+                        )}
+                      />
+                    ) : (
+                      getEntryDisplayLabel(activeCard.entry, trinket ?? undefined, itemsById)
+                    )}
                   </h3>
                   <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
                     Logged {formatEpochClock(activeCard.entry.createdAt, timeFormat)}
@@ -346,6 +382,9 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                   <div className="space-y-1.5">
                     {answeredVisibleQubits.map((q) => {
                       const resolved = activeCard.effective.get(q.id)!
+                      const ownAns = (answersByEntryId.get(activeCard.entry.id) ?? []).find(
+                        (a) => a.qubitId === q.id
+                      )
                       const valueText =
                         resolved.value !== undefined
                           ? formatSummaryValue(q, resolved.value, itemsById, timeFormat)
@@ -357,7 +396,18 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                         >
                           <span className="text-[var(--color-ink-soft)] shrink-0">{q.title}</span>
                           <span className="font-semibold text-[var(--color-ink)] text-right break-words whitespace-normal">
-                            {valueText}
+                            {q.kind === 'text' && ownAns && typeof resolved.value === 'string' ? (
+                              <TaggedText
+                                text={resolved.value}
+                                spans={buildRenderUnderlines(
+                                  spansBySourceKey.get(`answer:${ownAns.id}`) ?? [],
+                                  librariesById,
+                                  itemsById
+                                )}
+                              />
+                            ) : (
+                              valueText
+                            )}
                             {resolved.inheritedFrom && (
                               <span className="ml-1 text-[10px] text-[var(--color-accent)]">
                                 (from {resolved.inheritedFrom.label})

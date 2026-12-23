@@ -18,8 +18,8 @@
 
 ### 4.3 Tag mode and the popups
 - Text qubits (and capture text, text versions of voice captures, plus non-auto entry labels when enabled per trinket) can toggle anytime between **Edit** (cursor and keyboard) and **Tag mode** (no cursor; tap a word, tap a second word to select the range; long-press on any word—including already-tagged words—also starts or extends a range selection across existing tags). Unsaved modal entries stage spans in draft state until Save. Punctuation is tokenized separately with trailing punctuation excluded.
-- **Selection popup** (after selecting a range in Tag mode): **Tag** (choose a library, then pick an item or create one on the spot—with an optional unchecked **Add as alias** toggle when selected text differs from the item name), **Rate** (optional rating for that tag, using the tag-rating display preference in Settings), and **Make entry**. Make entry works on a capture (as in phase 2.5) and on a text answer of an entry (the new entry becomes a child of that entry).
-- **Tag popup** (after tapping an existing tag in Tag mode, automatic or manual): the library and item, **Remove tag**, **Rate**, **Add to [qubit]** (4.5b) and the tag-to-entry shortcut (4.5). Nothing is removed by the tap itself; removing is an explicit choice, so a mis-tap does no harm. Removing an automatic tag marks it `rejected`.
+- **Selection bar & popups** (as soon as even one word is selected in Tag mode): a non-blocking inline action bar offers **Mark as tag** (choose a library, then pick an item or create one on the spot—with an optional unchecked **Add as alias** toggle when selected text differs from the item name), **Rate** (optional rating for that tag, using the tag-rating display preference in Settings), **Make entry**, and **Link entry** (attach an existing entry to that exact text span), while keeping 2nd-word tap live to extend the phrase. Make entry from an entry's text creates a top-level entry with a text-span `EntryLink` (background tint in the trinket's color), while captures continue supporting filed/excerpt links (`CaptureLink`).
+- **Overlapping layers popup:** When linked entry background tints and library tag underlines overlap on a word, tapping opens a compact inline layer cycler starting on the linked entry layer and rotating through overlapping layers on re-tap or **Next layer**. On a single Tag layer, the Tag popup shows the library and item, **Remove tag**, **Rate**, **Add to [qubit]** (4.5b) and the tag-to-entry shortcut (4.5). Removing an automatic tag marks it `rejected`.
 - Editing text that already has tags re-anchors tags by the stored quote; any tag touching the edited region is dropped, with an undo toast.
 
 ### 4.4 Auto-tagging and aliases
@@ -30,7 +30,7 @@
 
 ### 4.5 Tag-to-entry shortcuts
 When the tapped tag's library is the **label library** of one or more trinkets (with `suggestOnTag` on), the tag popup offers a shortcut such as **Add Meal: Puff**; if several trinkets share the library, a small menu lists them. Choosing one creates an entry of that trinket with the item as its label and links the tagged sentence to it with its range:
-- on a capture that was filed as an entry, or on an entry's text, the new entry is a **child** of that entry (so it inherits the parent's place and time);
+- on a capture that was filed as an entry, the new entry is a **child** of that entry; on an entry's text, it creates a top-level entry linked to that exact text span via `entryLinks`;
 - on an unfiled capture, the entry is created from the tagged sentence at top level and the capture stays unfiled (it can be filed later; see 2.5);
 - not offered when the entry already has a nested entry with that label.
 Tests for each branch.

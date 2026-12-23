@@ -14,13 +14,15 @@ import {
   getVisibleQubitsForNode,
   type EntryDraftNode,
 } from '../../core/entryValidation'
-import { getEntryDisplayLabel } from '../../core/inheritance'
+import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { QubitField } from '../widgets/QubitField'
+import { type TextFieldTaggingProps } from '../widgets/TextWidget'
+import { TaggableTextField } from '../tagging/TaggableTextField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
@@ -54,6 +56,17 @@ interface InlineSubEntryCardProps {
   onOpenLinkPicker: (path: number[]) => void
   onOpenLinkedEntry?: (req: OpenEntryRequestLink) => void
   onLibraryItemCreated?: (item: Item) => void
+  buildTextTagging?: (params: {
+    node: EntryDraftNode
+    path: number[]
+    sourceKey: string
+    text: string
+    allowTagging: boolean
+    qubit?: Qubit
+    visibleQubits: Qubit[]
+    inheritedMap: ReturnType<typeof resolveEffectiveAnswersForEntry>
+    persistedRelated: RelatedEntrySummary[]
+  }) => TextFieldTaggingProps | undefined
   renderPickerSlot?: (path: number[], depth: number) => React.ReactNode
 }
 
@@ -80,6 +93,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
   onOpenLinkPicker,
   onOpenLinkedEntry,
   onLibraryItemCreated,
+  buildTextTagging,
   renderPickerSlot,
 }) => {
   const trinket = trinketsById.get(node.trinketId)
@@ -214,20 +228,52 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
 
           {trinket.label.mode === 'text' && (
             <div id={`entry-field-${labelTargetKey}`}>
-              <input
-                type="text"
-                disabled={readOnly}
-                value={node.labelText}
-                placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
-                onChange={(e) =>
-                  onPatchNode(path, (n) => ({ ...n, labelText: e.target.value }))
-                }
-                className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-sm font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
-                  pulsingKey === labelTargetKey
-                    ? 'border-[var(--color-danger)] core-label-nudge'
-                    : 'border-[var(--color-line)]'
-                }`}
-              />
+              {trinket.tagLabel !== false && buildTextTagging ? (
+                <TaggableTextField
+                  text={node.labelText}
+                  onChangeText={(nextVal) =>
+                    onPatchNode(path, (n) => ({ ...n, labelText: nextVal }))
+                  }
+                  multiline={false}
+                  disabled={readOnly}
+                  placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
+                  ariaLabel={`${trinket.title} label`}
+                  inputClassName={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-sm font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
+                    pulsingKey === labelTargetKey
+                      ? 'border-[var(--color-danger)] core-label-nudge'
+                      : 'border-[var(--color-line)]'
+                  }`}
+                  {...(buildTextTagging({
+                    node,
+                    path,
+                    sourceKey: 'entryLabel',
+                    text: node.labelText,
+                    allowTagging: true,
+                    visibleQubits,
+                    inheritedMap,
+                    persistedRelated,
+                  }) ?? {
+                    allowTagging: false,
+                    spans: [],
+                    date,
+                  })}
+                />
+              ) : (
+                <input
+                  type="text"
+                  disabled={readOnly}
+                  value={node.labelText}
+                  placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
+                  onChange={(e) =>
+                    onPatchNode(path, (n) => ({ ...n, labelText: e.target.value }))
+                  }
+                  className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-sm font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
+                    pulsingKey === labelTargetKey
+                      ? 'border-[var(--color-danger)] core-label-nudge'
+                      : 'border-[var(--color-line)]'
+                  }`}
+                />
+              )}
             </div>
           )}
 
@@ -289,6 +335,21 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                       itemsById={itemsById}
                       date={date}
                       disabled={readOnly}
+                      textTagging={
+                        q.kind === 'text' && buildTextTagging
+                          ? buildTextTagging({
+                              node,
+                              path,
+                              sourceKey: `qubit:${q.id}`,
+                              text: typeof ownVal === 'string' ? ownVal : '',
+                              allowTagging: (q.config as { tags?: boolean }).tags !== false,
+                              qubit: q,
+                              visibleQubits,
+                              inheritedMap,
+                              persistedRelated,
+                            })
+                          : undefined
+                      }
                       onChange={(val) =>
                         onPatchNode(path, (n) => {
                           const nextAnswers = { ...n.answers }
@@ -409,6 +470,8 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                   onOpenAddInside={onOpenAddInside}
                   onOpenLinkPicker={onOpenLinkPicker}
                   onOpenLinkedEntry={onOpenLinkedEntry}
+                  onLibraryItemCreated={onLibraryItemCreated}
+                  buildTextTagging={buildTextTagging}
                   renderPickerSlot={renderPickerSlot}
                 />
               ))}

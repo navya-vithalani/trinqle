@@ -16,6 +16,7 @@ import {
   EntryLinkRepository,
   EntryRepository,
   LibraryRepository,
+  SpanRepository,
   StudioRepository,
   type RelatedEntrySummary,
 } from '../../data/repositories'
@@ -26,11 +27,14 @@ import {
   type Capture,
   type CaptureAttachContext,
   type CaptureLink,
+  type DraftSpanItem,
   type Entry,
   type EntryDraftPayload,
   type EntryLabelValue,
   type Item,
+  type Library,
   type Qubit,
+  type TextQubitConfig,
   type Trinket,
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
@@ -40,17 +44,24 @@ import {
   validateEntryFields,
   type EntryDraftNode,
 } from '../../core/entryValidation'
-import { getEntryDisplayLabel } from '../../core/inheritance'
+import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { getColorSwatch } from '../../core/colors'
 import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
+import { applyTagToEntryQubit, executeTagToEntryShortcut } from '../../core/tagActions'
+import { reanchorRangesOnTextEdit } from '../../core/spanReanchor'
 import { formatDateForUser } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
+import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
+import { TaggableTextField } from '../tagging/TaggableTextField'
+import { applyAutoTagAndReanchor } from '../tagging/tagHighlightHelper'
 import { QubitField } from '../widgets/QubitField'
+import { type TextFieldTaggingProps } from '../widgets/TextWidget'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 import {
@@ -139,9 +150,19 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [entriesById, setEntriesById] = useState<Map<string, Entry>>(new Map())
   const [answersByEntryId, setAnswersByEntryId] = useState<Map<string, Answer[]>>(new Map())
   const [itemsById, setItemsById] = useState<Map<string, Item>>(new Map())
+  const [libraries, setLibraries] = useState<Library[]>([])
   const [relatedByEntryId, setRelatedByEntryId] = useState<Map<string, RelatedEntrySummary[]>>(
     new Map()
   )
+  const [makeEntrySpanReq, setMakeEntrySpanReq] = useState<{
+    path: number[]
+    sourceType: 'answer' | 'entryLabel'
+    sourceKey: string
+    range: RangeSelection
+  } | null>(null)
+  const [makeSpanTrinketId, setMakeSpanTrinketId] = useState('')
+  const [makeSpanLabelText, setMakeSpanLabelText] = useState('')
+  const [makeSpanLabelItemId, setMakeSpanLabelItemId] = useState('')
   const [captureAttachments, setCaptureAttachments] = useState<
     Array<{ link: CaptureLink; capture: Capture }>
   >([])
@@ -220,6 +241,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const libRepo = new LibraryRepository()
     const chapterRepo = new ChapterRepository()
     const capRepo = new CaptureRepository()
+    const spanRepo = new SpanRepository()
 
     const resolvedAttachCtx = resumeDraft?.captureAttachContext ?? captureAttachContext
     setActiveAttachCtx(resolvedAttachCtx)
@@ -231,6 +253,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       dayEntries,
       recent,
       dayAnswers,
+      allLibs,
       allItems,
       loadedEntry,
       openChapter,
@@ -242,6 +265,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       entryRepo.getEntriesForDate(date),
       entryRepo.getRecentEntries(60),
       answerRepo.getAnswersForDate(date),
+      libRepo.getAllLibraries(),
       libRepo.getAllItems(),
       entryId ? entryRepo.getEntryById(entryId) : Promise.resolve(undefined),
       chapterRepo.getOpenChapter(),
@@ -250,6 +274,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     ])
     setIsPracticeMode(!openChapter)
     setPendingCaptureMeta(pendingCap ?? null)
+    setLibraries(allLibs)
 
     const attList: Array<{ link: CaptureLink; capture: Capture }> = []
     for (const l of capLinks) {
@@ -307,11 +332,47 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         valMap[ans.qubitId] = ans.value
       }
 
-      const [persistedChildren, relList] = await Promise.all([
+      const [persistedChildren, relList, labelSpans, answerSpansList] = await Promise.all([
         entryRepo.getChildren(ent.id),
         linkRepo.getRelatedEntries(ent.id),
+        spanRepo.getSpansForSource('entryLabel', ent.id, { includeRejected: true }),
+        Promise.all(
+          ownAnswers.map((ans) =>
+            spanRepo
+              .getSpansForSource('answer', ans.id, { includeRejected: true })
+              .then((list) => [ans.qubitId, list] as const)
+          )
+        ),
       ])
       relMap.set(ent.id, relList)
+
+      const stagedSpansBySource: Record<string, DraftSpanItem[]> = {}
+      if (labelSpans.length > 0) {
+        stagedSpansBySource.entryLabel = labelSpans.map((sp) => ({
+          id: sp.id,
+          start: sp.start,
+          end: sp.end,
+          quote: sp.quote,
+          itemId: sp.itemId,
+          rating: sp.rating,
+          auto: sp.auto,
+          rejected: sp.rejected,
+        }))
+      }
+      for (const [qId, spList] of answerSpansList) {
+        if (spList.length > 0) {
+          stagedSpansBySource[`qubit:${qId}`] = spList.map((sp) => ({
+            id: sp.id,
+            start: sp.start,
+            end: sp.end,
+            quote: sp.quote,
+            itemId: sp.itemId,
+            rating: sp.rating,
+            auto: sp.auto,
+            rejected: sp.rejected,
+          }))
+        }
+      }
 
       const childNodes = await Promise.all(persistedChildren.map(buildNodeFromPersisted))
       return {
@@ -324,6 +385,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         labelMeta: ent.labelMeta,
         rating: ent.rating,
         answers: valMap,
+        stagedSpansBySource,
         linksToAdd: [],
         linksToRemove: [],
         children: childNodes,
@@ -364,6 +426,21 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         }
       }
 
+      const initStagedSpans: Record<string, DraftSpanItem[]> = {}
+      if (resolvedAttachCtx?.usedTextQubitId && resolvedAttachCtx.copiedSpans?.length) {
+        initStagedSpans[`qubit:${resolvedAttachCtx.usedTextQubitId}`] =
+          resolvedAttachCtx.copiedSpans.map((sp) => ({
+            id: generateUUIDv7(),
+            start: sp.start,
+            end: sp.end,
+            quote: sp.quote,
+            itemId: sp.itemId,
+            rating: sp.rating,
+            auto: sp.auto,
+            rejected: sp.rejected,
+          }))
+      }
+
       nextRoot = {
         localId: generateUUIDv7(),
         trinketId,
@@ -372,6 +449,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         labelItemId: '',
         labelMeta: initLabelMeta,
         answers: initAnswers,
+        stagedSpansBySource: initStagedSpans,
         linksToAdd: [],
         linksToRemove: [],
         children: [],
@@ -639,7 +717,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     entryRepo: EntryRepository,
     answerRepo: AnswerRepository,
     linkRepo: EntryLinkRepository,
-    trMap: Map<string, Trinket>
+    spanRepo: SpanRepository,
+    trMap: Map<string, Trinket>,
+    libsList: Library[],
+    itemsList: Item[]
   ): Promise<string | undefined> => {
     if (node.deleted) {
       if (node.entryId) {
@@ -686,22 +767,98 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       }
     }
 
-    await answerRepo.replaceEntryAnswers(saved.id, valuesByQubitId)
+    const savedAnswerIdByQubit = await answerRepo.replaceEntryAnswers(saved.id, valuesByQubitId)
+
+    // Commit staged spans & auto-tags for text entry label (excluded when label mode is 'auto')
+    if (tr?.label.mode === 'text' && tr.tagLabel !== false && label && 'text' in label) {
+      const rawStaged = node.stagedSpansBySource?.entryLabel ?? []
+      const { nextSpans } = applyAutoTagAndReanchor({
+        previousText: label.text,
+        nextText: label.text,
+        currentSpans: rawStaged,
+        libraries: libsList,
+        items: itemsList,
+      })
+      await spanRepo.syncDraftSpansForSource({
+        sourceType: 'entryLabel',
+        sourceId: saved.id,
+        date,
+        draftSpans: nextSpans,
+      })
+    } else if (node.entryId) {
+      await spanRepo.syncDraftSpansForSource({
+        sourceType: 'entryLabel',
+        sourceId: saved.id,
+        date,
+        draftSpans: [],
+      })
+    }
+
+    // Commit staged spans & auto-tags for each text qubit answer
+    for (const q of trQubits) {
+      if (q.kind !== 'text') continue
+      const ansId = savedAnswerIdByQubit[q.id]
+      const rawVal = valuesByQubitId[q.id]
+      if (!ansId || typeof rawVal !== 'string' || !rawVal.trim()) continue
+      if ((q.config as TextQubitConfig).tags === false) {
+        await spanRepo.syncDraftSpansForSource({
+          sourceType: 'answer',
+          sourceId: ansId,
+          date,
+          draftSpans: [],
+        })
+        continue
+      }
+      const rawStaged = node.stagedSpansBySource?.[`qubit:${q.id}`] ?? []
+      const { nextSpans } = applyAutoTagAndReanchor({
+        previousText: rawVal,
+        nextText: rawVal,
+        currentSpans: rawStaged,
+        libraries: libsList,
+        items: itemsList,
+      })
+      await spanRepo.syncDraftSpansForSource({
+        sourceType: 'answer',
+        sourceId: ansId,
+        date,
+        draftSpans: nextSpans,
+      })
+    }
 
     for (const rmId of node.linksToRemove ?? []) {
       await linkRepo.unlinkEntries(rmId)
     }
 
     for (const l of node.linksToAdd) {
+      let resolvedSourceId = l.sourceId
+      if (l.sourceType === 'entryLabel') {
+        resolvedSourceId = saved.id
+      } else if (l.sourceType === 'answer' && l.sourceId?.startsWith('qubit:')) {
+        resolvedSourceId = savedAnswerIdByQubit[l.sourceId.slice(6)]
+      }
       await linkRepo.linkEntries({
         fromEntryId: saved.id,
         toEntryId: l.targetEntryId,
         label: l.label,
+        sourceType: l.sourceType,
+        sourceId: resolvedSourceId,
+        range: l.range,
+        quote: l.quote,
       })
     }
 
     for (const child of node.children) {
-      await saveTreeRecursive(child, saved.id, entryRepo, answerRepo, linkRepo, trMap)
+      await saveTreeRecursive(
+        child,
+        saved.id,
+        entryRepo,
+        answerRepo,
+        linkRepo,
+        spanRepo,
+        trMap,
+        libsList,
+        itemsList
+      )
     }
     return saved.id
   }
@@ -754,6 +911,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const entryRepo = new EntryRepository()
       const answerRepo = new AnswerRepository()
       const linkRepo = new EntryLinkRepository()
+      const spanRepo = new SpanRepository()
+      const itemsList = Array.from(itemsById.values())
       let savedRootId: string | undefined
       await entryRepo.runWriteTransaction(async () => {
         savedRootId = await saveTreeRecursive(
@@ -762,7 +921,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           entryRepo,
           answerRepo,
           linkRepo,
-          trinketsById
+          spanRepo,
+          trinketsById,
+          libraries,
+          itemsList
         )
       })
       if (savedRootId && activeAttachCtx) {
@@ -866,6 +1028,268 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const hasLabelInput = rootTrinket.label.mode !== 'none'
   const rootLabelTargetKey = `${rootDraft.localId}:label`
   const rootRatingTargetKey = `${rootDraft.localId}:rating`
+
+  const buildTextTaggingForNode = (params: {
+    node: EntryDraftNode
+    path: number[]
+    sourceKey: string
+    text: string
+    allowTagging: boolean
+    qubit?: Qubit
+    visibleQubits: Qubit[]
+    inheritedMap: ReturnType<typeof resolveEffectiveAnswersForEntry>
+    persistedRelated: RelatedEntrySummary[]
+  }): TextFieldTaggingProps => {
+    const {
+      node,
+      path,
+      sourceKey,
+      allowTagging,
+      visibleQubits,
+      inheritedMap,
+      persistedRelated: nodePersistedRel,
+    } = params
+    const sourceType: 'answer' | 'entryLabel' =
+      sourceKey === 'entryLabel' ? 'entryLabel' : 'answer'
+    const persistedAnsId = node.entryId
+      ? (answersByEntryId.get(node.entryId) ?? []).find(
+          (a) => sourceKey === `qubit:${a.qubitId}`
+        )?.id
+      : undefined
+    const persistedSourceId = sourceKey === 'entryLabel' ? node.entryId : persistedAnsId
+
+    const brackets: RangeBracket[] = []
+    for (const { link, entry: other } of nodePersistedRel) {
+      if (!link.range) continue
+      const matchesSource =
+        link.sourceType === sourceType &&
+        (link.sourceId === persistedSourceId || link.sourceId === sourceKey)
+      if (!matchesSource) continue
+      const otherTr = trinketsById.get(other.trinketId)
+      brackets.push({
+        id: link.id,
+        start: link.range.start,
+        end: link.range.end,
+        label: getEntryDisplayLabel(other, otherTr, itemsById),
+        subtitle: link.quote ? `"${link.quote}"` : undefined,
+        colorHex: getColorSwatch(otherTr?.color ?? 'amber')?.hex,
+        onClick: () =>
+          onOpenLinkedEntry?.({
+            date: other.date,
+            trinketId: other.trinketId,
+            entryId: other.id,
+          }),
+        onUnlink: !readOnly
+          ? () =>
+              patchNode(path, (n) => ({
+                ...n,
+                linksToRemove: n.linksToRemove?.includes(link.id)
+                  ? n.linksToRemove
+                  : [...(n.linksToRemove ?? []), link.id],
+              }))
+          : undefined,
+      })
+    }
+
+    node.linksToAdd.forEach((staged, idx) => {
+      if (!staged.range) return
+      const matchesSource =
+        staged.sourceType === sourceType && staged.sourceId === sourceKey
+      if (!matchesSource) return
+      const other = entriesById.get(staged.targetEntryId)
+      const otherTr = other ? trinketsById.get(other.trinketId) : undefined
+      brackets.push({
+        id: `staged_${idx}`,
+        start: staged.range.start,
+        end: staged.range.end,
+        label: other ? getEntryDisplayLabel(other, otherTr, itemsById) : 'Linked entry',
+        subtitle: staged.quote ? `"${staged.quote}"` : undefined,
+        colorHex: getColorSwatch(otherTr?.color ?? 'amber')?.hex,
+        onClick: other
+          ? () =>
+              onOpenLinkedEntry?.({
+                date: other.date,
+                trinketId: other.trinketId,
+                entryId: other.id,
+              })
+          : undefined,
+        onUnlink: !readOnly
+          ? () =>
+              patchNode(path, (n) => ({
+                ...n,
+                linksToAdd: n.linksToAdd.filter((_, i) => i !== idx),
+              }))
+          : undefined,
+      })
+    })
+
+    const inheritedValMap = new Map<string, AnswerValue>()
+    for (const [qId, eff] of inheritedMap.entries()) {
+      if (eff.value !== undefined) inheritedValMap.set(qId, eff.value)
+    }
+
+    const relatedForShortcut: Entry[] = [
+      ...nodePersistedRel.map((r) => r.entry),
+      ...node.children
+        .filter((c) => !c.deleted)
+        .map(
+          (c) =>
+            ({
+              id: c.entryId ?? c.localId,
+              date,
+              trinketId: c.trinketId,
+              instance: 1,
+              label: c.labelItemId
+                ? { itemId: c.labelItemId }
+                : c.labelText.trim()
+                  ? { text: c.labelText.trim() }
+                  : undefined,
+              createdAt: 0,
+              updatedAt: 0,
+            }) as Entry
+        ),
+    ]
+
+    return {
+      allowTagging,
+      spans: node.stagedSpansBySource?.[sourceKey] ?? [],
+      onChangeSpans: (nextSpans) =>
+        patchNode(path, (n) => ({
+          ...n,
+          stagedSpansBySource: {
+            ...(n.stagedSpansBySource ?? {}),
+            [sourceKey]: nextSpans,
+          },
+        })),
+      brackets,
+      libraries,
+      items: Array.from(itemsById.values()),
+      allTrinkets: allTrinkets.filter((t) => !t.deletedAt && isActiveOnDate(t, date)),
+      qubits: visibleQubits,
+      answersByQubitId: node.answers,
+      inheritedValuesByQubitId: inheritedValMap,
+      relatedEntries: relatedForShortcut,
+      dateEntries: entriesOnDate,
+      date,
+      excludeEntryId: node.entryId,
+      isDraftOrUnfiled: !node.entryId,
+      isClosedChapter: readOnly,
+      onItemMutated: (it) =>
+        setItemsById((prev) => {
+          const next = new Map(prev)
+          next.set(it.id, it)
+          return next
+        }),
+      onMakeEntry: (range) => {
+        const eligible = allTrinkets.filter((t) => !t.deletedAt && isActiveOnDate(t, date))
+        const firstTr = eligible[0]
+        setMakeSpanTrinketId(firstTr?.id ?? '')
+        setMakeSpanLabelText(range.quote.slice(0, 80))
+        setMakeSpanLabelItemId('')
+        setMakeEntrySpanReq({ path, sourceType, sourceKey, range })
+      },
+      onLinkExistingEntry: (range, target) => {
+        patchNode(path, (n) => ({
+          ...n,
+          linksToAdd: [
+            ...n.linksToAdd,
+            {
+              targetEntryId: target.id,
+              sourceType,
+              sourceId: sourceKey,
+              range: { start: range.start, end: range.end },
+              quote: range.quote,
+            },
+          ],
+        }))
+      },
+      onAddToQubit: node.entryId
+        ? async (tag, opt) => {
+            const updatedIds = await applyTagToEntryQubit({
+              entryId: node.entryId!,
+              qubit: opt.qubit,
+              itemId: tag.itemId,
+              currentAnswers: node.answers,
+            })
+            patchNode(path, (n) => ({
+              ...n,
+              answers: { ...n.answers, [opt.qubit.id]: updatedIds },
+            }))
+            onSaved?.(`${opt.buttonLabel} updated`)
+          }
+        : undefined,
+      onTagToEntryShortcut: node.entryId
+        ? async (tag, sc) => {
+            const created = await executeTagToEntryShortcut({
+              date,
+              trinketId: sc.trinket.id,
+              itemId: tag.itemId,
+              range: { start: tag.start, end: tag.end },
+              quote: tag.quote,
+              entryContext: {
+                fromEntryId: node.entryId!,
+                sourceType,
+                sourceId: persistedSourceId || node.entryId!,
+              },
+            })
+            const newRel: RelatedEntrySummary = {
+              link: {
+                id: generateUUIDv7(),
+                fromEntryId: node.entryId!,
+                toEntryId: created.id,
+                fromDate: date,
+                sourceType,
+                sourceId: persistedSourceId || node.entryId!,
+                range: { start: tag.start, end: tag.end },
+                quote: tag.quote,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+              },
+              entry: created,
+              direction: 'outgoing',
+            }
+            setEntriesById((prev) => new Map(prev).set(created.id, created))
+            setEntriesOnDate((prev) => [...prev, created])
+            setRelatedByEntryId((prev) => {
+              const next = new Map(prev)
+              next.set(node.entryId!, [...(next.get(node.entryId!) ?? []), newRel])
+              return next
+            })
+            onSaved?.(`Created ${sc.buttonLabel}`)
+          }
+        : undefined,
+      onReanchorText: (prevText, nextText) => {
+        if (!node.entryId) return
+        const targets = nodePersistedRel
+          .filter(
+            ({ link }) =>
+              Boolean(link.range) &&
+              link.sourceType === sourceType &&
+              (link.sourceId === persistedSourceId || link.sourceId === sourceKey)
+          )
+          .map(({ link }) => ({
+            id: link.id,
+            start: link.range!.start,
+            end: link.range!.end,
+            quote: link.quote ?? prevText.slice(link.range!.start, link.range!.end),
+          }))
+        if (targets.length === 0) return
+        const res = reanchorRangesOnTextEdit(prevText, nextText, targets)
+        const linkRepo = new EntryLinkRepository()
+        for (const s of res.shifted) {
+          void linkRepo.updateSpanLinkRange(s.id, { start: s.start, end: s.end }, s.quote)
+        }
+        if (res.dropped.length > 0) {
+          patchNode(path, (n) => ({
+            ...n,
+            linksToRemove: Array.from(
+              new Set([...(n.linksToRemove ?? []), ...res.dropped.map((d) => d.id)])
+            ),
+          }))
+        }
+      },
+    }
+  }
 
   const renderInlinePickers = (path: number[], _depth: number) => {
     const showAdd = pathsEqual(addInsidePath, path)
@@ -1059,18 +1483,46 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
           {rootTrinket.label.mode === 'text' && (
             <div id={`entry-field-${rootLabelTargetKey}`} className="pt-0.5 pb-1">
-              <input
-                type="text"
-                disabled={readOnly}
-                value={rootDraft.labelText}
-                placeholder={`Untitled ${rootTrinket.title.toLowerCase()}...`}
-                onChange={(e) => patchNode([], (n) => ({ ...n, labelText: e.target.value }))}
-                className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
-                  pulsingKey === rootLabelTargetKey
-                    ? 'border-[var(--color-danger)] core-label-nudge'
-                    : 'border-[var(--color-line)]'
-                }`}
-              />
+              {rootTrinket.tagLabel !== false ? (
+                <TaggableTextField
+                  text={rootDraft.labelText}
+                  onChangeText={(nextVal) =>
+                    patchNode([], (n) => ({ ...n, labelText: nextVal }))
+                  }
+                  multiline={false}
+                  disabled={readOnly}
+                  placeholder={`Untitled ${rootTrinket.title.toLowerCase()}...`}
+                  ariaLabel={`${rootTrinket.title} label`}
+                  inputClassName={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
+                    pulsingKey === rootLabelTargetKey
+                      ? 'border-[var(--color-danger)] core-label-nudge'
+                      : 'border-[var(--color-line)]'
+                  }`}
+                  {...buildTextTaggingForNode({
+                    node: rootDraft,
+                    path: [],
+                    sourceKey: 'entryLabel',
+                    text: rootDraft.labelText,
+                    allowTagging: true,
+                    visibleQubits: rootVisibleQubits,
+                    inheritedMap: rootInheritedMap,
+                    persistedRelated,
+                  })}
+                />
+              ) : (
+                <input
+                  type="text"
+                  disabled={readOnly}
+                  value={rootDraft.labelText}
+                  placeholder={`Untitled ${rootTrinket.title.toLowerCase()}...`}
+                  onChange={(e) => patchNode([], (n) => ({ ...n, labelText: e.target.value }))}
+                  className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-lg font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
+                    pulsingKey === rootLabelTargetKey
+                      ? 'border-[var(--color-danger)] core-label-nudge'
+                      : 'border-[var(--color-line)]'
+                  }`}
+                />
+              )}
             </div>
           )}
 
@@ -1231,6 +1683,21 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       itemsById={itemsById}
                       date={date}
                       disabled={readOnly}
+                      textTagging={
+                        q.kind === 'text'
+                          ? buildTextTaggingForNode({
+                              node: rootDraft,
+                              path: [],
+                              sourceKey: `qubit:${q.id}`,
+                              text: typeof ownVal === 'string' ? ownVal : '',
+                              allowTagging: (q.config as TextQubitConfig).tags !== false,
+                              qubit: q,
+                              visibleQubits: rootVisibleQubits,
+                              inheritedMap: rootInheritedMap,
+                              persistedRelated,
+                            })
+                          : undefined
+                      }
                       onChange={(val) =>
                         patchNode([], (n) => {
                           const nextAnswers = { ...n.answers }
@@ -1425,6 +1892,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     setLinkPickerPath((cur) => (pathsEqual(cur, p) ? null : p))
                   }}
                   onOpenLinkedEntry={onOpenLinkedEntry}
+                  buildTextTagging={buildTextTaggingForNode}
                   onLibraryItemCreated={(created) =>
                     setItemsById((prev) => {
                       const next = new Map(prev)
@@ -1594,6 +2062,170 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Make Top-Level Entry from Text Span */}
+      {makeEntrySpanReq && !readOnly && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Make entry from text span"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMakeEntrySpanReq(null)
+          }}
+        >
+          {(() => {
+            const eligibleTrinkets = allTrinkets.filter(
+              (t) =>
+                !t.deletedAt &&
+                isActiveOnDate(t, date) &&
+                (t.repeats ||
+                  !entriesOnDate.some((e) => !e.deletedAt && e.trinketId === t.id))
+            )
+            const chosenTr =
+              eligibleTrinkets.find((t) => t.id === makeSpanTrinketId) ?? eligibleTrinkets[0]
+            const chosenLibItems =
+              chosenTr?.label.mode === 'library'
+                ? Array.from(itemsById.values()).filter(
+                    (it) =>
+                      it.libraryId ===
+                        (chosenTr.label as { mode: 'library'; libraryId: string }).libraryId &&
+                      !it.retired &&
+                      !it.deletedAt
+                  )
+                : []
+            return (
+              <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                      Make entry from selection
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
+                      &ldquo;{makeEntrySpanReq.range.quote}&rdquo;
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-icon-id="modal_close"
+                    aria-label={getIconAriaLabel('modal_close')}
+                    onClick={() => setMakeEntrySpanReq(null)}
+                    className="p-1 rounded-full text-[var(--color-ink-soft)]"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                {eligibleTrinkets.length === 0 ? (
+                  <p className="text-xs text-[var(--color-ink-soft)] py-3">
+                    No eligible trinkets available for {formatDateForUser(date)}.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    <label className="block font-semibold text-[var(--color-ink-soft)]">
+                      Choose trinket
+                      <select
+                        value={chosenTr?.id ?? ''}
+                        onChange={(e) => setMakeSpanTrinketId(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                      >
+                        {eligibleTrinkets.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {chosenTr?.label.mode === 'text' && (
+                      <label className="block font-semibold text-[var(--color-ink-soft)]">
+                        Entry label
+                        <input
+                          type="text"
+                          value={makeSpanLabelText}
+                          onChange={(e) => setMakeSpanLabelText(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                        />
+                      </label>
+                    )}
+
+                    {chosenTr?.label.mode === 'library' && (
+                      <label className="block font-semibold text-[var(--color-ink-soft)]">
+                        Label item
+                        <select
+                          value={makeSpanLabelItemId || chosenLibItems[0]?.id || ''}
+                          onChange={(e) => setMakeSpanLabelItemId(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                        >
+                          {chosenLibItems.map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {it.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-line)]">
+                      <button
+                        type="button"
+                        onClick={() => setMakeEntrySpanReq(null)}
+                        className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!chosenTr}
+                        onClick={async () => {
+                          if (!chosenTr) return
+                          const resolvedLabel: EntryLabelValue | undefined =
+                            chosenTr.label.mode === 'text' && makeSpanLabelText.trim()
+                              ? { text: makeSpanLabelText.trim() }
+                              : chosenTr.label.mode === 'library'
+                                ? {
+                                    itemId:
+                                      makeSpanLabelItemId || chosenLibItems[0]?.id || '',
+                                  }
+                                : undefined
+                          const created = await new EntryRepository().createEntry({
+                            date,
+                            trinketId: chosenTr.id,
+                            label: resolvedLabel,
+                          })
+                          setEntriesById((prev) => new Map(prev).set(created.id, created))
+                          setEntriesOnDate((prev) => [...prev, created])
+                          patchNode(makeEntrySpanReq.path, (n) => ({
+                            ...n,
+                            linksToAdd: [
+                              ...n.linksToAdd,
+                              {
+                                targetEntryId: created.id,
+                                sourceType: makeEntrySpanReq.sourceType,
+                                sourceId: makeEntrySpanReq.sourceKey,
+                                range: {
+                                  start: makeEntrySpanReq.range.start,
+                                  end: makeEntrySpanReq.range.end,
+                                },
+                                quote: makeEntrySpanReq.range.quote,
+                              },
+                            ],
+                          }))
+                          setMakeEntrySpanReq(null)
+                          onSaved?.(`Created & linked ${chosenTr.title}`)
+                        }}
+                        className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                      >
+                        Create &amp; link entry
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
       )}
     </div>

@@ -11,11 +11,13 @@ import {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
+import { reanchorRangesOnTextEdit } from '../../core/spanReanchor'
 import {
   DEFAULT_APP_SETTINGS,
   formatTimeByPreference,
   loadAppSettings,
 } from '../../core/settings'
+import { SpanRepository } from './SpanRepository'
 
 const TYPE_LABEL_PREFIX: Record<CaptureType, string> = {
   text: 'Text note',
@@ -119,6 +121,23 @@ export class CaptureRepository {
     }
 
     await this.db.captures.put(capture)
+    const spanRepo = new SpanRepository(this.db)
+    if (capture.text) {
+      await spanRepo.autoTagTextForSource({
+        sourceType: 'capture',
+        sourceId: capture.id,
+        date: capture.date,
+        text: capture.text,
+      })
+    }
+    if (capture.transcript) {
+      await spanRepo.autoTagTextForSource({
+        sourceType: 'captureTranscript',
+        sourceId: capture.id,
+        date: capture.date,
+        text: capture.transcript,
+      })
+    }
     return capture
   }
 
@@ -168,6 +187,55 @@ export class CaptureRepository {
       updatedAt: Date.now(),
     }
     await this.db.captures.put(updated)
+
+    if (patch.transcript !== undefined && (existing.transcript ?? '') !== (updated.transcript ?? '')) {
+      const spanRepo = new SpanRepository(this.db)
+      const oldText = existing.transcript ?? ''
+      const newText = updated.transcript ?? ''
+      const existingSpans = await spanRepo.getSpansForSource('captureTranscript', updated.id, {
+        includeRejected: true,
+      })
+      const spanRes = reanchorRangesOnTextEdit(oldText, newText, existingSpans)
+      if (spanRes.shifted.length > 0) {
+        await spanRepo.updateSpanPositions(spanRes.shifted)
+      }
+      if (spanRes.dropped.length > 0) {
+        await spanRepo.softDeleteSpans(spanRes.dropped.map((d) => d.id))
+      }
+
+      const links = await this.getLinksForCapture(updated.id)
+      const linkTargets = links
+        .filter((l): l is CaptureLink & { range: { start: number; end: number } } => Boolean(l.range))
+        .map((l) => ({
+          id: l.id,
+          start: l.range.start,
+          end: l.range.end,
+          quote: oldText.slice(l.range.start, l.range.end),
+        }))
+      if (linkTargets.length > 0) {
+        const linkRes = reanchorRangesOnTextEdit(oldText, newText, linkTargets)
+        const now = Date.now()
+        for (const s of linkRes.shifted) {
+          await this.db.captureLinks.update(s.id, {
+            range: { start: s.start, end: s.end },
+            updatedAt: now,
+          })
+        }
+        for (const d of linkRes.dropped) {
+          await this.db.captureLinks.update(d.id, { deletedAt: now, updatedAt: now })
+        }
+      }
+
+      if (newText.trim()) {
+        await spanRepo.autoTagTextForSource({
+          sourceType: 'captureTranscript',
+          sourceId: updated.id,
+          date: updated.date,
+          text: newText,
+        })
+      }
+    }
+
     return updated
   }
 

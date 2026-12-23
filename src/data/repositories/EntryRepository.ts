@@ -212,6 +212,8 @@ export class EntryRepository {
       [
         this.db.trinkets,
         this.db.qubits,
+        this.db.libraries,
+        this.db.items,
         this.db.entries,
         this.db.answers,
         this.db.answerLinks,

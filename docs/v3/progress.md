@@ -105,3 +105,40 @@
   2. Complete a day in the 5-step Day Review (Inbox/Drafts, Saved Entries with star & unanswered Yes/No notice, Unlogged Trinkets, Overview + editable auto-highlight sentence + Save day).
   3. Studio **Gallery** -> import a preset (and open QOTD -> Re-roll -> check `Theme` autofill).
   4. Verify Chapter Heatmap tile counts (nested entries included), amber past-day incomplete badges, Basic Calendar navigation, Archive Search, and importing a legacy v2 Chapter ZIP -> reading it in `BookViewer`.
+
+
+---
+
+## Phase 4 — Tags & Libraries (Plus Pre-Phase 4 Cleanup)
+
+### Pre-Phase 4 Cleanup
+- **Trash, Deletion Cascade & Health Audits:** `emptyTrash` and `fixDataHealthIssues` run safely inside `db.runBypassingClosedGuard(...)` for closed-chapter soft-deletes, `cascadeDeleteEntry` cleans `spans` cleanly, `entryLinks` receive `practice` stamps, and `db.isDateClosed()` handles chapter date boundaries.
+- **Per-Date Evaluation & Validation:** `buildShowWhenCtxForDate`, `isActiveOnDate`, and closed-chapter `readOnly` enforcement evaluate against the target logical date across `HomeScreen`, `EntryModal`, `CaptureStructuringScreen`, `DayReviewModal`, and `JarFormView`.
+- **Studio & Library Polish:** Fixed `sleep-log` preset duration tracking (`{ mode: 'duration', op: 'gte', minutes: 420 }`), defaulted `TextQubitConfig.tags` to `true`, swapped Yes/No target & anchor controls to segmented pills, enforced `max` selection in `LibraryWidget`, guarded `LibraryManagerView` duplicate/blur renames, cleaned blob URLs on Archive unmount, and sorted `highlights.ts` chronologically.
+- **Merge Strategy Alignment:** `LibraryRepository.mergeItems()` updates open-chapter rows directly while keeping closed chapters frozen on disk and mapping `mergedInto` canonical IDs (`resolveCanonicalItemId`) for Insights.
+
+### Phase 4 Implementation Summary
+1. **Libraries, Tag Settings & Studio Controls:**
+   - Added `tagRatingDisplay` setting (`'triangles' | 'stars' | 'blocks' | 'slider'`, default `'triangles'`) in [`settings.ts`](src/core/settings.ts) and [`PreferencesCard.tsx`](src/ui/settings/PreferencesCard.tsx).
+   - Added `Trinket.tagLabel` (default `true` for text-labelled trinkets under Advanced settings; always `false` for `auto`) and verified `TextQubitConfig.tags` default (`true`) across [`StudioRepository.ts`](src/data/repositories/StudioRepository.ts), [`TrinketSheet.tsx`](src/ui/studio/TrinketSheet.tsx), [`QubitSheet.tsx`](src/ui/studio/QubitSheet.tsx), `studioDraftEngine.ts`, and Studio JSON import/export (`studioPack`).
+   - Built Library Manager item merge/retire/alias workflows without English pronoun filtering or minimum-length limits; manual mismatches offer an unchecked **"Add as alias"** checkbox in [`TagActionPopups.tsx`](src/ui/tagging/TagActionPopups.tsx).
+2. **Tokenizer, Auto-Tagging, Re-Anchoring & Span Repository:**
+   - Implemented Unicode + punctuation-aware tokenization in [`textTokens.ts`](src/core/textTokens.ts) so punctuation stays unhighlighted outside phrase boundaries.
+   - Implemented longest-first whole-word alias/name auto-tagging (`findAutoTagMatches`, skipping ambiguous multi-library collisions and suppressed rejected spans) in [`autoTag.ts`](src/core/autoTag.ts).
+   - Implemented quote re-anchoring on edit in [`spanReanchor.ts`](src/core/spanReanchor.ts) and strict excerpt span copying in [`spanCopy.ts`](src/core/spanCopy.ts) (`Use text` copies strictly enclosed spans including rejected suppressions, dropping boundary-crossing partials).
+   - Built [`SpanRepository.ts`](src/data/repositories/SpanRepository.ts) and wired auto-tagging, re-anchoring, soft-delete cascade, and draft staging into [`CaptureRepository.ts`](src/data/repositories/CaptureRepository.ts), [`AnswerRepository.ts`](src/data/repositories/AnswerRepository.ts), [`DraftRepository.ts`](src/data/repositories/DraftRepository.ts), and [`EntryRepository.ts`](src/data/repositories/EntryRepository.ts).
+3. **Interactive Tagging, Overlapping Layer Cycler & Span-Linked Entries:**
+   - Built read-only [`TaggedText.tsx`](src/ui/tagging/TaggedText.tsx) and interactive [`WordRangeSelector.tsx`](src/ui/components/WordRangeSelector.tsx) rendering trinket-colored background tints for linked entries alongside library-colored underline styles (`solid`, `dotted`, `dashed`, `wavy`, `double`) for tags, single/multi-word non-blocking [`TagSelectionActionBar`](src/ui/tagging/TagActionPopups.tsx), long-press word range extension across existing tags, and overlapping tap layer cycling via `LayerInspectorCard`.
+   - Built [`TaggableTextField.tsx`](src/ui/tagging/TaggableTextField.tsx) with Edit/Tag mode toggle and staged unsaved draft spans (`EntryDraftNode.stagedSpansBySource`), plus Make Entry / Link Entry on Entry text via text-span [`EntryLink`](src/data/types.ts) records (`EntryLinkRepository`).
+   - Implemented **"Add to [qubit]"** / **"Replace [current] with [tag]"** and **Tag-to-entry shortcuts** (`Add [Trinket]: [Item]`, duplicate suppression) in [`tagActions.ts`](src/core/tagActions.ts), integrated across [`EntryModal.tsx`](src/ui/screens/EntryModal.tsx), [`InlineSubEntryCard.tsx`](src/ui/screens/InlineSubEntryCard.tsx), [`CaptureStructuringScreen.tsx`](src/ui/inbox/CaptureStructuringScreen.tsx), [`EntriesModal.tsx`](src/ui/screens/EntriesModal.tsx), [`DayReviewModal.tsx`](src/ui/screens/DayReviewModal.tsx), and [`InboxScreen.tsx`](src/ui/inbox/InboxScreen.tsx).
+4. **Demo Showcase & Tests:**
+   - Seeded `today` showcase records in [`demoData.ts`](src/tools/demoData.ts) (`Catchup with Gogo` entry with overlapping `Rahul gave me a puff` snack link + rated/auto tags, Inbox & Kept captures covering alias & rejected auto-tag suppression).
+   - Verified with [`phase4Tagging.test.ts`](src/test/phase4Tagging.test.ts) (4 tests), [`phase4Ui.test.tsx`](src/test/phase4Ui.test.tsx) (3 tests), and updated [`demoData.test.ts`](src/test/demoData.test.ts).
+
+### Owner Manual Checks
+- Automated verification: `npx tsc --noEmit`, `npm run lint`, `npx vitest run`, `npm run build`, and Playwright mobile E2E checked at phase completion.
+- **Owner manual checks (PWA + Android APK):**
+  1. Launch **Dev Sandbox → Preview 3-Month Demo** (or seed demo data), open today's `Catchup with Gogo` entry in `EntryModal` / `EntriesModal` / `DayReviewModal`, verify library underlines vs `Snack` background tint, tap overlapping `"Rahul"` / `"puff"` to verify first-tap Entry layer and repeat-tap cycling to Tag layer.
+  2. In `EntryModal`, toggle between **Edit** and **Tag** modes on a text qubit and a text entry label, select a nickname word (e.g. `"Gogo"`), link to an existing item, toggle optional **Add as alias**, rate the tag using Settings → **Preferences → Tag rating display** styles (`triangles`, `stars`, `blocks`, `slider`), test **Add to [qubit]** / **Replace [current] with [tag]** (disabled before save, active after save), and test **Make entry** / **Link entry**.
+  3. Open **Inbox** → `"Afternoon cafe ramble (Phase 4)"` and `"Park walk alias & rejected tag (Phase 4)"`: verify `cafe`/`Rahul`/`puff` tags, `"had a puff"` excerpt tint, **`Use text`** copying strictly enclosed spans while dropping partials, and verifying rejected `"park"` stays hidden after edits.
+  4. Verify Android APK vs PWA differences: long-press word range selection on touch vs desktop mouse/touch, OS speech dictation in Edit mode, and offline Service Worker vs Capacitor local storage persistence.

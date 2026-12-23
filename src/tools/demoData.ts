@@ -5,6 +5,7 @@ import type {
   AnswerLink,
   AnswerValue,
   Capture,
+  CaptureLink,
   Chapter,
   Day,
   DayRating,
@@ -12,6 +13,7 @@ import type {
   EntryLink,
   LibraryQubitConfig,
   NumberQubitConfig,
+  Span,
   StudioImportFile,
 } from '../data/types'
 import {
@@ -152,10 +154,12 @@ export async function seedDemoDataV3(
 
   const daysToPut: Day[] = []
   const capturesToPut: Capture[] = []
+  const captureLinksToPut: CaptureLink[] = []
   const entriesToPut: Entry[] = []
   const entryLinksToPut: EntryLink[] = []
   const answersToPut: Answer[] = []
   const answerLinksToPut: AnswerLink[] = []
+  const spansToPut: Span[] = []
 
   const seedRange = async () => {
     for (let i = 0; i < totalDays; i++) {
@@ -314,16 +318,351 @@ export async function seedDemoDataV3(
       }
     }
 
+    // Phase 4 Showcase Data on `today` (Libraries, Aliases, Auto/Manual/Rejected/Rated Spans, Overlapping Entry+Tag Layers)
+    if (!options.studio) {
+      const existingLibs = await libRepo.getLibraries()
+      let peopleLib = existingLibs.find((l) => l.importKey === 'people' || l.name === 'People')
+      if (!peopleLib) {
+        peopleLib = await libRepo.createLibrary({
+          name: 'People',
+          color: 'coral',
+          underline: 'solid',
+          autoTag: true,
+        })
+      }
+      let placesLib = existingLibs.find((l) => l.importKey === 'places' || l.name === 'Places')
+      if (!placesLib) {
+        placesLib = await libRepo.createLibrary({
+          name: 'Places',
+          color: 'teal',
+          underline: 'dashed',
+          autoTag: true,
+        })
+      }
+      let foodsLib = existingLibs.find((l) => l.name === 'Foods')
+      if (!foodsLib) {
+        foodsLib = await libRepo.createLibrary({
+          name: 'Foods',
+          color: 'amber',
+          underline: 'wavy',
+          autoTag: true,
+        })
+      }
+
+      const pItems = await libRepo.getItems(peopleLib.id)
+      const rahulItem =
+        pItems.find((i) => i.name.toLowerCase() === 'rahul') ??
+        (await libRepo.createItem(peopleLib.id, 'Rahul', { aliases: ['Gogo'] }))
+      if (!rahulItem.aliases.includes('Gogo')) {
+        await libRepo.updateItemAliases(rahulItem.id, [...rahulItem.aliases, 'Gogo'])
+      }
+
+      const plItems = await libRepo.getItems(placesLib.id)
+      const cafeItem =
+        plItems.find((i) => i.name.toLowerCase() === 'blue tokai') ??
+        (await libRepo.createItem(placesLib.id, 'Blue Tokai', { aliases: ['cafe'] }))
+      const parkItem =
+        plItems.find((i) => i.name.toLowerCase() === 'park') ??
+        (await libRepo.createItem(placesLib.id, 'Park'))
+
+      const fItems = await libRepo.getItems(foodsLib.id)
+      const puffItem =
+        fItems.find((i) => i.name.toLowerCase() === 'puff') ??
+        (await libRepo.createItem(foodsLib.id, 'Puff', { aliases: ['samosa'] }))
+
+      // Ensure a Snack trinket with Foods library label (for Tag-to-entry "Add Snack: Puff")
+      const mealOrFirstJarId = trinkets[0]?.jarId
+      let snackTrinket = trinkets.find((t) => t.title === 'Snack')
+      if (!snackTrinket && mealOrFirstJarId) {
+        snackTrinket = await studioRepo.createTrinket({
+          jarId: mealOrFirstJarId,
+          title: 'Snack',
+          icon: 'Coffee',
+          color: 'coral',
+          repeats: true,
+          label: { mode: 'library', libraryId: foodsLib.id },
+          rating: { mode: 'scale', display: 'stars' },
+          suggestOnTag: true,
+          validFrom: startDate,
+        })
+      }
+
+      // Showcase Entry 1: Standalone Snack entry linked from text spans
+      const puffEntryId = nextId()
+      if (snackTrinket) {
+        entriesToPut.push({
+          id: puffEntryId,
+          date: today,
+          trinketId: snackTrinket.id,
+          instance: 1,
+          label: { itemId: puffItem.id },
+          rating: 8,
+          starred: true,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        })
+        entriesCount++
+      }
+
+      // Showcase Entry 2: Hangout / Social entry with overlapping Linked Entry tint + Tag underlines + Add-to-qubit candidate
+      const hangoutTrinket =
+        trinkets.find((t) => t.importKey === 'hangout') ??
+        trinkets.find((t) => (qubitsByTrinket.get(t.id) ?? []).some((q) => q.kind === 'text'))
+      if (hangoutTrinket) {
+        const hangoutQubits = qubitsByTrinket.get(hangoutTrinket.id) ?? []
+        let textQ = hangoutQubits.find((q) => q.kind === 'text')
+        if (!textQ) {
+          textQ = await studioRepo.createQubit({
+            trinketId: hangoutTrinket.id,
+            kind: 'text',
+            title: 'Moments & Notes',
+            level: 'core',
+            config: { multiline: true, tags: true },
+            validFrom: startDate,
+          })
+        }
+        const hangoutEntryId = nextId()
+        const hangoutAnsId = nextId()
+        const overlapText = 'Rahul gave me a puff at the cafe.'
+        entriesToPut.push({
+          id: hangoutEntryId,
+          date: today,
+          trinketId: hangoutTrinket.id,
+          instance: 99,
+          label: hangoutTrinket.label.mode === 'text' ? { text: 'Catchup with Gogo' } : undefined,
+          rating: 8.5,
+          starred: true,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        })
+        entriesCount++
+        answersToPut.push({
+          id: hangoutAnsId,
+          entryId: hangoutEntryId,
+          date: today,
+          trinketId: hangoutTrinket.id,
+          qubitId: textQ.id,
+          value: overlapText,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        })
+        answersCount++
+
+        if (hangoutTrinket.label.mode === 'text') {
+          spansToPut.push({
+            id: nextId(),
+            sourceType: 'entryLabel',
+            sourceId: hangoutEntryId,
+            date: today,
+            start: 13,
+            end: 17,
+            quote: 'Gogo',
+            itemId: rahulItem.id,
+            auto: true,
+            createdAt: nowBase,
+            updatedAt: nowBase,
+          })
+        }
+
+        // Overlapping tags + text-span EntryLink on "Rahul gave me a puff"
+        if (snackTrinket) {
+          entryLinksToPut.push({
+            id: nextId(),
+            fromEntryId: hangoutEntryId,
+            toEntryId: puffEntryId,
+            fromDate: today,
+            sourceType: 'answer',
+            sourceId: hangoutAnsId,
+            range: { start: 0, end: 20 },
+            quote: 'Rahul gave me a puff',
+            createdAt: nowBase,
+            updatedAt: nowBase,
+          })
+        }
+        spansToPut.push(
+          {
+            id: nextId(),
+            sourceType: 'answer',
+            sourceId: hangoutAnsId,
+            date: today,
+            start: 0,
+            end: 5,
+            quote: 'Rahul',
+            itemId: rahulItem.id,
+            rating: 9,
+            auto: true,
+            createdAt: nowBase,
+            updatedAt: nowBase,
+          },
+          {
+            id: nextId(),
+            sourceType: 'answer',
+            sourceId: hangoutAnsId,
+            date: today,
+            start: 16,
+            end: 20,
+            quote: 'puff',
+            itemId: puffItem.id,
+            rating: 8,
+            auto: false,
+            createdAt: nowBase,
+            updatedAt: nowBase,
+          },
+          {
+            id: nextId(),
+            sourceType: 'answer',
+            sourceId: hangoutAnsId,
+            date: today,
+            start: 28,
+            end: 32,
+            quote: 'cafe',
+            itemId: cafeItem.id,
+            auto: true,
+            createdAt: nowBase,
+            updatedAt: nowBase,
+          }
+        )
+      }
+
+      // Showcase Capture 1 (Inbox): overlapping entry excerpt + auto + manual rated tags
+      const demoCap1Id = nextId()
+      const demoCap1Text = 'Went to the cafe with Rahul, had a puff, he told me about his exam.'
+      const demoCap1At = parseDate(today).getTime() + 14 * 3600_000
+      capturesToPut.push({
+        id: demoCap1Id,
+        type: 'text',
+        date: today,
+        at: demoCap1At,
+        text: demoCap1Text,
+        label: 'Afternoon cafe ramble (Phase 4)',
+        labelAuto: false,
+        status: 'inbox',
+        createdAt: nowBase,
+        updatedAt: nowBase,
+      })
+      if (snackTrinket) {
+        captureLinksToPut.push({
+          id: nextId(),
+          captureId: demoCap1Id,
+          entryId: puffEntryId,
+          date: today,
+          range: { start: 29, end: 39 }, // "had a puff"
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        })
+      }
+      spansToPut.push(
+        {
+          id: nextId(),
+          sourceType: 'capture',
+          sourceId: demoCap1Id,
+          date: today,
+          start: 12,
+          end: 16,
+          quote: 'cafe',
+          itemId: cafeItem.id,
+          auto: true,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        },
+        {
+          id: nextId(),
+          sourceType: 'capture',
+          sourceId: demoCap1Id,
+          date: today,
+          start: 22,
+          end: 27,
+          quote: 'Rahul',
+          itemId: rahulItem.id,
+          rating: 9,
+          auto: true,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        },
+        {
+          id: nextId(),
+          sourceType: 'capture',
+          sourceId: demoCap1Id,
+          date: today,
+          start: 35,
+          end: 39,
+          quote: 'puff',
+          itemId: puffItem.id,
+          rating: 8.5,
+          auto: false,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        }
+      )
+
+      // Showcase Capture 2 (Kept): alias match + rejected auto-tag example
+      const demoCap2Id = nextId()
+      const demoCap2Text = 'Met Gogo near the park for quick evening tea.'
+      const demoCap2At = parseDate(today).getTime() + 17 * 3600_000
+      capturesToPut.push({
+        id: demoCap2Id,
+        type: 'text',
+        date: today,
+        at: demoCap2At,
+        text: demoCap2Text,
+        label: 'Park walk alias & rejected tag (Phase 4)',
+        labelAuto: false,
+        status: 'kept',
+        createdAt: nowBase,
+        updatedAt: nowBase,
+      })
+      spansToPut.push(
+        {
+          id: nextId(),
+          sourceType: 'capture',
+          sourceId: demoCap2Id,
+          date: today,
+          start: 4,
+          end: 8,
+          quote: 'Gogo',
+          itemId: rahulItem.id,
+          auto: true,
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        },
+        {
+          id: nextId(),
+          sourceType: 'capture',
+          sourceId: demoCap2Id,
+          date: today,
+          start: 18,
+          end: 22,
+          quote: 'park',
+          itemId: parkItem.id,
+          auto: true,
+          rejected: true, // Rejected auto-tag stays hidden & never re-tags
+          createdAt: nowBase,
+          updatedAt: nowBase,
+        }
+      )
+    }
+
     await db.transaction(
       'rw',
-      [db.days, db.captures, db.entries, db.entryLinks, db.answers, db.answerLinks],
+      [
+        db.days,
+        db.captures,
+        db.captureLinks,
+        db.entries,
+        db.entryLinks,
+        db.answers,
+        db.answerLinks,
+        db.spans,
+      ],
       async () => {
         if (daysToPut.length > 0) await db.days.bulkPut(daysToPut)
         if (capturesToPut.length > 0) await db.captures.bulkPut(capturesToPut)
+        if (captureLinksToPut.length > 0) await db.captureLinks.bulkPut(captureLinksToPut)
         if (entriesToPut.length > 0) await db.entries.bulkPut(entriesToPut)
         if (entryLinksToPut.length > 0) await db.entryLinks.bulkPut(entryLinksToPut)
         if (answersToPut.length > 0) await db.answers.bulkPut(answersToPut)
         if (answerLinksToPut.length > 0) await db.answerLinks.bulkPut(answerLinksToPut)
+        if (spansToPut.length > 0) await db.spans.bulkPut(spansToPut)
       }
     )
   }

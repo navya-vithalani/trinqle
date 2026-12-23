@@ -1,10 +1,12 @@
-# Trinqle (v3 — Phase 3)
+# Trinqle (v3 — Phase 4)
 
 **Trinqle** is a local-first, offline-capable mobile PWA and Capacitor Android personal journal built for effortless two-tap capture and calm structured reflection. Organize your day with customizable **Jars -> Trinkets -> Qubits** and tag libraries, capture freely in Text/Voice/Photo/Video through **Piqsie**, wrap up cleanly in **Day Review**, and seal each 20–45 day chapter into a lasting Storybook — all strictly on-device with zero AI or cloud accounts.
 
 ---
 
-## Current Capabilities (v3 Phases 1–3)
+## Current Capabilities (v3 Phases 1–4)
+
+- **Inline Text Tagging, Libraries & Span-Linked Entries (Phase 4):** Punctuation-aware word/phrase tagging across captures, text qubits, and text entry labels; library-colored underline styles (`solid | dotted | dashed | wavy | double`), configurable Tag Rating Display (`triangles | stars | blocks | slider`), shortest/longest alias matching without minimum-length or English-word blocks, optional **"Add as alias"** creation on mismatches, auto-tag rejection memory, `Make entry` / `Link entry` text-span `EntryLink`s with trinket-colored background tints and overlapping layer cycling, **"Add to [qubit]"** / **"Replace [current] with [tag]"** and **Tag-to-entry shortcuts**, and open-chapter item merging with read-only closed-chapter preservation.
 
 - **Studio, Preset Gallery & Question of the Day:** Flexible **Jars -> Trinkets -> Qubits** with effective-dated changes (`validFrom`/`validTo`), conditional `showWhen` rules, Yes/No defaults (`noOnSavedDay`), depth-3 nested entries with read-time inheritance, non-nesting `entryLinks`, shared Libraries + protected `Words`, **Gallery** presets (including auto-prompt **Question of the Day** with chapter-unique re-rolls and `QOTD themes` autofill, plus 5 editable templates), and Starter Studio JSON import/export.
 - **Quick Capture, Out-of-DB Media & Inbox:** Companion radial Quick Capture (`Type`, `Voice` 5m Opus cap, `Photo`, `Video` 30s cap, plus up to 3 pinned trinkets), media stored cleanly outside Dexie (`trinqle_media_blobs` / Android `Directory.Data/media/`), cursorless two-tap `WordRangeSelector` capture structuring, **File as** / **Make entry** / **Attach**, and **Save draft** resumption.

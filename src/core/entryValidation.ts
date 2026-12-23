@@ -1,6 +1,7 @@
 import type {
   Answer,
   AnswerValue,
+  DraftSpanItem,
   Entry,
   EntryLabelMeta,
   EntryLabelValue,
@@ -23,7 +24,15 @@ export interface EntryDraftNode {
   labelMeta?: EntryLabelMeta
   rating?: number
   answers: Record<string, AnswerValue>
-  linksToAdd: Array<{ targetEntryId: string; label?: string }>
+  stagedSpansBySource?: Record<string, DraftSpanItem[]>
+  linksToAdd: Array<{
+    targetEntryId: string
+    label?: string
+    sourceType?: 'answer' | 'entryLabel'
+    sourceId?: string
+    range?: { start: number; end: number }
+    quote?: string
+  }>
   linksToRemove?: string[]
   deleted?: boolean
   children: EntryDraftNode[]

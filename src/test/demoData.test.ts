@@ -43,5 +43,12 @@ describe('Seeded Demo Data Generator (v3)', () => {
         tz: 'UTC',
       })
     ).rejects.toThrow(/closed/i)
+
+    // Phase 4 showcase spans & overlapping span-linked EntryLink / CaptureLink are seeded
+    const spans = await db.spans.toArray()
+    expect(spans.some((s) => !s.rejected && s.quote === 'Rahul')).toBe(true)
+    expect(spans.some((s) => Boolean(s.rejected) && s.quote === 'park')).toBe(true)
+    const spanEntryLinks = (await db.entryLinks.toArray()).filter((l) => Boolean(l.range))
+    expect(spanEntryLinks.length).toBeGreaterThanOrEqual(1)
   }, 15_000)
 })

@@ -1,6 +1,43 @@
 import React, { useRef } from 'react'
+import type {
+  AnswerValue,
+  DraftSpanItem,
+  Entry,
+  Item,
+  Library,
+  Qubit,
+  Trinket,
+} from '../../data/types'
 import { LIMITS } from '../../core/limits'
+import type { AddToQubitOption, TagToEntryShortcut } from '../../core/tagActions'
+import type { RangeBracket, RangeSelection, TextTagHighlight } from '../components/WordRangeSelector'
+import { TaggableTextField } from '../tagging/TaggableTextField'
 import { DictationButton } from '../voice/DictationButton'
+
+export interface TextFieldTaggingProps {
+  allowTagging: boolean
+  spans: DraftSpanItem[]
+  onChangeSpans?: (next: DraftSpanItem[]) => void
+  brackets?: RangeBracket[]
+  libraries?: Library[]
+  items?: Item[]
+  allTrinkets?: Trinket[]
+  qubits?: Qubit[]
+  answersByQubitId?: Record<string, AnswerValue | undefined>
+  inheritedValuesByQubitId?: Map<string, AnswerValue>
+  relatedEntries?: Entry[]
+  dateEntries?: Entry[]
+  date: string
+  excludeEntryId?: string
+  isDraftOrUnfiled?: boolean
+  isClosedChapter?: boolean
+  onItemMutated?: (item: Item) => void
+  onMakeEntry?: (range: RangeSelection) => void
+  onLinkExistingEntry?: (range: RangeSelection, entry: Entry) => Promise<void> | void
+  onAddToQubit?: (tag: TextTagHighlight, opt: AddToQubitOption) => Promise<void> | void
+  onTagToEntryShortcut?: (tag: TextTagHighlight, shortcut: TagToEntryShortcut) => Promise<void> | void
+  onReanchorText?: (previousText: string, nextText: string) => void
+}
 
 interface TextWidgetProps {
   label: string
@@ -12,6 +49,7 @@ interface TextWidgetProps {
   maxLength?: number
   isCore?: boolean
   isPulsing?: boolean
+  tagging?: TextFieldTaggingProps
 }
 
 export const TextWidget: React.FC<TextWidgetProps> = ({
@@ -24,6 +62,7 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
   maxLength = multiline ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT,
   isCore,
   isPulsing,
+  tagging,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -31,6 +70,44 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
   const labelClass = `${isCore ? 'core-label-glow' : 'font-medium text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
   }`
+
+  if (tagging && tagging.allowTagging) {
+    return (
+      <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5">
+        <span className={`text-xs block ${labelClass}`}>{label}</span>
+        <TaggableTextField
+          text={value}
+          onChangeText={onChange}
+          multiline={multiline}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          disabled={disabled}
+          allowTagging={tagging.allowTagging}
+          spans={tagging.spans}
+          onChangeSpans={tagging.onChangeSpans}
+          brackets={tagging.brackets}
+          libraries={tagging.libraries}
+          items={tagging.items}
+          allTrinkets={tagging.allTrinkets}
+          qubits={tagging.qubits}
+          answersByQubitId={tagging.answersByQubitId}
+          inheritedValuesByQubitId={tagging.inheritedValuesByQubitId}
+          relatedEntries={tagging.relatedEntries}
+          dateEntries={tagging.dateEntries}
+          date={tagging.date}
+          excludeEntryId={tagging.excludeEntryId}
+          isDraftOrUnfiled={tagging.isDraftOrUnfiled}
+          isClosedChapter={tagging.isClosedChapter}
+          onItemMutated={tagging.onItemMutated}
+          onMakeEntry={tagging.onMakeEntry}
+          onLinkExistingEntry={tagging.onLinkExistingEntry}
+          onAddToQubit={tagging.onAddToQubit}
+          onTagToEntryShortcut={tagging.onTagToEntryShortcut}
+          onReanchorText={tagging.onReanchorText}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5">

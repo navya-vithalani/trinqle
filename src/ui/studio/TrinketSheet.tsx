@@ -278,7 +278,7 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
               <span>Advanced settings</span>
             </button>
             {showAdvanced && (
-              <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 text-xs">
+              <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2 text-xs">
                 <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
                   <input
                     type="checkbox"
@@ -287,6 +287,16 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
                   />
                   <span>Suggest this trinket when its tags appear in free text</span>
                 </label>
+                {trinket.label.mode === 'text' && (
+                  <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={trinket.tagLabel !== false}
+                      onChange={(e) => patch({ tagLabel: e.target.checked })}
+                    />
+                    <span>Allow tagging &amp; auto-tagging on entry labels</span>
+                  </label>
+                )}
               </div>
             )}
           </div>

@@ -41,13 +41,25 @@ export class AnswerRepository {
   async clearAnswer(entryId: string, qubitId: string): Promise<void> {
     await this.db.transaction(
       'rw',
-      [this.db.answers, this.db.answerLinks, this.db.chapters],
+      [this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
       async () => {
         const existing = await this.db.answers.where('[entryId+qubitId]').equals([entryId, qubitId]).first()
         if (!existing) return
         const links = await this.db.answerLinks.where('answerId').equals(existing.id).toArray()
         if (links.length > 0) {
           await this.db.answerLinks.bulkDelete(links.map((l) => l.id))
+        }
+        const ansSpans = await this.db.spans
+          .where('[sourceType+sourceId]')
+          .equals(['answer', existing.id])
+          .toArray()
+        if (ansSpans.length > 0) {
+          const now = Date.now()
+          for (const sp of ansSpans) {
+            if (!sp.deletedAt) {
+              await this.db.spans.update(sp.id, { deletedAt: now, updatedAt: now })
+            }
+          }
         }
         await this.db.answers.delete(existing.id)
       }
@@ -150,7 +162,7 @@ export class AnswerRepository {
   async replaceEntryAnswers(
     entryId: string,
     valuesByQubitId: Record<string, AnswerValue | undefined>
-  ): Promise<void> {
+  ): Promise<Record<string, string>> {
     const entry = await this.db.entries.get(entryId)
     if (!entry || entry.deletedAt) {
       throw new Error(`Entry ${entryId} not found`)
@@ -161,10 +173,11 @@ export class AnswerRepository {
       qubits.filter((q): q is NonNullable<typeof q> => Boolean(q && !q.deletedAt)).map((q) => [q.id, q])
     )
 
+    const savedAnswerIdByQubit: Record<string, string> = {}
     const now = Date.now()
     await this.db.transaction(
       'rw',
-      [this.db.answers, this.db.answerLinks, this.db.chapters],
+      [this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
       async () => {
         for (const qubitId of qubitIds) {
           const val = valuesByQubitId[qubitId]
@@ -182,6 +195,15 @@ export class AnswerRepository {
 
           if (isEmptyValue(val)) {
             if (existing) {
+              const ansSpans = await this.db.spans
+                .where('[sourceType+sourceId]')
+                .equals(['answer', existing.id])
+                .toArray()
+              for (const sp of ansSpans) {
+                if (!sp.deletedAt) {
+                  await this.db.spans.update(sp.id, { deletedAt: now, updatedAt: now })
+                }
+              }
               await this.db.answers.delete(existing.id)
             }
             continue
@@ -203,6 +225,7 @@ export class AnswerRepository {
             updatedAt: now,
           }
           await this.db.answers.put(saved)
+          savedAnswerIdByQubit[qubitId] = saved.id
 
           if (qubit.kind === 'library') {
             const libraryId = (qubit.config as LibraryQubitConfig).libraryId
@@ -229,5 +252,6 @@ export class AnswerRepository {
         }
       }
     )
+    return savedAnswerIdByQubit
   }
 }

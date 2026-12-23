@@ -1,5 +1,6 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
+import type { ScaleDisplayType } from '../data/types'
 import { CURRENT_SCHEMA_VERSION } from '../data/types'
 import { DEFAULT_THEME_ID, resolveThemeId } from '../themes/registry'
 import { DEFAULT_NOTIFICATION_PREFS, type NotificationPrefs } from './notifications/types'
@@ -61,6 +62,7 @@ export interface AppSettings {
   timeFormat: '12h' | '24h'
   dateFormat: DateFormatPreset
   haptics: boolean
+  tagRatingDisplay: ScaleDisplayType
   dayIdentifiers: DayIdentifierToggles
   modules: ModuleToggles
   cyclePredictions: boolean
@@ -111,6 +113,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   timeFormat: '12h',
   dateFormat: 'dmy',
   haptics: true,
+  tagRatingDisplay: 'triangles',
   dayIdentifiers: {
     sticker: true,
     word: false,
@@ -173,6 +176,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   timeFormat: 'time_format',
   dateFormat: 'dateFormat',
   haptics: 'haptics',
+  tagRatingDisplay: 'tagRatingDisplay',
   dayIdentifiers: 'dayIdentifiers',
   modules: 'modules',
   cyclePredictions: 'cyclePredictions',
@@ -507,6 +511,15 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
   const haptics = asBoolean(map.get('haptics'), DEFAULT_APP_SETTINGS.haptics)
   activeHapticsEnabled = haptics
 
+  const rawTagRatingDisplay = map.get('tagRatingDisplay')
+  const tagRatingDisplay: ScaleDisplayType =
+    rawTagRatingDisplay === 'stars' ||
+    rawTagRatingDisplay === 'blocks' ||
+    rawTagRatingDisplay === 'slider' ||
+    rawTagRatingDisplay === 'triangles'
+      ? rawTagRatingDisplay
+      : DEFAULT_APP_SETTINGS.tagRatingDisplay
+
   const rawVoiceMode = map.get('voiceMode')
   const voiceMode: VoiceMode =
     rawVoiceMode === 'on' || rawVoiceMode === 'offline' || rawVoiceMode === 'online_first'
@@ -578,6 +591,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     timeFormat,
     dateFormat,
     haptics,
+    tagRatingDisplay,
     dayIdentifiers,
     modules,
     cyclePredictions: asBoolean(map.get('cyclePredictions'), DEFAULT_APP_SETTINGS.cyclePredictions),

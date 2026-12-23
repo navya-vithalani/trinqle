@@ -22,6 +22,10 @@ export class EntryLinkRepository {
     fromEntryId: string
     toEntryId: string
     label?: string
+    sourceType?: 'answer' | 'entryLabel'
+    sourceId?: string
+    range?: { start: number; end: number }
+    quote?: string
   }): Promise<EntryLink> {
     if (!params.fromEntryId || !params.toEntryId) {
       throw new Error('Both source and target entry IDs are required')
@@ -41,30 +45,44 @@ export class EntryLinkRepository {
       throw new Error('Target entry not found')
     }
 
-    // Check for an existing live link in either direction
-    const [outgoing, incoming] = await Promise.all([
-      this.db.entryLinks.where('fromEntryId').equals(params.fromEntryId).toArray(),
-      this.db.entryLinks.where('toEntryId').equals(params.fromEntryId).toArray(),
-    ])
-    const existing =
-      outgoing.find((l) => !l.deletedAt && l.toEntryId === params.toEntryId) ||
-      incoming.find((l) => !l.deletedAt && l.fromEntryId === params.toEntryId)
-
     const cleanLabel = params.label?.trim()
       ? clampText(params.label.trim(), LIMITS.SHORT_TEXT)
       : undefined
 
-    if (existing) {
-      if (cleanLabel !== undefined && cleanLabel !== existing.label) {
-        const updated: EntryLink = {
-          ...existing,
-          label: cleanLabel,
-          updatedAt: Date.now(),
+    // Plain entry-to-entry cross-links (no text range) deduplicate across directions.
+    // Text-span EntryLinks allow distinct spans on text fields to link separately.
+    const [outgoing, incoming] = await Promise.all([
+      this.db.entryLinks.where('fromEntryId').equals(params.fromEntryId).toArray(),
+      this.db.entryLinks.where('toEntryId').equals(params.fromEntryId).toArray(),
+    ])
+    if (!params.range) {
+      const existing =
+        outgoing.find((l) => !l.deletedAt && !l.range && l.toEntryId === params.toEntryId) ||
+        incoming.find((l) => !l.deletedAt && !l.range && l.fromEntryId === params.toEntryId)
+
+      if (existing) {
+        if (cleanLabel !== undefined && cleanLabel !== existing.label) {
+          const updated: EntryLink = {
+            ...existing,
+            label: cleanLabel,
+            updatedAt: Date.now(),
+          }
+          await this.db.entryLinks.put(updated)
+          return updated
         }
-        await this.db.entryLinks.put(updated)
-        return updated
+        return existing
       }
-      return existing
+    } else if (params.sourceId) {
+      const sameSpan = outgoing.find(
+        (l) =>
+          !l.deletedAt &&
+          l.toEntryId === params.toEntryId &&
+          l.sourceType === params.sourceType &&
+          l.sourceId === params.sourceId &&
+          l.range?.start === params.range?.start &&
+          l.range?.end === params.range?.end
+      )
+      if (sameSpan) return sameSpan
     }
 
     const now = Date.now()
@@ -74,11 +92,36 @@ export class EntryLinkRepository {
       toEntryId: params.toEntryId,
       fromDate: fromEntry.date,
       label: cleanLabel,
+      sourceType: params.sourceType,
+      sourceId: params.sourceId,
+      range: params.range,
+      quote: params.quote,
       createdAt: now,
       updatedAt: now,
     }
     await this.db.entryLinks.put(link)
     return link
+  }
+
+  async getSpanLinksForEntry(entryId: string): Promise<EntryLink[]> {
+    const outgoing = await this.db.entryLinks.where('fromEntryId').equals(entryId).toArray()
+    return outgoing
+      .filter((l) => !l.deletedAt && Boolean(l.range))
+      .sort((a, b) => (a.range?.start ?? 0) - (b.range?.start ?? 0))
+  }
+
+  async updateSpanLinkRange(
+    linkId: string,
+    range: { start: number; end: number },
+    quote?: string
+  ): Promise<void> {
+    const existing = await this.db.entryLinks.get(linkId)
+    if (!existing || existing.deletedAt) return
+    await this.db.entryLinks.update(linkId, {
+      range,
+      ...(quote !== undefined ? { quote } : {}),
+      updatedAt: Date.now(),
+    })
   }
 
   async unlinkEntries(linkId: string): Promise<void> {

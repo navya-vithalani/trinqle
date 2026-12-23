@@ -19,7 +19,7 @@ import { useSetting } from '../hooks/useSetting'
 import { YesNoWidget } from './YesNoWidget'
 import { ScaleWidget } from './ScaleWidget'
 import { NumberWidget } from './NumberWidget'
-import { TextWidget } from './TextWidget'
+import { TextWidget, type TextFieldTaggingProps } from './TextWidget'
 import { LibraryWidget } from './LibraryWidget'
 import { TimeRangeWidget } from './TimeRangeWidget'
 import { LinkWidget } from './LinkWidget'
@@ -36,6 +36,7 @@ interface QubitFieldProps {
   disabled?: boolean
   compact?: boolean
   isPulsing?: boolean
+  textTagging?: Omit<TextFieldTaggingProps, 'allowTagging'> & { allowTagging?: boolean }
   onChange: (val: AnswerValue | undefined) => void
 }
 
@@ -88,6 +89,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
   disabled,
   compact,
   isPulsing,
+  textTagging,
   onChange,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
@@ -140,6 +142,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'text': {
         const cfg = qubit.config as TextQubitConfig
+        const allowTagging = cfg.tags !== false && (textTagging?.allowTagging ?? Boolean(textTagging))
         return (
           <TextWidget
             label={qubit.title}
@@ -149,6 +152,14 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             isCore={isCore}
             isPulsing={isPulsing}
             disabled={disabled}
+            tagging={
+              textTagging
+                ? {
+                    ...textTagging,
+                    allowTagging,
+                  }
+                : undefined
+            }
             onChange={(v) => onChange(v.trim().length > 0 ? v : undefined)}
           />
         )

@@ -12,16 +12,23 @@ import {
 import {
   CaptureRepository,
   DraftRepository,
+  LibraryRepository,
   MediaRepository,
+  SpanRepository,
   StudioRepository,
 } from '../../data/repositories'
 import type {
   Capture,
   CaptureStatus,
   EntryDraftPayload,
+  Item,
+  Library,
   MediaRecord,
+  Span,
   Trinket,
 } from '../../data/types'
+import { TaggedText } from '../tagging/TaggedText'
+import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
 import { formatDateTimeForUser, formatDateForUser } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -60,6 +67,9 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const [linkCounts, setLinkCounts] = useState<Map<string, number>>(new Map())
   const [mediaById, setMediaById] = useState<Map<string, MediaRecord>>(new Map())
   const [trinketById, setTrinketById] = useState<Map<string, Trinket>>(new Map())
+  const [librariesById, setLibrariesById] = useState<Map<string, Library>>(new Map())
+  const [itemsById, setItemsById] = useState<Map<string, Item>>(new Map())
+  const [spansByCaptureId, setSpansByCaptureId] = useState<Map<string, Span[]>>(new Map())
 
   useBackLayer(!activeCaptureId, onBack)
 
@@ -72,21 +82,36 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     const draftRepo = new DraftRepository()
     const studioRepo = new StudioRepository()
     const mediaRepo = new MediaRepository()
+    const libRepo = new LibraryRepository()
+    const spanRepo = new SpanRepository()
 
     const statusQuery: CaptureStatus | 'all' =
       tab === 'waiting' ? 'inbox' : tab
 
-    const [capList, drafts, allTrinkets, allMedia] = await Promise.all([
+    const [capList, drafts, allTrinkets, allMedia, allLibs, allItems, allSpans] = await Promise.all([
       capRepo.listCaptures({ status: statusQuery }),
       draftRepo.listEntryDrafts(),
       studioRepo.getTrinkets(),
       mediaRepo.listAll(),
+      libRepo.getAllLibraries(),
+      libRepo.getAllItems(),
+      spanRepo.getAllSpans(),
     ])
 
     setCaptures(capList)
     setEntryDrafts(drafts)
     setTrinketById(new Map(allTrinkets.map((t) => [t.id, t])))
     setMediaById(new Map(allMedia.map((m) => [m.id, m])))
+    setLibrariesById(new Map(allLibs.map((l) => [l.id, l])))
+    setItemsById(new Map(allItems.map((i) => [i.id, i])))
+    const spByCap = new Map<string, Span[]>()
+    for (const sp of allSpans) {
+      if (sp.sourceType === 'capture' || sp.sourceType === 'captureTranscript') {
+        const key = `${sp.sourceType}:${sp.sourceId}`
+        spByCap.set(key, [...(spByCap.get(key) ?? []), sp])
+      }
+    }
+    setSpansByCaptureId(spByCap)
 
     const counts = new Map<string, number>()
     for (const c of capList) {
@@ -279,7 +304,20 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
 
                   {snippet && (
                     <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
-                      {snippet}
+                      {cap.type === 'text' || cap.transcript ? (
+                        <TaggedText
+                          text={snippet}
+                          spans={buildRenderUnderlines(
+                            spansByCaptureId.get(
+                              `${cap.type === 'text' ? 'capture' : 'captureTranscript'}:${cap.id}`
+                            ) ?? [],
+                            librariesById,
+                            itemsById
+                          )}
+                        />
+                      ) : (
+                        snippet
+                      )}
                     </p>
                   )}
 

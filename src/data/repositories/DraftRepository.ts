@@ -13,6 +13,7 @@ import type {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { softDeleteEntryCascadeInTx } from './entryCascade'
+import { SpanRepository } from './SpanRepository'
 
 function isEmptyAnswer(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return true
@@ -125,6 +126,8 @@ export class DraftRepository {
         this.db.captureLinks,
         this.db.captures,
         this.db.spans,
+        this.db.libraries,
+        this.db.items,
         this.db.drafts,
         this.db.chapters,
       ],
@@ -227,6 +230,15 @@ export class DraftRepository {
 
             if (isEmptyAnswer(rawVal)) {
               if (existingAns) {
+                const oldSpans = await this.db.spans
+                  .where('[sourceType+sourceId]')
+                  .equals(['answer', existingAns.id])
+                  .toArray()
+                for (const sp of oldSpans) {
+                  if (!sp.deletedAt) {
+                    await this.db.spans.update(sp.id, { deletedAt: now, updatedAt: now })
+                  }
+                }
                 await this.db.answers.delete(existingAns.id)
               }
               continue
@@ -249,6 +261,20 @@ export class DraftRepository {
               updatedAt: now,
             }
             await this.db.answers.put(ans)
+
+            if (
+              qubit.kind === 'text' &&
+              typeof sanitizedValue === 'string' &&
+              sanitizedValue.trim() &&
+              (qubit.config as { tags?: boolean }).tags !== false
+            ) {
+              await new SpanRepository(this.db).autoTagTextForSource({
+                sourceType: 'answer',
+                sourceId: ans.id,
+                date,
+                text: sanitizedValue,
+              })
+            }
 
             if (qubit.kind === 'library') {
               const libraryId = (qubit.config as LibraryQubitConfig).libraryId

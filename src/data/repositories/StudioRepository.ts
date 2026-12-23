@@ -213,6 +213,7 @@ export class StudioRepository {
     rating?: TrinketRatingConfig
     children?: string[]
     suggestOnTag?: boolean
+    tagLabel?: boolean
     pinToCapture?: boolean
     showWhen?: ShowWhenRule
     importKey?: string
@@ -238,6 +239,10 @@ export class StudioRepository {
       rating: params.rating ?? { mode: 'none' },
       children: params.children ?? [],
       suggestOnTag: params.suggestOnTag ?? true,
+      tagLabel:
+        params.label?.mode === 'auto'
+          ? false
+          : params.tagLabel ?? true,
       pinToCapture: params.pinToCapture ?? false,
       showWhen: params.showWhen,
       importKey: params.importKey,
@@ -266,6 +271,7 @@ export class StudioRepository {
         | 'rating'
         | 'children'
         | 'suggestOnTag'
+        | 'tagLabel'
         | 'pinToCapture'
         | 'showWhen'
         | 'importKey'

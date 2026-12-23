@@ -26,6 +26,7 @@ import {
   DraftRepository,
   EntryRepository,
   LibraryRepository,
+  SpanRepository,
   StudioRepository,
 } from '../../data/repositories'
 import {
@@ -41,10 +42,14 @@ import {
   type Item,
   type Jar,
   type JarFormDraft,
+  type Library,
   type Qubit,
+  type Span,
   type Trinket,
   type YesNoQubitConfig,
 } from '../../data/types'
+import { TaggedText } from '../tagging/TaggedText'
+import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
 import { COLOR_SWATCHES, DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { buildDayHighlightSentence } from '../../core/highlights'
@@ -178,6 +183,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const [entryDrafts, setEntryDrafts] = useState<EntryDraftPayload[]>([])
   const [jarDrafts, setJarDrafts] = useState<JarFormDraft[]>([])
   const [items, setItems] = useState<Item[]>([])
+  const [libraries, setLibraries] = useState<Library[]>([])
+  const [spans, setSpans] = useState<Span[]>([])
   const [allStickers, setAllStickers] = useState<StickerItem[]>(BUILTIN_STICKERS)
 
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false)
@@ -221,6 +228,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       dayCaptures,
       allEntryDrafts,
       allItems,
+      allLibs,
+      daySpans,
       chForDate,
       customStickers,
     ] = await Promise.all([
@@ -233,6 +242,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       capRepo.listCaptures({ date }),
       draftRepo.listEntryDrafts(),
       libRepo.getAllItems(),
+      libRepo.getAllLibraries(),
+      new SpanRepository().getSpansForDate(date),
       chapterRepo.getChapterForDate(date),
       loadCustomStickerItems().catch(() => []),
     ])
@@ -267,6 +278,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
     setEntryDrafts(allEntryDrafts.filter((d) => d.date === date))
     setJarDrafts(jDrafts)
     setItems(allItems)
+    setLibraries(allLibs)
+    setSpans(daySpans)
     setAllStickers([...BUILTIN_STICKERS, ...customStickers])
   }, [isOpen, date])
 
@@ -278,6 +291,15 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const trinketsById = useMemo(() => new Map(trinkets.map((t) => [t.id, t])), [trinkets])
   const qubitsById = useMemo(() => new Map(qubits.map((q) => [q.id, q])), [qubits])
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
+  const librariesById = useMemo(() => new Map(libraries.map((l) => [l.id, l])), [libraries])
+  const spansBySourceKey = useMemo(() => {
+    const map = new Map<string, Span[]>()
+    for (const sp of spans) {
+      const key = `${sp.sourceType}:${sp.sourceId}`
+      map.set(key, [...(map.get(key) ?? []), sp])
+    }
+    return map
+  }, [spans])
   const entriesById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
 
   const answersByEntryId = useMemo(() => {
@@ -502,7 +524,18 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
           <div className="flex items-center gap-1.5 min-w-0">
             {depth > 0 && <GitBranch size={11} className="text-[var(--color-accent)] shrink-0" />}
             <span className="text-xs font-extrabold text-[var(--color-ink)] break-words whitespace-normal">
-              {label}
+              {entry.label && 'text' in entry.label ? (
+                <TaggedText
+                  text={entry.label.text}
+                  spans={buildRenderUnderlines(
+                    spansBySourceKey.get(`entryLabel:${entry.id}`) ?? [],
+                    librariesById,
+                    itemsById
+                  )}
+                />
+              ) : (
+                label
+              )}
             </span>
             {tr && label !== tr.title && (
               <span className="text-[10px] text-[var(--color-ink-soft)] shrink-0">({tr.title})</span>
@@ -541,7 +574,27 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                       : 'text-[var(--color-ink)]'
                   }`}
                 >
-                  {formatted.text}
+                  {q.kind === 'text' &&
+                  typeof eff?.value === 'string' &&
+                  !eff.inheritedFrom ? (
+                    (() => {
+                      const ownAns = entAnswers.find((a) => a.qubitId === q.id)
+                      return ownAns ? (
+                        <TaggedText
+                          text={eff.value}
+                          spans={buildRenderUnderlines(
+                            spansBySourceKey.get(`answer:${ownAns.id}`) ?? [],
+                            librariesById,
+                            itemsById
+                          )}
+                        />
+                      ) : (
+                        formatted.text
+                      )
+                    })()
+                  ) : (
+                    formatted.text
+                  )}
                   {eff?.inheritedFrom ? ` (from ${eff.inheritedFrom.label})` : ''}
                 </span>
               </div>

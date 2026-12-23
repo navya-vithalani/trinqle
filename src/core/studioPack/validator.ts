@@ -366,6 +366,9 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           if (tr.suggestOnTag !== undefined && typeof tr.suggestOnTag !== 'boolean') {
             errors.push({ path: `${tp}.suggestOnTag`, message: 'suggestOnTag must be a boolean' })
           }
+          if (tr.tagLabel !== undefined && typeof tr.tagLabel !== 'boolean') {
+            errors.push({ path: `${tp}.tagLabel`, message: 'tagLabel must be a boolean' })
+          }
           if (tr.pinToCapture !== undefined) {
             if (typeof tr.pinToCapture !== 'boolean') {
               errors.push({ path: `${tp}.pinToCapture`, message: 'pinToCapture must be a boolean' })

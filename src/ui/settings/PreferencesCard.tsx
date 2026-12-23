@@ -1,7 +1,18 @@
 import React from 'react'
 import { Sliders } from 'lucide-react'
 import { triggerHapticTick, type CompanionMode } from '../../core/settings'
+import type { ScaleDisplayType } from '../../data/types'
 import { useSetting } from '../hooks/useSetting'
+
+const TAG_RATING_DISPLAY_OPTIONS: ReadonlyArray<{
+  value: ScaleDisplayType
+  label: string
+}> = [
+  { value: 'triangles', label: 'Triangles' },
+  { value: 'stars', label: 'Stars' },
+  { value: 'blocks', label: 'Blocks' },
+  { value: 'slider', label: 'Slider' },
+]
 
 const COMPANION_MODE_OPTIONS: ReadonlyArray<{
   value: CompanionMode
@@ -33,6 +44,7 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
   onSettingsChanged,
 }) => {
   const [haptics, setHaptics] = useSetting('haptics')
+  const [tagRatingDisplay, setTagRatingDisplay] = useSetting('tagRatingDisplay')
   const [companionMode, setCompanionMode] = useSetting('companionMode')
   const [companionPosition, setCompanionPosition] = useSetting('companionPosition')
 
@@ -106,6 +118,41 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
                   if (opt.value === 'roaming' && companionPosition) {
                     await setCompanionPosition(null)
                   }
+                  onSettingsChanged?.()
+                }}
+                className={`min-h-[40px] px-1.5 py-1.5 rounded-[var(--radius-m)] border text-[11px] font-bold transition-colors ${
+                  active
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-ink)]'
+                    : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="pt-2.5 border-t border-[var(--color-line)]/70 space-y-2">
+        <span className="text-xs font-bold text-[var(--color-ink)] block">
+          Tag Rating Display
+        </span>
+        <div
+          className="grid grid-cols-4 gap-1.5"
+          role="radiogroup"
+          aria-label="Tag rating display style"
+        >
+          {TAG_RATING_DISPLAY_OPTIONS.map((opt) => {
+            const active = tagRatingDisplay === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={async () => {
+                  triggerHapticTick(haptics)
+                  await setTagRatingDisplay(opt.value)
                   onSettingsChanged?.()
                 }}
                 className={`min-h-[40px] px-1.5 py-1.5 rounded-[var(--radius-m)] border text-[11px] font-bold transition-colors ${

@@ -156,6 +156,12 @@ export function computeStudioDiff(
     if (Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture)) {
       details.push(t.pinToCapture ? 'pinned to quick capture' : 'unpinned from quick capture')
     }
+    if (Boolean(prev.suggestOnTag) !== Boolean(t.suggestOnTag)) {
+      details.push(t.suggestOnTag ? 'tag shortcut suggestions on' : 'tag shortcut suggestions off')
+    }
+    if ((prev.tagLabel !== false) !== (t.tagLabel !== false)) {
+      details.push(t.tagLabel !== false ? 'label tagging on' : 'label tagging off')
+    }
     if (stableJson(prev.label) !== stableJson(t.label)) {
       details.push(`entry label -> ${t.label.mode}`)
     }
@@ -334,6 +340,7 @@ export async function commitStudioDraft(
         rating: t.rating,
         children: t.children,
         suggestOnTag: t.suggestOnTag,
+        tagLabel: t.tagLabel,
         showWhen: t.showWhen,
         validFrom: t.validFrom,
       })
@@ -352,6 +359,8 @@ export async function commitStudioDraft(
         prev.order !== t.order ||
         prev.repeats !== t.repeats ||
         Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture) ||
+        Boolean(prev.suggestOnTag) !== Boolean(t.suggestOnTag) ||
+        (prev.tagLabel !== false) !== (t.tagLabel !== false) ||
         stableJson(prev.label) !== stableJson(t.label) ||
         stableJson(prev.rating) !== stableJson(t.rating) ||
         stableJson(prev.children) !== stableJson(t.children) ||
@@ -369,6 +378,8 @@ export async function commitStudioDraft(
           label: t.label,
           rating: t.rating,
           children: t.children,
+          suggestOnTag: t.suggestOnTag,
+          tagLabel: t.tagLabel,
           showWhen: t.showWhen,
         })
       }

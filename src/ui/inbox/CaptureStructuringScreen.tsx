@@ -8,31 +8,40 @@ import {
   GitBranch,
   Link2,
   Mic,
-  Plus,
   Trash2,
   Video,
   X,
 } from 'lucide-react'
 import {
+  AnswerRepository,
   CaptureRepository,
+  ChapterRepository,
   EntryRepository,
   LibraryRepository,
   MediaRepository,
+  SpanRepository,
   StudioRepository,
 } from '../../data/repositories'
 import {
   MAX_ENTRY_NESTING_DEPTH,
+  type Answer,
+  type AnswerValue,
   type Capture,
   type CaptureAttachContext,
   type CaptureLink,
+  type DraftSpanItem,
   type Entry,
   type Item,
   type Jar,
+  type Library,
   type MediaRecord,
   type Qubit,
+  type Span,
   type Trinket,
 } from '../../data/types'
 import { getEntryDisplayLabel } from '../../core/inheritance'
+import { copySpansForExcerpt } from '../../core/spanCopy'
+import { applyTagToEntryQubit, executeTagToEntryShortcut } from '../../core/tagActions'
 import { getMediaUrl, revokeMediaUrl } from '../../core/media'
 import { getColorSwatch } from '../../core/colors'
 import { formatDateTimeForUser, formatDateForUser } from '../../core/settings'
@@ -45,9 +54,17 @@ import { PhotoViewer } from '../components/PhotoViewer'
 import { VoiceAudioPlayer } from '../components/VoiceWaveform'
 import {
   WordRangeSelector,
+  type OverlapLayerItem,
   type RangeBracket,
   type RangeSelection,
 } from '../components/WordRangeSelector'
+import {
+  LayerInspectorCard,
+  LinkExistingEntryModal,
+  TagPickerModal,
+  TagSelectionActionBar,
+} from '../tagging/TagActionPopups'
+import { buildTagHighlights } from '../tagging/tagHighlightHelper'
 import { DictationButton } from '../voice/DictationButton'
 
 export interface OpenEntryFromCaptureRequest {
@@ -84,6 +101,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
 }) => {
   const [timeFormat] = useSetting('timeFormat')
   const [dateFormat] = useSetting('dateFormat')
+  const [tagRatingDisplay] = useSetting('tagRatingDisplay')
   void timeFormat
   void dateFormat
   const [capture, setCapture] = useState<Capture | null>(null)
@@ -98,12 +116,27 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [qubits, setQubits] = useState<Qubit[]>([])
+  const [libraries, setLibraries] = useState<Library[]>([])
   const [items, setItems] = useState<Item[]>([])
+  const [spans, setSpans] = useState<Span[]>([])
+  const [primaryAnswers, setPrimaryAnswers] = useState<Answer[]>([])
+  const [isCaptureClosed, setIsCaptureClosed] = useState(false)
 
   const [labelInput, setLabelInput] = useState('')
   const [transcriptInput, setTranscriptInput] = useState('')
   const [textTab, setTextTab] = useState<'select' | 'edit'>('select')
   const [selectedRange, setSelectedRange] = useState<RangeSelection | null>(null)
+  const [tagPickerState, setTagPickerState] = useState<{ open: boolean; focusRating: boolean }>({
+    open: false,
+    focusRating: false,
+  })
+  const [spanLinkModalOpen, setSpanLinkModalOpen] = useState(false)
+  const [inspectedLayers, setInspectedLayers] = useState<{
+    layers: OverlapLayerItem[]
+    activeIndex: number
+    anchorToken: import('../../core/textTokens').TextToken
+  } | null>(null)
+  const [removedAutoUndoSpan, setRemovedAutoUndoSpan] = useState<Span | null>(null)
 
   const [fileModalMode, setFileModalMode] = useState<'file' | 'make' | null>(null)
   const [pickedTrinketId, setPickedTrinketId] = useState('')
@@ -145,6 +178,8 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     const studioRepo = new StudioRepository()
     const libRepo = new LibraryRepository()
     const mediaRepo = new MediaRepository()
+    const spanRepo = new SpanRepository()
+    const chapterRepo = new ChapterRepository()
 
     const cap = await capRepo.getCaptureById(captureId)
     if (!cap) {
@@ -159,22 +194,30 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     }
     setAttachDate((prev) => prev || cap.date)
 
-    const [capLinks, allJars, allTrinkets, allQubits, allItems, entriesOnCapDate, mRec] = await Promise.all([
-      capRepo.getLinksForCapture(cap.id),
-      studioRepo.getJars({ includeRetired: true }),
-      studioRepo.getTrinkets(undefined, { includeRetired: true }),
-      studioRepo.getQubits(undefined, { includeRetired: true }),
-      libRepo.getAllItems(),
-      entryRepo.getEntriesForDate(cap.date),
-      cap.mediaId ? mediaRepo.getById(cap.mediaId) : Promise.resolve(undefined),
-    ])
+    const spanSourceType = cap.type === 'text' ? 'capture' : 'captureTranscript'
+    const [capLinks, allJars, allTrinkets, allQubits, allLibraries, allItems, entriesOnCapDate, loadedSpans, chForDate, mRec] =
+      await Promise.all([
+        capRepo.getLinksForCapture(cap.id),
+        studioRepo.getJars({ includeRetired: true }),
+        studioRepo.getTrinkets(undefined, { includeRetired: true }),
+        studioRepo.getQubits(undefined, { includeRetired: true }),
+        libRepo.getAllLibraries(),
+        libRepo.getAllItems(),
+        entryRepo.getEntriesForDate(cap.date),
+        spanRepo.getSpansForSource(spanSourceType, cap.id, { includeRejected: true }),
+        chapterRepo.getChapterForDate(cap.date),
+        cap.mediaId ? mediaRepo.getById(cap.mediaId) : Promise.resolve(undefined),
+      ])
 
     setLinks(capLinks)
     setJars(allJars)
     setTrinkets(allTrinkets)
     setQubits(allQubits)
+    setLibraries(allLibraries)
     setItems(allItems)
     setDayEntries(entriesOnCapDate)
+    setSpans(loadedSpans)
+    setIsCaptureClosed(chForDate?.status === 'closed')
 
     const entMap = new Map<string, Entry>()
     for (const e of entriesOnCapDate) entMap.set(e.id, e)
@@ -185,6 +228,14 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       }
     }
     setLinkedEntriesById(entMap)
+
+    const primLink = capLinks.find((l) => !l.range)
+    if (primLink) {
+      const pAns = await new AnswerRepository().getAnswersForEntry(primLink.entryId)
+      setPrimaryAnswers(pAns)
+    } else {
+      setPrimaryAnswers([])
+    }
 
     const depthMap = new Map<string, number>()
     for (const e of entriesOnCapDate) {
@@ -226,6 +277,19 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   const jarById = useMemo(() => new Map(jars.map((j) => [j.id, j])), [jars])
   const trinketById = useMemo(() => new Map(trinkets.map((t) => [t.id, t])), [trinkets])
   const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
+  const librariesById = useMemo(() => new Map(libraries.map((l) => [l.id, l])), [libraries])
+  const activeLibraries = useMemo(
+    () => libraries.filter((l) => !l.deletedAt && !l.retired),
+    [libraries]
+  )
+  const itemsByLibrary = useMemo(() => {
+    const rec: Record<string, Item[]> = {}
+    for (const it of items) {
+      if (it.deletedAt || it.retired) continue
+      rec[it.libraryId] = [...(rec[it.libraryId] ?? []), it]
+    }
+    return rec
+  }, [items])
 
   const primaryLink = useMemo(() => links.find((l) => !l.range), [links])
   const primaryEntry = primaryLink ? linkedEntriesById.get(primaryLink.entryId) : undefined
@@ -296,11 +360,21 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   }
 
   const saveTranscript = async () => {
+    const prevCount = spans.filter((s) => !s.rejected && !s.deletedAt).length
     const updated = await new CaptureRepository().updateCapture(capture.id, {
       transcript: transcriptInput,
     })
     setCapture(updated)
-    setStatusMsg('Text version saved')
+    setSelectedRange(null)
+    setInspectedLayers(null)
+    setTextTab('select')
+    await loadData()
+    const afterSpans = await new SpanRepository().getSpansForSource('captureTranscript', updated.id)
+    if (afterSpans.length < prevCount) {
+      setStatusMsg('Text version saved (tags adjusted for edits)')
+    } else {
+      setStatusMsg('Text version saved')
+    }
     onChanged?.()
   }
 
@@ -355,6 +429,9 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
 
     const mode = fileModalMode
     const range = mode === 'make' && selectedRange ? { start: selectedRange.start, end: selectedRange.end } : undefined
+    const copiedSpans = useTextQubitId
+      ? copySpansForExcerpt(spans, range)
+      : undefined
     setFileModalMode(null)
 
     onOpenEntry({
@@ -370,6 +447,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
         usedTextQubitId: useTextQubitId || undefined,
         usedMediaQubitId: useMediaQubitId || undefined,
         moveExistingChildren: mode === 'file' ? moveExistingChildren : false,
+        copiedSpans,
       },
     })
   }
@@ -380,17 +458,48 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       const ent = linkedEntriesById.get(l.entryId)
       const tr = ent ? trinketById.get(ent.trinketId) : undefined
       const jar = tr ? jarById.get(tr.jarId) : undefined
+      const entryLabel = ent ? getEntryDisplayLabel(ent, tr, itemsById) : tr?.title ?? 'Entry'
       return {
         id: l.id,
         start: l.range.start,
         end: l.range.end,
-        label: tr?.title ?? 'Entry',
+        label: entryLabel,
+        subtitle: ent ? `"${workingText.slice(l.range.start, l.range.end)}"` : undefined,
         colorHex: getColorSwatch(tr?.color ?? jar?.color ?? 'amber')?.hex,
         onClick: ent
           ? () => onOpenEntry({ date: ent.date, trinketId: ent.trinketId, entryId: ent.id })
           : undefined,
+        onUnlink: async () => {
+          await new CaptureRepository().detachLink(l.id)
+          setInspectedLayers(null)
+          await loadData()
+          onChanged?.()
+        },
       }
     })
+
+  const draftSpanItems: DraftSpanItem[] = spans.map((sp) => ({
+    id: sp.id,
+    start: sp.start,
+    end: sp.end,
+    quote: sp.quote,
+    itemId: sp.itemId,
+    rating: sp.rating,
+    auto: sp.auto,
+    rejected: sp.rejected,
+  }))
+  const tagHighlights = buildTagHighlights(draftSpanItems, librariesById, itemsById)
+  const primaryAnswersByQubit: Record<string, AnswerValue | undefined> = {}
+  for (const a of primaryAnswers) {
+    primaryAnswersByQubit[a.qubitId] = a.value
+  }
+  const primaryQubits = primaryEntry
+    ? qubits.filter((q) => q.trinketId === primaryEntry.trinketId && isActiveOnDate(q, capture.date))
+    : []
+  const relatedForPrimary = links
+    .map((l) => linkedEntriesById.get(l.entryId))
+    .filter((e): e is Entry => Boolean(e))
+  const activeSpanSourceType = capture.type === 'text' ? 'capture' : 'captureTranscript'
 
   const TypeIcon =
     capture.type === 'text'
@@ -578,21 +687,144 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
           </div>
         ) : (
           <div className="space-y-2.5">
+            {removedAutoUndoSpan && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink)]"
+              >
+                <span>Removed tag &ldquo;{removedAutoUndoSpan.quote}&rdquo;</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await new SpanRepository().restoreSpan(removedAutoUndoSpan.id)
+                    setRemovedAutoUndoSpan(null)
+                    await loadData()
+                    onChanged?.()
+                  }}
+                  className="font-bold text-[var(--color-accent)]"
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+
             <WordRangeSelector
               text={workingText}
               selectedRange={selectedRange}
               brackets={brackets}
-              onSelectRange={setSelectedRange}
+              tags={tagHighlights}
+              disabled={isCaptureClosed}
+              onSelectRange={(next) => {
+                setSelectedRange(next)
+                if (next) setInspectedLayers(null)
+              }}
+              onInspectLayers={(layers, activeIndex, anchorToken) => {
+                setSelectedRange(null)
+                setInspectedLayers({ layers, activeIndex, anchorToken })
+              }}
             />
-            {selectedRange && (
-              <button
-                type="button"
-                onClick={() => openFileOrMakeModal('make')}
-                className="w-full py-2 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Plus size={14} />
-                <span>Make entry from selection</span>
-              </button>
+
+            {selectedRange && !isCaptureClosed && (
+              <TagSelectionActionBar
+                selectedRange={selectedRange}
+                onOpenTagPicker={(tab) =>
+                  setTagPickerState({ open: true, focusRating: tab === 'rate' })
+                }
+                onMakeEntry={() => openFileOrMakeModal('make')}
+                onLinkEntry={() => setSpanLinkModalOpen(true)}
+                onClear={() => setSelectedRange(null)}
+              />
+            )}
+
+            {inspectedLayers && (
+              <LayerInspectorCard
+                layers={inspectedLayers.layers}
+                activeIndex={inspectedLayers.activeIndex}
+                anchorToken={inspectedLayers.anchorToken}
+                tagRatingDisplay={tagRatingDisplay}
+                itemsById={itemsById}
+                librariesById={librariesById}
+                allTrinkets={activeTrinkets}
+                qubits={primaryQubits}
+                answersByQubitId={primaryAnswersByQubit}
+                relatedEntries={relatedForPrimary}
+                dateEntries={dayEntries}
+                date={capture.date}
+                isClosedChapter={isCaptureClosed}
+                isDraftOrUnfiled={!primaryEntry}
+                onCycleLayer={() =>
+                  setInspectedLayers((prev) =>
+                    prev
+                      ? { ...prev, activeIndex: (prev.activeIndex + 1) % prev.layers.length }
+                      : null
+                  )
+                }
+                onSelectWordAsRange={(tok) => {
+                  setInspectedLayers(null)
+                  setSelectedRange({
+                    start: tok.start,
+                    end: tok.end,
+                    quote: workingText.slice(tok.start, tok.end),
+                  })
+                }}
+                onUpdateTagRating={async (tag, nextRating) => {
+                  await new SpanRepository().updateSpanRating(tag.id, nextRating)
+                  await loadData()
+                  onChanged?.()
+                }}
+                onRemoveTag={async (tag) => {
+                  const origSpan = spans.find((s) => s.id === tag.id) ?? null
+                  await new SpanRepository().removeSpan(tag.id)
+                  setRemovedAutoUndoSpan(origSpan)
+                  setInspectedLayers(null)
+                  await loadData()
+                  onChanged?.()
+                }}
+                onAddAliasFromTag={async (tag) => {
+                  const it = itemsById.get(tag.itemId)
+                  if (!it) return
+                  const trimmedQuote = tag.quote.trim()
+                  if (!trimmedQuote) return
+                  const nextAliases = Array.from(new Set([...it.aliases, trimmedQuote]))
+                  await new LibraryRepository().updateItemAliases(it.id, nextAliases)
+                  await loadData()
+                  setStatusMsg(`Added "${trimmedQuote}" as alias for ${it.name}`)
+                  onChanged?.()
+                }}
+                onAddToQubit={
+                  primaryEntry
+                    ? async (tag, opt) => {
+                        await applyTagToEntryQubit({
+                          entryId: primaryEntry.id,
+                          qubit: opt.qubit,
+                          itemId: tag.itemId,
+                          currentAnswers: primaryAnswersByQubit,
+                        })
+                        await loadData()
+                        setStatusMsg(`${opt.buttonLabel} updated`)
+                        onChanged?.()
+                      }
+                    : undefined
+                }
+                onTagToEntryShortcut={async (tag, sc) => {
+                  await executeTagToEntryShortcut({
+                    date: capture.date,
+                    trinketId: sc.trinket.id,
+                    itemId: tag.itemId,
+                    range: { start: tag.start, end: tag.end },
+                    quote: tag.quote,
+                    captureContext: {
+                      captureId: capture.id,
+                      primaryEntryId: primaryEntry?.id,
+                    },
+                  })
+                  setInspectedLayers(null)
+                  await loadData()
+                  setStatusMsg(`Created ${sc.buttonLabel}`)
+                  onChanged?.()
+                }}
+                onClose={() => setInspectedLayers(null)}
+              />
             )}
           </div>
         )}
@@ -992,6 +1224,61 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
           onClose={() => setPhotoViewerOpen(false)}
         />
       )}
+
+      <TagPickerModal
+        isOpen={tagPickerState.open}
+        selectedQuote={selectedRange?.quote ?? ''}
+        libraries={activeLibraries}
+        itemsByLibrary={itemsByLibrary}
+        tagRatingDisplay={tagRatingDisplay}
+        focusRatingFirst={tagPickerState.focusRating}
+        onConfirm={async ({ item, rating, addAlias }) => {
+          if (!selectedRange) return
+          if (addAlias) {
+            const trimmedQuote = selectedRange.quote.trim()
+            if (trimmedQuote && !item.aliases.some((a) => a.toLowerCase() === trimmedQuote.toLowerCase())) {
+              await new LibraryRepository().updateItemAliases(item.id, [...item.aliases, trimmedQuote])
+            }
+          }
+          await new SpanRepository().createSpan({
+            sourceType: activeSpanSourceType,
+            sourceId: capture.id,
+            date: capture.date,
+            start: selectedRange.start,
+            end: selectedRange.end,
+            quote: selectedRange.quote,
+            itemId: item.id,
+            rating,
+            auto: false,
+          })
+          setSelectedRange(null)
+          await loadData()
+          onChanged?.()
+        }}
+        onClose={() => setTagPickerState({ open: false, focusRating: false })}
+      />
+
+      <LinkExistingEntryModal
+        isOpen={spanLinkModalOpen}
+        defaultDate={capture.date}
+        selectedQuote={selectedRange?.quote ?? ''}
+        trinketsById={trinketById}
+        itemsById={itemsById}
+        onPickEntry={async (ent) => {
+          if (!selectedRange) return
+          await new CaptureRepository().attachToEntry({
+            captureId: capture.id,
+            entryId: ent.id,
+            range: { start: selectedRange.start, end: selectedRange.end },
+            markFiled: false,
+          })
+          setSelectedRange(null)
+          await loadData()
+          setStatusMsg('Linked entry to selected span')
+          onChanged?.()
+        }}
+        onClose={() => setSpanLinkModalOpen(false)}
+      />
     </div>
   )
 }
