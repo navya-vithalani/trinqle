@@ -13,7 +13,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
 ```json
 {
   "format": "trinqle-studio",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "meta": {
     "name": "My Starter Studio",
     "description": "Short summary of what this Studio covers",
@@ -49,7 +49,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
       "description": "Quick highlights, meals, and little wins worth remembering.",
       "icon": "Sparkles",
       "color": "amber",
-      "defaultView": "icons",
+      "layout": "tiles",
       "showWhen": {},
       "trinkets": [
         {
@@ -75,9 +75,7 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
               "showOnCycle": false,
               "showWhen": {},
               "config": {
-                "accepts": ["start", "end", "duration", "at"],
-                "anchor": "startsOnDay",
-                "snapMinutes": 5
+                "anchor": "startsOnDay"
               }
             }
           ]
@@ -102,11 +100,12 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
 ### Keys (`key`)
 - Allowed characters: letters, digits, `-`, `_` (`/^[A-Za-z0-9_-]{1,40}$/`).
 - Maximum length: 40 characters.
+- Double underscore (`__`) is **disallowed** inside `choice` qubit keys and their option keys because expanded option qubits use `choiceKey__optionKey` (up to 82 characters).
 - Uniqueness:
   - `libraries[].key` must be unique among libraries.
   - `jars[].key` must be unique among jars.
   - `trinkets[].key` must be unique across all jars.
-  - `qubits[].key` must be unique across the **entire file**.
+  - `qubits[].key` must be unique across the **entire file** (and option keys must be unique within their `choice` qubit).
 - Keys are saved as `importKey` so re-importing in **Update** mode updates existing items in place without duplicating them.
 
 ### Colors (`color`)
@@ -121,17 +120,18 @@ Lucide icon names (unknown names fall back to `Circle`):
 `Sparkles`, `Heart`, `Moon`, `Sun`, `SunMoon`, `Bed`, `BedDouble`, `AlarmClock`, `Clock`, `Activity`, `Dumbbell`, `Brain`, `Smile`, `Flame`, `Zap`, `Utensils`, `Apple`, `Coffee`, `Droplets`, `Bath`, `Pill`, `BookOpen`, `GraduationCap`, `Briefcase`, `Code`, `PenLine`, `Home`, `Users`, `MessageCircle`, `Music`, `Headphones`, `Palette`, `Camera`, `Gamepad2`, `Leaf`, `Flower2`, `CloudRain`, `Compass`, `Star`, `Shield`, `Check`, `ListChecks`, `MapPin`, `CalendarDays`, `CalendarCheck`, `Sprout`, `Footprints`, `Smartphone`, `Monitor`, `Target`, `Feather`, `HeartPulse`, `Circle`
 
 ### Trinket Shapes (`shape`, on trinkets)
-`circle`, `square`, `triangle`, `star`, `hexagon`, `diamond`, `blob` (defaults to `circle` if omitted; Jars always follow the active theme shape).
+16+ shapes are supported (including classic and organic/irregular forms such as `circle`, `square`, `triangle`, `star`, `hexagon`, `diamond`, `blob`, `squircle`, `scallop`, `shield`, `leaf`, `pebble`, `cloud`, etc.). If omitted in a Studio import file, a stable shape is derived from `trinket.id` at render time. Jars always follow the active theme shape. Note: trinkets inherit their jar's `color`; any `color` field on a trinket in a format 1 file is ignored with a warning and omitted on format 2 export.
 
-### Jar Options (`description`)
+### Jar Options (`layout`, `description`)
+- `layout`: `"tiles"` (**Moments jar**, default) or `"form"` (**Check-in jar**). Format 1 `defaultView` (`"icons" | "form"`) is accepted (`"icons"` maps to `"tiles"`).
 - `description` (string, optional, max 300 chars): short subtitle shown at the top when opening the Jar.
 
 ---
 
 ## 3. Trinket Options
 
-- `repeats` (boolean): `false` = at most one entry per logical day (e.g. Sleep, Mood, Bath); `true` = multiple entries per day (e.g. Moment, Meal, Exercise).
-- `pinToCapture` (boolean, optional): pins this trinket to the quick-capture radial menu. **At most 3 trinkets** in the whole Studio may set `pinToCapture: true`.
+- `repeats` (boolean, default `true`): `false` = at most one entry per logical day (e.g. Sleep, Mood, Bath); `true` = multiple entries per day (e.g. Moment, Meal, Exercise).
+- `pinToCapture` (boolean, optional): pins this trinket to the quick-capture radial menu. **At most 3 trinkets** in the whole Studio may set `pinToCapture: true`. Allowed **only** in Moments jars (`layout: "tiles"`); setting `pinToCapture: true` in a Check-in jar fails validation.
 - `label`:
   - `{ "mode": "none" }`
   - `{ "mode": "text" }`
@@ -140,7 +140,7 @@ Lucide icon names (unknown names fall back to `Circle`):
 - `rating`:
   - `{ "mode": "none" }`
   - `{ "mode": "scale", "display": "stars" | "slider" | "blocks" | "triangles" }`
-- `children`: array of `trinket.key` values suggested first in "Add inside" (a trinket may never list itself).
+- `children`: array of `trinket.key` values suggested first in "Add inside" (a trinket may never list itself; Check-in jar trinkets referenced here are dropped on import with a warning).
 - `suggestOnTag` (boolean, default `true`): only relevant when `label.mode === "library"`; enables tag-to-entry shortcuts (e.g. "Add Meal: Puff").
 
 ---
@@ -163,8 +163,8 @@ Allowed `kind` values and `config` shapes:
 4. `text` (plain text only, no Markdown)
    - `config`: `{ "multiline": boolean, "maxLength"?: number, "tags"?: boolean }`
 5. `time`
-   - `config`: `{ "mode"?: "range" | "point", "snapMinutes"?: number, "anchor"?: "startsOnDay" | "endsOnDay", "tracking"?: { "mode": "duration", "op": "gte" | "lte" | "eq", "minutes": number } | { "mode": "window", "start": "HH:mm", "end": "HH:mm", "toleranceMin": number } }`
-   - Use `"mode": "point"` to store a single timestamp as `{ start: t, end: t }` in `TimeValue`, and `"anchor": "endsOnDay"` for overnight sleep logged on the morning you wake up.
+   - `config`: `{ "anchor"?: "endsOnDay" | "startsOnDay" (default "endsOnDay"), "tracking"?: { "mode": "duration", "op": "gte" | "lte" | "eq", "minutes": number } | { "mode": "window", "start": "HH:mm", "end": "HH:mm", "toleranceMin": number } }`
+   - Use `"anchor": "endsOnDay"` for overnight sleep logged on the morning you wake up, and `"anchor": "startsOnDay"` for daytime events. Format 1 fields (`mode`, `accepts`, `snapMinutes`) are ignored with a warning on import.
 6. `library`
    - `config`: `{ "libraryKey": string, "multi": boolean, "creatable": boolean }`
 7. `media`
@@ -172,7 +172,9 @@ Allowed `kind` values and `config` shapes:
 8. `voice`
    - `config`: `{ "maxSeconds"?: number }` (default `300`)
 9. `link`
-    - `config`: `{}`
+   - `config`: `{}`
+10. `choice` (import/export convenience kind; expands to grouped `yesno` qubits in the DB)
+   - `config`: `{ "mode": "single" | "multi", "options": [{ "key": string, "title": string }] }` (2 to 8 options; unique option keys; no `__` in qubit or option key; `tracking` is not allowed). Expands to `importKey` values `<choiceKey>__<optionKey>`. In `showWhen.answer`, a qubit on the same trinket can depend on a choice option via `qubitKey: "<choiceKey>__<optionKey>"` with `truthy` or `eq: true`.
 
 ---
 

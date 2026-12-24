@@ -48,19 +48,19 @@ All records have `id` (UUIDv7), `createdAt`, `updatedAt` and an optional `delete
 
 ### 3.1 Structure
 
-- **jars:** `title`, `icon` (Icon Registry key), `color` (palette token), `order`, `defaultView` ('icons' or 'form', default 'icons'; see section 7), `showWhen?`, `importKey?`.
-- **trinkets:** `jarId`, `title`, `icon?`, `order`, `repeats` (boolean: one entry per day, or many), `label` (section 3.3), `rating` (section 3.3), `children` (trinket ids suggested in the 'Add inside' menu), `suggestOnTag` (boolean, default true; only meaningful when the label mode is 'library'; see section 6), `tagLabel?` (boolean, default true for `label.mode === 'text'`, always false for `label.mode === 'auto'`), `pinToCapture?` (boolean; show this trinket in the quick-capture menu, at most three trinkets; see section 4), `showWhen?`, `importKey?`.
+- **jars:** `title`, `icon` (Icon Registry key), `color` (palette token), `order`, `layout` ('tiles' for Moments jar or 'form' for Check-in jar, default 'tiles'; see section 7), `showWhen?`, `importKey?`.
+- **trinkets:** `jarId`, `title`, `icon?`, `shape?` (16+ shapes; if omitted on import, a stable shape is derived from `id` at render time), `order`, `repeats` (boolean, default `true`: one entry per day when `false`, or many when `true`), `label` (section 3.3), `rating` (section 3.3), `children` (trinket ids suggested in the 'Add inside' menu; trinkets in Check-in jars are excluded), `suggestOnTag` (boolean, default true; only meaningful when the label mode is 'library'; see section 6), `tagLabel?` (boolean, default true for `label.mode === 'text'`, always false for `label.mode === 'auto'`), `pinToCapture?` (boolean; show this trinket in the quick-capture menu, at most three trinkets, allowed only in Moments jars; see section 4), `showWhen?`, `importKey?`. Note: trinkets inherit their jar's colour and store no `color` field.
 - **qubits:** `trinketId`, `kind`, `title`, `order`, `level` ('core' or 'extra'), `config` (by kind), `inherit` (boolean, default true for kinds time and library), `showInCalendar?` (boolean; show this qubit as a calendar layer), `showOnCycle?` (boolean; show its trend on the Cycle screen), `showWhen?`, `importKey?`.
 - **libraries:** `name`, `color` (palette token), `underline` ('solid', 'dotted', 'dashed', 'wavy', 'double'), `autoTag` (boolean, default true; see section 6), `retired?`, `importKey?`.
 - **items:** `libraryId`, `name`, `aliases` (string array), `retired?`, `mergedInto?`.
 
 ### 3.2 Qubit kinds and their configs
 
-- **yesno:** `noOnSavedDay?` (boolean, default true; when on, visible unanswered `yesno` qubits on existing entries default to `No` when a day is saved—zero-entry trinkets never get fabricated entries), `tracking?` (target rule: want yes or no).
-- **scale:** `display` ('stars', 'slider', 'blocks', 'faces'), `tracking?` (compare target). Stored 0 to 10 internally whatever the display (stars=5, faces=5, slider=10, blocks=10 divisions).
+- **yesno:** `noOnSavedDay?` (boolean, default true; when on, visible unanswered `yesno` qubits on existing entries default to `No` when a day is saved—zero-entry trinkets never get fabricated entries), `tracking?` (target rule: want yes or no), `choice?` (group marker `{ groupId, groupTitle, mode: 'single' | 'multi', display: 'row' }` used when 2 to 8 yes/no qubits belong to one choice question; see Studio import `kind: 'choice'`).
+- **scale:** `display` ('stars', 'triangles', 'slider', 'blocks'), `tracking?` (compare target). Stored 0 to 10 internally whatever the display (stars=5, triangles=7, slider=10, blocks=10 divisions; day rating uses faces=5).
 - **number:** `unit?`, `min?`, `max?`, `aggregate?` ('sum', 'avg', 'last'; legacy 'mean' accepted as 'avg'), `tracking?` (compare target), `zeroOnSavedDay?` (boolean).
 - **text:** `multiline` (boolean), `maxLength?`, `tags` (boolean, default true). Plain text only: no formatting. Line breaks are kept.
-- **time:** `snapMinutes?`, `accepts` (subset of 'start', 'end', 'duration', 'at'; default all), `anchor` ('startsOnDay' default, or 'endsOnDay' for things like sleep logged on the wake day), `tracking?` (duration or window target). See 3.4.
+- **time:** `anchor` ('endsOnDay' default, or 'startsOnDay' for events starting on the logged day), `tracking?` (duration or window target). Dial snap is fixed at 10 minutes; all time qubits use the unified flexible 24-hour dial (no per-qubit Range/Point mode, `accepts`, or `snapMinutes`). See 3.4.
 - **library:** `libraryId`, `multi` (boolean), `creatable` (boolean), `autofill?` (for example 'labelSource.theme').
 - **media:** `allows` ('photo', 'video', or 'both'), `maxPhotos?` (optional photo count limit), `maxSeconds?` (video cap; default and hard limit 30). *(Legacy Studio JSON imports using `'photo'` or `'video'` normalize cleanly to `'media'`.)*
 - **voice:** `maxSeconds` (default 300). A recording only; it is not transcribed.
@@ -77,13 +77,13 @@ A label is a title for lists, cards, the timeline and search. It is not a qubit.
 
 ### 3.4 Entries, answers and how they relate
 
-- **entries:** `date` (logical date, YYYY-MM-DD), `trinketId`, `instance` (a display order number among that trinket's entries on that date; it is not an identity), `parentEntryId?`, `label?` (`{ text }` or `{ itemId }`), `labelMeta?` (for auto labels: `{ source, promptId?, rerolls? }`), `rating?`, `starred?` (boolean; the entry is a highlight of its day), `practice?` (boolean; see section 15). An entry holds what belongs to the whole instance. A trinket that does not repeat has at most one live entry per date (enforced by the repository).
+- **entries:** `date` (logical date, YYYY-MM-DD), `trinketId`, `instance` (a display order number among that trinket's entries on that date; it is not an identity), `at?` (local wall-clock `YYYY-MM-DDTHH:mm` equal to the earliest `start` among this entry's own time answers, maintained atomically by the repositories; never falls back to `createdAt`), `source?` and `externalId?` (optional provenance fields preserved across backups/imports), `parentEntryId?`, `label?` (`{ text }` or `{ itemId }`), `labelMeta?` (for auto labels: `{ source, promptId?, rerolls? }`), `rating?`, `starred?` (boolean; the entry is a highlight of its day), `practice?` (boolean; see section 15). An entry holds what belongs to the whole instance. A trinket that does not repeat has at most one live entry per date (enforced by the repository regardless of nesting).
 - **answers:** `entryId`, `date` (a denormalized copy of the entry's date, kept equal to it in the same transaction), `trinketId` (denormalized), `qubitId`, `value`. Unique on `entryId + qubitId`. An answer is the value of one qubit for one entry and belongs to exactly one entry. Entry and answers connect only through `entryId`, never through a date-and-position key, so deleting or reordering other entries never moves or breaks an answer. An entry may have no answers (just a label or an attachment).
 - **answerLinks:** `answerId`, `date`, `libraryId`, `itemId` (library picks, one row per chosen item).
 - **entryLinks:** `fromEntryId`, `toEntryId`, `fromDate` (denormalized date of `fromEntryId` for closed-chapter write protection), `label?` (optional note for why they relate), and optional text-span fields (`sourceType?: 'answer' | 'entryLabel'`, `sourceId?`, `range?: { start, end }`, `quote?`) when created or linked from an entry's text range. Non-nesting cross-references between entries ("this entry is related to that"), used by Search and Entry screens, ignored by analysis/highlights, and designed to stay reusable for Phase 8 Threads. An open-chapter entry can link to an entry in a closed chapter without mutating the closed entry.
-- **Nesting:** an entry can sit inside another entry through `parentEntryId`. This is per entry, not per trinket: a Conversation entry can be added inside one particular Moment entry, while Moment and Conversation remain independent trinkets. Any trinket can be added inside any entry (provided non-repeating trinkets don't already have a live entry on that date), to a maximum depth of 3 levels (root = 1, child = 2, grandchild = 3). The parent trinket's `children` list only decides which trinkets show first in the 'Add inside' menu.
+- **Nesting:** an entry can sit inside another entry through `parentEntryId`. This is per entry, not per trinket: a Conversation entry can be added inside one particular Moment entry, while Moment and Conversation remain independent trinkets. Any trinket belonging to a Moments jar (`layout: 'tiles'`) can be added inside any entry (provided non-repeating trinkets don't already have a live entry on that date), to a maximum depth of 3 levels (root = 1, child = 2, grandchild = 3). Trinkets in Check-in jars (`layout: 'form'`) cannot be newly added inside another entry. The parent trinket's `children` list only decides which trinkets show first in the 'Add inside' menu.
 - **Answer values:** boolean, number, string, a time value, `{ mediaIds }` (photo, video, voice), `{ url, title? }` (link).
-- **Time value:** any of `start` ('HH:mm'), `end`, `durationMin`, or `at` (a single point in time), stored exactly as entered, at most two of start, end and duration (`at` is mutually exclusive with `start`, `end` and `durationMin`). The third is derived: start and end give duration; start and duration give end; end and duration give start. If the end is earlier than the start it crosses midnight. Derived fields are shown as calculated. If a third is entered and disagrees, the two most recently edited win; filling a field with **Now** counts as an edit of that field. There are three shapes: a **range** (any two of start, end and duration: it has a duration and a place on the clock), a **duration only** (an amount of time with no place on the clock) and a **point** (`at`, a lone start or a lone end: a moment, not a range). A lone start or end is never turned into a range by guessing (no midpoint and no default length, because that would invent data). In analysis a point has a time of day but no minutes (section 9.2); for `anchor: 'endsOnDay'`, a start before `end` that crosses midnight or falls before `Day starts at` is measured relative to the anchor day so `start` stays ordered before `end`. If the other end or a duration is added later, the value becomes a range.
+- **Time value:** `{ start?, end?, durationMin? }`, representing exactly one of three valid shapes: a **Point** (`{ start }`), a **Range** (`{ start, end }` where `end` is 1 to 1439 minutes after `start`), or a **Duration only** (`{ durationMin }` from 1 to 1439 minutes with no clock placement). `start` and `end` are stored as absolute local wall-clock date-times (`YYYY-MM-DDTHH:mm`, no seconds or timezone). When both `start` and `end` exist, duration is derived (`end - start`) and `durationMin` is never stored alongside them; an `end` without a `start` and `start === end` are both invalid. Initial dial picks resolve through `resolvePicks(entryDate, dayStartMin, picks, anchor)` using clockwise dial order so ranges stay within the logical day or follow `endsOnDay`/`startsOnDay` when crossing `dayStartsAt`; once resolved, editing one handle adjusts only that end relative to the stored partner, and adding `durationMin` when `start` exists computes `end = start + durationMin`. A lone `start` is never turned into a range by guessing, and in analysis a point contributes a time of day with no minutes.
 
 ### 3.5 Inheritance
 
@@ -136,7 +136,7 @@ The **companion button** is always visible on every tab (it can roam, rest or st
 
 - The menu is a set of separate spheres, shaped to the theme and each with an icon, that animate out of the button while the rest of the app dims. They fan out away from the nearest screen edge so they always stay on screen; with more than four they arrange in two arcs. Reduced motion uses a fade. Back or a tap outside closes the menu.
 - **Type:** a text box. **Voice:** record and stop (5 minutes at most); the audio is kept as the original and is not transcribed automatically. **Media:** the camera screen: tap for a photo, hold for a video of up to 30 seconds with a countdown, or pick a photo or video from the gallery (videos are still limited to 30 seconds). A media capture is saved as a photo capture or a video capture.
-- **Pinned trinkets:** any trinket can be shown in this menu (a setting on the trinket, `pinToCapture`; at most three). Pinned trinkets follow their own `showWhen` (and their jar's `showWhen`) and are omitted from the quick-capture menu while inactive. A pinned sphere shows the trinket's icon and a short title. Tapping it opens today's new entry of that trinket directly; for a trinket that does not repeat and already has an entry today, it opens that entry. No capture is created.
+- **Pinned trinkets:** any trinket in a **Moments jar** (`layout: 'tiles'`) can be shown in this menu (`pinToCapture`; at most three). Trinkets in Check-in jars (`layout: 'form'`) cannot be pinned. Pinned trinkets follow their own `showWhen` (and their jar's `showWhen`) and are omitted from the quick-capture menu while inactive. A pinned sphere shows the trinket's icon and a short title. Tapping it opens today's new entry of that trinket directly; for a trinket that does not repeat and already has an entry today, it opens that entry. No capture is created.
 - After saving (which writes the capture immediately), one small sheet appears: an optional **label** field (blank means an auto label with type and time) and two buttons, **Review now** and **Later**. Later (or dismissing the sheet) keeps the capture in the Inbox. Review now opens the structuring screen (section 5).
 - An Android home-screen widget and a notification shortcut open the same menu (phase 7).
 
@@ -176,9 +176,9 @@ All text in the app is plain text. Any text field can carry tags.
 
 Five tabs: Archive, Dashboard, Home, Insights, Profile (labels and icons vary by theme). Home, top to bottom: the Inbox banner (when something is waiting), the **Day Review card**, the greeting and companion character, the **jar grid**, the chapter heatmap (and pinned charts from phase 5), the month calendar, and a backup warning if no backup was made for two weeks.
 
-- **Jar grid:** each jar is a sphere or a box (depending on the theme) with its colour, icon and title. The grid has 3 or 4 columns, whichever leaves the fewest empty slots in the last row (a tie goes to 3): 8 jars use 4 columns, 9 jars use 3. Tapping a jar opens a full **jar screen** (not a pop-up); swiping sideways moves between jars. The jar screen shows the jar's trinkets as icons with the name below and a badge with the count of today's entries. Each jar has a **default view** (icons or form), set in the jar's settings in the Studio, and a toggle on the jar screen switches between the two for that visit. The jar grid is for **today only**; past days are reached through the Day Review.
+- **Jar grid:** each jar is a sphere or a box (depending on the theme) with its colour, icon and title. The grid has 3 or 4 columns, whichever leaves the fewest empty slots in the last row (a tie goes to 3): 8 jars use 4 columns, 9 jars use 3. Tapping a jar opens a full **jar screen** (not a pop-up); swiping sideways moves between Moments jars. Each jar opens strictly in its configured `layout`: a **Moments jar** (`tiles`) shows the jar's trinkets with icons/shapes and a badge with today's entry count, while a **Check-in jar** (`form`) opens directly in the form view (there is no per-session toggle between views). The jar grid is for **today only**; past days are reached through the Day Review.
 - **Tapping a trinket:** with no entries today it opens a new entry directly; a non-repeating trinket that already has an entry opens that entry; a repeating trinket with entries opens the **entries screen**: swipeable read-only cards, one per entry, each with an Edit button (which opens the entry screen), and **Add new entry** at the top.
-- **Form view** (per jar): all of the jar's trinkets stacked on one screen, like a section of the v2 nightly form. Non-repeating trinkets show their qubits inline; a repeating trinket shows its entries as swipeable cards with a plus button to add another entry; nested entries are added inside an entry. Everything is a **draft** until the single **Save jar** button at the bottom saves the whole jar in one transaction. Exiting Form view prompts to **Save jar** or **Discard**, while `drafts` auto-saves on every change for crash/restart recovery (kept on device, not in backups or analysis). In form view, swiping between jars is off (the jar header has previous and next buttons) and cards swipe by their header strip, dots or arrows, so sliders and the time dial keep their drag. After saving, editing an entry makes the jar a draft again. Form view is for today only.
+- **Form view** (Check-in jar): all of the jar's trinkets stacked on one screen, like a section of the v2 nightly form. Non-repeating trinkets show their qubits inline (loading any existing live entry for today, including nested ones, rather than creating duplicates); a repeating trinket with 0 or 1 entry shows one card cleanly without a counter or arrows (plus a subtle `+` icon button when 1 entry exists), and shows swipeable cards with "Entry n of m" and arrows when 2+ cards exist; nested entries can be added inside Moments-jar entries. Everything is a **draft** until the single **Save jar** button at the bottom saves the whole jar in one transaction, checking per-entry `loadedUpdatedAt` and reconciling unlinked non-repeating draft cards against external edits (prompting keep/use-saved if needed) without duplicating or losing data. Exiting Form view prompts to **Save jar** or **Discard**, while `drafts` auto-saves on every change for crash/restart recovery (kept on device, not in backups or analysis). Form view is for today only.
 - **trinket history:** from a trinket's icon menu, a screen lists every past entry of that trinket, newest first, with label, rating, date and a filter by date range and by tag. Tapping opens the entry (read-only if its chapter is closed).
 - **Entry screen:** takes a date (so the Day Review can use it for past days). It shows the label and rating (if the trinket has them), a **star** button, the qubits, the attachments (captures with their labels), the nested entries, and an **Add inside** button listing the trinket's `children` first.
 - **Order:** a day's entries are ordered by effective start time (when they have one), then by creation time; nested entries sit under their parent.
@@ -207,7 +207,7 @@ Everything below reads a derived, rebuildable layer built from entries, answers,
 
 - A **non-repeating trinket** gives one value per day for each qubit.
 - A **repeating trinket** gives one aggregate per day: scales are averaged; numbers use the qubit's aggregate (sum, average or last); times become merged minutes; yes/no is yes if any entry is yes; text counts as written if any entry has text; a library qubit counts an item as present if any entry picked it. It also gives an entries-per-day count, the average entry rating, and the presence of any label item.
-- Kinds: yesno gives done or not; scale a value (0 to 10); number a value in its unit; time gives minutes (only from a known or derived duration; a point has none), time of day (a start time and an end time, from a range or from a point, measured as minutes since the logical day start so that times either side of midnight, such as 23:30 and 00:30, stay close) and a place on the day's clock (an arc for a range, a tick for a point); library gives presence of each item; text gives written or not plus word analysis; photo, video, voice and link give presence and counts only.
+- Kinds: yesno gives done or not (each choice option counts as an ordinary yes/no metric labelled `"Group title: Option"`); scale gives a value (0 to 10); number gives a value in its unit; time gives minutes (derived from `end - start` or stored `durationMin`; a point has no minutes and counts as missing for duration targets), time of day (start time of day from a range or point, and end time of day from a range, measured as minutes since `dayStartsAt` relative to the entry's logical day so times either side of midnight stay close, and cross-midnight ranges are attributed to the entry's day without splitting); library gives presence of each item; text gives written or not plus word analysis; media (`photo`/`video`), voice and link give presence and counts only.
 - An **item** counts as present on a day if it appears as a library pick, as a label, as a tag (automatic or manual) in any text, or as an inherited effective value on any entry that day. An item needs at least 3 occurrences before it is tested.
 - The **day rating** (1 to 5) is mapped to 0, 2.5, 5, 7.5 and 10 so it can act as an outcome next to scales and numbers.
 - **Nested time never double-counts:** overlapping ranges are merged before minutes are summed. Points are never merged into minutes and never turned into ranges.
@@ -274,7 +274,7 @@ A single JSON file, UTF-8, with this shape (all top-level sections except `forma
 ```
 {
   "format": "trinqle-studio",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "meta": { "name": "", "description": "", "author": "" },
   "settings": {
     "dayReview": { "from": "21:00", "to": "03:00" },
@@ -286,9 +286,9 @@ A single JSON file, UTF-8, with this shape (all top-level sections except `forma
       "items": [ { "name": "", "aliases": [] } ] }
   ],
   "jars": [
-    { "key": "", "title": "", "icon": "", "color": "", "defaultView": "icons", "showWhen": {},
+    { "key": "", "title": "", "icon": "", "color": "", "layout": "tiles", "showWhen": {},
       "trinkets": [
-        { "key": "", "title": "", "icon": "", "repeats": false, "pinToCapture": false,
+        { "key": "", "title": "", "icon": "", "shape": "circle", "repeats": true, "pinToCapture": false,
           "label": { "mode": "none" },
           "rating": { "mode": "none" },
           "children": [],
@@ -305,13 +305,13 @@ A single JSON file, UTF-8, with this shape (all top-level sections except `forma
 
 Field notes:
 
-- `key`: a stable short id the file uses to refer to things (letters, digits, '-' and '_'; at most 40 characters; unique within its kind). Keys are stored on the created records as `importKey`, so importing the same file again matches existing records instead of duplicating them.
-- `color`: one of the palette tokens from `src/core/colors.ts`, which are safe in every theme: `rose`, `coral`, `amber`, `gold`, `sage`, `mint`, `teal`, `sky`, `cobalt`, `lavender`, `plum`, `slate`.
+- `key`: a stable short id the file uses to refer to things (letters, digits, '-' and '_'; at most 40 characters; unique within its kind; double underscore `__` is disallowed in `choice` keys and option keys). Keys are stored on the created records as `importKey`, so importing the same file again matches existing records instead of duplicating them. Choice options expand to yes/no qubits whose `importKey` is `choiceKey__optionKey` (up to 82 characters).
+- `color`: one of the palette tokens from `src/core/colors.ts`, which are safe in every theme: `rose`, `coral`, `amber`, `gold`, `sage`, `mint`, `teal`, `sky`, `cobalt`, `lavender`, `plum`, `slate`. Trinkets have no `color` field (format 1 trinket `color` values are ignored with a warning on import and omitted on export).
 - `underline`: `solid`, `dotted`, `dashed`, `wavy`, `double`.
-- `defaultView` (on jars): `icons` (default) or `form`. `pinToCapture` (on trinkets): show the trinket in the quick-capture menu; at most three trinkets may set it.
-- `icon`: a Lucide studio icon key (such as `Moon`, `Coffee`, `Users`, `Dumbbell`, `MessageCircle`, `BedDouble`) from `src/core/questionIcons.ts`. An unknown key falls back to a plain circle (`Circle`).
-- `label` and `rating`: labels are `{ "mode": "none" }`, `{ "mode": "text" }` or `{ "mode": "library", "libraryKey": "..." }` (the 'auto' mode exists only inside built-in presets and is not allowed in files); ratings are `{ "mode": "none" }` or `{ "mode": "scale", "display": "stars" }`.
-- `suggestOnTag`: optional boolean (default true) on a trinket whose label mode is 'library'; set false to stop tag suggestions for it. `children`: trinket keys. `qubit.config.libraryKey` refers to a library key. Time qubits take `accepts`, `anchor`, `snapMinutes`. Qubits may set `showInCalendar` and `showOnCycle`; libraries may set `autoTag` (default true).
+- `layout` (on jars): `tiles` (**Moments jar**, default) or `form` (**Check-in jar**); format 1 `defaultView` (`'icons' | 'form'`) is accepted and mapped (`'icons'` -> `'tiles'`). `repeats` (on trinkets) defaults to `true`. `pinToCapture` (on trinkets): show the trinket in the quick-capture menu; allowed only in `tiles` jars, at most three trinkets may set it. Check-in trinkets listed in another trinket's `children` are dropped with a warning.
+- `icon`: a Lucide studio icon key (such as `Moon`, `Coffee`, `Users`, `Dumbbell`, `MessageCircle`, `BedDouble`) from `src/core/questionIcons.ts`. An unknown key falls back to a plain circle (`Circle`). `shape` (optional on trinkets): one of the 16+ registered shapes; when omitted, renderers derive a stable shape from `trinket.id`.
+- `label` and `rating`: labels are `{ "mode": "none" }`, `{ "mode": "text" }` or `{ "mode": "library", "libraryKey": "..." }` (the 'auto' mode exists only inside built-in presets and is not allowed in files); ratings are `{ "mode": "none" }` or `{ "mode": "scale", "display": "stars" | "triangles" | "slider" | "blocks" }`.
+- `suggestOnTag`: optional boolean (default true) on a trinket whose label mode is 'library'; set false to stop tag suggestions for it. `children`: trinket keys (Check-in trinkets are dropped with a warning). `qubit.config.libraryKey` refers to a library key. Time qubits use `anchor` (`endsOnDay` default, or `startsOnDay`) and optional `tracking` (`accepts` and `snapMinutes` in format 1 files are ignored with a warning, and `at` imports as a point). `choice` qubits (import/export only) have `config: { mode: 'single' | 'multi', options: [ { key, title } ] }` (2 to 8 options) and expand to grouped `yesno` qubits. `showWhen.answer` may target a choice option via `choiceKey__optionKey`. Qubits may set `showInCalendar` and `showOnCycle`; libraries may set `autoTag` (default true).
 - `aliases`: an optional map from a short semantic name (for example `mood`, `sleepMinutes`, `exercise`, `study`, `studyMinutes`, `water`, `bath`, `screenHours`, `happiness`, `energy`) to a target written as `trinketKey.qubitKey.metric`, where metric is `value` (scale or number), `done` (yes/no), `minutes` (time) or `written` (text). The app stores the map as a setting, includes it in Studio exports, and uses it for the companion's greetings (their rules read recent mood, sleep, exercise and so on through these names). Rules that need an alias the Studio does not define are skipped. An Update import merges the map by name.
 - `presets`: each entry picks one of the app's built-in presets by `id` (such as `qotd`, `gratitude`, `sleep-log`, `mood-check-in`, `photo-moment`, `weekly-review`) and adds it to the jar with the given `jarKey`. The file cannot define custom preset logic, and an unknown id fails validation. For `qotd`, `options` may hold an optional `themes` list (all themes if omitted; the Gallery screen shows the theme ids).
 - The import mode is chosen in the app when importing, not in the file: **Add** (create what is new, skip matches) or **Update** (also update titles and settings of matched records, in place, following section 3.7; new trinkets and qubits are dated from the import date; an attempt to change the kind or library of an existing qubit is rejected for that qubit with an error). Importing never deletes data and never changes past answers.
@@ -321,7 +321,7 @@ Field notes:
 ```json
 {
   "format": "trinqle-studio",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "meta": { "name": "Sample studio", "description": "Moments, dreams, body and reflection" },
   "settings": { "dayReview": { "from": "21:00", "to": "03:00" } },
   "libraries": [
@@ -335,23 +335,23 @@ Field notes:
       "items": [ { "name": "Flying" }, { "name": "Being chased" } ] }
   ],
   "jars": [
-    { "key": "moments", "title": "Moments", "icon": "Sparkles", "color": "amber",
+    { "key": "moments", "title": "Moments", "icon": "Sparkles", "color": "amber", "layout": "tiles",
       "trinkets": [
         { "key": "moment", "title": "Moment", "icon": "Sparkles", "repeats": true, "pinToCapture": true,
           "label": { "mode": "text" },
-          "rating": { "mode": "scale", "display": "faces" },
+          "rating": { "mode": "scale", "display": "triangles" },
           "children": ["meal", "conversation"],
           "qubits": [
             { "key": "where", "title": "Where", "kind": "library", "level": "core",
               "config": { "libraryKey": "places", "multi": false, "creatable": true } },
             { "key": "when", "title": "When", "kind": "time", "level": "core",
-              "config": { "accepts": ["start", "end", "duration", "at"], "snapMinutes": 5 } },
+              "config": { "anchor": "startsOnDay" } },
             { "key": "story", "title": "What happened", "kind": "text", "level": "core",
               "config": { "multiline": true } },
             { "key": "thoughts", "title": "Thoughts", "kind": "text", "level": "extra",
               "config": { "multiline": true } },
-            { "key": "photos", "title": "Photos", "kind": "photo", "level": "extra",
-              "config": { "max": 6 } }
+            { "key": "photos", "title": "Photos", "kind": "media", "level": "extra",
+              "config": { "allows": "photo", "maxPhotos": 6 } }
           ] },
         { "key": "meal", "title": "Meal", "icon": "Utensils", "repeats": true,
           "label": { "mode": "library", "libraryKey": "food" },
@@ -371,10 +371,10 @@ Field notes:
             { "key": "about", "title": "About", "kind": "text", "level": "core",
               "config": { "multiline": true } },
             { "key": "vibe", "title": "Vibe", "kind": "scale", "level": "extra",
-              "config": { "display": "faces" } }
+              "config": { "display": "triangles" } }
           ] }
       ] },
-    { "key": "dreams", "title": "Dreams", "icon": "Moon", "color": "indigo",
+    { "key": "dreams", "title": "Dreams", "icon": "Moon", "color": "cobalt", "layout": "tiles",
       "trinkets": [
         { "key": "dream", "title": "Dream", "icon": "Moon", "repeats": true,
           "label": { "mode": "text" },
@@ -390,14 +390,14 @@ Field notes:
               "config": { "libraryKey": "dream-themes", "multi": true, "creatable": true } }
           ] }
       ] },
-    { "key": "body", "title": "Body", "icon": "Heart", "color": "rose", "defaultView": "form",
+    { "key": "body", "title": "Body", "icon": "Heart", "color": "rose", "layout": "form",
       "trinkets": [
         { "key": "sleep", "title": "Sleep", "icon": "BedDouble", "repeats": false,
           "label": { "mode": "none" },
-          "rating": { "mode": "scale", "display": "faces" },
+          "rating": { "mode": "scale", "display": "triangles" },
           "qubits": [
             { "key": "slept", "title": "Slept", "kind": "time", "level": "core",
-              "config": { "accepts": ["start", "end", "duration"], "anchor": "endsOnDay" } }
+              "config": { "anchor": "endsOnDay" } }
           ] },
         { "key": "bath", "title": "Bath", "icon": "Droplets", "repeats": false,
           "label": { "mode": "none" },
@@ -410,8 +410,10 @@ Field notes:
           "label": { "mode": "text" },
           "rating": { "mode": "none" },
           "qubits": [
+            { "key": "exercise-kind", "title": "Activity", "kind": "choice", "level": "core",
+              "config": { "mode": "single", "options": [ { "key": "walk", "title": "Walk" }, { "key": "run", "title": "Run" }, { "key": "gym", "title": "Gym" } ] } },
             { "key": "exercise-time", "title": "How long", "kind": "time", "level": "core",
-              "config": { "accepts": ["duration", "start", "end"] } },
+              "config": { "anchor": "startsOnDay" } },
             { "key": "exercise-notes", "title": "Notes", "kind": "text", "level": "extra",
               "config": { "multiline": true } }
           ] }
@@ -421,7 +423,7 @@ Field notes:
       "trinkets": [
         { "key": "gratitude", "title": "Gratitude", "icon": "Heart", "repeats": false,
           "label": { "mode": "none" },
-          "rating": { "mode": "scale", "display": "faces" },
+          "rating": { "mode": "scale", "display": "triangles" },
           "qubits": [
             { "key": "grateful-for", "title": "I am grateful for", "kind": "text", "level": "core",
               "config": { "multiline": true } }
@@ -444,21 +446,21 @@ Field notes:
 
 ## 12. Validation rules for Studio import files
 
-1. The file is valid JSON, `format` is `trinqle-studio` and `formatVersion` is 1.
-2. Every `key` is unique within its kind (libraries, jars, trinkets; qubit keys are unique across the whole file), uses only letters, digits, '-' and '_', and is at most 40 characters.
-3. Every `libraryKey` refers to an existing library; every `children` entry refers to an existing trinket key; every `jarKey` in `presets` refers to an existing jar; every preset `id` is a known built-in preset; a trinket never lists itself as a child.
-4. Colours and underline styles use only the allowed tokens. Time windows use 'HH:mm'. Weekdays are 0 to 6.
-5. Qubit kinds are only: yesno, scale, number, text, time, library, photo, video, voice, link. `library` qubits need `libraryKey`. Scale and rating displays are only stars, slider, blocks or faces. Video `maxSeconds` is at most 30.
+1. The file is valid JSON, `format` is `trinqle-studio` and `formatVersion` is `1` or `2` (exporter writes `2`).
+2. Every `key` is unique within its kind (libraries, jars, trinkets; qubit keys are unique across the whole file, and option keys are unique within their choice group), uses only letters, digits, '-' and '_', and is at most 40 characters. Double underscore (`__`) is disallowed in choice keys and option keys; expanded `importKey` values (`choiceKey__optionKey`) are allowed up to 82 characters.
+3. Every `libraryKey` refers to an existing library; every `children` entry refers to an existing trinket key (any Check-in trinket in `children` is dropped with a warning); every `jarKey` in `presets` refers to an existing jar; every preset `id` is a known built-in preset; a trinket never lists itself as a child.
+4. Colours and underline styles use only the allowed tokens (`color` on a trinket is ignored with a warning). Time windows use 'HH:mm'. Weekdays are 0 to 6.
+5. Qubit kinds in files are only: yesno, scale, number, text, time, library, media (legacy photo/video normalized), voice, link, choice. `library` qubits need `libraryKey`. `choice` qubits need `mode` (`single` or `multi`), 2 to 8 options with unique keys, and no `tracking`. Time `accepts`/`snapMinutes` in format 1 files emit warnings and are ignored. Scale and rating displays are only stars, triangles, slider or blocks. Video `maxSeconds` is at most 30.
 6. Label mode 'library' needs `libraryKey`; mode 'auto' needs a known `source` and is never allowed in a file. A rating or label is never required.
-7. A trinket with `repeats: false` has exactly one entry per day. Do not use it for things that can happen several times a day.
+7. A trinket with `repeats: false` has at most one live entry per logical day. `repeats` defaults to `true` when omitted.
 8. Jars should number about 9 or fewer; trinkets should have about 8 or fewer qubits. `repeats`, `suggestOnTag`, `pinToCapture`, `autoTag`, `showInCalendar` and `showOnCycle` are booleans.
 9. Every alias target refers to an existing trinket key and qubit key in the file, with a metric valid for that qubit's kind.
-10. `defaultView` is `icons` or `form`. At most three trinkets set `pinToCapture`. `showWhen.answer` is disallowed on jars and may only reference a `qubitKey` in the same trinket. `settings.dayReview.to` may not cross `Day starts at` (unless `alwaysOpen` is true).
+10. `layout` is `tiles` (default) or `form` (format 1 `defaultView` `'icons'|'form'` accepted). At most three trinkets set `pinToCapture`, and `pinToCapture` on a Check-in (`layout: 'form'`) trinket fails validation with an error. `showWhen.answer` is disallowed on jars and may only reference a `qubitKey` in the same trinket (including expanded `choiceKey__optionKey` options with `truthy`/`eq` `true`). `settings.dayReview.to` may not cross `Day starts at` (unless `alwaysOpen` is true).
 11. An Update import never changes the kind or library of an existing qubit (section 3.7); such an entry is reported as an error for that qubit.
 
 ## 13. Database and table names
 
-v3 uses a **new IndexedDB database** (name: `trinqle-v3`). The v2 database (`trinqle_db`) is never migrated and never modified by v3. On first launch v3 checks whether the old database `trinqle_db` exists and, if so, shows a notice with **Delete old data** (and a reminder to export a chapter ZIP from the old app first). Because the database is new, tables take their final names with no migration:
+v3 uses a **new IndexedDB database** (name: `trinqle-v3`). `db.version(2)` upgrades v1 records cleanly (converting stored time answers to absolute `{ start?, end?, durationMin? }`, renaming `jars.defaultView` to `layout`, dropping `trinket.color`, populating `entries.at`, and adding indexes `entries.at` and `entries.[source+externalId]`; future schema changes append `db.version(n)`). The v2 database (`trinqle_db`) is never migrated and never modified by v3. On first launch v3 checks whether the old database `trinqle_db` exists and, if so, shows a notice with **Delete old data** (and a reminder to export a chapter ZIP from the old app first). Because the database is new, tables take their final names:
 
 - Structure: `jars`, `trinkets`, `qubits`, `libraries`, `items` (including the auto-seeded, protected `Words` library `lib_words` for Day Identifiers).
 - Records: `entries`, `entryLinks`, `answers`, `answerLinks`, `captures`, `captureLinks`, `media`, `spans`, `days`.
