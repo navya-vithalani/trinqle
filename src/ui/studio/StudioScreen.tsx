@@ -370,8 +370,8 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   setShowRetiredView((v) => !v)
                 }}
                 aria-pressed={showRetiredView}
-                aria-label={`Retired (${retiredCount})`}
-                title={`Retired (${retiredCount})`}
+                aria-label="Retired"
+                title="Retired"
                 className={`relative p-2 rounded-xl border transition-colors ${
                   showRetiredView
                     ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
@@ -379,11 +379,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 }`}
               >
                 <Archive size={15} />
-                {retiredCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--color-ink)] text-[var(--color-surface)] text-[9px] font-bold flex items-center justify-center">
-                    {retiredCount}
-                  </span>
-                )}
               </button>
 
               <button

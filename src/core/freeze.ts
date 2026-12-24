@@ -444,6 +444,9 @@ export function readChapterFrozen(record: unknown): ChapterFrozen | undefined {
   if (!record || typeof record !== 'object') return undefined
 
   const raw = record as Partial<ChapterFrozen> & LegacyFrozenRecord
+  if (raw.schemaVersion === 4) {
+    return raw as ChapterFrozen
+  }
   if (typeof raw.schemaVersion === 'number' && raw.schemaVersion >= 2) {
     return {
       ...raw,

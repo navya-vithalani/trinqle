@@ -9,6 +9,8 @@ import {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { softDeleteEntryCascadeInTx } from './entryCascade'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 function sanitizeLabel(label?: EntryLabelValue): EntryLabelValue | undefined {
   if (!label) return undefined
@@ -173,6 +175,8 @@ export class EntryRepository {
       updatedAt: now,
     }
     await this.db.entries.put(entry)
+    scheduleFactsRebuildForDate(entry.date, this.db)
+    scheduleSearchIndexForDate(entry.date, this.db)
     return entry
   }
 
@@ -202,6 +206,8 @@ export class EntryRepository {
       updatedAt: Date.now(),
     }
     await this.db.entries.put(updated)
+    scheduleFactsRebuildForDate(updated.date, this.db)
+    scheduleSearchIndexForDate(updated.date, this.db)
     return updated
   }
 
@@ -245,5 +251,7 @@ export class EntryRepository {
     await this.runWriteTransaction(async () => {
       await softDeleteEntryCascadeInTx(this.db, entryId, now)
     })
+    scheduleFactsRebuildForDate(root.date, this.db)
+    scheduleSearchIndexForDate(root.date, this.db)
   }
 }

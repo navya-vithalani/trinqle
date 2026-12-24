@@ -30,7 +30,8 @@ import type { DemoSandboxSession } from '../tools/devSandbox'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
-import type { AnswerValue, Chapter, Cycle, EntryDraftPayload } from '../data/types'
+import type { AnswerValue, Chapter, ChapterFrozen, Cycle, EntryDraftPayload } from '../data/types'
+import { isCeremonyDue } from '../core/chapters'
 import type { ShowWhenContext } from '../core/showWhen'
 
 const DashboardScreen = lazy(() =>
@@ -51,6 +52,15 @@ const SettingsScreen = lazy(() =>
 const CycleScreen = lazy(() =>
   import('./screens/CycleScreen').then((m) => ({ default: m.CycleScreen }))
 )
+const ExploreScreen = lazy(() =>
+  import('./screens/ExploreScreen').then((m) => ({ default: m.ExploreScreen }))
+)
+const TrinketHistoryModal = lazy(() =>
+  import('./screens/TrinketHistoryModal').then((m) => ({ default: m.TrinketHistoryModal }))
+)
+const DayPageModal = lazy(() =>
+  import('./screens/DayPageModal').then((m) => ({ default: m.DayPageModal }))
+)
 const StudioScreen = lazy(() =>
   import('./studio/StudioScreen').then((m) => ({ default: m.StudioScreen }))
 )
@@ -63,9 +73,15 @@ const EntryModal = lazy(() =>
 const DayReviewModal = lazy(() =>
   import('./screens/DayReviewModal').then((m) => ({ default: m.DayReviewModal }))
 )
+const ChapterGate = lazy(() =>
+  import('./screens/ChapterGate').then((m) => ({ default: m.ChapterGate }))
+)
+const BookViewer = lazy(() =>
+  import('./book/BookViewer').then((m) => ({ default: m.BookViewer }))
+)
 
 import { applyThemeById } from '../themes/registry'
-import { ChapterRepository, CycleRepository, LibraryRepository } from '../data/repositories'
+import { ChapterRepository, CycleRepository, FactsRepository, LibraryRepository, SearchIndexRepository } from '../data/repositories'
 import {
   DEFAULT_APP_SETTINGS,
   formatHeaderLogicalDate,
@@ -152,6 +168,16 @@ export const App: React.FC = () => {
   const companionBtnRef = useRef<HTMLButtonElement | null>(null)
   const [isCyclePopupOpen, setIsCyclePopupOpen] = useState(false)
   const [isCyclePageOpen, setIsCyclePageOpen] = useState(false)
+  const [isExploreOpen, setIsExploreOpen] = useState(false)
+  const [historyTrinketId, setHistoryTrinketId] = useState<string | null>(null)
+  const [dayPageDate, setDayPageDate] = useState<string | null>(null)
+  const [ceremonyChapter, setCeremonyChapter] = useState<Chapter | null>(null)
+  const [ceremonyRefreshTick, setCeremonyRefreshTick] = useState(0)
+  const [frozenViewerReq, setFrozenViewerReq] = useState<{
+    chapterId: string
+    frozen: ChapterFrozen
+  } | null>(null)
+  const autoCeremonyPromptedRef = useRef<Set<string>>(new Set())
   const [pendingPeriodAction, setPendingPeriodAction] = useState<boolean>(
     getInitialPeriodActionFromUrl
   )
@@ -289,6 +315,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
+    void new FactsRepository().ensureFactsUpToDate().catch(() => {})
+    void new SearchIndexRepository().ensureUpToDate().catch(() => {})
     if (!bootWeeklySnapCheckedRef.current) {
       bootWeeklySnapCheckedRef.current = true
       void maybeCreateWeeklySnapshot().catch(() => {})
@@ -334,12 +362,30 @@ export const App: React.FC = () => {
         if (cancelled) return
         setAllCycles(cyclesList)
         setAllChapters(chaptersList)
+        const activeOpen = chaptersList.find((c) => !c.deletedAt && c.status === 'open')
+        if (
+          activeOpen &&
+          appSettings.onboardingDone &&
+          !autoCeremonyPromptedRef.current.has(activeOpen.id) &&
+          isCeremonyDue(activeOpen, new Date(), appSettings.ceremonyTime, appSettings.dayStartsAt)
+        ) {
+          autoCeremonyPromptedRef.current.add(activeOpen.id)
+          setCeremonyChapter(activeOpen)
+        }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [settingsLoaded, isLocked, todayLogicalStr, refreshTick])
+  }, [
+    settingsLoaded,
+    isLocked,
+    todayLogicalStr,
+    refreshTick,
+    appSettings.onboardingDone,
+    appSettings.ceremonyTime,
+    appSettings.dayStartsAt,
+  ])
 
   const buildShowWhenCtxForDate = useCallback(
     (targetDate: string): ShowWhenContext => {
@@ -540,6 +586,7 @@ export const App: React.FC = () => {
     setRefreshTick((t) => t + 1)
   })
   useBackLayer(isCyclePageOpen, () => setIsCyclePageOpen(false))
+  useBackLayer(isExploreOpen, () => setIsExploreOpen(false))
 
   useEffect(() => {
     let timerId: number | undefined
@@ -572,7 +619,7 @@ export const App: React.FC = () => {
       <div
         role="status"
         aria-label="Loading preferences"
-        className="min-h-screen flex items-center justify-center bg-[var(--color-bg)] text-sm text-[var(--color-ink-soft)]"
+        className="min-h-screen flex items-center justify-center theme-canvas-bg text-sm text-[var(--color-ink-soft)]"
       >
         Loading…
       </div>
@@ -584,8 +631,8 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg)] flex justify-center">
-      <div className="w-full max-w-[440px] min-h-screen bg-[var(--color-bg)] flex flex-col relative">
+    <div className="min-h-screen theme-canvas-bg flex justify-center">
+      <div className="w-full max-w-[440px] min-h-screen flex flex-col relative">
         {demoSandboxSession && (
           <div
             role="status"
@@ -699,6 +746,21 @@ export const App: React.FC = () => {
               />
             </Suspense>
           </ErrorBoundary>
+        ) : isExploreOpen ? (
+          <ErrorBoundary compact fallbackLabel="Unable to open Explore">
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                  Loading…
+                </div>
+              }
+            >
+              <ExploreScreen
+                onBack={() => setIsExploreOpen(false)}
+                onSaved={() => setRefreshTick((t) => t + 1)}
+              />
+            </Suspense>
+          </ErrorBoundary>
         ) : (
           <>
             <header className="sticky top-0 z-20 bg-[var(--color-surface)]/90 backdrop-blur-md border-b-2 border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between">
@@ -745,24 +807,35 @@ export const App: React.FC = () => {
                         setQuickCaptureOpen(true)
                       }}
                       onOpenDayReview={(req) => setDayReviewReq(req)}
+                      onOpenDayPage={(d) => setDayPageDate(d)}
                       onOpenSettings={() => setIsSettingsOpen(true)}
                       onOpenDashboard={() => setActiveTab('dashboard')}
+                      onOpenClosingCeremony={(ch) => setCeremonyChapter(ch)}
                     />
                   )}
 
                   {activeTab === 'dashboard' && (
                     <DashboardScreen
                       refreshKey={refreshTick}
+                      onOpenExplore={() => setIsExploreOpen(true)}
+                      onOpenDayReview={(req) => setDayReviewReq(req)}
+                      onOpenTrinketHistory={(trId) => setHistoryTrinketId(trId)}
                       onChartsChanged={() => setRefreshTick((k) => k + 1)}
                     />
                   )}
-                  {activeTab === 'insights' && <InsightsScreen refreshKey={refreshTick} />}
+                  {activeTab === 'insights' && (
+                    <InsightsScreen
+                      refreshKey={refreshTick}
+                      onOpenExplore={() => setIsExploreOpen(true)}
+                    />
+                  )}
                   {activeTab === 'archive' && (
                     <ArchiveScreen
                       refreshKey={refreshTick}
                       onOpenInbox={(captureId) =>
                         setInboxOverlay(captureId ? { initialCaptureId: captureId } : {})
                       }
+                      onOpenDayPage={(d) => setDayPageDate(d)}
                       onOpenDayReview={(req) => setDayReviewReq(req)}
                       onOpenEntry={(req) => setStandaloneEntryReq(req)}
                     />
@@ -825,6 +898,9 @@ export const App: React.FC = () => {
               appSettings.companionMode === 'hidden' ||
               isSettingsOpen ||
               isCyclePageOpen ||
+              isExploreOpen ||
+              Boolean(historyTrinketId) ||
+              Boolean(dayPageDate) ||
               studioOverlay ||
               inboxOverlay ||
               standaloneEntryReq ||
@@ -872,9 +948,32 @@ export const App: React.FC = () => {
           onBackedUp={() => setRefreshTick((t) => t + 1)}
         />
 
+        {historyTrinketId && (
+          <Suspense fallback={null}>
+            <TrinketHistoryModal
+              isOpen={Boolean(historyTrinketId)}
+              trinketId={historyTrinketId}
+              onClose={() => setHistoryTrinketId(null)}
+              onSelectDate={(date) => setDayPageDate(date)}
+            />
+          </Suspense>
+        )}
+
+        {dayPageDate && (
+          <Suspense fallback={null}>
+            <DayPageModal
+              isOpen={Boolean(dayPageDate)}
+              date={dayPageDate}
+              onClose={() => setDayPageDate(null)}
+              onNavigateDate={(nextDate) => setDayPageDate(nextDate)}
+              onOpenDayReview={(req) => setDayReviewReq(req)}
+            />
+          </Suspense>
+        )}
+
         {inboxOverlay && (
           <div className="fixed inset-0 z-[45] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
-            <div className="w-full max-w-[440px] h-full bg-[var(--color-bg)] overflow-y-auto shadow-2xl">
+            <div className="w-full max-w-[440px] h-full theme-canvas-bg overflow-y-auto shadow-2xl">
               <ErrorBoundary compact fallbackLabel="Unable to open Inbox">
                 <Suspense
                   fallback={
@@ -962,12 +1061,62 @@ export const App: React.FC = () => {
           }}
         />
 
-        {dayReviewReq && (
+        {ceremonyChapter && (
           <div className="relative z-40">
-            <ErrorBoundary compact fallbackLabel="Unable to open Day Review">
+            <ErrorBoundary compact fallbackLabel="Unable to open Closing Ceremony">
               <Suspense
                 fallback={
                   <div className="fixed inset-0 z-40 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                    Loading…
+                  </div>
+                }
+              >
+                <ChapterGate
+                  isOpen
+                  chapter={ceremonyChapter}
+                  todayLogicalDate={todayLogicalStr}
+                  refreshToken={ceremonyRefreshTick}
+                  onClose={() => setCeremonyChapter(null)}
+                  onReviewUnsavedDate={(date) => setDayReviewReq({ date })}
+                  onOpenFrozenStorybook={(closedCh, frozen) =>
+                    setFrozenViewerReq({ chapterId: closedCh.id, frozen })
+                  }
+                  onChapterClosed={() => {
+                    setCeremonyRefreshTick((t) => t + 1)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
+        {frozenViewerReq && (
+          <div className="relative z-[60]">
+            <ErrorBoundary compact fallbackLabel="Unable to open Storybook">
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                    Loading…
+                  </div>
+                }
+              >
+                <BookViewer
+                  chapterId={frozenViewerReq.chapterId}
+                  frozen={frozenViewerReq.frozen as never}
+                  onClose={() => setFrozenViewerReq(null)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
+        {dayReviewReq && (
+          <div className="relative z-50">
+            <ErrorBoundary compact fallbackLabel="Unable to open Day Review">
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
                     Loading…
                   </div>
                 }
@@ -982,9 +1131,11 @@ export const App: React.FC = () => {
                   showWhenCtx={buildShowWhenCtxForDate(dayReviewReq.date)}
                   onClose={() => {
                     setDayReviewReq(null)
+                    setCeremonyRefreshTick((t) => t + 1)
                     setRefreshTick((t) => t + 1)
                   }}
                   onSaved={() => {
+                    setCeremonyRefreshTick((t) => t + 1)
                     setRefreshTick((t) => t + 1)
                   }}
                   onOpenEntry={(req) => setStandaloneEntryReq(req)}
@@ -997,7 +1148,7 @@ export const App: React.FC = () => {
 
         {voiceSettingsOverlayOpen && (
           <div className="fixed inset-0 z-[85] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
-            <div className="w-full max-w-[440px] h-full bg-[var(--color-bg)] overflow-y-auto shadow-2xl">
+            <div className="w-full max-w-[440px] h-full theme-canvas-bg overflow-y-auto shadow-2xl">
               <ErrorBoundary compact fallbackLabel="Unable to open voice settings">
                 <Suspense
                   fallback={

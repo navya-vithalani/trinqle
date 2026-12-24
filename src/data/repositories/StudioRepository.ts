@@ -23,6 +23,8 @@ import { generateUUIDv7 } from '../../core/ids'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { SETTING_DB_KEYS } from '../../core/settings'
 import type { ColorKey } from '../../core/colors'
+import { scheduleFullFactsRebuild } from './FactsRepository'
+import { scheduleFullSearchIndexRebuild } from './SearchIndexRepository'
 import {
   pickRandomJarColor,
   pickRandomStudioIcon,
@@ -174,6 +176,8 @@ export class StudioRepository {
         }
       }
     })
+    scheduleFullFactsRebuild(this.db)
+    scheduleFullSearchIndexRebuild(this.db)
     return updated
   }
 
@@ -189,10 +193,12 @@ export class StudioRepository {
   async retireJar(jarId: string, validTo?: string): Promise<void> {
     const endDate = validTo || (await this.getLogicalTodayStr())
     await this.db.jars.update(jarId, { validTo: endDate, updatedAt: Date.now() })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async restoreJar(jarId: string): Promise<void> {
     await this.db.jars.update(jarId, { validTo: null, updatedAt: Date.now() })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async softDeleteJar(jarId: string): Promise<void> {
@@ -399,6 +405,8 @@ export class StudioRepository {
     } else {
       await this.db.trinkets.put(updated)
     }
+    scheduleFullFactsRebuild(this.db)
+    scheduleFullSearchIndexRebuild(this.db)
     return updated
   }
 
@@ -418,10 +426,12 @@ export class StudioRepository {
       pinToCapture: false,
       updatedAt: Date.now(),
     })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async restoreTrinket(trinketId: string): Promise<void> {
     await this.db.trinkets.update(trinketId, { validTo: null, updatedAt: Date.now() })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async softDeleteTrinket(trinketId: string): Promise<void> {
@@ -576,6 +586,7 @@ export class StudioRepository {
       updatedAt: Date.now(),
     }
     await this.db.qubits.put(updated)
+    scheduleFullFactsRebuild(this.db)
     return updated
   }
 
@@ -663,10 +674,12 @@ export class StudioRepository {
   async retireQubit(qubitId: string, validTo?: string): Promise<void> {
     const endDate = validTo || (await this.getLogicalTodayStr())
     await this.db.qubits.update(qubitId, { validTo: endDate, updatedAt: Date.now() })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async restoreQubit(qubitId: string): Promise<void> {
     await this.db.qubits.update(qubitId, { validTo: null, updatedAt: Date.now() })
+    scheduleFullFactsRebuild(this.db)
   }
 
   async softDeleteQubit(qubitId: string): Promise<void> {

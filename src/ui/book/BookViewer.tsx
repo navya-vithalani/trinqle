@@ -10,6 +10,9 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { ChapterFrozen, ChapterPhoto } from '../../legacy/types'
+import type { ChapterFrozen as V3ChapterFrozen, ChapterPhoto as V3ChapterPhoto } from '../../data/types'
+import { isChapterFrozenV4 } from '../../core/freezeV4'
+import { assembleV4BookFromFrozen } from '../../core/bookV4'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
   assembleBookFromFrozen,
@@ -23,8 +26,9 @@ import { BookPageContent } from './BookPageContent'
 
 interface BookViewerProps {
   chapterId: string
-  frozen?: ChapterFrozen
-  frozenPhotos?: ChapterPhoto[]
+  frozen?: ChapterFrozen | V3ChapterFrozen
+  frozenPhotos?: ChapterPhoto[] | V3ChapterPhoto[]
+  liveAssembled?: AssembledBook
   initialMode?: 'web' | 'print'
   onClose: () => void
 }
@@ -47,6 +51,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   chapterId,
   frozen,
   frozenPhotos,
+  liveAssembled,
   initialMode = 'web',
   onClose,
 }) => {
@@ -117,8 +122,19 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const loadBook = useCallback(async () => {
     setLoading(true)
     try {
+      if (liveAssembled) {
+        setAssembled(liveAssembled)
+        setChartDataset(undefined)
+        return
+      }
       if (frozen) {
-        const book = assembleBookFromFrozen(frozen, frozenPhotos ?? [])
+        if (isChapterFrozenV4(frozen)) {
+          const book = assembleV4BookFromFrozen(frozen, (frozenPhotos ?? []) as V3ChapterPhoto[])
+          setAssembled(book)
+          setChartDataset(undefined)
+          return
+        }
+        const book = assembleBookFromFrozen(frozen as ChapterFrozen, (frozenPhotos ?? []) as ChapterPhoto[])
         setAssembled(book)
         setChartDataset(undefined)
         return
@@ -127,7 +143,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     } finally {
       setLoading(false)
     }
-  }, [frozen, frozenPhotos])
+  }, [frozen, frozenPhotos, liveAssembled])
 
   useEffect(() => {
     void loadBook()
@@ -283,7 +299,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       aria-modal="true"
       aria-label="Storybook viewer"
       data-view-mode={mode}
-      className="fixed inset-0 z-50 flex flex-col text-[var(--color-ink)] bg-[var(--color-bg)] select-none overflow-hidden"
+      className="fixed inset-0 z-50 flex flex-col text-[var(--color-ink)] theme-canvas-bg select-none overflow-hidden"
     >
       {/* Top Bar */}
       <header className="px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] flex items-center justify-between gap-2 shrink-0">

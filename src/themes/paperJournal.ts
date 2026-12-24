@@ -1,5 +1,8 @@
 import type { Theme, ThemeTokens } from './types'
 
+const PAPER_GRAIN_SVG_DATA_URI =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.42 0 0 0 0 0.31 0 0 0 0 0.18 0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E\")"
+
 const paperJournalTokens: ThemeTokens = {
   color: {
     bg: '#faf5eb',
@@ -42,13 +45,13 @@ const paperJournalTokens: ThemeTokens = {
     shadowPressed: 'inset 0 1px 3px rgba(62, 48, 30, 0.14)',
   },
   type: {
-    fontBody: "'Lora', Georgia, serif",
-    fontDisplay: "'Caveat', 'Lora', cursive, serif",
-    sizeS: '0.84rem',
-    sizeM: '0.95rem',
-    sizeL: '1.15rem',
-    sizeXL: '1.45rem',
-    weightNormal: '400',
+    fontBody: "'Caveat', cursive, serif",
+    fontDisplay: "'Caveat', cursive, serif",
+    sizeS: '0.94rem',
+    sizeM: '1.08rem',
+    sizeL: '1.26rem',
+    sizeXL: '1.55rem',
+    weightNormal: '500',
     weightMedium: '600',
     weightBold: '700',
   },
@@ -116,9 +119,8 @@ export const paperJournalTheme: Theme = {
     shapes: ['ribbon', 'deckled'],
     pattern: 'stripes',
     pageBg: '#fffdf8',
-    pagePatternCss:
-      'repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, rgba(154, 52, 18, 0.08) 28px)',
-    pagePatternSize: '100% 28px',
+    pagePatternCss: `${PAPER_GRAIN_SVG_DATA_URI}, repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, rgba(154, 52, 18, 0.08) 28px)`,
+    pagePatternSize: '180px 180px, 100% 28px',
     borderStyle: '1.5px solid #ddd3c0',
     accentBorder: '#9a3412',
     texture: 'cotton-grain',

@@ -18,6 +18,8 @@ import {
   loadAppSettings,
 } from '../../core/settings'
 import { SpanRepository } from './SpanRepository'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 const TYPE_LABEL_PREFIX: Record<CaptureType, string> = {
   text: 'Text note',
@@ -138,6 +140,8 @@ export class CaptureRepository {
         text: capture.transcript,
       })
     }
+    scheduleFactsRebuildForDate(capture.date, this.db)
+    scheduleSearchIndexForDate(capture.date, this.db)
     return capture
   }
 
@@ -236,6 +240,8 @@ export class CaptureRepository {
       }
     }
 
+    scheduleFactsRebuildForDate(updated.date, this.db)
+    scheduleSearchIndexForDate(updated.date, this.db)
     return updated
   }
 
@@ -279,6 +285,8 @@ export class CaptureRepository {
       }
     )
 
+    scheduleFactsRebuildForDate(link.date, this.db)
+    scheduleSearchIndexForDate(link.date, this.db)
     return link
   }
 
@@ -339,6 +347,10 @@ export class CaptureRepository {
       movedIds.push(ent.id)
     }
 
+    if (movedIds.length > 0) {
+      scheduleFactsRebuildForDate(parent.date, this.db)
+      scheduleSearchIndexForDate(parent.date, this.db)
+    }
     return { movedIds, skippedIds }
   }
 
@@ -369,6 +381,8 @@ export class CaptureRepository {
         }
       }
     )
+    scheduleFactsRebuildForDate(existing.date, this.db)
+    scheduleSearchIndexForDate(existing.date, this.db)
   }
 
   /**
@@ -392,5 +406,7 @@ export class CaptureRepository {
         }
       }
     )
+    scheduleFactsRebuildForDate(cap.date, this.db)
+    scheduleSearchIndexForDate(cap.date, this.db)
   }
 }

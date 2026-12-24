@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   BookMarked,
+  BookOpen,
   Check,
   GripVertical,
   ImagePlus,
@@ -12,41 +13,82 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { Chapter } from '../../data/types'
+import type { Chapter, V4BookSectionKind } from '../../data/types'
+import { ChapterRepository } from '../../data/repositories/ChapterRepository'
 import { getAllCharacters, getCharacter } from '../../characters/registry'
 import { getAllThemes, getTheme } from '../../themes/registry'
-import { DEFAULT_BOOK_PAGE_LIST } from '../../core/bookPicks'
-import { LIMITS } from '../../core/limits'
-import { formatDateForUser } from '../../core/settings'
+import type { AssembledBook } from '../../core/bookPagination'
+import {
+  assembleV4BookFromLive,
+  loadStorybookBuilderContext,
+  V4_BOOK_SECTION_LABELS,
+  type StorybookBuilderContextData,
+} from '../../core/bookV4'
+import { DEFAULT_V4_BOOK_SECTIONS } from '../../core/freezeV4'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { LIMITS } from '../../core/limits'
+import { compressPhoto } from '../../core/photoCompression'
+import { formatDateForUser } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { BookViewer } from './BookViewer'
+import { StorybookPickModal, type V4StorybookPickerKind } from './StorybookPickModal'
 
 interface StorybookBuilderModalProps {
   isOpen: boolean
   chapter: Chapter
   onClose: () => void
+  onSaved?: (chapter: Chapter) => void
 }
 
-const SECTION_LABELS: Record<string, string> = {
-  cover: 'Book Cover',
-  overview: 'Chapter Overview & Vitals',
-  days_highlights: 'Best & Tough Days',
-  charts: 'Pinned Charts',
-  insights: 'Top Insights',
-  qotd: 'Questions of the Day',
-  reflections: 'Written Reflections',
-  photos: 'Photo Gallery',
-  back_cover: 'Closing Back Cover',
-}
+const PICK_CARDS: Array<{
+  kind: V4StorybookPickerKind
+  pickType: string
+  title: string
+  subtitle: string
+}> = [
+  {
+    kind: 'moments',
+    pickType: 'moment',
+    title: 'Moments & Nested Entries',
+    subtitle: 'Pick specific entries (or leave empty to feature starred moments).',
+  },
+  {
+    kind: 'photos',
+    pickType: 'photo',
+    title: 'Photos & Video Stills',
+    subtitle: 'Upload chapter photos or pick captured media.',
+  },
+  {
+    kind: 'tagged_passages',
+    pickType: 'tagged_passage',
+    title: 'Tagged Passages',
+    subtitle: 'Feature underlined quotes tagged with your libraries.',
+  },
+  {
+    kind: 'days',
+    pickType: 'day',
+    title: 'Days & Highlights',
+    subtitle: 'Select specific days (or auto-fill Great & Tough days).',
+  },
+  {
+    kind: 'charts',
+    pickType: 'chart',
+    title: 'Charts',
+    subtitle: 'Include starred/pinned dashboard charts.',
+  },
+  {
+    kind: 'insights',
+    pickType: 'insight',
+    title: 'Insights',
+    subtitle: 'Pick patterns noticed in your journal.',
+  },
+]
 
-/**
- * Exact V2 two-step Storybook Builder UI shell preserved cleanly over the v3 core.
- * Live storybook freezing & chapter-close exports activate in Phase 6.
- */
 export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   isOpen,
   chapter,
   onClose,
+  onSaved,
 }) => {
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
@@ -56,20 +98,127 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   const [bookThemeId, setBookThemeId] = useState(chapter.bookThemeId || chapter.themeId)
   const [characterId, setCharacterId] = useState(chapter.characterId)
   const [backCoverText, setBackCoverText] = useState(chapter.backCoverText || '')
-  const [activePages, setActivePages] = useState<string[]>([...DEFAULT_BOOK_PAGE_LIST])
-  const [excludedPages, setExcludedPages] = useState<string[]>([])
+  const [activePages, setActivePages] = useState<V4BookSectionKind[]>(
+    () =>
+      (chapter.bookPageList as V4BookSectionKind[] | undefined)?.length
+        ? (chapter.bookPageList as V4BookSectionKind[]).filter(
+            (s) => s !== 'cover' && s !== 'overview' && s !== 'back_cover'
+          )
+        : DEFAULT_V4_BOOK_SECTIONS.filter(
+            (s) => s !== 'cover' && s !== 'overview' && s !== 'back_cover'
+          )
+  )
+  const [excludedPages, setExcludedPages] = useState<V4BookSectionKind[]>(() =>
+    DEFAULT_V4_BOOK_SECTIONS.filter(
+      (s) =>
+        s !== 'cover' &&
+        s !== 'overview' &&
+        s !== 'back_cover' &&
+        Boolean(chapter.bookPageList?.length) &&
+        !chapter.bookPageList?.includes(s)
+    )
+  )
   const [themePickerOpen, setThemePickerOpen] = useState(false)
   const [charPickerOpen, setCharPickerOpen] = useState(false)
+  const [pickerKind, setPickerKind] = useState<V4StorybookPickerKind | null>(null)
+  const [ctxData, setCtxData] = useState<StorybookBuilderContextData | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [previewBook, setPreviewBook] = useState<AssembledBook | null>(null)
+  const [coverLabel, setCoverLabel] = useState<string | null>(null)
 
   useBackLayer(themePickerOpen, () => setThemePickerOpen(false), { scrollLock: true })
   useBackLayer(charPickerOpen, () => setCharPickerOpen(false), { scrollLock: true })
 
+  const reloadContext = useCallback(async () => {
+    if (!chapter.id || chapter.id === 'practice-chapter') return
+    const loaded = await loadStorybookBuilderContext(chapter.id).catch(() => null)
+    if (loaded) {
+      setCtxData(loaded)
+      const cover = loaded.chapterPhotos.find((p) => p.isCover)
+      setCoverLabel(cover ? cover.caption || 'Cover photo attached' : null)
+    }
+  }, [chapter.id])
+
+  useEffect(() => {
+    if (!isOpen) return
+    setTitle(chapter.title || 'Current Chapter')
+    setSummary(chapter.summary || '')
+    setBookThemeId(chapter.bookThemeId || chapter.themeId)
+    setCharacterId(chapter.characterId)
+    setBackCoverText(chapter.backCoverText || '')
+    void reloadContext()
+  }, [isOpen, chapter, reloadContext])
+
   if (!isOpen) return null
 
+  const isRealChapter = chapter.id !== 'practice-chapter' && chapter.status === 'open'
   const activeBookTheme = getTheme(bookThemeId)
   const activeChar = getCharacter(characterId)
   const themes = getAllThemes()
   const characters = getAllCharacters()
+
+  const persistBuilderChanges = async (): Promise<Chapter> => {
+    const fullPageList: V4BookSectionKind[] = ['cover', 'overview', ...activePages, 'back_cover']
+    if (!isRealChapter) {
+      return {
+        ...chapter,
+        title: title.trim() || undefined,
+        summary: summary.trim() || undefined,
+        bookThemeId,
+        characterId,
+        backCoverText: backCoverText.trim() || undefined,
+        bookPageList: fullPageList,
+      }
+    }
+    const saved = await new ChapterRepository().updateChapter({
+      ...chapter,
+      title: title.trim() || undefined,
+      summary: summary.trim() || undefined,
+      bookThemeId,
+      characterId,
+      backCoverText: backCoverText.trim() || undefined,
+      bookPageList: fullPageList,
+    })
+    onSaved?.(saved)
+    return saved
+  }
+
+  const handleSaveAndClose = async () => {
+    setSaving(true)
+    try {
+      await persistBuilderChanges()
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleOpenPreview = async () => {
+    setSaving(true)
+    try {
+      await persistBuilderChanges()
+      if (isRealChapter) {
+        const res = await assembleV4BookFromLive(chapter.id, { overrideThemeId: bookThemeId })
+        setPreviewBook(res.assembled)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !isRealChapter) return
+    const compressed = await compressPhoto(file, 1200, 0.84)
+    await new ChapterRepository().addChapterPhoto({
+      chapterId: chapter.id,
+      blob: compressed.blob,
+      caption: 'Cover photo',
+      isCover: true,
+    })
+    await reloadContext()
+  }
 
   return (
     <div
@@ -79,7 +228,6 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
       aria-label="Storybook Builder"
     >
       <div className="w-full max-w-md h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
         <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           <div className="flex items-center gap-2 min-w-0">
             <BookMarked size={18} className="text-[var(--color-accent)] shrink-0" />
@@ -93,23 +241,30 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            data-icon-id="modal_close"
-            aria-label={getIconAriaLabel('modal_close')}
-            onClick={onClose}
-            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]"
-          >
-            <X size={15} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isRealChapter && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleOpenPreview()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
+              >
+                <BookOpen size={12} />
+                <span>Preview Storybook</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-icon-id="modal_close"
+              aria-label={getIconAriaLabel('modal_close')}
+              onClick={onClose}
+              className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]"
+            >
+              <X size={15} />
+            </button>
+          </div>
         </header>
 
-        {/* Phase 6 UI Preservation Notice */}
-        <div className="shrink-0 px-4 py-2 bg-[var(--color-accent)]/10 border-b border-[var(--color-accent)]/30 text-[11px] font-semibold text-[var(--color-accent)]">
-          Placeholder until phase 6 — V2 Storybook Editor UI is ready here; live generation, picks &amp; closing ceremony ship in Phase 6.
-        </div>
-
-        {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
           {step === 1 ? (
             <>
@@ -152,7 +307,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     type="button"
                     aria-label={`Change book theme (${activeBookTheme.name})`}
                     onClick={() => setThemePickerOpen(true)}
-                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all active:scale-[0.98]"
+                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all"
                     style={{
                       backgroundColor: activeBookTheme.tokens.color.surface,
                       color: activeBookTheme.tokens.color.ink,
@@ -162,39 +317,16 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                       <Palette size={11} />
                       Book Theme
                     </span>
-                    <div className="space-y-1.5">
-                      <div
-                        className="h-5 rounded-md border flex items-center gap-1.5 px-1.5"
-                        style={{
-                          backgroundColor: activeBookTheme.tokens.color.bg,
-                          borderColor: activeBookTheme.tokens.color.line,
-                        }}
-                        aria-hidden="true"
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: activeBookTheme.tokens.color.accent }}
-                        />
-                        <span
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: activeBookTheme.tokens.color.accent2 }}
-                        />
-                        <span
-                          className="w-5 h-1.5 rounded-full ml-auto opacity-75"
-                          style={{ backgroundColor: activeBookTheme.tokens.color.ink }}
-                        />
-                      </div>
-                      <span className="text-xs font-bold block break-words">
-                        {activeBookTheme.name}
-                      </span>
-                    </div>
+                    <span className="text-xs font-bold block break-words">
+                      {activeBookTheme.name}
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     aria-label={`Change companion (${activeChar.name})`}
                     onClick={() => setCharPickerOpen(true)}
-                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all active:scale-[0.98]"
+                    className="p-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-left flex flex-col justify-between gap-2 transition-all"
                   >
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)] inline-flex items-center gap-1">
                       <Sparkles size={11} className="text-[var(--color-accent)]" />
@@ -206,14 +338,9 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                         alt={activeChar.name}
                         className="w-10 h-10 object-contain shrink-0"
                       />
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-[var(--color-ink)] block break-words">
-                          {activeChar.name}
-                        </span>
-                        <span className="text-[10px] text-[var(--color-ink-soft)] block">
-                          Tap to change
-                        </span>
-                      </div>
+                      <span className="text-xs font-bold text-[var(--color-ink)] block break-words">
+                        {activeChar.name}
+                      </span>
                     </div>
                   </button>
                 </div>
@@ -221,14 +348,22 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
 
               <div className="space-y-1.5">
                 <span className="block text-xs font-bold text-[var(--color-ink)]">
-                  Cover Image (optional)
+                  Cover Photo (optional)
                 </span>
-                <div className="rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] p-3 flex items-center justify-between gap-2 text-xs text-[var(--color-ink-soft)]">
+                <label className="rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-bg)] p-3 flex items-center justify-between gap-2 text-xs text-[var(--color-ink-soft)] cursor-pointer hover:border-[var(--color-accent)]">
                   <span className="inline-flex items-center gap-2">
                     <ImagePlus size={15} className="text-[var(--color-accent)] shrink-0" />
-                    <span>Cover photo picker activates in Phase 6</span>
+                    <span>{coverLabel || 'Choose a cover photo'}</span>
                   </span>
-                </div>
+                  {isRealChapter && (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleCoverUpload(e)}
+                      className="hidden"
+                    />
+                  )}
+                </label>
               </div>
 
               <div className="space-y-2">
@@ -243,12 +378,12 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <GripVertical size={13} className="text-[var(--color-ink-soft)] shrink-0" />
-                        <span className="break-words">{SECTION_LABELS[pageKey] ?? pageKey}</span>
+                        <span className="break-words">{V4_BOOK_SECTION_LABELS[pageKey]}</span>
                       </span>
                       <button
                         type="button"
                         data-icon-id="builder_remove_page"
-                        aria-label={`Remove ${SECTION_LABELS[pageKey] ?? pageKey}`}
+                        aria-label={`Remove ${V4_BOOK_SECTION_LABELS[pageKey]}`}
                         onClick={() => {
                           setActivePages((p) => p.filter((x) => x !== pageKey))
                           setExcludedPages((e) => [...e, pageKey])
@@ -274,7 +409,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed border-[var(--color-line)] text-[11px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                       >
                         <RotateCcw size={10} />
-                        <span>Restore {SECTION_LABELS[pageKey] ?? pageKey}</span>
+                        <span>Restore {V4_BOOK_SECTION_LABELS[pageKey]}</span>
                       </button>
                     ))}
                   </div>
@@ -283,13 +418,32 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
             </>
           ) : (
             <>
-              <div className="sticker-card p-3.5 space-y-2">
+              <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-                  Auto-generated spreads
+                  Curate Storybook Picks
                 </h3>
-                <p className="text-xs text-[var(--color-ink-soft)]">
-                  Best &amp; tough days, chapter vitals, top insights, pinned charts, and QOTD highlights populate automatically in Phase 6 when you curate your chapter.
-                </p>
+                {PICK_CARDS.map((card) => {
+                  const count = ctxData
+                    ? ctxData.picks.filter((p) => !p.deletedAt && p.type === card.pickType).length
+                    : 0
+                  return (
+                    <button
+                      key={card.kind}
+                      type="button"
+                      disabled={!isRealChapter}
+                      onClick={() => setPickerKind(card.kind)}
+                      className="w-full p-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-left flex items-center justify-between gap-2 disabled:opacity-50"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--color-ink)]">{card.title}</p>
+                        <p className="text-[11px] text-[var(--color-ink-soft)]">{card.subtitle}</p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--color-accent)]/12 text-[var(--color-accent)] text-[11px] font-bold shrink-0">
+                        {count}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
 
               <div className="space-y-1">
@@ -309,7 +463,6 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
           )}
         </div>
 
-        {/* Footer */}
         <footer className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-t-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           {step === 2 ? (
             <button
@@ -342,17 +495,48 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
           ) : (
             <button
               type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              disabled={saving}
+              onClick={() => void handleSaveAndClose()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
             >
               <Check size={13} />
-              <span>Done preview</span>
+              <span>{saving ? 'Saving...' : 'Save Storybook'}</span>
             </button>
           )}
         </footer>
       </div>
 
-      {/* Theme Preview Modal */}
+      {pickerKind && ctxData && (
+        <StorybookPickModal
+          isOpen
+          kind={pickerKind}
+          chapter={ctxData.chapter}
+          entries={ctxData.entries}
+          spans={ctxData.spans}
+          days={ctxData.days}
+          insights={ctxData.insights}
+          savedCharts={ctxData.savedCharts}
+          picks={ctxData.picks}
+          chapterPhotos={ctxData.chapterPhotos}
+          mediaRecords={ctxData.mediaRecords}
+          jarsById={ctxData.jarsById}
+          trinketsById={ctxData.trinketsById}
+          itemsById={ctxData.itemsById}
+          librariesById={ctxData.librariesById}
+          onPicksChanged={reloadContext}
+          onPhotosChanged={reloadContext}
+          onClose={() => setPickerKind(null)}
+        />
+      )}
+
+      {previewBook && (
+        <BookViewer
+          chapterId={chapter.id}
+          liveAssembled={previewBook}
+          onClose={() => setPreviewBook(null)}
+        />
+      )}
+
       {themePickerOpen && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[var(--color-ink)]/55"
@@ -376,41 +560,27 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {themes.map((th) => {
-                const selected = th.id === bookThemeId
-                return (
-                  <button
-                    key={th.id}
-                    type="button"
-                    onClick={() => {
-                      setBookThemeId(th.id)
-                      setThemePickerOpen(false)
-                    }}
-                    className={`p-2.5 rounded-xl border-2 text-left space-y-1.5 ${
-                      selected ? 'border-[var(--color-accent)]' : 'border-[var(--color-line)]'
-                    }`}
-                    style={{ backgroundColor: th.tokens.color.surface, color: th.tokens.color.ink }}
-                  >
-                    <div className="flex gap-1">
-                      <span
-                        className="w-3 h-3 rounded-full"
-                        style={{ backgroundColor: th.tokens.color.accent }}
-                      />
-                      <span
-                        className="w-3 h-3 rounded-full"
-                        style={{ backgroundColor: th.tokens.color.accent2 }}
-                      />
-                    </div>
-                    <span className="text-[11px] font-bold block break-words">{th.name}</span>
-                  </button>
-                )
-              })}
+              {themes.map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => {
+                    setBookThemeId(th.id)
+                    setThemePickerOpen(false)
+                  }}
+                  className={`p-2.5 rounded-xl border-2 text-left space-y-1.5 ${
+                    th.id === bookThemeId ? 'border-[var(--color-accent)]' : 'border-[var(--color-line)]'
+                  }`}
+                  style={{ backgroundColor: th.tokens.color.surface, color: th.tokens.color.ink }}
+                >
+                  <span className="text-[11px] font-bold block break-words">{th.name}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* Companion Preview Modal */}
       {charPickerOpen && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[var(--color-ink)]/55"
@@ -434,29 +604,26 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {characters.map((ch) => {
-                const selected = ch.id === characterId
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => {
-                      setCharacterId(ch.id)
-                      setCharPickerOpen(false)
-                    }}
-                    className={`p-2 rounded-xl border-2 flex flex-col items-center gap-1.5 text-center ${
-                      selected
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
-                        : 'border-[var(--color-line)] bg-[var(--color-bg)]'
-                    }`}
-                  >
-                    <img src={ch.svg} alt={ch.name} className="w-10 h-10 object-contain" />
-                    <span className="text-[11px] font-bold text-[var(--color-ink)] break-words">
-                      {ch.name}
-                    </span>
-                  </button>
-                )
-              })}
+              {characters.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    setCharacterId(ch.id)
+                    setCharPickerOpen(false)
+                  }}
+                  className={`p-2 rounded-xl border-2 flex flex-col items-center gap-1.5 text-center ${
+                    ch.id === characterId
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                      : 'border-[var(--color-line)] bg-[var(--color-bg)]'
+                  }`}
+                >
+                  <img src={ch.svg} alt={ch.name} className="w-10 h-10 object-contain" />
+                  <span className="text-[11px] font-bold text-[var(--color-ink)] break-words">
+                    {ch.name}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

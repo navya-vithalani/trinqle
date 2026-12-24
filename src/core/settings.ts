@@ -655,6 +655,9 @@ export async function saveAppSetting<K extends keyof AppSettings>(
   if (key === 'dateFormat') activeDateFormat = normalizedValue as DateFormatPreset
   if (key === 'timeFormat') activeTimeFormat = normalizedValue as AppSettings['timeFormat']
   if (key === 'haptics') activeHapticsEnabled = Boolean(normalizedValue)
+  if (key === 'dayStartsAt') {
+    void import('../data/repositories/FactsRepository').then((m) => m.scheduleFullFactsRebuild(db))
+  }
   notifySettingsChanged()
 }
 
@@ -675,6 +678,9 @@ export async function updateAppSettings(
     if (patch.dateFormat) activeDateFormat = patch.dateFormat
     if (patch.timeFormat) activeTimeFormat = patch.timeFormat
     if (typeof patch.haptics === 'boolean') activeHapticsEnabled = patch.haptics
+    if (patch.dayStartsAt) {
+      void import('../data/repositories/FactsRepository').then((m) => m.scheduleFullFactsRebuild(db))
+    }
     notifySettingsChanged()
   }
 }

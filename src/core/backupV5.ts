@@ -6,6 +6,8 @@ import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
 import { formatDate } from './logicalDay'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './snapshots'
+import { FactsRepository } from '../data/repositories/FactsRepository'
+import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
 export const BACKUP_V5_VERSION = 5
@@ -579,6 +581,9 @@ export async function restoreBackupV5Zip(
       Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
     )
   })
+
+  await new FactsRepository(db).rebuildAllFacts()
+  await new SearchIndexRepository(db).rebuildAll()
 
   return {
     manifest,

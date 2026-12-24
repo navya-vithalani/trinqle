@@ -10,11 +10,15 @@ import {
   getPhaseForCycleDay,
   getCycleBannerSummary,
   buildCycleRows,
+  buildCycleRowsFromFacts,
+  buildV3PeriodConditionalTrends,
   calculateCompletedCycleDayAverages,
   calculateCycleDayPatterns,
   evaluateCycleTargetedInsights,
+  evaluateV3CycleTargetedInsights,
   buildPeriodConditionalTrends,
 } from '../core/cycle'
+import type { FactRow, Qubit, Trinket } from '../data/types'
 import { getCyclePhaseForDate } from '../core/calendar'
 import { addDays } from '../core/logicalDay'
 import type { Answer, Cycle, Part, Question } from '../legacy/types'
@@ -440,5 +444,134 @@ describe('Menstrual Cycle Statistics & Prediction', () => {
       early: false,
       daysSinceEnded: null,
     })
+  })
+
+  it('B6: builds cycle trends from B1 FactRow[] strictly for Qubits with showOnCycle === true', () => {
+    const tr: Trinket = {
+      id: 'tr_daily',
+      jarId: 'j1',
+      title: 'Daily',
+      order: 1,
+      repeats: false,
+      label: { mode: 'none' },
+      rating: { mode: 'none' },
+      children: [],
+      suggestOnTag: true,
+      tagLabel: true,
+      pinToCapture: false,
+      validFrom: '2026-06-01',
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const qFlagged: Qubit = {
+      id: 'q_energy',
+      trinketId: 'tr_daily',
+      kind: 'scale',
+      title: 'Energy',
+      order: 1,
+      level: 'extra',
+      config: { display: 'slider' },
+      inherit: false,
+      showOnCycle: true,
+      validFrom: '2026-06-01',
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const qUnflagged: Qubit = {
+      id: 'q_other',
+      trinketId: 'tr_daily',
+      kind: 'scale',
+      title: 'Other',
+      order: 2,
+      level: 'extra',
+      config: { display: 'slider' },
+      inherit: false,
+      showOnCycle: false,
+      validFrom: '2026-06-01',
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const qPeriodOnly: Qubit = {
+      id: 'q_cramps',
+      trinketId: 'tr_daily',
+      kind: 'yesno',
+      title: 'Cramps',
+      order: 3,
+      level: 'extra',
+      config: { noOnSavedDay: true },
+      inherit: false,
+      showWhen: { cycleActive: true },
+      validFrom: '2026-06-01',
+      createdAt: 1,
+      updatedAt: 1,
+    }
+
+    const cycles: Cycle[] = [
+      { id: 'c1', startDate: '2026-06-01', endDate: '2026-06-05', createdAt: 1, updatedAt: 1 },
+      { id: 'c2', startDate: '2026-06-29', endDate: '2026-07-03', createdAt: 1, updatedAt: 1 },
+      { id: 'c3', startDate: '2026-07-27', endDate: '2026-07-31', createdAt: 1, updatedAt: 1 },
+    ]
+
+    const facts: FactRow[] = []
+    for (const c of cycles) {
+      for (let d = 0; d < 27; d++) {
+        const dateStr = addDays(c.startDate, d)
+        const dayInCycle = d + 1
+        // Energy consistently dips on days 1..4 (3) vs 8 otherwise
+        const energy = dayInCycle <= 4 ? 3 : 8
+        facts.push({
+          date: dateStr,
+          saved: true,
+          metrics: {
+            [`qubit:${qFlagged.id}`]: energy,
+            [`qubit:${qUnflagged.id}`]: 5,
+            ...(dayInCycle <= 5 ? { [`qubit:${qPeriodOnly.id}`]: dayInCycle <= 2 } : {}),
+          },
+          itemIds: [],
+          entryRows: [],
+          updatedAt: 1,
+        })
+      }
+    }
+
+    // Practice FactRow must be ignored
+    facts.push({
+      date: '2026-06-02',
+      saved: true,
+      practice: true,
+      metrics: { [`qubit:${qFlagged.id}`]: 10 },
+      itemIds: [],
+      entryRows: [],
+      updatedAt: 1,
+    })
+
+    const rows = buildCycleRowsFromFacts({
+      cycles,
+      facts,
+      qubits: [qFlagged, qUnflagged, qPeriodOnly],
+      selectedQubitId: qFlagged.id,
+      todayLogicalDate: '2026-08-23',
+    })
+    expect(rows).toHaveLength(3)
+
+    const targeted = evaluateV3CycleTargetedInsights({
+      rows,
+      flaggedQubits: [qFlagged, qUnflagged],
+      trinketsById: new Map([[tr.id, tr]]),
+    })
+    expect(targeted).toHaveLength(1) // qUnflagged excluded cleanly
+    expect(targeted[0].partId).toBe(qFlagged.id)
+    expect(targeted[0].matchedCycles).toBe(3)
+    expect(targeted[0].sentence).toContain('dipped around days 1 to 5')
+
+    const periodTrends = buildV3PeriodConditionalTrends({
+      rows,
+      facts,
+      qubits: [qFlagged, qPeriodOnly],
+      trinketsById: new Map([[tr.id, tr]]),
+      itemsById: new Map(),
+    })
+    expect(periodTrends).toHaveLength(1)
+    expect(periodTrends[0].summaryLabel).toContain('Yes on 40% of period days (6/15)')
   })
 })

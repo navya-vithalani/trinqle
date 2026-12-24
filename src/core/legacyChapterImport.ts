@@ -1,8 +1,24 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
-import type { Chapter, ChapterFrozen, ChapterPhoto, Cycle, Day, Sticker } from '../data/types'
+import type {
+  Answer,
+  Capture,
+  Chapter,
+  ChapterFrozen,
+  ChapterPhoto,
+  Cycle,
+  Day,
+  Entry,
+  EntryLink,
+  FactRow,
+  Span,
+  Sticker,
+} from '../data/types'
 import { readChapterFrozen } from './freeze'
+import { isChapterFrozenV4 } from './freezeV4'
 import { generateUUIDv7 } from './ids'
+import { FactsRepository } from '../data/repositories/FactsRepository'
+import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
 import { createZipArchive, iterateZipArchiveAsync } from './zip'
 
 export type LegacyImportConflictMode = 'skip' | 'overwrite' | 'copy'
@@ -11,9 +27,16 @@ export interface LegacyChapterBundle {
   chapter: Chapter
   frozen?: ChapterFrozen
   days: Day[]
+  entries?: Entry[]
+  answers?: Answer[]
+  entryLinks?: EntryLink[]
+  spans?: Span[]
+  captures?: Capture[]
+  facts?: FactRow[]
   chapterPhotos: ChapterPhoto[]
   stickers: Sticker[]
   cycles: Cycle[]
+  formatVersion?: number
 }
 
 export interface LegacyZipInspection {
@@ -97,6 +120,9 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
   if (singleChapterRaw || singleFrozenRaw) {
     const rawCh = (singleChapterRaw ?? {}) as Partial<Chapter>
     const rawFrozenObj = (singleFrozenRaw ?? {}) as Record<string, unknown>
+    const manifestVersion = Number((manifestRaw as Record<string, unknown> | null)?.formatVersion ?? 0)
+    const isV3Archive =
+      manifestVersion === 3 || Number(rawFrozenObj.schemaVersion) === 4
     const chapterId =
       rawCh.id ||
       (typeof rawFrozenObj.chapterId === 'string' ? rawFrozenObj.chapterId : '') ||
@@ -111,7 +137,7 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       startDate
 
     if (!startDate) {
-      throw new Error('Legacy chapter archive is missing chapter startDate.')
+      throw new Error('Chapter archive is missing chapter startDate.')
     }
 
     const now = Date.now()
@@ -123,11 +149,12 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       plannedEndDate: rawCh.plannedEndDate || endDate,
       endDate,
       status: 'closed',
-      legacy: true,
+      legacy: isV3Archive ? Boolean(rawCh.legacy) : true,
       themeId: rawCh.themeId || 'cutesy-light',
       bookThemeId: rawCh.bookThemeId,
       characterId: rawCh.characterId || 'white-cat',
       backCoverText: rawCh.backCoverText,
+      bookPageList: rawCh.bookPageList,
       openingQuote: rawCh.openingQuote,
       closingQuote: rawCh.closingQuote,
       closedAt: rawCh.closedAt ?? now,
@@ -141,8 +168,8 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       const read = readChapterFrozen({ ...frozenObj, chapterId })
       frozen = (read ?? {
         chapterId,
-        schemaVersion: 3,
-        rendererVersion: 1,
+        schemaVersion: isV3Archive ? 4 : 3,
+        rendererVersion: isV3Archive ? 2 : 1,
         ...frozenObj,
       }) as ChapterFrozen
     }
@@ -150,9 +177,12 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
     const rawDays = (jsonByName.get('days.json') ?? jsonByName.get('data/days.json')) as
       | Day[]
       | undefined
+    const frozenV4 = isChapterFrozenV4(frozen) ? frozen : undefined
     const days: Day[] = Array.isArray(rawDays)
       ? rawDays.map((d) => ({ ...d, chapterId }))
-      : []
+      : frozenV4
+        ? frozenV4.days.map((d) => ({ ...d, chapterId }))
+        : []
 
     const rawPhotos = (jsonByName.get('chapterPhotos.json') ??
       jsonByName.get('photos.json') ??
@@ -186,14 +216,30 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
     const rawCycles = (jsonByName.get('cycles.json') ??
       jsonByName.get('data/cycles.json')) as Cycle[] | undefined
 
+    const rawEntries = (jsonByName.get('entries.json') as Entry[] | undefined) ?? frozenV4?.entries
+    const rawAnswers = (jsonByName.get('answers.json') as Answer[] | undefined) ?? frozenV4?.answers
+    const rawLinks =
+      (jsonByName.get('entryLinks.json') as EntryLink[] | undefined) ?? frozenV4?.entryLinks
+    const rawSpans = (jsonByName.get('spans.json') as Span[] | undefined) ?? frozenV4?.spans
+    const rawCaptures =
+      (jsonByName.get('captures.json') as Capture[] | undefined) ?? frozenV4?.captures
+    const rawFacts = (jsonByName.get('facts.json') as FactRow[] | undefined) ?? frozenV4?.facts
+
     return [
       {
         chapter,
         frozen,
         days,
+        entries: Array.isArray(rawEntries) ? rawEntries : undefined,
+        answers: Array.isArray(rawAnswers) ? rawAnswers : undefined,
+        entryLinks: Array.isArray(rawLinks) ? rawLinks : undefined,
+        spans: Array.isArray(rawSpans) ? rawSpans : undefined,
+        captures: Array.isArray(rawCaptures) ? rawCaptures : undefined,
+        facts: Array.isArray(rawFacts) ? rawFacts : undefined,
         chapterPhotos,
         stickers: Array.isArray(rawStickers) ? rawStickers : [],
         cycles: Array.isArray(rawCycles) ? rawCycles : [],
+        formatVersion: isV3Archive ? 3 : manifestVersion || 2,
       },
     ]
   }
@@ -314,7 +360,20 @@ export async function importLegacyChapterZip(
   await db.runBypassingClosedGuard(async () => {
     await db.transaction(
       'rw',
-      [db.chapters, db.chapterFrozen, db.chapterPhotos, db.days, db.stickers, db.cycles],
+      [
+        db.chapters,
+        db.chapterFrozen,
+        db.chapterPhotos,
+        db.days,
+        db.entries,
+        db.answers,
+        db.entryLinks,
+        db.spans,
+        db.captures,
+        db.facts,
+        db.stickers,
+        db.cycles,
+      ],
       async () => {
         for (const bundle of inspection.bundles) {
           const existing = existingChapters.find(
@@ -346,12 +405,13 @@ export async function importLegacyChapterZip(
             result.importedChapters++
           }
 
+          const isV3Bundle = bundle.formatVersion === 3 || isChapterFrozenV4(bundle.frozen)
           const chapterRecord: Chapter = {
             ...bundle.chapter,
             id: targetChapterId,
             title: targetTitle,
             status: 'closed',
-            legacy: true,
+            legacy: isV3Bundle ? Boolean(bundle.chapter.legacy) : true,
           }
           await db.chapters.put(chapterRecord)
 
@@ -382,6 +442,18 @@ export async function importLegacyChapterZip(
               await db.days.put({ ...d, chapterId: targetChapterId })
               result.importedDays++
             }
+            if (isV3Bundle) {
+              if (bundle.entries?.length) await db.entries.bulkPut(bundle.entries)
+              if (bundle.answers?.length) await db.answers.bulkPut(bundle.answers)
+              if (bundle.entryLinks?.length) await db.entryLinks.bulkPut(bundle.entryLinks)
+              if (bundle.spans?.length) await db.spans.bulkPut(bundle.spans)
+              if (bundle.captures?.length) await db.captures.bulkPut(bundle.captures)
+              if (bundle.facts?.length) {
+                await db.facts.bulkPut(
+                  bundle.facts.map((f) => ({ ...f, chapterId: targetChapterId }))
+                )
+              }
+            }
           } else {
             // In 'copy' mode preserve days referenced only if missing so we don't clobber existing
             for (const d of bundle.days) {
@@ -407,6 +479,9 @@ export async function importLegacyChapterZip(
       }
     )
   })
+
+  await new FactsRepository(db).rebuildAllFacts()
+  await new SearchIndexRepository(db).rebuildAll()
 
   return result
 }

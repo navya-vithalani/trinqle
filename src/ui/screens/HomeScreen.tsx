@@ -40,16 +40,15 @@ import { formatDateForUser, formatTimeByPreference, type AppSettings } from '../
 import { BUILTIN_STICKERS, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
 import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
-import { HomePinnedChartsSection } from '../components/HomePinnedChartsSection'
 import { PracticeModeModal } from '../components/PracticeModeModal'
 import {
-  loadBasicDashboardData,
-  unpinBasicHomeChart,
-  type BasicDashboardCard,
-} from '../../core/basicDashboard'
+  loadDashboardSnapshot,
+  unpinDashboardHomeChart,
+  type DashboardChartCard,
+} from '../../core/dashboardCharts'
+import { HomeChartCarousel } from '../charts/HomeChartCarousel'
 import { CharacterStage } from '../components/CharacterStage'
 import { BasicCalendarCard } from '../home/BasicCalendarCard'
-import { ChapterHeatmapCard } from '../home/ChapterHeatmapCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
 import { JarModal } from './JarModal'
@@ -61,8 +60,10 @@ interface HomeScreenProps {
   onOpenInbox?: () => void
   onOpenQuickCapture?: (anchorRect?: { x: number; y: number }) => void
   onOpenDayReview?: (req: { date: string; readOnly?: boolean; initialStep?: number }) => void
+  onOpenDayPage?: (date: string) => void
   onOpenSettings?: () => void
   onOpenDashboard?: () => void
+  onOpenClosingCeremony?: (chapter: Chapter) => void
 }
 
 interface SortableHomeJarTileProps {
@@ -139,8 +140,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenInbox,
   onOpenQuickCapture,
   onOpenDayReview,
+  onOpenDayPage,
   onOpenSettings,
   onOpenDashboard,
+  onOpenClosingCeremony,
 }) => {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -173,7 +176,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [inboxSummary, setInboxSummary] = useState('')
   const [backupStatus, setBackupStatus] = useState<BackupStatusInfo | null>(null)
   const [backupBarDismissed, setBackupBarDismissed] = useState(false)
-  const [pinnedHomeCharts, setPinnedHomeCharts] = useState<BasicDashboardCard[]>([])
+  const [pinnedHomeCharts, setPinnedHomeCharts] = useState<DashboardChartCard[]>([])
   const [loading, setLoading] = useState(true)
 
   const todayDate = useMemo(
@@ -224,7 +227,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         draftRepo.listEntryDrafts().catch(() => []),
         getBackupStatus().catch(() => null),
         loadCustomStickerItems().catch(() => []),
-        loadBasicDashboardData(todayDate).catch(() => null),
+        loadDashboardSnapshot(todayDate).catch(() => null),
       ])
 
       const activeCh = allChapters.find((c) => !c.deletedAt && c.status === 'open')
@@ -237,7 +240,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setCycles(allCycles)
       setOpenChapter(activeCh ?? null)
       setTodayDay(currentDayRecord ?? null)
-      setPinnedHomeCharts(dashSnap?.homeCards ?? [])
+      setPinnedHomeCharts(dashSnap?.pinnedHomeCharts ?? [])
       const sMap = new Map<string, StickerItem>(BUILTIN_STICKERS.map((s) => [s.id, s]))
       for (const s of customStickers) sMap.set(s.id, s)
       setStickersById(sMap)
@@ -719,8 +722,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* Chapter Heatmap & Basic Month Calendar */}
-      <ChapterHeatmapCard
+      {/* Snap-aligned Chapter Heatmap + Pinned Charts Carousel */}
+      <HomeChartCarousel
         chapter={displayChapter}
         todayLogicalDate={todayDate}
         days={allDays}
@@ -730,9 +733,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         heatmapMarker={appSettings.heatmapMarker}
         stickersById={stickersById}
         isPracticeMode={!openChapter}
+        pinnedCharts={pinnedHomeCharts}
         onSelectDate={(selectedDate) => {
           onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
         }}
+        onUnpinChart={(savedId) => {
+          void unpinDashboardHomeChart(savedId).then(() => loadHome())
+        }}
+        onOpenDashboard={onOpenDashboard}
       />
 
       <BasicCalendarCard
@@ -744,17 +752,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         dateFormat={appSettings.dateFormat}
         heatmapMarker={appSettings.heatmapMarker}
         stickersById={stickersById}
+        onOpenDayPage={onOpenDayPage}
         onSelectDate={(selectedDate) => {
           onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
         }}
-      />
-
-      <HomePinnedChartsSection
-        cards={pinnedHomeCharts}
-        onUnpin={(chartId) => {
-          void unpinBasicHomeChart(chartId).then(() => loadHome())
-        }}
-        onOpenDashboard={onOpenDashboard}
       />
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}
@@ -790,6 +791,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           setOpenChapter(updated)
         }}
         onOpenStorybookBuilder={() => setBuilderOpen(true)}
+        onOpenClosingCeremony={
+          openChapter && onOpenClosingCeremony
+            ? () => onOpenClosingCeremony(openChapter)
+            : undefined
+        }
       />
 
       <StorybookBuilderModal

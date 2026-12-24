@@ -15,6 +15,18 @@ import type {
   Insight,
 } from '../legacy/types'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
+import type {
+  ChapterFrozenV4,
+  FrozenV4DayCard,
+  FrozenV4DayLine,
+  FrozenV4MediaRef,
+  Insight as V3Insight,
+} from '../data/types'
+import type {
+  CompiledV4BookChart,
+  V4MomentItem,
+  V4ReadingDayGroup,
+} from './bookV4'
 
 interface OverviewPageData {
   summary?: string
@@ -325,8 +337,11 @@ function renderBookPageInner(
       startDate: string
       endDate: string
       coverPhotoId?: string
+      coverDataUrl?: string
     }
-    const coverUrl = data.coverPhotoId ? payload.photoDataUrls[data.coverPhotoId] : undefined
+    const coverUrl =
+      data.coverDataUrl ||
+      (data.coverPhotoId ? payload.photoDataUrls[data.coverPhotoId] : undefined)
     const mascotHtml = payload.characterSvgText
       ? `<div class="mascot-stage" role="button" tabindex="0" aria-label="Tap companion" title="Tap mascot">${payload.characterSvgText}</div>`
       : ''
@@ -596,6 +611,145 @@ function renderBookPageInner(
       </div>`
       )
       .join('')
+  } else if (page.section === 'v4_overview') {
+    const d = page.data as {
+      summary?: string
+      overviewStats: ChapterFrozenV4['overviewStats']
+      tocEntries?: BookTocEntry[]
+    }
+    const jarHtml = d.overviewStats.jarCounts
+      .map((jc) => `<span class="legend-chip"><span class="swatch-dot" style="background:${escapeHtml(getColorSwatch(jc.color)?.hex ?? accent)}"></span>${escapeHtml(jc.title)} (${jc.count})</span>`)
+      .join('')
+    const tocHtml = (d.tocEntries ?? []).length
+      ? `<div class="toc-box"><p class="panel-title">Contents</p>${(d.tocEntries ?? [])
+          .map((t) => `<button type="button" class="toc-link" data-toc-page="${t.pageIndex}"><span>${escapeHtml(t.label)}</span><span class="toc-page-num">p. ${t.pageNumber}</span></button>`)
+          .join('')}</div>`
+      : ''
+    bodyHtml = `${d.summary ? `<p class="muted small">${escapeHtml(d.summary)}</p>` : ''}
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-val">${d.overviewStats.completionRate}%</span><span class="stat-lbl">${d.overviewStats.daysFilled}/${d.overviewStats.totalDays} days</span></div>
+        <div class="stat-card"><span class="stat-val">${d.overviewStats.entriesCount}</span><span class="stat-lbl">Entries</span></div>
+      </div>
+      ${jarHtml ? `<div class="dayline-legend">${jarHtml}</div>` : ''}
+      ${tocHtml}`
+  } else if (page.section === 'v4_moments') {
+    const { items = [] } = page.data as { items: V4MomentItem[] }
+    bodyHtml = items
+      .map((item) => {
+        const tpHtml = item.taggedPassages
+          .map(
+            (tp) =>
+              `<span style="text-decoration:underline ${tp.underline} ${escapeHtml(
+                getColorSwatch(tp.color)?.hex ?? accent
+              )} 2px;margin-right:6px;">${escapeHtml(tp.quote)}</span>`
+          )
+          .join('')
+        const ansHtml = item.answerSummaries
+          .slice(0, 3)
+          .map((a) => `<p class="small"><span class="muted">${escapeHtml(a.label)}:</span> ${escapeHtml(a.valueText)}</p>`)
+          .join('')
+        return `<div class="entry-card">
+          <div class="entry-meta">${escapeHtml(item.jarTitle)} · ${escapeHtml(item.trinketTitle)} · ${escapeHtml(formatDateForUser(item.date, { includeYear: false }))}</div>
+          <p class="entry-text" style="font-weight:700;">${escapeHtml(item.labelText || item.trinketTitle)}${typeof item.rating === 'number' ? ` (${item.rating}/10)` : ''}</p>
+          ${tpHtml ? `<p class="small" style="margin-top:3px;">${tpHtml}</p>` : ''}
+          ${ansHtml}
+        </div>`
+      })
+      .join('')
+  } else if (page.section === 'v4_days_highlights') {
+    const { cards = [] } = page.data as { cards: FrozenV4DayCard[] }
+    bodyHtml = cards
+      .map(
+        (card) => `<div class="entry-card">
+        <div class="entry-meta">${escapeHtml(formatDateForUser(card.date, { includeYear: false }))}${card.title ? ` · ${escapeHtml(card.title)}` : ''}${card.wordText ? ` · ${escapeHtml(card.wordText)}` : ''}${card.dayRating ? ` · ${escapeHtml(DAY_RATING_LABELS[card.dayRating])}` : ''}</div>
+        ${card.highlightSentence ? `<p class="small">${escapeHtml(card.highlightSentence)}</p>` : ''}
+      </div>`
+      )
+      .join('')
+  } else if (page.section === 'v4_reading_view') {
+    const { dayGroups = [] } = page.data as { dayGroups: V4ReadingDayGroup[] }
+    bodyHtml = dayGroups
+      .map((dg) => {
+        const jarsHtml = dg.jarGroups
+          .map((jg) => {
+            const entriesHtml = jg.entries
+              .map((node) => {
+                const ansHtml = node.answers
+                  .map((a) => {
+                    const styleAttr = a.spans[0]
+                      ? ` style="text-decoration:underline ${a.spans[0].underline} ${escapeHtml(
+                          getColorSwatch(a.spans[0].color)?.hex ?? accent
+                        )} 2px;"`
+                      : ''
+                    return `<p class="tiny"><span class="muted">${escapeHtml(a.label)}:</span> <span${styleAttr}>${escapeHtml(a.valueText)}</span></p>`
+                  })
+                  .join('')
+                return `<div style="padding-left:${node.depth * 10}px;margin-top:4px;">
+                  <p class="small" style="font-weight:700;">${escapeHtml(node.trinketTitle)}${node.labelText && node.labelText !== node.trinketTitle ? ` — ${escapeHtml(node.labelText)}` : ''}</p>
+                  ${ansHtml}
+                </div>`
+              })
+              .join('')
+            return `<div class="rv-block" style="margin-top:6px;"><p class="rv-block-title">${escapeHtml(jg.jarTitle)}</p>${entriesHtml}</div>`
+          })
+          .join('')
+        return `<div class="entry-card">
+          <div class="entry-meta">${escapeHtml(formatDateForUser(dg.date, { includeYear: false }))}${dg.title ? ` · ${escapeHtml(dg.title)}` : ''}${dg.wordText ? ` · ${escapeHtml(dg.wordText)}` : ''}</div>
+          ${dg.highlightSentence ? `<p class="small muted">${escapeHtml(dg.highlightSentence)}</p>` : ''}
+          ${jarsHtml}
+        </div>`
+      })
+      .join('')
+  } else if (page.section === 'v4_day_lines') {
+    const { dayLines = [] } = page.data as { dayLines: FrozenV4DayLine[] }
+    bodyHtml = dayLines
+      .map((row) => {
+        const bars = row.sessions
+          .map((s, idx) => {
+            const cs = Math.max(0, Math.min(1430, s.startOffsetMin))
+            const ce = Math.max(cs + 25, Math.min(1440, s.endOffsetMin ?? cs))
+            const lp = (cs / 1440) * 100
+            const wp = s.isPoint ? 2.5 : Math.max(3, Math.min(100 - lp, ((ce - cs) / 1440) * 100))
+            return `<span style="position:absolute;top:2px;bottom:2px;left:${lp.toFixed(1)}%;width:${wp.toFixed(1)}%;border-radius:999px;background:${escapeHtml(palette[(s.colorIndex ?? idx) % palette.length])};"></span>`
+          })
+          .join('')
+        return `<div class="bar-row"><span class="bar-label">${escapeHtml(formatDateForUser(row.date, { includeYear: false }))}</span><span class="bar-track" style="position:relative;height:12px;">${bars}</span></div>`
+      })
+      .join('')
+  } else if (page.section === 'v4_charts') {
+    const { charts = [] } = page.data as { charts: CompiledV4BookChart[] }
+    bodyHtml = charts
+      .map((ch) => {
+        const valid = ch.points.filter((p) => typeof p.value === 'number')
+        const vals = valid.map((p) => p.value as number)
+        const min = vals.length ? Math.min(...vals, 0) : 0
+        const max = vals.length ? Math.max(...vals, min + 1) : 10
+        const span = max - min || 1
+        const svg =
+          valid.length === 0
+            ? '<p class="muted small">No values recorded.</p>'
+            : `<svg viewBox="0 0 260 66" class="chart-svg"><polyline fill="none" stroke="${escapeHtml(accent)}" stroke-width="2.2" points="${valid
+                .map((p, idx) => `${Math.round(12 + (idx / Math.max(1, valid.length - 1)) * 236)},${Math.round(54 - (((p.value as number) - min) / span) * 42)}`)
+                .join(' ')}" /></svg>`
+        return `<div class="chart-card"><div class="chart-head"><span class="chart-title">${escapeHtml(ch.title)}</span>${ch.summary.mean !== undefined ? `<span class="tiny muted">avg ${ch.summary.mean}</span>` : ''}</div>${svg}</div>`
+      })
+      .join('')
+  } else if (page.section === 'v4_insights') {
+    const { insights = [] } = page.data as { insights: V3Insight[] }
+    bodyHtml = insights
+      .map((ins) => {
+        const pl = ins.payload as { headline?: unknown; facts?: unknown[] }
+        return `<div class="entry-card"><div class="entry-meta">${escapeHtml(String(pl.headline ?? ins.kind))}</div>${Array.isArray(pl.facts) && pl.facts[0] ? `<p class="small">${escapeHtml(String(pl.facts[0]))}</p>` : ''}</div>`
+      })
+      .join('')
+  } else if (page.section === 'v4_photos') {
+    const { media = [] } = page.data as { media: FrozenV4MediaRef[] }
+    bodyHtml = `<div class="photo-grid">${media
+      .map((m) => {
+        const src = m.dataUrl || m.thumbDataUrl || payload.photoDataUrls[m.id]
+        return `<figure class="photo-card">${src ? `<img src="${src}" alt="${escapeHtml(m.caption || 'Memory')}" />` : ''}${m.caption ? `<figcaption>${escapeHtml(m.caption)}</figcaption>` : ''}</figure>`
+      })
+      .join('')}</div>`
   }
 
   return `<article class="book-sheet" style="${pageStyle}">

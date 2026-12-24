@@ -660,9 +660,10 @@ describe('Trinqle v3 Database & Repositories', () => {
       ])
       expect((await entryRepo.getEntryById(e.id))?.at).toBe('2026-12-10T07:30')
 
-      // Verify every write transaction explicitly included `entries`
-      expect(txTableSets.length).toBeGreaterThanOrEqual(6)
-      for (const tbls of txTableSets) {
+      // Verify every answer/draft write transaction explicitly included `entries`
+      const answerTxSets = txTableSets.filter((tbls) => tbls.includes('answers'))
+      expect(answerTxSets.length).toBeGreaterThanOrEqual(6)
+      for (const tbls of answerTxSets) {
         expect(tbls).toContain('entries')
       }
     } finally {

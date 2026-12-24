@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Download, FileArchive, Globe, Printer, ShieldAlert } from 'lucide-react'
 import { exportChapterHtml } from '../../core/bookHtmlExport'
+import { exportChapterZipV3 } from '../../core/chapterZipV3'
 import { downloadOrShareFile } from '../../core/export'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { BookPrintModal, type PrintDocMode } from './BookPrintModal'
@@ -46,7 +47,13 @@ export const BookExportActions: React.FC<BookExportActionsProps> = ({
   const runZipExport = async () => {
     setBusyKind('zip')
     try {
-      report('Chapter ZIP export is placeholder until phase 2.')
+      const { filename, blob } = await exportChapterZipV3(chapterId)
+      const outcome = await downloadOrShareFile(filename, blob)
+      if (outcome !== 'cancelled') {
+        report('Chapter ZIP v3 exported.')
+      }
+    } catch (err: unknown) {
+      report(err instanceof Error ? err.message : 'Failed to export Chapter ZIP')
     } finally {
       setBusyKind(null)
     }

@@ -13,9 +13,21 @@ import type {
   Section,
   TimeRangeValue,
 } from '../legacy/types'
+import type {
+  ChapterFrozen as V3ChapterFrozen,
+  ChapterFrozenV4,
+  ChapterPhoto as V3ChapterPhoto,
+} from '../data/types'
+import type { FormSnapshotData } from '../legacy/types'
+import { db as defaultDb, type TrinqleDB } from '../data/db'
+import { isChapterFrozenV4 } from './freezeV4'
 import {
-  ChapterRepository,
-} from '../data/repositories'
+  assembleV4BookFromFrozen,
+  assembleV4BookFromLive,
+  buildV4DailyEntriesForPrint,
+} from './bookV4'
+import { readChapterFrozen } from './freeze'
+import { ChapterRepository } from '../data/repositories'
 import { getCharacter } from '../characters/registry'
 import {
   assembleBookFromFrozen,
@@ -430,22 +442,105 @@ async function assetUrlToSvgText(url: string | undefined): Promise<string | unde
 
 /**
  * Loads everything required to render or export a chapter's Storybook and Daily Forms:
- * assembled book pages, compiled live chart dataset, base64 photos, inline character SVG,
- * and chronological Reading View entries (with Day Lines + QOTD).
+ * supports schema-4 frozen chapters, open v3 chapters (live assembly), and schema-3 legacy books.
  */
 export async function loadChapterExportPayload(
-  chapterId: string
+  chapterId: string,
+  db: TrinqleDB = defaultDb
 ): Promise<ChapterExportPayload> {
-  const chapterRepo = new ChapterRepository()
+  const chapterRepo = new ChapterRepository(db)
   const chapter = await chapterRepo.getChapterById(chapterId)
   if (!chapter) {
     throw new Error(`Chapter ${chapterId} not found`)
   }
-  void getCharacter
-  void assembleBookFromFrozen
-  void loadAppSettings
-  void buildChapterDailyEntries
-  void blobToDataUrl
-  void assetUrlToSvgText
-  throw new Error('Storybook export is placeholder until phase 6')
+
+  const [settings, frozenRaw, photos] = await Promise.all([
+    loadAppSettings(db),
+    db.chapterFrozen.get(chapterId),
+    chapterRepo.getChapterPhotos(chapterId),
+  ])
+
+  const photoDataUrls: Record<string, string> = {}
+  for (const ph of photos) {
+    if (ph.deletedAt) continue
+    try {
+      photoDataUrls[ph.id] = await blobToDataUrl(ph.blob)
+    } catch {
+      // Ignore unreadable blob in test environment
+    }
+  }
+
+  let assembled: AssembledBook
+  let dailyEntries: ChapterDailyEntry[]
+  let resolvedFrozen: V3ChapterFrozen | undefined = frozenRaw as V3ChapterFrozen | undefined
+  const endDate = chapter.endDate || chapter.plannedEndDate
+
+  if (isChapterFrozenV4(frozenRaw)) {
+    for (const ref of frozenRaw.mediaRefs) {
+      if (ref.dataUrl || ref.thumbDataUrl) {
+        photoDataUrls[ref.id] = (ref.dataUrl || ref.thumbDataUrl)!
+      }
+    }
+    assembled = assembleV4BookFromFrozen(frozenRaw, photos as V3ChapterPhoto[], {
+      timeFormat: settings.timeFormat,
+    })
+    dailyEntries = buildV4DailyEntriesForPrint({
+      frozen: frozenRaw,
+      dateFormat: settings.dateFormat,
+      timeFormat: settings.timeFormat,
+    })
+  } else if (frozenRaw) {
+    const legacyFrozen = readChapterFrozen(frozenRaw)
+    if (!legacyFrozen) {
+      throw new Error('Unable to read frozen chapter snapshot')
+    }
+    assembled = assembleBookFromFrozen(legacyFrozen as never, photos as unknown as ChapterPhoto[])
+    const snapEnd = (legacyFrozen as { formSnapshotEnd?: FormSnapshotData }).formSnapshotEnd
+    const [legacyDays] = await Promise.all([
+      db.days.filter((d) => !d.deletedAt && d.date >= chapter.startDate && d.date <= endDate).toArray(),
+    ])
+    dailyEntries = buildChapterDailyEntries({
+      chapter: chapter as unknown as Chapter,
+      days: legacyDays as unknown as Day[],
+      answers: [],
+      sections: snapEnd?.sections ?? [],
+      questions: snapEnd?.questions ?? [],
+      parts: snapEnd?.parts ?? [],
+      items: [],
+      qotdEntries: (legacyFrozen as { qotdEntries?: QotdEntry[] }).qotdEntries ?? [],
+      timeFormat: settings.timeFormat,
+      dateFormat: settings.dateFormat,
+    })
+  } else {
+    const live = await assembleV4BookFromLive(chapterId, { db })
+    for (const ref of live.frozenDraft.mediaRefs) {
+      if (ref.dataUrl || ref.thumbDataUrl) {
+        photoDataUrls[ref.id] = (ref.dataUrl || ref.thumbDataUrl)!
+      }
+    }
+    assembled = live.assembled
+    resolvedFrozen = live.frozenDraft as unknown as V3ChapterFrozen
+    dailyEntries = buildV4DailyEntriesForPrint({
+      frozen: live.frozenDraft,
+      dateFormat: settings.dateFormat,
+      timeFormat: settings.timeFormat,
+    })
+  }
+
+  const charMeta = getCharacter(assembled.characterId)
+  const characterSvgText = await assetUrlToSvgText(charMeta.svg)
+  const characterSideSvgText = characterSvgText
+
+  return {
+    chapter: chapter as unknown as Chapter,
+    frozen: resolvedFrozen as unknown as ChapterExportPayload['frozen'],
+    photos: photos as unknown as ChapterExportPayload['photos'],
+    assembled,
+    photoDataUrls,
+    characterSvgText,
+    characterSideSvgText,
+    dailyEntries,
+  }
 }
+
+export type { ChapterFrozenV4, V3ChapterPhoto as ChapterPhoto }

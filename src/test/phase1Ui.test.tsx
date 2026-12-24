@@ -455,8 +455,8 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       expect(container.textContent).toContain('Jars (1)')
       expect(container.textContent).toContain('Libraries (1)')
       expect(
-        Array.from(container.querySelectorAll('button')).some((b) =>
-          b.getAttribute('aria-label')?.includes('Retired (0)')
+        Array.from(container.querySelectorAll('button')).some(
+          (b) => b.getAttribute('aria-label') === 'Retired'
         )
       ).toBe(true)
       expect(container.querySelector('footer')).toBeNull()
@@ -746,7 +746,8 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         openBuilderBtn.click()
       })
       await waitFor(() => container.textContent?.includes('Storybook Builder'))
-      expect(container.textContent).toContain('Placeholder until phase 6')
+      expect(container.textContent).toContain('Table of Contents')
+      expect(container.textContent).toContain('Preview Storybook')
     } finally {
       act(() => root.unmount())
       container.remove()
@@ -845,7 +846,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       await act(async () => {
         root.render(<StorybookSettingsCard showToast={() => {}} />)
       })
-      expect(container.textContent).toContain('Closing ceremony time')
+      expect(container.textContent).toContain('Closing Ceremony Time')
 
       const onTimeChange = vi.fn()
       await act(async () => {

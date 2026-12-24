@@ -37,13 +37,6 @@ export const StorybookSettingsCard: React.FC<StorybookSettingsCardProps> = ({
         <h2 className="text-sm font-bold text-[var(--color-ink)]">Storybook</h2>
       </div>
 
-      <div
-        role="alert"
-        className="rounded-[var(--radius-m)] border border-[var(--color-warn)]/45 bg-[var(--color-warn)]/10 px-3 py-2 text-[11px] font-semibold text-[var(--color-ink)] leading-snug"
-      >
-        Closing ceremony time &amp; reminders are currently ignored until Chapters and Storybook closing ship (Phase 3 / Phase 6).
-      </div>
-
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-bold text-[var(--color-ink)] block min-w-0">
           Closing Ceremony Time

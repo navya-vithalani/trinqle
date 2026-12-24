@@ -247,7 +247,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                   isFinalTwoDays ? 'text-[var(--color-warn)]' : 'text-[var(--color-accent)]'
                 }`}
               >
-                {isPastPlannedEnd ? 'Closing in Phase 6' : `${progress.daysRemaining} days to go`}
+                {isPastPlannedEnd ? 'Ready to wrap up' : `${progress.daysRemaining} days to go`}
               </span>
             </div>
           </div>

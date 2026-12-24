@@ -9,6 +9,8 @@ import {
 } from '../types'
 import type { ColorKey } from '../../core/colors'
 import { generateUUIDv7 } from '../../core/ids'
+import { scheduleFullFactsRebuild } from './FactsRepository'
+import { scheduleFullSearchIndexRebuild } from './SearchIndexRepository'
 import { LIMITS, clampText } from '../../core/limits'
 
 export class LibraryRepository {
@@ -172,6 +174,7 @@ export class LibraryRepository {
         name: clampText(newName.trim(), LIMITS.LIBRARY_ITEM_NAME),
         updatedAt: Date.now(),
       })
+      scheduleFullSearchIndexRebuild(this.db)
     }
   }
 
@@ -186,6 +189,7 @@ export class LibraryRepository {
         aliases: cleaned,
         updatedAt: Date.now(),
       })
+      scheduleFullSearchIndexRebuild(this.db)
     }
   }
 
@@ -304,6 +308,8 @@ export class LibraryRepository {
         }
       }
     )
+    scheduleFullFactsRebuild(this.db)
+    scheduleFullSearchIndexRebuild(this.db)
   }
 
   async retireItem(itemId: string): Promise<void> {

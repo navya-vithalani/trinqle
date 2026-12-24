@@ -1,4 +1,4 @@
-# Trinqle: Design System (v2.2.0)
+# Trinqle: Design System (v3.0.0)
 
 Mood: calm, tactile, uncluttered, local-first. Icons come strictly from the active semantic **Icon Registry** (`lucide-react`); zero emojis appear anywhere in UI or copy.
 
@@ -13,19 +13,19 @@ Every component styles itself through CSS variables injected by `src/themes/regi
 7. `minimal-pro`
 8. `comic`
 9. `pixel`
-10. `paper-journal`
+10. `paper-journal` (unified `'Caveat'` handwriting cursive typography across headings, body, controls, and Storybook pages paired with organic SVG cotton-paper grain and subtle ruled notebook lines)
 11. `midnight`
 
 Each theme defines both app tokens (`color` including `muted`, `onAccent`, `onInk`, plus `shape`, `depth`, `type`, `motion`) and a dedicated **`BookSkin`** (`coverBg`, `coverInk`, `coverSubInk`, `spineColor`, `pageBg`, `pageInk`, `pageInkSoft`, `accent`, `accentBorder`, `coverPatternCss`, `pagePatternCss`, `fontTitle`, `fontBody`).
 
 ## 2. Navigation & Core Layout
 Bottom 5-tab bar: **Archive | Dashboard | Home | Insights | Profile**.
-- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown banner (opens Chapter Overview + Storybook Builder) -> Tonight Bento Form status card (`Continue X of Y` draft progress + compact Yesterday fill/edit row) -> **QOTD Card** (compact prompt launcher -> dialog popup with **Done** state) -> Collapsible Pinned Charts & Time-Use **Home Carousel** -> Collapsible **Monthly Calendar Card** (`MonthCalendarCard`, with layer-aware day previews & read-only sheet on future dates) -> Overdue >14d Backup Warning Banner (`HomeBackupBar`, when due). Floating draggable **Companion Quick Capture** button with periodic greeting speech bubbles, double-tap animations, and `Voice`/`Camera`/`Text` quick menu (`CompanionCaptureButton` + `QuickCaptureSheet`).
-- **Archive (`ArchiveScreen`):** Instant fuzzy/exact search bar across entries, highlights, QOTD, reflections, and tags + horizontal **Storybooks**, **Great Days**, **Tough Days**, and newest-first **Photos** carousels (each with expandable "See all" sheets or full-screen `PhotoViewer`).
-- **Dashboard (`DashboardScreen`) & Explore (`ExploreScreen`):** Current-chapter KPI summary (`Questions` | `Libraries` toggle, Saved charts grid, interactive pointer-hover charts with tracking target bands/lines) plus floating **Explore** launcher (`Line` / `Scatter`, factor/outcome lag `0..3`, Pin to Home).
-- **Insights (`InsightsScreen`):** Searchable all-history feed filtered by `Numbers` / `Writing` / `Targets` and `Active` / `Rated` / `Discarded`, with interactive evidence snippets, 5-point agreement ratings, and `See as chart` previews.
-- **Cycle (`CycleScreen`):** Optional non-judgmental ring, irregular-safe banner, continuous `Day 1..N` Past Periods matrix (`Whole cycle` | `Period days` toggle), Period Conditional Trends, Patterns by Cycle Day, and `k-of-n` observations.
-- **Profile & Settings:** Profile hosts theme/character dropdown previews, Form Editor, Libraries, Stickers gallery, PIN Lock status, Backup & Markdown Export, Weekly/Safety Snapshots, and Data Health Check. Settings (`SettingsScreen`) groups Day & Time, Day Setup, Preferences, Modules (`Cycle`, `QOTD`), Tracking Extras, Storybook Ceremony Time, Local Notifications, Automatic Backups (Android), Privacy PIN setup, About (Guide, Icon Guide, Terms & Privacy), and developer-gated Dev Sandbox Previews (7-tap version unlock).
+- **Home (`HomeScreen`):** Live logical-date top header -> Chapter Countdown / Practice Mode banner -> Waiting Inbox & Incomplete Past Days banners -> **Day Review Card** (dimmed outside window) -> Companion Stage & **Basic Calendar Card** (`Completion | Rating | Cycle` layers + Day preview strip opening **Day Page**) -> **Home Chart Carousel** (`HomeChartCarousel`: Chapter Heatmap, Polar Clock / Day Lines, up to `MAX_HOME_CHARTS = 5` pinned Dashboard/Explore charts) -> **Jar App Icon Grid** (long-press reorderable) -> Overdue Backup Warning Banner (`HomeBackupBar`, when due).
+- **Archive (`ArchiveScreen`):** `SearchIndex`-backed fuzzy/exact search bar across entries, highlights, captures, and tags (jumping to matched dates on **Day Page**) + horizontal **Storybooks** (`schemaVersion: 3` v2 & `schemaVersion: 4` v3), **Great Days**, **Tough Days**, and newest-first **Photos** carousels (with "See all" sheets and full-screen `PhotoViewer`).
+- **Dashboard (`DashboardScreen`), Trinket History (`TrinketHistoryModal`) & Explore (`ExploreScreen`):** Current-chapter KPI summary (`Overview`, `Time Use`, `Ratings`, `Numbers`, `Habits`, `Libraries`), Polar Clock & Day Lines, clickable **History** modal with AND-combined filters, interactive pointer-hover charts, plus floating **Explore** launcher (`Line` / `Scatter`, factor/outcome lag `0..3`, Pin to Home).
+- **Insights (`InsightsScreen`):** Searchable all-history feed driven by `v3FactsEngine` (`B2`, `Active` | `Rated` | `Discarded`), with evidence chips, 5-point agreement ratings, and `See as chart` previews.
+- **Cycle (`CycleScreen`):** Optional non-judgmental ring, irregular-safe banner, continuous `Day 1..N` Past Periods matrix (`Whole cycle` | `Period days` toggle), Period Conditional Trends (`showOnCycle`), Patterns by Cycle Day, and `k-of-n` observations.
+- **Profile & Settings:** Profile hosts theme/character dropdown previews, Studio Editor, Libraries, Stickers gallery, PIN Lock status, Backup v6 Data & Full ZIP export/restore, Weekly/Safety Snapshots, and Data Health Check. Settings (`SettingsScreen`) groups Day & Time (`dayStartsAt` restricted to `12 AM–5 AM` in 5-min steps), Day Setup, Preferences (`Tag rating display`), Cycle module toggle, Storybook Ceremony Time, Local Notifications, Automatic Backups (Android), Privacy PIN setup, About (Guide, Icon Guide, Terms & Privacy, Getting Good Insights), and developer-gated Dev Sandbox Previews.
 
 ## 3. Storybook & Modal Patterns
 - **Nightly Form (`NightlyFormModal`):** Bordered sheet opened over Home with header Title, Sticker, Word (`Words` library), Colour (12 swatches), **1–5 Day Rating faces**, Highlights (5,000 chars), Droplets Cycle shortcut, and section bento cards.

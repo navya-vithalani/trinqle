@@ -7,16 +7,23 @@ import {
 } from '../../core/cycle'
 import { formatDateForUser } from '../../core/settings'
 
+export interface CycleScaleOption {
+  id: string
+  label?: string
+  validTo?: string | null
+  retired?: boolean
+}
+
 interface CyclePastPeriodsCardProps {
   loading: boolean
   rows: CycleRowSummary[]
   periodViewMode: 'whole' | 'period'
   setPeriodViewMode: (mode: 'whole' | 'period') => void
-  scaleParts: Part[]
+  scaleParts: Array<Part | CycleScaleOption>
   selectedScalePartId: string
   selectedScaleRetired?: boolean
   setSelectedScalePartId: (partId: string) => void
-  partDisplayName: (p: Part) => string
+  partDisplayName: (p: Part | CycleScaleOption) => string
   onSelectRow: (row: CycleRowSummary) => void
 }
 

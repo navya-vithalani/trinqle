@@ -76,7 +76,7 @@ export const AboutPrivacyCard: React.FC<AboutPrivacyCardProps> = ({
         onClick={handleVersionTap}
         className="text-left text-[10px] font-semibold text-[var(--color-ink-soft)] select-none"
       >
-        Trinqle v2.2.0 · Local-first Personal Journal
+        Trinqle v3.0.0 · Local-first Personal Journal
       </button>
     </div>
   )

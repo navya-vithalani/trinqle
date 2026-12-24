@@ -1,5 +1,7 @@
 import { db as defaultDb, type TrinqleDB } from '../data/db'
 import { ChapterRepository, MediaRepository } from '../data/repositories'
+import { FactsRepository } from '../data/repositories/FactsRepository'
+import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
 import type { Chapter, ChapterQuote } from '../data/types'
 import { DEFAULT_CHAPTER_DAYS, MAX_CHAPTER_DAYS, MIN_CHAPTER_DAYS } from './chapters'
 import { clampText, LIMITS } from './limits'
@@ -149,6 +151,9 @@ export async function clearPracticeData(
       clearedMedia += 1
     }
   }
+
+  await new FactsRepository(db).rebuildAllFacts()
+  await new SearchIndexRepository(db).rebuildAll()
 
   return {
     clearedDays,

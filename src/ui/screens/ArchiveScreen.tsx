@@ -8,25 +8,24 @@ import {
   type ArchiveDayPreview,
   type ArchivePhotoRecord,
 } from '../../core/archiveData'
-import {
-  loadAndSearchArchiveV3,
-  type ArchiveDaySearchGroup,
-  type ArchiveSearchHit,
-  type ArchiveSearchSourceKind,
-} from '../../core/basicSearch'
+import { getColorSwatch } from '../../core/colors'
 import { DAY_RATING_LABELS } from '../../core/colors'
+import { loadArchiveSearchFilterOptions, type DayPageFilterOptions } from '../../core/dayPage'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
+import { SearchIndexRepository } from '../../data/repositories'
+import type { SearchDayGroup, SearchHitResult, SearchSourceFilter } from '../../core/searchIndex'
 import { BookViewer } from '../book/BookViewer'
 import { LegacyImportModal } from '../components/LegacyImportModal'
 import { PhotoViewer } from '../components/PhotoViewer'
 import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
 
-type SourceFilter = ArchiveSearchSourceKind
+type SourceFilter = SearchSourceFilter
 
 interface ArchiveScreenProps {
   refreshKey?: number
   onOpenInbox?: (initialCaptureId?: string | null) => void
+  onOpenDayPage?: (date: string) => void
   onOpenDayReview?: (req: { date: string; readOnly?: boolean; initialStep?: number }) => void
   onOpenEntry?: (req: OpenEntryFromCaptureRequest) => void
 }
@@ -34,19 +33,29 @@ interface ArchiveScreenProps {
 export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   refreshKey = 0,
   onOpenInbox,
+  onOpenDayPage,
   onOpenDayReview,
-  onOpenEntry,
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
+  const [tagFilterId, setTagFilterId] = useState('')
+  const [jarFilterId, setJarFilterId] = useState('')
+  const [trinketFilterId, setTrinketFilterId] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [exactPhrase, setExactPhrase] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'bestMatch'>('newest')
 
+  const [filterOpts, setFilterOpts] = useState<DayPageFilterOptions>({
+    jars: [],
+    trinkets: [],
+    tags: [],
+  })
   const [closedChapters, setClosedChapters] = useState<Chapter[]>([])
   const [greatDays, setGreatDays] = useState<ArchiveDayPreview[]>([])
   const [awfulDays, setAwfulDays] = useState<ArchiveDayPreview[]>([])
   const [photos, setPhotos] = useState<ArchivePhotoRecord[]>([])
-  const [searchResults, setSearchResults] = useState<ArchiveDaySearchGroup[]>([])
+  const [searchResults, setSearchResults] = useState<SearchDayGroup[]>([])
   const [searching, setSearching] = useState(false)
 
   const [notice, setNotice] = useState<string | null>(null)
@@ -61,10 +70,14 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   const photoUrlsRef = useRef<string[]>([])
 
   const loadArchive = useCallback(async () => {
-    const bundle = await loadArchiveBundle()
+    const [bundle, opts] = await Promise.all([
+      loadArchiveBundle(),
+      loadArchiveSearchFilterOptions(),
+    ])
     setClosedChapters(bundle.closedChapters)
     setGreatDays(bundle.greatDays)
     setAwfulDays(bundle.toughDays)
+    setFilterOpts(opts)
     for (const url of photoUrlsRef.current) {
       if (url.startsWith('blob:')) URL.revokeObjectURL(url)
     }
@@ -85,9 +98,13 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     }
   }, [])
 
+  const hasActiveSearch =
+    searchQuery.trim().length > 0 ||
+    Boolean(tagFilterId || jarFilterId || trinketFilterId || dateFrom || dateTo) ||
+    sourceFilter !== 'all'
+
   useEffect(() => {
-    const q = searchQuery.trim()
-    if (!q) {
+    if (!hasActiveSearch) {
       setSearchResults([])
       setSearching(false)
       return
@@ -95,30 +112,48 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     let cancelled = false
     setSearching(true)
     const timer = window.setTimeout(() => {
-      void loadAndSearchArchiveV3({
-        query: q,
-        sourceKind: sourceFilter,
-        exactPhrase,
-        sortBy,
-      })
+      void new SearchIndexRepository()
+        .search({
+          query: searchQuery.trim(),
+          sourceKind: sourceFilter,
+          tagOrItemId: tagFilterId || undefined,
+          jarId: jarFilterId || undefined,
+          trinketId: trinketFilterId || undefined,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+          exactPhrase,
+          sortBy,
+        })
         .then((groups) => {
           if (!cancelled) setSearchResults(groups)
         })
         .finally(() => {
           if (!cancelled) setSearching(false)
         })
-    }, 120)
+    }, 100)
 
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [searchQuery, sourceFilter, exactPhrase, sortBy, refreshKey])
+  }, [
+    hasActiveSearch,
+    searchQuery,
+    sourceFilter,
+    tagFilterId,
+    jarFilterId,
+    trinketFilterId,
+    dateFrom,
+    dateTo,
+    exactPhrase,
+    sortBy,
+    refreshKey,
+  ])
 
   const handleOpenStorybook = async (chapter: Chapter) => {
     const { frozen, photos: chPhotos } = await loadFrozenChapterForViewer(chapter.id)
     if (!frozen) {
-      setNotice('This chapter has no frozen storybook snapshot yet (chapter closing activates in Phase 6).')
+      setNotice('This chapter has no frozen storybook snapshot yet.')
       return
     }
     setViewerBook({
@@ -128,13 +163,9 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     })
   }
 
-  const handleOpenSearchHit = (hit: ArchiveSearchHit) => {
-    if (hit.kind === 'entry' && hit.entryId && hit.trinketId && onOpenEntry) {
-      onOpenEntry({
-        date: hit.date,
-        trinketId: hit.trinketId,
-        entryId: hit.entryId,
-      })
+  const handleOpenSearchHit = (hit: SearchHitResult) => {
+    if (onOpenDayPage) {
+      onOpenDayPage(hit.date)
       return
     }
     if (hit.kind === 'capture' && hit.captureId && onOpenInbox) {
@@ -144,7 +175,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     onOpenDayReview?.({ date: hit.date })
   }
 
-  const isSearching = searchQuery.trim().length > 0
+  const isSearching = hasActiveSearch
 
   return (
     <div className="space-y-4 pb-20">
@@ -225,10 +256,9 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
             {(
               [
                 { id: 'all', label: 'All' },
-                { id: 'text', label: 'Writing' },
-                { id: 'library', label: 'Tags' },
-                { id: 'day_header', label: 'Day title & words' },
-                { id: 'reflections', label: 'QOTD & Captures' },
+                { id: 'entry', label: 'Entries' },
+                { id: 'capture', label: 'Captures' },
+                { id: 'day', label: 'Day headers' },
               ] as const
             ).map((opt) => (
               <button
@@ -245,6 +275,72 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                 {opt.label}
               </button>
             ))}
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            <select
+              aria-label="Filter by tag"
+              value={tagFilterId}
+              onChange={(e) => setTagFilterId(e.target.value)}
+              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+            >
+              <option value="">All tags</option>
+              {filterOpts.tags.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by jar"
+              value={jarFilterId}
+              onChange={(e) => {
+                setJarFilterId(e.target.value)
+                setTrinketFilterId('')
+              }}
+              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+            >
+              <option value="">All jars</option>
+              {filterOpts.jars.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by trinket"
+              value={trinketFilterId}
+              onChange={(e) => setTrinketFilterId(e.target.value)}
+              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+            >
+              <option value="">All trinkets</option>
+              {filterOpts.trinkets
+                .filter((t) => !jarFilterId || t.jarId === jarFilterId)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              type="date"
+              aria-label="Search from date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="px-2 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+            />
+            <input
+              type="date"
+              aria-label="Search to date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="px-2 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+            />
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -299,7 +395,9 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => onOpenDayReview?.({ date: group.date })}
+                    onClick={() =>
+                      onOpenDayPage ? onOpenDayPage(group.date) : onOpenDayReview?.({ date: group.date })
+                    }
                     className="w-full flex items-center justify-between gap-2 text-left"
                   >
                     <span className="text-xs font-extrabold text-[var(--color-ink)]">
@@ -311,21 +409,44 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                   </button>
 
                   <div className="space-y-1.5">
-                    {group.hits.map((hit) => (
-                      <button
-                        key={hit.id}
-                        type="button"
-                        onClick={() => handleOpenSearchHit(hit)}
-                        className="w-full text-left rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 space-y-0.5 hover:border-[var(--color-accent)]"
-                      >
-                        <p className="text-[10px] font-bold text-[var(--color-accent)]">
-                          {hit.sourceLabel}
-                        </p>
-                        <p className="text-xs text-[var(--color-ink)] break-words whitespace-normal">
-                          {hit.snippet}
-                        </p>
-                      </button>
-                    ))}
+                    {group.hits.map((hit) => {
+                      const jarSwatch = hit.jarColor ? getColorSwatch(hit.jarColor) : null
+                      return (
+                        <button
+                          key={hit.id}
+                          type="button"
+                          onClick={() => handleOpenSearchHit(hit)}
+                          className="w-full text-left rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 space-y-1 hover:border-[var(--color-accent)]"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            {hit.jarTitle && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] font-bold text-[var(--color-ink)]">
+                                {jarSwatch && (
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full"
+                                    style={{ backgroundColor: jarSwatch.hex }}
+                                  />
+                                )}
+                                {hit.jarTitle}
+                              </span>
+                            )}
+                            {hit.trinketTitle && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[var(--color-accent)]/12 font-bold text-[var(--color-accent)]">
+                                {hit.trinketTitle}
+                              </span>
+                            )}
+                            {!hit.trinketTitle && (
+                              <span className="font-bold text-[var(--color-accent)]">
+                                {hit.sourceLabel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--color-ink)] break-words whitespace-normal">
+                            {hit.snippet}
+                          </p>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               ))}

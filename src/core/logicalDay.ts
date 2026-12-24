@@ -56,6 +56,20 @@ export function addDays(dateStr: string, days: number): string {
 }
 
 /**
+ * Returns every calendar date from `startDate` through `endDate` (inclusive, capped safely).
+ */
+export function listDaysBetween(startDate: string, endDate: string): string[] {
+  if (!startDate || !endDate || startDate > endDate) return []
+  const out: string[] = []
+  let cur = startDate
+  for (let i = 0; i < 4000 && cur <= endDate; i++) {
+    out.push(cur)
+    cur = addDays(cur, 1)
+  }
+  return out
+}
+
+/**
  * Converts an integer hour or HH:mm string to minutes since midnight.
  */
 function timeToMinutes(value: number | string): number {

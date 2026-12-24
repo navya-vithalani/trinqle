@@ -2,7 +2,7 @@ import type { Theme } from '../themes/types'
 
 interface FontSpec {
   family: string
-  weight: 400 | 700
+  weight: 400 | 500 | 600 | 700
   loadUrl: () => Promise<{ default: string }>
 }
 
@@ -121,6 +121,16 @@ const FONT_CATALOG: Record<string, FontSpec[]> = {
       family: 'Caveat',
       weight: 400,
       loadUrl: () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Caveat',
+      weight: 500,
+      loadUrl: () => import('@fontsource/caveat/files/caveat-latin-500-normal.woff2?url'),
+    },
+    {
+      family: 'Caveat',
+      weight: 600,
+      loadUrl: () => import('@fontsource/caveat/files/caveat-latin-600-normal.woff2?url'),
     },
     {
       family: 'Caveat',

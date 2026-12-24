@@ -10,6 +10,8 @@ import {
 } from '../../core/settings'
 import { RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
 
+export type CalendarLayerMode = 'completion' | 'rating' | 'cycle'
+
 interface BasicCalendarCardProps {
   todayLogicalDate: string
   days: Day[]
@@ -20,6 +22,7 @@ interface BasicCalendarCardProps {
   heatmapMarker: HeatmapMarkerMode
   stickersById: Map<string, StickerItem>
   onSelectDate: (date: string) => void
+  onOpenDayPage?: (date: string) => void
 }
 
 const MONTH_NAMES = [
@@ -55,10 +58,13 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
   heatmapMarker,
   stickersById,
   onSelectDate,
+  onOpenDayPage,
 }) => {
   const [initY, initM] = todayLogicalDate.split('-').map(Number)
   const [year, setYear] = useState(initY || 2026)
   const [month, setMonth] = useState(initM || 1) // 1..12
+  const [layer, setLayer] = useState<CalendarLayerMode>('completion')
+  const [previewDate, setPreviewDate] = useState<string | null>(null)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
   const lastSwipeAtRef = useRef<number>(0)
@@ -173,6 +179,24 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
         </div>
       </div>
 
+      <div role="group" aria-label="Calendar layers" className="flex items-center gap-1.5">
+        {(['completion', 'rating', 'cycle'] as const).map((opt) => (
+          <button
+            key={opt}
+            type="button"
+            aria-pressed={layer === opt}
+            onClick={() => setLayer(opt)}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize border transition-colors ${
+              layer === opt
+                ? 'bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
+            }`}
+          >
+            {opt}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-7 gap-1 text-center">
         {weekdayHeaders.map((w) => (
           <div key={w} className="text-[10px] font-bold text-[var(--color-ink-soft)] py-0.5">
@@ -194,46 +218,111 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
           const hasCycle = cycles.some(
             (c) => !c.deletedAt && c.startDate <= cell.date && (!c.endDate || c.endDate >= cell.date)
           )
+          const isUnsavedWithData = count > 0 && !isSaved && !isFuture
 
-          return (
-            <button
-              key={cell.date}
-              type="button"
-              disabled={isFuture}
-              onClick={() => onSelectDate(cell.date)}
-              aria-label={`${formatDateForUser(cell.date, { preset: dateFormat })}${count > 0 ? `, ${count} entries` : ''}${isSaved ? ', saved' : ''}`}
-              style={
-                heatmapMarker === 'swatch' && swatch
+          const completionStyle: React.CSSProperties | undefined =
+            layer === 'completion' && !isFuture && count > 0
+              ? {
+                  backgroundColor:
+                    count >= 4
+                      ? 'color-mix(in srgb, var(--color-accent) 40%, var(--color-surface))'
+                      : count >= 2
+                        ? 'color-mix(in srgb, var(--color-accent) 24%, var(--color-surface))'
+                        : 'color-mix(in srgb, var(--color-accent) 12%, var(--color-surface))',
+                }
+              : layer === 'cycle' && hasCycle && !isFuture
+                ? { backgroundColor: 'color-mix(in srgb, var(--color-danger) 20%, var(--color-surface))' }
+                : heatmapMarker === 'swatch' && swatch
                   ? { backgroundColor: swatch.hex }
                   : undefined
-              }
-              className={`relative aspect-square rounded-xl border flex flex-col items-center justify-center p-0.5 text-[11px] font-bold transition-colors ${
-                isFuture
-                  ? 'border-transparent opacity-30 cursor-default text-[var(--color-ink-soft)]'
-                  : isToday
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
-                    : isSaved || count > 0
-                      ? 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)]'
-                      : 'border-[var(--color-line)]/50 bg-transparent text-[var(--color-ink-soft)]'
-              }`}
-            >
-              <span className="leading-none text-[10px]">{cell.dayNum}</span>
-              {heatmapMarker === 'face' && day?.dayRating && FACE_URL_BY_RATING[day.dayRating] ? (
-                <img src={FACE_URL_BY_RATING[day.dayRating]} alt="" className="w-3.5 h-3.5 mt-0.5" />
-              ) : heatmapMarker === 'sticker' && sticker ? (
-                <img src={sticker.url} alt="" className="w-3.5 h-3.5 mt-0.5" />
-              ) : (
-                count > 0 && (
+
+            return (
+              <button
+                key={cell.date}
+                type="button"
+                disabled={isFuture}
+                onClick={() =>
+                  onOpenDayPage
+                    ? setPreviewDate((prev) => (prev === cell.date ? null : cell.date))
+                    : onSelectDate(cell.date)
+                }
+                aria-label={`${formatDateForUser(cell.date, { preset: dateFormat })}${count > 0 ? `, ${count} entries` : ''}${isSaved ? ', saved' : isUnsavedWithData ? ', unsaved' : ''}${hasCycle ? ', period' : ''}`}
+                style={completionStyle}
+                className={`relative aspect-square rounded-xl border flex flex-col items-center justify-center p-0.5 text-[11px] font-bold transition-colors ${
+                  isFuture
+                    ? 'border-transparent opacity-30 cursor-default text-[var(--color-ink-soft)]'
+                    : isToday
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
+                      : isSaved || count > 0
+                        ? 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)]'
+                        : 'border-[var(--color-line)]/50 bg-transparent text-[var(--color-ink-soft)]'
+                }`}
+              >
+                <span className="leading-none text-[10px]">{cell.dayNum}</span>
+                {layer === 'rating' && day?.dayRating && FACE_URL_BY_RATING[day.dayRating] ? (
+                  <img src={FACE_URL_BY_RATING[day.dayRating]} alt="" className="w-3.5 h-3.5 mt-0.5" />
+                ) : layer === 'completion' && heatmapMarker === 'sticker' && sticker ? (
+                  <img src={sticker.url} alt="" className="w-3.5 h-3.5 mt-0.5" />
+                ) : layer === 'rating' && heatmapMarker === 'face' && day?.dayRating && FACE_URL_BY_RATING[day.dayRating] ? (
+                  <img src={FACE_URL_BY_RATING[day.dayRating]} alt="" className="w-3.5 h-3.5 mt-0.5" />
+                ) : count > 0 ? (
                   <span className="mt-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" />
-                )
-              )}
-              {hasCycle && (
-                <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-danger)]" />
-              )}
-            </button>
-          )
+                ) : null}
+                {layer === 'completion' && isUnsavedWithData && (
+                  <span
+                    aria-hidden="true"
+                    title="Unsaved day"
+                    className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-warn)]"
+                  />
+                )}
+                {(layer === 'cycle' || heatmapMarker !== 'swatch') && hasCycle && (
+                  <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--color-danger)]" />
+                )}
+              </button>
+            )
         })}
       </div>
+
+      {previewDate && (
+        <div
+          aria-label={`Day preview for ${formatDateForUser(previewDate, { preset: dateFormat })}`}
+          className="pt-2.5 border-t border-[var(--color-line)] flex items-center justify-between gap-2"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-[var(--color-ink)] truncate">
+              {dayByDate.get(previewDate)?.title || formatDateForUser(previewDate, { preset: dateFormat })}
+            </p>
+            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+              {entryCountByDate.get(previewDate) ?? 0}{' '}
+              {(entryCountByDate.get(previewDate) ?? 0) === 1 ? 'entry' : 'entries'}
+              {dayByDate.get(previewDate)?.savedAt ? ' · Saved' : ''}
+            </p>
+            {dayByDate.get(previewDate)?.highlight && (
+              <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2 mt-0.5">
+                {dayByDate.get(previewDate)?.highlight}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenDayPage && (
+              <button
+                type="button"
+                onClick={() => onOpenDayPage(previewDate)}
+                className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[11px] font-bold"
+              >
+                Day page
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectDate(previewDate)}
+              className="px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-ink)]"
+            >
+              Review
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

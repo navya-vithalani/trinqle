@@ -11,6 +11,7 @@ import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { JarFormView, type JarFormViewHandle } from './JarFormView'
 import { EntryModal, type OpenEntryRequest } from './EntryModal'
 import { EntriesModal } from './EntriesModal'
+import { TrinketHistoryModal } from './TrinketHistoryModal'
 
 interface JarModalProps {
   isOpen: boolean
@@ -41,6 +42,7 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [formDirty, setFormDirty] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
+  const [activeHistoryTrinketId, setActiveHistoryTrinketId] = useState<string | null>(null)
   const [activeEntryReq, setActiveEntryReq] = useState<OpenEntryRequest | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [isPracticeMode, setIsPracticeMode] = useState(false)
@@ -94,7 +96,7 @@ export const JarModal: React.FC<JarModalProps> = ({
   )
 
   useBackLayer(
-    isOpen && !activeEntriesTrinketId && !activeEntryReq && !pendingNav,
+    isOpen && !activeEntriesTrinketId && !activeHistoryTrinketId && !activeEntryReq && !pendingNav,
     () => guardedNavigate(onClose),
     { scrollLock: true }
   )
@@ -196,40 +198,49 @@ export const JarModal: React.FC<JarModalProps> = ({
                     )
                     const count = tEntries.length
                     return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          if (!t.repeats && count === 1) {
-                            setActiveEntryReq({ date, trinketId: t.id, entryId: tEntries[0].id })
-                          } else if (count > 0) {
-                            setActiveEntriesTrinketId(t.id)
-                          } else {
-                            setActiveEntryReq({ date, trinketId: t.id })
-                          }
-                        }}
-                        className="group flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
-                      >
-                        <div className="relative">
-                          <span className="inline-block transition-transform group-hover:scale-105">
-                            <TrinketShapeTile
-                              shape={t.shape}
-                              trinketId={t.id}
-                              color={jar.color}
-                              icon={t.icon}
-                              size="lg"
-                            />
-                          </span>
-                          {count > 0 && (
-                            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
-                              {count}
+                      <div key={t.id} className="flex flex-col items-center gap-1 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!t.repeats && count === 1) {
+                              setActiveEntryReq({ date, trinketId: t.id, entryId: tEntries[0].id })
+                            } else if (count > 0) {
+                              setActiveEntriesTrinketId(t.id)
+                            } else {
+                              setActiveEntryReq({ date, trinketId: t.id })
+                            }
+                          }}
+                          className="group flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95"
+                        >
+                          <div className="relative">
+                            <span className="inline-block transition-transform group-hover:scale-105">
+                              <TrinketShapeTile
+                                shape={t.shape}
+                                trinketId={t.id}
+                                color={jar.color}
+                                icon={t.icon}
+                                size="lg"
+                              />
                             </span>
-                          )}
-                        </div>
-                        <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
-                          {t.title}
-                        </span>
-                      </button>
+                            {count > 0 && (
+                              <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
+                                {count}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
+                            {t.title}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveHistoryTrinketId(t.id)}
+                          aria-label={`History for ${t.title}`}
+                          className="text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-accent)]"
+                        >
+                          History
+                        </button>
+                      </div>
                     )
                   })}
                 </div>
@@ -333,10 +344,20 @@ export const JarModal: React.FC<JarModalProps> = ({
         readOnly={readOnly}
         showWhenCtx={showWhenCtx}
         onClose={() => setActiveEntriesTrinketId(null)}
+        onOpenHistory={(trId) => {
+          setActiveEntriesTrinketId(null)
+          setActiveHistoryTrinketId(trId)
+        }}
         onOpenEntry={(req) => {
           setActiveEntriesTrinketId(null)
           setActiveEntryReq(req)
         }}
+      />
+
+      <TrinketHistoryModal
+        isOpen={Boolean(activeHistoryTrinketId)}
+        trinketId={activeHistoryTrinketId}
+        onClose={() => setActiveHistoryTrinketId(null)}
       />
 
       {/* Layered Entry Modal */}

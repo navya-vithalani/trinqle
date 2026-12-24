@@ -24,6 +24,16 @@ import {
   BestWorstBody,
   FormDiffBody,
 } from './BookVisualSections'
+import {
+  V4ChartsBody,
+  V4DayLinesBody,
+  V4DaysHighlightsBody,
+  V4InsightsBody,
+  V4MomentsBody,
+  V4OverviewBody,
+  V4PhotosBody,
+  V4ReadingViewBody,
+} from './BookVisualSectionsV4'
 
 interface BookMascotProps {
   characterId: string
@@ -102,9 +112,12 @@ interface BlobImageProps {
 const BlobImage: React.FC<BlobImageProps> = ({ blob, alt, className = '' }) => {
   const [url, setUrl] = useState<string>('')
   useEffect(() => {
+    if (typeof URL.createObjectURL !== 'function' || !(blob instanceof Blob)) return
     const objectUrl = URL.createObjectURL(blob)
     setUrl(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
+    return () => {
+      if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl)
+    }
   }, [blob])
 
   if (!url) return null
@@ -144,6 +157,7 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
       endDate: string
       characterId: string
       coverPhoto?: ChapterPhoto
+      coverDataUrl?: string
     }
     return (
       <div
@@ -203,12 +217,23 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
                 className="w-full h-full object-cover"
               />
             </div>
+          ) : data.coverDataUrl ? (
+            <div
+              className="w-28 h-28 rounded-2xl overflow-hidden shadow-lg border-2 shrink-0"
+              style={{ borderColor: skin.coverSubInk }}
+            >
+              <img
+                src={data.coverDataUrl}
+                alt="Chapter cover"
+                className="w-full h-full object-cover"
+              />
+            </div>
           ) : null}
 
           <BookMascot
             characterId={data.characterId}
             reducedMotion={reducedMotion}
-            sizeClass={data.coverPhoto ? 'w-16 h-16' : 'w-24 h-24'}
+            sizeClass={data.coverPhoto || data.coverDataUrl ? 'w-16 h-16' : 'w-24 h-24'}
           />
 
           <h1
@@ -427,6 +452,33 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
           />
         )}
         {page.section === 'form_diff' && <FormDiffBody page={page} inkSoft={inkSoft} />}
+        {page.section === 'v4_overview' && (
+          <V4OverviewBody
+            page={page}
+            theme={theme}
+            interactive={interactive}
+            onNavigateToPageIndex={onNavigateToPageIndex}
+          />
+        )}
+        {page.section === 'v4_moments' && (
+          <V4MomentsBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_days_highlights' && (
+          <V4DaysHighlightsBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_reading_view' && (
+          <V4ReadingViewBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_day_lines' && (
+          <V4DayLinesBody page={page} theme={theme} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_charts' && (
+          <V4ChartsBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_insights' && (
+          <V4InsightsBody page={page} accent={accent} inkSoft={inkSoft} />
+        )}
+        {page.section === 'v4_photos' && <V4PhotosBody page={page} inkSoft={inkSoft} />}
       </div>
 
       {/* Bottom Inner Page Number (only non-null pages) */}

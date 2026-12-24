@@ -3,6 +3,8 @@ import { db as defaultDb } from '../db'
 import type { DraftSpanItem, Span, SpanSourceType } from '../types'
 import { findAutoTagMatches } from '../../core/autoTag'
 import { generateUUIDv7 } from '../../core/ids'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 export class SpanRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -97,6 +99,8 @@ export class SpanRepository {
       updatedAt: now,
     }
     await this.db.spans.put(span)
+    scheduleFactsRebuildForDate(span.date, this.db)
+    scheduleSearchIndexForDate(span.date, this.db)
     return span
   }
 
@@ -113,6 +117,8 @@ export class SpanRepository {
       updatedAt: Date.now(),
     }
     await this.db.spans.put(updated)
+    scheduleFactsRebuildForDate(updated.date, this.db)
+    scheduleSearchIndexForDate(updated.date, this.db)
     return updated
   }
 
@@ -128,6 +134,8 @@ export class SpanRepository {
       ? { ...existing, rejected: true, updatedAt: now }
       : { ...existing, deletedAt: now, updatedAt: now }
     await this.db.spans.put(updated)
+    scheduleFactsRebuildForDate(updated.date, this.db)
+    scheduleSearchIndexForDate(updated.date, this.db)
     return updated
   }
 
@@ -141,6 +149,8 @@ export class SpanRepository {
       updatedAt: Date.now(),
     }
     await this.db.spans.put(updated)
+    scheduleFactsRebuildForDate(updated.date, this.db)
+    scheduleSearchIndexForDate(updated.date, this.db)
     return updated
   }
 
@@ -159,8 +169,15 @@ export class SpanRepository {
   async softDeleteSpans(spanIds: string[]): Promise<void> {
     if (spanIds.length === 0) return
     const now = Date.now()
+    const dates = new Set<string>()
     for (const id of spanIds) {
+      const sp = await this.db.spans.get(id)
+      if (sp?.date) dates.add(sp.date)
       await this.db.spans.update(id, { deletedAt: now, updatedAt: now })
+    }
+    for (const d of dates) {
+      scheduleFactsRebuildForDate(d, this.db)
+      scheduleSearchIndexForDate(d, this.db)
     }
   }
 
@@ -206,6 +223,8 @@ export class SpanRepository {
         updatedAt: now,
       })
     }
+    scheduleFactsRebuildForDate(params.date, this.db)
+    scheduleSearchIndexForDate(params.date, this.db)
   }
 
   /**

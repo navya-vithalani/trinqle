@@ -15,6 +15,8 @@ import { LIMITS, clampText } from '../../core/limits'
 import { softDeleteEntryCascadeInTx } from './entryCascade'
 import { syncEntryAtInTx } from './entryAtSync'
 import { SpanRepository } from './SpanRepository'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 function isEmptyAnswer(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return true
@@ -307,6 +309,8 @@ export class DraftRepository {
       }
     )
 
+    scheduleFactsRebuildForDate(date, this.db)
+    scheduleSearchIndexForDate(date, this.db)
     return savedEntries
   }
 }

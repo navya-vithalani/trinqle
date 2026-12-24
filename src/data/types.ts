@@ -436,9 +436,146 @@ export interface Chapter extends BaseRecord {
   characterId: string
   bookThemeId?: string
   backCoverText?: string
+  bookPageList?: string[]
+  overviewStatKeys?: string[]
+  bestWorstPicks?: { best: string[]; worst: string[] }
   openingQuote?: ChapterQuote
   closingQuote?: ChapterQuote
   closedAt?: number
+}
+
+export type V4BookSectionKind =
+  | 'cover'
+  | 'overview'
+  | 'moments'
+  | 'days_highlights'
+  | 'reading_view'
+  | 'day_lines'
+  | 'charts'
+  | 'insights'
+  | 'photos'
+  | 'back_cover'
+
+export interface FrozenV4JarCount {
+  jarId: string
+  title: string
+  color: ColorKey
+  count: number
+}
+
+export interface FrozenV4DayCard {
+  date: string
+  title?: string
+  dayRating?: DayRating
+  highlightSentence: string
+  stickerId?: string
+  wordText?: string
+  colorKey?: ColorKey
+}
+
+export interface FrozenV4StarredEntry {
+  entryId: string
+  date: string
+  jarId: string
+  jarTitle: string
+  trinketId: string
+  trinketTitle: string
+  labelText: string
+  rating?: number
+}
+
+export interface FrozenV4MediaRef {
+  id: string
+  kind: MediaKind | 'chapter_photo'
+  mime: string
+  width?: number
+  height?: number
+  durationSec?: number
+  caption?: string
+  isCover?: boolean
+  order?: number
+  dataUrl?: string
+  thumbDataUrl?: string
+}
+
+export interface FrozenV4DayLineSession {
+  key: string
+  label: string
+  trinketTitle: string
+  startOffsetMin: number
+  endOffsetMin?: number
+  isPoint?: boolean
+  colorIndex: number
+}
+
+export interface FrozenV4DayLine {
+  date: string
+  sessions: FrozenV4DayLineSession[]
+}
+
+export interface FrozenV4ChartSnapshot {
+  id: string
+  title: string
+  cardType: string
+  spec: Record<string, unknown>
+}
+
+export interface FrozenV4DayRecord extends Day {
+  highlightSentence?: string
+  wordText?: string
+}
+
+export interface ChapterFrozenV4 {
+  chapterId: string // PK
+  schemaVersion: 4
+  rendererVersion: number
+  frozenAt: number
+  title?: string
+  summary?: string
+  startDate: string
+  endDate: string
+  themeId: string
+  characterId: string
+  bookThemeId?: string
+  backCoverText?: string
+  pageList?: V4BookSectionKind[]
+  openingQuote?: ChapterQuote
+  closingQuote?: ChapterQuote
+  studioSnapshot: {
+    jars: Jar[]
+    trinkets: Trinket[]
+    qubits: Qubit[]
+    libraries: Library[]
+    items: Item[]
+  }
+  days: FrozenV4DayRecord[]
+  entries: Entry[]
+  answers: Answer[]
+  entryLinks: EntryLink[]
+  spans: Span[]
+  captures: Capture[]
+  facts: FactRow[]
+  insights: Insight[]
+  picks: BookPick[]
+  mediaRefs: FrozenV4MediaRef[]
+  overviewStats: {
+    daysFilled: number
+    savedDaysCount: number
+    unsavedDaysCount: number
+    unsavedDates: string[]
+    totalDays: number
+    completionRate: number
+    avgDayRating?: number
+    entriesCount: number
+    daysPerRating: Record<DayRating, number>
+    jarCounts: FrozenV4JarCount[]
+  }
+  bestDays: FrozenV4DayCard[]
+  toughDays: FrozenV4DayCard[]
+  starredEntries: FrozenV4StarredEntry[]
+  dayLines: FrozenV4DayLine[]
+  charts: FrozenV4ChartSnapshot[]
+  themeTokens: Record<string, unknown>
 }
 
 export interface ChapterFrozen {
@@ -609,11 +746,22 @@ export interface JarFormDraft {
   updatedAt: number
 }
 
+export interface FactTimeInterval {
+  startOffsetMin: number
+  endOffsetMin: number
+}
+
 export interface FactRow {
   date: string // PK YYYY-MM-DD
   chapterId?: string
   saved: boolean
+  practice?: boolean
+  legacy?: boolean
+  dayRatingScore?: number | null
   metrics: Record<string, number | boolean | null>
+  itemIds: string[]
+  mergedTimeIntervals?: Record<string, FactTimeInterval[]>
+  timePoints?: Record<string, number[]>
   entryRows: Array<{
     entryId: string
     trinketId: string
@@ -622,12 +770,13 @@ export interface FactRow {
     values: Record<string, number | boolean | null>
     itemIds: string[]
   }>
+  builderVersion?: number
   updatedAt: number
 }
 
 export interface SearchIndexDoc {
   id: string
-  kind: 'entry' | 'capture'
+  kind: 'entry' | 'capture' | 'day'
   date: string
   refId: string
   tokens: string[]

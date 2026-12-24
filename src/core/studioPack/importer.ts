@@ -23,6 +23,8 @@ import { generateUUIDv7 } from '../ids'
 import { formatDate } from '../logicalDay'
 import { LIMITS, clampText } from '../limits'
 import { normalizeScaleDisplay } from '../triangles'
+import { FactsRepository } from '../../data/repositories/FactsRepository'
+import { SearchIndexRepository } from '../../data/repositories/SearchIndexRepository'
 import { applyPendingStudioPresets } from '../studioPresets'
 import { validateStudioImportFile, type StudioValidationIssue } from './validator'
 
@@ -843,6 +845,9 @@ export async function importStudioFile(
   if (file.presets && file.presets.length > 0) {
     await applyPendingStudioPresets(db, effectiveDate)
   }
+
+  await new FactsRepository(db).rebuildAllFacts()
+  await new SearchIndexRepository(db).rebuildAll()
 
   return {
     success: true,

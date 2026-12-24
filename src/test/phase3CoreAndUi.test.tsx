@@ -12,7 +12,7 @@ import {
   LibraryRepository,
   StudioRepository,
 } from '../data/repositories'
-import { searchArchiveV3 } from '../core/basicSearch'
+import { buildSearchIndexDocsForDate } from '../core/searchIndex'
 import { buildV3HeatmapTiles } from '../core/heatmap'
 import { buildDayHighlightSentence, collectDayHighlightItems } from '../core/highlights'
 import {
@@ -437,7 +437,7 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
     }
   })
 
-  it('v3 Heatmap counts total entries (nested included) with 4 quantile bands & unsaved past badges, and basicSearch finds text', () => {
+  it('v3 Heatmap counts total entries (nested included) with 4 quantile bands & unsaved past badges, and searchIndex tokenizes captures', () => {
     const tiles = buildV3HeatmapTiles({
       chapter: {
         id: 'ch1',
@@ -474,9 +474,9 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
     expect(tiles[4].isToday).toBe(true)
     expect(tiles[4].isUnsavedPast).toBe(false)
 
-    const groups = searchArchiveV3({
-      query: 'espresso',
-      days: [{ date: '2026-12-04', title: 'Rainy cafe', updatedAt: 1, tz: 'UTC' }],
+    const docs = buildSearchIndexDocsForDate({
+      date: '2026-12-04',
+      day: { date: '2026-12-04', title: 'Rainy cafe', updatedAt: 1, tz: 'UTC' },
       entries: [],
       answers: [],
       captures: [
@@ -493,13 +493,18 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
           updatedAt: 10,
         },
       ],
-      jars: [],
-      trinkets: [],
-      qubits: [],
-      items: [],
+      spans: [],
+      ctx: {
+        jarsById: new Map(),
+        trinketsById: new Map(),
+        qubitsById: new Map(),
+        itemsById: new Map(),
+      },
+      now: 10,
     })
-    expect(groups).toHaveLength(1)
-    expect(groups[0].hits[0].captureId).toBe('cap1')
+    const capDoc = docs.find((d) => d.kind === 'capture')
+    expect(capDoc).toBeDefined()
+    expect(capDoc!.tokens).toContain('espresso')
   })
 
   it('Legacy Chapter ZIP import restores read-only legacy chapter + photos with skip/overwrite/copy & preserves v3 snapshots on v2 delete', async () => {

@@ -25,11 +25,12 @@ interface ChapterDetailsModalProps {
     plannedEndDate?: string
   }) => Promise<void>
   onOpenStorybookBuilder: () => void
+  onOpenClosingCeremony?: () => void
 }
 
 /**
- * V2-identical Chapter Overview popup showing title, summary, planned end date,
- * and launcher for the Storybook Builder UI (with clear Phase 6 preview indicator).
+ * Chapter Overview popup showing title, summary, planned end date,
+ * Storybook Builder launcher, and Closing Ceremony trigger.
  */
 export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   isOpen,
@@ -40,6 +41,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
   onClose,
   onSaveDetails,
   onOpenStorybookBuilder,
+  onOpenClosingCeremony,
 }) => {
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
@@ -113,9 +115,11 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
           </button>
         </div>
 
-        <div className="rounded-xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] font-semibold text-[var(--color-accent)]">
-          Placeholder until phase 6 — {isPreviewOnly ? 'Entries are saved in Practice mode until Phase 3 chapters launch, and closing ceremony time is ignored until Phase 3 / Phase 6.' : 'Storybook ceremony, ceremony time & chapter freeze mechanics activate in Phase 6.'}
-        </div>
+        {isPreviewOnly && (
+          <div className="rounded-xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] font-semibold text-[var(--color-accent)]">
+            Practice mode preview — start Chapter 1 from Practice Mode when you are ready to keep lasting chapters.
+          </div>
+        )}
 
         <div className="space-y-2.5">
           <div className="space-y-1">
@@ -184,7 +188,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
           </div>
         )}
 
-        <div className="pt-2 border-t border-[var(--color-line)]">
+        <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
           {daysRemaining <= 2 ? (
             <button
               type="button"
@@ -210,10 +214,26 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
               className="w-full py-2 px-3 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] text-xs font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] flex items-center justify-between transition-colors"
             >
               <span className="flex items-center space-x-2">
-                <Lock size={14} className="opacity-70" />
-                <span>Open Storybook Builder UI</span>
+                <BookMarked size={14} className="opacity-70" />
+                <span>Open Storybook Builder</span>
               </span>
-              <span className="text-[10px] opacity-75">Preview</span>
+              <span className="text-[10px] opacity-75">Curate</span>
+            </button>
+          )}
+          {!isPreviewOnly && chapter.status === 'open' && onOpenClosingCeremony && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenClosingCeremony()
+              }}
+              className="w-full py-2 px-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] hover:border-[var(--color-accent)] text-xs font-bold text-[var(--color-ink)] flex items-center justify-between transition-colors"
+            >
+              <span className="flex items-center space-x-2">
+                <Lock size={14} className="text-[var(--color-accent)]" />
+                <span>Close &amp; Freeze Chapter</span>
+              </span>
+              <span className="text-[10px] text-[var(--color-ink-soft)]">Ceremony</span>
             </button>
           )}
         </div>

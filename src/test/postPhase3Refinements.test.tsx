@@ -237,9 +237,17 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
   })
 
   it('HomeScreen places Day Review above CharacterStage, grays out when closed, and shows Change settings modal', async () => {
+    const now = new Date()
+    const curMin = now.getHours() * 60 + now.getMinutes()
+    const fmtHm = (m: number) => {
+      const norm = ((m % 1440) + 1440) % 1440
+      return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`
+    }
     const closedSettings = {
       ...DEFAULT_APP_SETTINGS,
-      dayReviewWindow: { mode: 'window' as const, from: '23:55', to: '23:56' },
+      dayReviewAlwaysOpen: false,
+      dayReviewStart: fmtHm(curMin + 60),
+      dayReviewEnd: fmtHm(curMin + 120),
     }
     const onOpenSettings = vi.fn()
     const root = createRoot(container)
@@ -369,9 +377,22 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
       validFrom: '2026-12-01',
     })
 
-    const dates = ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']
-    const ratings: Array<1 | 2 | 3 | 4 | 5> = [5, 5, 2, 2]
-    const ansVals = [true, true, false, false]
+    const { AnswerRepository, flushPendingFactsRebuilds } = await import('../data/repositories')
+    const ansRepo = new AnswerRepository()
+    const dates = [
+      '2026-12-06',
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+      '2026-12-15',
+    ]
+    const ratings: Array<1 | 2 | 3 | 4 | 5> = [5, 5, 5, 5, 5, 2, 2, 2, 2, 2]
+    const ansVals = [true, true, true, true, true, false, false, false, false, false]
     for (let i = 0; i < dates.length; i++) {
       await dayRepo.saveDay({
         date: dates[i],
@@ -381,17 +402,9 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
         tz: 'UTC',
       })
       const ent = await entryRepo.createEntry({ date: dates[i], trinketId: trinket.id })
-      await db.answers.put({
-        id: `ans-${i}`,
-        entryId: ent.id,
-        date: dates[i],
-        trinketId: trinket.id,
-        qubitId: yn.id,
-        value: ansVals[i],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      })
+      await ansRepo.setAnswer(ent.id, yn.id, ansVals[i])
     }
+    await flushPendingFactsRebuilds()
 
     const root = createRoot(container)
     try {
@@ -400,7 +413,7 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
         root.render(<DashboardScreen />)
       })
       await waitFor(() => container.textContent?.includes('Day Rating'))
-      expect(container.textContent).toContain('Placeholder until phase 5')
+      expect(container.querySelector('button[aria-label="Open Explore"]')).toBeTruthy()
       const pinBtn = container.querySelector('button[aria-label="Pin Day Rating to Home"]') as HTMLButtonElement
       expect(pinBtn).toBeTruthy()
       await act(async () => {
@@ -412,14 +425,15 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
       await act(async () => {
         root.render(<InsightsScreen />)
       })
-      expect(container.textContent).toContain('Placeholder until phase 5')
+      expect(container.querySelector('button[aria-label="Open Explore"]')).toBeTruthy()
       const genBtn = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('Generate')
       )!
       await act(async () => {
         genBtn.click()
       })
-      await waitFor(() => container.textContent?.includes('Walked & Day Rating'))
+      await waitFor(() => Boolean(container.querySelector('button[aria-label="Rate 4 out of 5"]')))
+      expect(container.textContent).toContain('Walked')
 
       const rate4 = container.querySelector('button[aria-label="Rate 4 out of 5"]') as HTMLButtonElement
       await act(async () => {

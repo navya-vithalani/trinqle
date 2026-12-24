@@ -13,7 +13,7 @@ import {
 } from '../../data/types'
 import { getChoiceMeta } from '../../core/choiceGroup'
 import { describeShowWhenRule } from '../../core/showWhen'
-import { AnswerRepository, StudioRepository } from '../../data/repositories'
+import { AnswerRepository, scheduleFullFactsRebuild, scheduleFullSearchIndexRebuild, StudioRepository } from '../../data/repositories'
 
 export interface StudioSnapshot {
   jars: Jar[]
@@ -554,4 +554,6 @@ export async function commitStudioDraft(
       })
     }
   }
+  scheduleFullFactsRebuild()
+  scheduleFullSearchIndexRebuild()
 }

@@ -45,7 +45,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText(/Placeholder until phase 2/i)).toHaveCount(0)
     await expect(page.getByText(/Placeholder until phase 3/i)).toHaveCount(0)
-    await expect(page.getByLabel('Chapter Heatmap')).toBeVisible()
+    await expect(page.getByLabel('Chapter Heatmap', { exact: true })).toBeVisible()
     await expect(page.getByLabel('Month Calendar')).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Home (empty studio + Practice Mode)')
 
@@ -61,12 +61,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       .evaluate((el) => getComputedStyle(el).backgroundColor)
 
     await page.getByRole('button', { name: 'Dashboard' }).click()
-    await expect(page.getByText(/Placeholder until phase 5/i)).toBeVisible()
-    await assertNoHorizontalOverflow(page, 'Dashboard placeholder')
+    await expect(page.getByText(/Placeholder until phase/i)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Open Explore/i })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Dashboard screen')
 
     await page.getByRole('button', { name: 'Insights' }).click()
-    await expect(page.getByText(/Placeholder until phase 5/i)).toBeVisible()
-    await assertNoHorizontalOverflow(page, 'Insights placeholder')
+    await expect(page.getByText(/Placeholder until phase/i)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Generate$/i })).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Insights screen')
 
     await page.getByRole('button', { name: 'Archive' }).click()
     await expect(page.getByText(/Placeholder until phase 3/i)).toHaveCount(0)
@@ -156,7 +158,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     // Log entry in Projects jar
     await page.getByRole('button', { name: /Projects/i }).first().click()
-    await page.getByRole('button', { name: /New trinket/i }).click()
+    await page.getByRole('button', { name: /^New trinket$/i }).click()
     await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Please fill core field/i)).toBeVisible()
     await page.getByRole('button', { name: /Question 1/i }).click()

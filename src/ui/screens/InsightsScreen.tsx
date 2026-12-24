@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Compass, RotateCcw, Search, Sparkles, Star, Trash2, Zap } from 'lucide-react'
 import {
-  discardBasicInsight,
-  generateBasicInsights,
-  loadAllBasicInsights,
-  rateBasicInsight,
-  restoreBasicInsight,
-  type BasicInsightItem,
-} from '../../core/basicInsights'
+  discardV3Insight,
+  generateAndSaveV3Insights,
+  loadAllV3Insights,
+  rateV3Insight,
+  restoreV3Insight,
+  type V3InsightItem,
+} from '../../core/insightsService'
 
 type StatusFilter = 'active' | 'rated' | 'discarded'
 type TypeFilter = 'numeric' | 'text' | 'targets'
@@ -17,16 +17,11 @@ interface InsightsScreenProps {
   onOpenExplore?: () => void
 }
 
-/**
- * PLACEHOLDER UNTIL PHASE 5:
- * Basic functional Insights screen with deterministic Generate across all non-legacy data,
- * 1-5 rating, and Discard / Restore support. Full statistical pattern engine ships in Phase 5.
- */
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   refreshKey = 0,
   onOpenExplore,
 }) => {
-  const [items, setItems] = useState<BasicInsightItem[]>([])
+  const [items, setItems] = useState<V3InsightItem[]>([])
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -34,13 +29,12 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const [selectedTypes, setSelectedTypes] = useState<Set<TypeFilter>>(
     () => new Set(['numeric', 'text', 'targets'])
   )
-  const [tierFocus, setTierFocus] = useState<'main' | 'curious'>('main')
   const [notice, setNotice] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      setItems(await loadAllBasicInsights())
+      setItems(await loadAllV3Insights())
     } finally {
       setLoading(false)
     }
@@ -65,7 +59,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const handleGenerate = async () => {
     setGenerating(true)
     try {
-      const res = await generateBasicInsights()
+      const res = await generateAndSaveV3Insights({ trigger: 'manual' })
       setNotice(res.notice)
       await refresh()
     } finally {
@@ -74,18 +68,18 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   }
 
   const handleRate = async (insightId: string, rating: 1 | 2 | 3 | 4 | 5) => {
-    await rateBasicInsight(insightId, rating)
+    await rateV3Insight(insightId, rating)
     await refresh()
   }
 
   const handleDiscard = async (insightId: string) => {
-    await discardBasicInsight(insightId)
+    await discardV3Insight(insightId)
     setNotice('Insight discarded.')
     await refresh()
   }
 
   const handleRestore = async (insightId: string) => {
-    await restoreBasicInsight(insightId)
+    await restoreV3Insight(insightId)
     setNotice('Insight restored to active feed.')
     await refresh()
   }
@@ -93,7 +87,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return items.filter((item) => {
-      if (item.tier !== tierFocus) return false
       if (statusFilter === 'discarded') {
         if (item.insight.status !== 'discarded') return false
       } else if (statusFilter === 'rated') {
@@ -108,7 +101,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       }
       return true
     })
-  }, [items, tierFocus, statusFilter, selectedTypes, searchQuery])
+  }, [items, statusFilter, selectedTypes, searchQuery])
 
   return (
     <div className="space-y-4 pb-24">
@@ -129,7 +122,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
               onClick={() =>
                 onOpenExplore
                   ? onOpenExplore()
-                  : setNotice('Explore query workbench activates in Phase 5.')
+                  : setNotice('Open Explore from this button once Dashboard Explore is active.')
               }
               aria-label="Open Explore"
               title="Open Explore"
@@ -150,34 +143,8 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           </div>
         </div>
 
-        {/* Main vs Curious Tier Toggle + Status Toggle (<=3 fixed options) */}
-        <div className="pt-2 border-t border-[var(--color-line)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
-            {(
-              [
-                { id: 'main', label: 'Insights' },
-                { id: 'curious', label: 'Curious' },
-              ] as const
-            ).map((opt) => {
-              const active = tierFocus === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setTierFocus(opt.id)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                    active
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-
+        {/* Status Toggle (<=3 fixed options; Curious tier is parked for a future release) */}
+        <div className="pt-2 border-t border-[var(--color-line)] flex flex-wrap items-center justify-end gap-2 text-xs">
           <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">
             {(
               [
@@ -252,16 +219,6 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
         </div>
       </div>
 
-      {/* Phase 5 UI Preservation Notice */}
-      <div className="rounded-2xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-surface)] p-3 space-y-1">
-        <p className="text-xs font-bold text-[var(--color-accent)]">
-          Placeholder until phase 5 · Basic preview
-        </p>
-        <p className="text-[11px] text-[var(--color-ink-soft)]">
-          Supports basic multi-chapter pattern generation, 1-5 ratings, and Discard. Sunday cadence and statistical baselines ship in Phase 5.
-        </p>
-      </div>
-
       {notice && (
         <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]">
           {notice}
@@ -279,11 +236,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
             <Sparkles size={24} />
           </div>
           <h3 className="font-bold text-sm text-[var(--color-ink)]">
-            {tierFocus === 'curious'
-              ? 'No Curious Discoveries Here'
-              : statusFilter === 'discarded'
-                ? 'No Discarded Insights'
-                : 'No Insights Match Yet'}
+            {statusFilter === 'discarded'
+              ? 'No Discarded Insights'
+              : 'No Insights Match Yet'}
           </h3>
           <p className="text-xs text-[var(--color-ink-soft)] max-w-xs mx-auto">
             Tap Generate to scan across all non-legacy chapters, or switch filters above.

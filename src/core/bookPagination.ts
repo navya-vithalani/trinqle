@@ -14,7 +14,20 @@ import type {
   ReflectionBlock,
 } from '../legacy/types'
 import type { Theme } from '../themes/types'
+import type { V4BookSectionKind } from '../data/types'
 import { BOOK_PAGE_ORDER, DEFAULT_BOOK_PAGE_LIST, computeQotdSummary } from './bookPicks'
+
+export type AnyBookSectionKind =
+  | BookSectionKind
+  | V4BookSectionKind
+  | 'v4_overview'
+  | 'v4_moments'
+  | 'v4_days_highlights'
+  | 'v4_reading_view'
+  | 'v4_day_lines'
+  | 'v4_charts'
+  | 'v4_insights'
+  | 'v4_photos'
 
 export const DEFAULT_FLOW_CHARS_PER_PAGE = 950
 
@@ -40,7 +53,7 @@ const FORM_DIFF_ITEMS_PER_PAGE = 8
 const COVER_SUMMARY_MAX_CHARS = 100
 
 export interface BookTocEntry {
-  section: BookSectionKind
+  section: AnyBookSectionKind
   label: string
   pageNumber: number
   pageIndex: number
@@ -56,7 +69,7 @@ export interface BookTextChunk {
 
 export interface BookRenderedPage {
   id: string
-  section: BookSectionKind
+  section: AnyBookSectionKind
   title: string
   pageNumber: number | null // null for cover & back_cover; 1-based for inner pages
   data: unknown
@@ -565,7 +578,7 @@ export function buildNumberedBookPages(params: {
   })
 
   const tocEntries: BookTocEntry[] = []
-  const seenTocSections = new Set<BookSectionKind>()
+  const seenTocSections = new Set<AnyBookSectionKind>()
   pages.forEach((p, idx) => {
     if (p.section === 'cover' || p.section === 'overview' || p.section === 'back_cover') return
     if (seenTocSections.has(p.section) || p.pageNumber === null) return

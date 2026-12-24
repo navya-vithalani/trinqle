@@ -111,8 +111,9 @@ describe('Theme System', () => {
     expect(getThemeEmbeddedFontFamilies(pixelTheme)).toEqual(['Inter', 'Pixelify Sans'])
 
     expect(paperJournalTheme.tokens.type.fontDisplay).toContain('Caveat')
-    expect(paperJournalTheme.tokens.type.fontBody).toContain('Lora')
-    expect(getThemeEmbeddedFontFamilies(paperJournalTheme)).toEqual(['Caveat', 'Lora'])
+    expect(paperJournalTheme.tokens.type.fontBody).toContain('Caveat')
+    expect(paperJournalTheme.book?.pagePatternCss).toContain('feTurbulence')
+    expect(getThemeEmbeddedFontFamilies(paperJournalTheme)).toEqual(['Caveat'])
 
     expect(midnightTheme.tokens.color.bg).toBe('#000000')
     expect(midnightTheme.tokens.color.surface).toBe('#0d0d10')

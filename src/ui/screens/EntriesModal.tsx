@@ -45,6 +45,7 @@ interface EntriesModalProps {
   showWhenCtx: ShowWhenContext
   onClose: () => void
   onOpenEntry: (req: OpenEntryRequest) => void
+  onOpenHistory?: (trinketId: string) => void
 }
 
 function formatEpochClock(epochMs: number, timeFormat: '12h' | '24h'): string {
@@ -90,6 +91,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   showWhenCtx,
   onClose,
   onOpenEntry,
+  onOpenHistory,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
   const [trinket, setTrinket] = useState<Trinket | null>(null)
@@ -241,6 +243,16 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenHistory && (
+              <button
+                type="button"
+                onClick={() => onOpenHistory(trinketId)}
+                aria-label={`History for ${trinket?.title ?? 'trinket'}`}
+                className="px-2 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[10px] font-bold text-[var(--color-accent)]"
+              >
+                History
+              </button>
+            )}
             {orderedCards.length > 1 && (
               <div className="flex items-center gap-1">
                 <button

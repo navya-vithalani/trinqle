@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Pencil, Sparkles } from 'lucide-react'
-import type { Cycle } from '../../data/types'
+import type { Cycle, FactRow, Item, Qubit, Trinket } from '../../data/types'
 import { CycleRepository } from '../../data/repositories'
+import { formatChoiceOptionLabel } from '../../core/choiceGroup'
+import { loadV3CycleTrendsBundle } from '../../core/cycleTrends'
 import {
   PHASE_BORDER_COLORS,
   PHASE_COLORS,
-  buildCycleRows,
+  buildCycleRowsFromFacts,
+  buildV3PeriodConditionalTrends,
+  calculateCycleDayPatterns,
+  evaluateV3CycleTargetedInsights,
   getCycleBannerSummary,
   getPhaseForCycleDay,
   isEarlyEnd,
@@ -16,7 +21,6 @@ import { useBackLayer } from '../hooks/useBackLayer'
 import { CyclePastPeriodsCard } from '../cycle/CyclePastPeriodsCard'
 import { CycleDetailModal, CycleEditDatesModal } from '../cycle/CycleModals'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
-import { loadAppSettings } from '../../core/settings'
 
 interface CycleScreenProps {
   onBack: () => void
@@ -47,6 +51,11 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     setTimeout(() => setToastMessage((cur) => (cur === msg ? null : cur)), 2400)
   }
   const [cycles, setCycles] = useState<Cycle[]>([])
+  const [facts, setFacts] = useState<FactRow[]>([])
+  const [trinkets, setTrinkets] = useState<Trinket[]>([])
+  const [qubits, setQubits] = useState<Qubit[]>([])
+  const [items, setItems] = useState<Item[]>([])
+  const [selectedCurveId, setSelectedCurveId] = useState<string>('dayRating')
   const [predictionsEnabled, setPredictionsEnabled] = useState(true)
   const [dayStartsAt, setDayStartsAt] = useState('03:00')
   const [periodViewMode, setPeriodViewMode] = useState<'whole' | 'period'>('whole')
@@ -65,13 +74,14 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [settings, allCycles] = await Promise.all([
-        loadAppSettings(),
-        cycleRepo.getAllCycles(),
-      ])
-      setPredictionsEnabled(Boolean(settings.cyclePredictions))
-      setDayStartsAt(settings.dayStartsAt)
-      setCycles(allCycles)
+      const bundle = await loadV3CycleTrendsBundle()
+      setPredictionsEnabled(bundle.predictionsEnabled)
+      setDayStartsAt(bundle.dayStartsAt)
+      setCycles(bundle.cycles)
+      setFacts(bundle.facts)
+      setTrinkets(bundle.trinkets)
+      setQubits(bundle.qubits)
+      setItems(bundle.items)
     } finally {
       setLoading(false)
     }
@@ -93,15 +103,77 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     [cycles, todayLogicalDate, predictionsEnabled]
   )
 
+  const trinketsById = useMemo(() => new Map(trinkets.map((t) => [t.id, t])), [trinkets])
+  const itemsById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items])
+
+  const curveOptions = useMemo(() => {
+    const scaleQ = qubits
+      .filter((q) => !q.deletedAt && (q.kind === 'scale' || q.showOnCycle))
+      .map((q) => {
+        const tr = trinketsById.get(q.trinketId)
+        const base =
+          q.kind === 'yesno' && (q.config as { choice?: unknown }).choice
+            ? formatChoiceOptionLabel(q)
+            : q.title
+        return {
+          id: q.id,
+          label: tr ? `${base} (${tr.title})` : base,
+          validTo: q.validTo ?? null,
+        }
+      })
+    return [{ id: 'dayRating', label: 'Day Rating', validTo: null }, ...scaleQ]
+  }, [qubits, trinketsById])
+
+  const flaggedQubits = useMemo(
+    () => qubits.filter((q) => !q.deletedAt && Boolean(q.showOnCycle)),
+    [qubits]
+  )
+
+  const flaggedPartRows = useMemo(
+    () =>
+      flaggedQubits.map((q) => {
+        const tr = trinketsById.get(q.trinketId)
+        const base =
+          q.kind === 'yesno' && (q.config as { choice?: unknown }).choice
+            ? formatChoiceOptionLabel(q)
+            : q.title
+        return { id: q.id, label: tr ? `${base} (${tr.title})` : base }
+      }),
+    [flaggedQubits, trinketsById]
+  )
+
   const rows = useMemo(
     () =>
-      buildCycleRows({
+      buildCycleRowsFromFacts({
         cycles,
-        answers: [],
-        parts: [],
+        facts,
+        qubits,
+        selectedQubitId: selectedCurveId,
         todayLogicalDate,
       }),
-    [cycles, todayLogicalDate]
+    [cycles, facts, qubits, selectedCurveId, todayLogicalDate]
+  )
+
+  const targetedInsights = useMemo(
+    () =>
+      evaluateV3CycleTargetedInsights({
+        rows,
+        flaggedQubits,
+        trinketsById,
+      }),
+    [rows, flaggedQubits, trinketsById]
+  )
+
+  const periodConditionalTrends = useMemo(
+    () =>
+      buildV3PeriodConditionalTrends({
+        rows,
+        facts,
+        qubits,
+        trinketsById,
+        itemsById,
+      }),
+    [rows, facts, qubits, trinketsById, itemsById]
   )
 
   const earlyStartCheck = !summary.activeCycle
@@ -218,7 +290,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
   }, [currentDay, ringLength])
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-ink)] pb-16">
+    <div className="min-h-screen theme-canvas-bg text-[var(--color-ink)] pb-16">
       {/* Header */}
       <header className="sticky top-0 z-20 bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-line)] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -432,25 +504,86 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           rows={rows}
           periodViewMode={periodViewMode}
           setPeriodViewMode={setPeriodViewMode}
-          scaleParts={[]}
-          selectedScalePartId=""
-          selectedScaleRetired={false}
-          setSelectedScalePartId={() => {}}
-          partDisplayName={() => ''}
+          scaleParts={curveOptions}
+          selectedScalePartId={selectedCurveId}
+          selectedScaleRetired={Boolean(curveOptions.find((c) => c.id === selectedCurveId)?.validTo)}
+          setSelectedScalePartId={setSelectedCurveId}
+          partDisplayName={(p) => p.label || p.id}
           onSelectRow={setDetailRow}
         />
 
-        <section className="p-5 bg-[var(--color-surface)] border-2 border-dashed border-[var(--color-line)] rounded-[var(--radius-l)] space-y-2">
+        {/* Targeted Qubit Cycle Trends (qubits with showOnCycle enabled) */}
+        <section className="p-5 bg-[var(--color-surface)] border border-[var(--color-line)] rounded-[var(--radius-l)] space-y-3">
           <div className="flex items-center gap-2">
-            <Sparkles size={15} className="text-[var(--color-accent)]" />
+            <Sparkles size={15} className="text-[var(--color-accent)] shrink-0" />
             <h2 className="text-sm font-bold text-[var(--color-ink)]">Cycle trends &amp; observations</h2>
           </div>
-          <p className="text-xs font-semibold text-[var(--color-accent)]">
-            Placeholder until phase 5
-          </p>
-          <p className="text-xs text-[var(--color-ink-soft)]">
-            Period-conditional trends, cycle-day pattern charts, and k-of-n observations will connect to your Studio qubits in Phase 5.
-          </p>
+
+          {targetedInsights.length === 0 && periodConditionalTrends.length === 0 ? (
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              Turn on <span className="font-bold text-[var(--color-ink)]">Show on cycle</span> on any qubit in Studio to track cycle-day curves and multi-cycle observations here.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {targetedInsights.map((ins) => {
+                const patternPts = calculateCycleDayPatterns(rows, ins.partId, 28)
+                return (
+                  <div
+                    key={ins.partId}
+                    className="p-3.5 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold text-[var(--color-ink)]">
+                        {ins.partLabel}
+                      </h3>
+                      <span className="text-[10px] font-bold text-[var(--color-accent)]">
+                        {ins.cycleCount} {ins.cycleCount === 1 ? 'cycle' : 'cycles'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--color-ink)] leading-relaxed">
+                      {ins.sentence}
+                    </p>
+                    {patternPts.length > 0 && (
+                      <div
+                        aria-label={`${ins.partLabel} cycle-day bars`}
+                        className="flex items-end gap-0.5 h-10 pt-1"
+                      >
+                        {patternPts.map((pt) => (
+                          <div
+                            key={pt.dayInCycle}
+                            title={`Day ${pt.dayInCycle}: avg ${pt.avgNormalized}/10 (n=${pt.sampleCount})`}
+                            className="flex-1 h-full flex items-end min-w-0"
+                          >
+                            <div
+                              style={{ height: `${Math.max(10, Math.round(pt.avgNormalized * 10))}%` }}
+                              className="w-full rounded-t-xs bg-[var(--color-accent)]/80"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+
+              {periodConditionalTrends.map((pct) => (
+                <div
+                  key={pct.partId}
+                  className="p-3.5 rounded-2xl bg-[var(--color-bg)] border border-[var(--color-line)] space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-[var(--color-ink)]">
+                      {pct.partLabel} ({pct.questionLabel})
+                    </h3>
+                    <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                      Period days · {pct.sampleDays}d
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--color-ink)]">{pct.summaryLabel}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
 
@@ -467,7 +600,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
 
       <CycleDetailModal
         detailRow={detailRow}
-        flaggedParts={[]}
+        flaggedParts={flaggedPartRows}
         onClose={() => setDetailRow(null)}
         onDeleteCycle={(id) => void handleDeleteCycle(id)}
       />

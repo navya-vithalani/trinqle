@@ -97,7 +97,7 @@ export const CycleEditDatesModal: React.FC<CycleEditDatesModalProps> = ({
 
 interface CycleDetailModalProps {
   detailRow: CycleRowSummary | null
-  flaggedParts: Part[]
+  flaggedParts: Array<Pick<Part, 'id' | 'label'>>
   onClose: () => void
   onDeleteCycle: (cycleId: string) => void
 }

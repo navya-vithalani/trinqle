@@ -3,6 +3,8 @@ import { db as defaultDb } from '../db'
 import type { Day } from '../types'
 import { LIMITS, clampText } from '../../core/limits'
 import { getLocalTimeZone } from '../../core/logicalDay'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 export class DayRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -38,6 +40,8 @@ export class DayRepository {
       tz: day.tz || getLocalTimeZone(),
     }
     await this.db.days.put(sanitized)
+    scheduleFactsRebuildForDate(sanitized.date, this.db)
+    scheduleSearchIndexForDate(sanitized.date, this.db)
     return sanitized
   }
 

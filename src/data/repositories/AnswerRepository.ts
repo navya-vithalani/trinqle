@@ -4,6 +4,8 @@ import type { Answer, AnswerLink, AnswerValue, LibraryQubitConfig } from '../typ
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { syncEntryAtInTx } from './entryAtSync'
+import { scheduleFactsRebuildForDate } from './FactsRepository'
+import { scheduleSearchIndexForDate } from './SearchIndexRepository'
 
 function isEmptyValue(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return true
@@ -40,12 +42,14 @@ export class AnswerRepository {
   }
 
   async clearAnswer(entryId: string, qubitId: string): Promise<void> {
+    let clearedDate: string | undefined
     await this.db.transaction(
       'rw',
       [this.db.entries, this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
       async () => {
         const existing = await this.db.answers.where('[entryId+qubitId]').equals([entryId, qubitId]).first()
         if (!existing) return
+        clearedDate = existing.date
         const links = await this.db.answerLinks.where('answerId').equals(existing.id).toArray()
         if (links.length > 0) {
           await this.db.answerLinks.bulkDelete(links.map((l) => l.id))
@@ -66,6 +70,10 @@ export class AnswerRepository {
         await syncEntryAtInTx(this.db, entryId)
       }
     )
+    if (clearedDate) {
+      scheduleFactsRebuildForDate(clearedDate, this.db)
+      scheduleSearchIndexForDate(clearedDate, this.db)
+    }
   }
 
   /**
@@ -156,6 +164,8 @@ export class AnswerRepository {
       }
     )
 
+    scheduleFactsRebuildForDate(entry.date, this.db)
+    scheduleSearchIndexForDate(entry.date, this.db)
     return saved
   }
 
@@ -256,6 +266,8 @@ export class AnswerRepository {
         await syncEntryAtInTx(this.db, entryId)
       }
     )
+    scheduleFactsRebuildForDate(entry.date, this.db)
+    scheduleSearchIndexForDate(entry.date, this.db)
     return savedAnswerIdByQubit
   }
 }

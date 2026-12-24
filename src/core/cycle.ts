@@ -1,4 +1,14 @@
 import type { Answer, Cycle, Item, NumberConfig, Part, Question } from '../legacy/types'
+import type {
+  FactRow,
+  Item as V3Item,
+  NumberQubitConfig,
+  Qubit,
+  Trinket,
+  YesNoQubitConfig,
+} from '../data/types'
+import { formatChoiceOptionLabel } from './choiceGroup'
+import { resolveCanonicalItemId } from './effectiveDating'
 import { addDays } from './logicalDay'
 
 export type CyclePhaseName = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal'
@@ -779,6 +789,7 @@ export function evaluateCycleTargetedInsights(params: {
   return out
 }
 
+
 export interface PeriodConditionalDayStat {
   dayInCycle: number
   sampleCount: number
@@ -988,3 +999,364 @@ export function buildPeriodConditionalTrends(params: {
 
   return out
 }
+
+export function normalizeQubitFactValueForCycle(
+  qubit: Qubit,
+  raw: number | boolean | null | undefined
+): number | null {
+  if (raw === null || raw === undefined) return null
+  if (qubit.kind === 'yesno') {
+    return typeof raw === 'boolean' ? (raw ? 10 : 0) : null
+  }
+  if (qubit.kind === 'scale') {
+    return typeof raw === 'number' && Number.isFinite(raw) ? Math.min(10, Math.max(0, raw)) : null
+  }
+  if (qubit.kind === 'number') {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return null
+    const cfg = qubit.config as Partial<NumberQubitConfig>
+    const min = typeof cfg.min === 'number' ? cfg.min : 0
+    const max = typeof cfg.max === 'number' && cfg.max > min ? cfg.max : Math.max(min + 10, 10)
+    return Math.min(10, Math.max(0, ((raw - min) / (max - min)) * 10))
+  }
+  if (qubit.kind === 'time') {
+    return typeof raw === 'number' && Number.isFinite(raw)
+      ? Math.min(10, Math.max(0, (raw / 600) * 10))
+      : null
+  }
+  return null
+}
+
+const V3_WEEKDAY_SHORTS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+/**
+ * Builds cycle row summaries directly from B1 FactRow[] and Studio Qubits.
+ * Excludes practice and legacy facts cleanly.
+ */
+export function buildCycleRowsFromFacts(params: {
+  cycles: Cycle[]
+  facts: FactRow[]
+  qubits: Qubit[]
+  selectedQubitId?: string
+  todayLogicalDate: string
+}): CycleRowSummary[] {
+  const { cycles, facts, qubits, selectedQubitId, todayLogicalDate } = params
+  const sorted = [...cycles]
+    .filter((c) => !c.deletedAt)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+
+  const factByDate = new Map(
+    facts.filter((f) => !f.practice && !f.legacy).map((f) => [f.date, f])
+  )
+  const selectedQ = selectedQubitId
+    ? qubits.find((q) => !q.deletedAt && q.id === selectedQubitId)
+    : undefined
+
+  const rows: CycleRowSummary[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    const cyc = sorted[i]
+    const nextStart = sorted[i + 1]?.startDate
+    const rawEnd = nextStart ? addDays(nextStart, -1) : todayLogicalDate
+    const rowEnd = rawEnd < cyc.startDate ? cyc.startDate : rawEnd
+    const span = Math.min(CYCLE_MAX_DAYS, Math.max(1, daysBetween(cyc.startDate, rowEnd) + 1))
+
+    const periodEnd = cyc.endDate || (i === sorted.length - 1 ? todayLogicalDate : cyc.startDate)
+    let bleedDays = 0
+    const cells: CycleRowCell[] = []
+
+    for (let offset = 0; offset < span; offset++) {
+      const dateStr = addDays(cyc.startDate, offset)
+      const isPeriodDay = dateStr >= cyc.startDate && dateStr <= periodEnd
+      if (isPeriodDay) bleedDays++
+
+      const fact = factByDate.get(dateStr)
+      const valuesByPartId: Record<string, number | boolean | null> = {}
+
+      if (fact) {
+        if (typeof fact.metrics.dayRating === 'number') {
+          valuesByPartId['dayRating'] = fact.metrics.dayRating
+        }
+        for (const q of qubits) {
+          if (q.deletedAt) continue
+          const val = fact.metrics[`qubit:${q.id}`]
+          if (typeof val === 'boolean' || (typeof val === 'number' && Number.isFinite(val))) {
+            valuesByPartId[q.id] = val
+          }
+        }
+      }
+
+      let selectedNormalizedValue: number | null = null
+      if (selectedQubitId === 'dayRating' && fact && typeof fact.metrics.dayRating === 'number') {
+        selectedNormalizedValue = fact.metrics.dayRating
+      } else if (selectedQ && fact) {
+        const raw = fact.metrics[`qubit:${selectedQ.id}`]
+        if (typeof raw === 'number' || typeof raw === 'boolean') {
+          selectedNormalizedValue = normalizeQubitFactValueForCycle(selectedQ, raw)
+        }
+      }
+
+      const d = new Date(dateStr + 'T12:00:00Z')
+      cells.push({
+        date: dateStr,
+        dayInCycle: offset + 1,
+        weekdayShort: V3_WEEKDAY_SHORTS[d.getUTCDay()] ?? '',
+        isPeriodDay,
+        selectedNormalizedValue,
+        valuesByPartId,
+      })
+    }
+
+    rows.push({ cycle: cyc, lengthDays: span, bleedDays, cells })
+  }
+
+  return rows.reverse()
+}
+
+/**
+ * Evaluates k-of-n cycle window trends strictly for Studio qubits with `showOnCycle === true`,
+ * reading from B1-populated CycleRowSummary cells.
+ */
+export function evaluateV3CycleTargetedInsights(params: {
+  rows: CycleRowSummary[]
+  flaggedQubits: Qubit[]
+  trinketsById: Map<string, Trinket>
+}): CycleTargetedInsight[] {
+  const { rows, flaggedQubits, trinketsById } = params
+  const out: CycleTargetedInsight[] = []
+  const windows: Array<{ start: number; end: number }> = [
+    { start: 1, end: 5 },
+    { start: 6, end: 11 },
+    { start: 12, end: 16 },
+    { start: 17, end: 22 },
+    { start: 23, end: 28 },
+  ]
+
+  for (const q of flaggedQubits) {
+    if (!q.showOnCycle || q.deletedAt) continue
+    const tr = trinketsById.get(q.trinketId)
+    const baseName =
+      q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
+        ? formatChoiceOptionLabel(q)
+        : q.title
+    const partLabel = tr ? `${baseName} (${tr.title})` : baseName
+
+    const cyclesWithData = rows.filter((r) =>
+      r.cells.some((c) => c.valuesByPartId[q.id] !== null && c.valuesByPartId[q.id] !== undefined)
+    )
+    const n = cyclesWithData.length
+
+    if (n < 3) {
+      out.push({
+        partId: q.id,
+        partLabel,
+        enoughData: false,
+        cycleCount: n,
+        matchedCycles: 0,
+        sentence: `Not enough cycles yet for ${baseName} (${n} of 3 cycles with data).`,
+      })
+      continue
+    }
+
+    let bestResult: {
+      start: number
+      end: number
+      k: number
+      n: number
+      dir: 'dipped' | 'rose'
+      strength: number
+    } | null = null
+
+    for (const win of windows) {
+      let dippedK = 0
+      let roseK = 0
+      let winSamples = 0
+      let sumShift = 0
+
+      for (const cyc of cyclesWithData) {
+        const allVals = cyc.cells
+          .map((c) => ({
+            day: c.dayInCycle,
+            norm: normalizeQubitFactValueForCycle(
+              q,
+              c.valuesByPartId[q.id] as number | boolean | null | undefined
+            ),
+          }))
+          .filter((x): x is { day: number; norm: number } => x.norm !== null)
+
+        const inWin = allVals.filter((v) => v.day >= win.start && v.day <= win.end)
+        const outside = allVals.filter((v) => v.day < win.start || v.day > win.end)
+        if (inWin.length === 0 || outside.length === 0) continue
+
+        winSamples++
+        const mWin = inWin.reduce((a, b) => a + b.norm, 0) / inWin.length
+        const mOut = outside.reduce((a, b) => a + b.norm, 0) / outside.length
+        const diff = mWin - mOut
+        sumShift += Math.abs(diff)
+        if (diff <= -0.8) dippedK++
+        if (diff >= 0.8) roseK++
+      }
+
+      if (winSamples < 3) continue
+      const k = Math.max(dippedK, roseK)
+      const dir: 'dipped' | 'rose' = dippedK >= roseK ? 'dipped' : 'rose'
+      if (k >= Math.ceil(winSamples * 0.6)) {
+        const strength = (k / winSamples) * 10 + sumShift / winSamples
+        if (!bestResult || strength > bestResult.strength) {
+          bestResult = { start: win.start, end: win.end, k, n: winSamples, dir, strength }
+        }
+      }
+    }
+
+    if (bestResult) {
+      out.push({
+        partId: q.id,
+        partLabel,
+        enoughData: true,
+        cycleCount: bestResult.n,
+        matchedCycles: bestResult.k,
+        sentence: `In ${bestResult.k} of your last ${bestResult.n} cycles, ${baseName.toLowerCase()} ${bestResult.dir} around days ${bestResult.start} to ${bestResult.end} (n = ${bestResult.n} cycles).`,
+      })
+    } else {
+      out.push({
+        partId: q.id,
+        partLabel,
+        enoughData: true,
+        cycleCount: n,
+        matchedCycles: 0,
+        sentence: `${baseName} stayed relatively steady across your last ${n} cycles (n = ${n} cycles).`,
+      })
+    }
+  }
+
+  return out
+}
+
+/**
+ * Computes trends strictly for v3 qubits/trinkets gated by `showWhen.cycleActive`,
+ * using daily FactRows during logged period days.
+ */
+export function buildV3PeriodConditionalTrends(params: {
+  rows: CycleRowSummary[]
+  facts: FactRow[]
+  qubits: Qubit[]
+  trinketsById: Map<string, Trinket>
+  itemsById: Map<string, V3Item>
+}): PeriodConditionalTrend[] {
+  const { rows, facts, qubits, trinketsById, itemsById } = params
+
+  const conditionalQubits = qubits.filter((q) => {
+    if (q.deletedAt) return false
+    const tr = trinketsById.get(q.trinketId)
+    return Boolean(q.showWhen?.cycleActive || tr?.showWhen?.cycleActive)
+  })
+  if (conditionalQubits.length === 0) return []
+
+  const factByDate = new Map(facts.filter((f) => !f.practice && !f.legacy).map((f) => [f.date, f]))
+  const periodDates = new Map<string, { cycleId: string; dayInCycle: number }>()
+  for (const r of rows) {
+    for (const c of r.cells) {
+      if (c.isPeriodDay) periodDates.set(c.date, { cycleId: r.cycle.id, dayInCycle: c.dayInCycle })
+    }
+  }
+
+  const out: PeriodConditionalTrend[] = []
+  for (const q of conditionalQubits) {
+    const tr = trinketsById.get(q.trinketId)
+    const trLabel = tr?.title ?? 'Cycle'
+    const dayBuckets = new Map<number, number[]>()
+    const cycleSet = new Set<string>()
+    let sampleDays = 0
+
+    for (const [dateStr, info] of periodDates.entries()) {
+      const f = factByDate.get(dateStr)
+      if (!f) continue
+      const val = f.metrics[`qubit:${q.id}`]
+      if (val === null || val === undefined) continue
+      sampleDays++
+      cycleSet.add(info.cycleId)
+      const norm = normalizeQubitFactValueForCycle(q, val)
+      if (norm !== null && info.dayInCycle <= 10) {
+        const arr = dayBuckets.get(info.dayInCycle) ?? []
+        arr.push(norm)
+        dayBuckets.set(info.dayInCycle, arr)
+      }
+    }
+
+    if (sampleDays === 0) continue
+
+    const byPeriodDay: PeriodConditionalDayStat[] = Array.from(dayBuckets.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([dayInCycle, vals]) => ({
+        dayInCycle,
+        sampleCount: vals.length,
+        avgValue: Math.round((vals.reduce((x, y) => x + y, 0) / vals.length) * 10) / 10,
+      }))
+
+    if (q.kind === 'yesno') {
+      let yesDays = 0
+      for (const dateStr of periodDates.keys()) {
+        if (factByDate.get(dateStr)?.metrics[`qubit:${q.id}`] === true) yesDays++
+      }
+      const pct = Math.round((yesDays / sampleDays) * 100)
+      out.push({
+        partId: q.id,
+        questionLabel: trLabel,
+        partLabel: q.title,
+        kind: 'yesno',
+        sampleDays,
+        cycleCount: cycleSet.size,
+        summaryLabel: `Yes on ${pct}% of period days (${yesDays}/${sampleDays})`,
+        byPeriodDay,
+      })
+    } else if (q.kind === 'library') {
+      const counts = new Map<string, number>()
+      for (const dateStr of periodDates.keys()) {
+        const f = factByDate.get(dateStr)
+        if (!f) continue
+        for (const id of f.itemIds) {
+          const canon = resolveCanonicalItemId(id, itemsById)
+          const item = itemsById.get(canon)
+          if (item && item.libraryId === (q.config as { libraryId?: string }).libraryId) {
+            counts.set(item.name, (counts.get(item.name) ?? 0) + 1)
+          }
+        }
+      }
+      const topItems = Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([name, count]) => ({ name, count }))
+      out.push({
+        partId: q.id,
+        questionLabel: trLabel,
+        partLabel: q.title,
+        kind: 'library',
+        sampleDays,
+        cycleCount: cycleSet.size,
+        summaryLabel:
+          topItems.length > 0
+            ? `Top: ${topItems.map((t) => `${t.name} (${t.count})`).join(', ')}`
+            : `${sampleDays} period day(s) logged`,
+        byPeriodDay: [],
+        topItems,
+      })
+    } else {
+      const allNums = byPeriodDay.map((d) => d.avgValue)
+      const avg =
+        allNums.length > 0
+          ? Math.round((allNums.reduce((a, b) => a + b, 0) / allNums.length) * 10) / 10
+          : 0
+      out.push({
+        partId: q.id,
+        questionLabel: trLabel,
+        partLabel: q.title,
+        kind: q.kind === 'scale' ? 'scale' : 'number',
+        sampleDays,
+        cycleCount: cycleSet.size,
+        summaryLabel: `Avg ${avg}/10 across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`,
+        byPeriodDay,
+      })
+    }
+  }
+
+  return out
+}
+
