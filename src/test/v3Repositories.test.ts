@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { TrinqleDB } from '../data/db'
 import {
@@ -200,7 +200,12 @@ describe('Trinqle v3 Database & Repositories', () => {
       label: { text: 'Cafe visit' },
     })
     await answerRepo.setAnswer(parent.id, mWhere.id, [cafe.id])
-    await answerRepo.setAnswer(parent.id, mWhen.id, { start: '15:00', end: '17:00', editOrder: ['start', 'end'] })
+    await answerRepo.setAnswer(parent.id, mWhen.id, {
+      start: '2026-12-10T15:00',
+      end: '2026-12-10T17:00',
+    })
+    const parentAfterSet = await entryRepo.getEntryById(parent.id)
+    expect(parentAfterSet?.at).toBe('2026-12-10T15:00')
 
     const child = await entryRepo.createEntry({
       date: '2026-12-10',
@@ -208,8 +213,9 @@ describe('Trinqle v3 Database & Repositories', () => {
       parentEntryId: parent.id,
     })
 
-    // Confirm zero answers stored on child in DB
+    // Confirm zero answers stored on child in DB and parent.at did not cascade to child
     expect(await answerRepo.getAnswersForEntry(child.id)).toHaveLength(0)
+    expect((await entryRepo.getEntryById(child.id))?.at).toBeUndefined()
 
     const effective = resolveEffectiveAnswersForEntry({
       entry: child,
@@ -234,12 +240,12 @@ describe('Trinqle v3 Database & Repositories', () => {
 
     expect(effective.get(mealWhere.id)?.value).toEqual([cafe.id])
     expect(effective.get(mealWhere.id)?.inheritedFrom?.label).toBe('Cafe visit')
-    expect((effective.get(mealWhen.id)?.value as { start?: string })?.start).toBe('15:00')
+    expect((effective.get(mealWhen.id)?.value as { start?: string })?.start).toBe('2026-12-10T15:00')
   })
 
   it('blocks qubit meaning changes, enforces closed-chapter write protection, and commits jar drafts atomically', async () => {
     const ch = await chapterRepo.createChapter({ startDate: '2026-12-01', plannedEndDate: '2026-12-28' })
-    const jar = await studioRepo.createJar({ title: 'Body', icon: 'Heart', color: 'rose', defaultView: 'form' })
+    const jar = await studioRepo.createJar({ title: 'Body', icon: 'Heart', color: 'rose', layout: 'form' })
     const water = await studioRepo.createTrinket({ jarId: jar.id, title: 'Water', repeats: false })
     const glasses = await studioRepo.createQubit({
       trinketId: water.id,
@@ -596,5 +602,71 @@ describe('Trinqle v3 Database & Repositories', () => {
       op: 'gte',
       minutes: 450,
     })
+  })
+
+  it('A.3 maintains entries.at atomically in AnswerRepository & DraftRepository transactions (including db.entries in rw tx)', async () => {
+    const studioRepo = new StudioRepository(db)
+    const entryRepo = new EntryRepository(db)
+    const answerRepo = new AnswerRepository(db)
+    const draftRepo = new DraftRepository(db)
+
+    const jar = await studioRepo.createJar({ title: 'Day', icon: 'Sun', color: 'amber', layout: 'form' })
+    const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Log' })
+    const t1 = await studioRepo.createQubit({ trinketId: trinket.id, kind: 'time', title: 'Early', config: { anchor: 'startsOnDay' } })
+    const t2 = await studioRepo.createQubit({ trinketId: trinket.id, kind: 'time', title: 'Late', config: { anchor: 'startsOnDay' } })
+    const tDur = await studioRepo.createQubit({ trinketId: trinket.id, kind: 'time', title: 'DurOnly', config: { anchor: 'startsOnDay' } })
+
+    const e = await entryRepo.createEntry({ date: '2026-12-10', trinketId: trinket.id })
+    expect(e.at).toBeUndefined()
+
+    const txTableSets: string[][] = []
+    const origTx = db.transaction.bind(db)
+    const spy = vi.spyOn(db, 'transaction').mockImplementation((...args: unknown[]) => {
+      const tablesArg = args[1]
+      if (Array.isArray(tablesArg)) {
+        txTableSets.push(tablesArg.map((tbl: { name?: string }) => tbl?.name ?? ''))
+      }
+      return origTx(...(args as Parameters<typeof db.transaction>))
+    })
+
+    try {
+      // Duration-only does not set entries.at
+      await answerRepo.setAnswer(e.id, tDur.id, { durationMin: 45 })
+      expect((await entryRepo.getEntryById(e.id))?.at).toBeUndefined()
+
+      // Two time answers -> earliest start wins
+      await answerRepo.setAnswer(e.id, t2.id, { start: '2026-12-10T18:00', end: '2026-12-10T19:00' })
+      expect((await entryRepo.getEntryById(e.id))?.at).toBe('2026-12-10T18:00')
+
+      await answerRepo.setAnswer(e.id, t1.id, { start: '2026-12-10T09:15' })
+      expect((await entryRepo.getEntryById(e.id))?.at).toBe('2026-12-10T09:15')
+
+      // Clearing earliest promotes remaining earliest start
+      await answerRepo.clearAnswer(e.id, t1.id)
+      expect((await entryRepo.getEntryById(e.id))?.at).toBe('2026-12-10T18:00')
+
+      // replaceEntryAnswers clearing remaining time removes entries.at
+      await answerRepo.replaceEntryAnswers(e.id, { [t2.id]: undefined })
+      expect((await entryRepo.getEntryById(e.id))?.at).toBeUndefined()
+
+      // DraftRepository.saveJarFormDraftAtomic updates entries.at atomically
+      await draftRepo.saveJarFormDraftAtomic(jar.id, '2026-12-10', [
+        {
+          localId: 'c1',
+          entryId: e.id,
+          trinketId: trinket.id,
+          answers: { [t1.id]: { start: '2026-12-10T07:30' } },
+        },
+      ])
+      expect((await entryRepo.getEntryById(e.id))?.at).toBe('2026-12-10T07:30')
+
+      // Verify every write transaction explicitly included `entries`
+      expect(txTableSets.length).toBeGreaterThanOrEqual(6)
+      for (const tbls of txTableSets) {
+        expect(tbls).toContain('entries')
+      }
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

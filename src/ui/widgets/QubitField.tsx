@@ -13,8 +13,7 @@ import type {
   TimeQubitConfig,
   VoiceQubitConfig,
 } from '../../data/types'
-import { deriveTimeValue, type TimeValue } from '../../core/timeValue'
-import { formatTimeByPreference } from '../../core/settings'
+import { formatTimeValueDisplay, type TimeValue } from '../../core/timeValue'
 import { useSetting } from '../hooks/useSetting'
 import { YesNoWidget } from './YesNoWidget'
 import { ScaleWidget } from './ScaleWidget'
@@ -58,14 +57,7 @@ function formatInheritedPreview(
     return ids.map((id) => itemsById?.get(String(id))?.name || String(id)).join(', ')
   }
   if (qubit.kind === 'time') {
-    const derived = deriveTimeValue(val as TimeValue)
-    if (derived.shape === 'point' && derived.pointClock) {
-      return formatTimeByPreference(derived.pointClock, timeFormat)
-    }
-    const parts: string[] = []
-    if (derived.start) parts.push(formatTimeByPreference(derived.start, timeFormat))
-    if (derived.end) parts.push(formatTimeByPreference(derived.end, timeFormat))
-    return parts.join(' - ') || undefined
+    return formatTimeValueDisplay(val as TimeValue, timeFormat) || undefined
   }
   if (qubit.kind === 'link') {
     const lv = val as LinkAnswerValue

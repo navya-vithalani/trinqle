@@ -408,6 +408,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     ariaLabel="Onboarding day starts at"
                     value={dayStartsAt}
                     timeFormat={appSettings.timeFormat}
+                    dayBoundaryMode
                     onChange={(v) => {
                       setDayStartsAt(v)
                       setTimeErr(null)

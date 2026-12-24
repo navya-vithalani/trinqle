@@ -152,7 +152,6 @@ interface PresetBlueprint {
   trinketImportKey: string
   title: string
   icon: string
-  color: ColorKey
   shape: TrinketShape
   repeats: boolean
   label: TrinketLabelConfig
@@ -195,7 +194,7 @@ async function resolveOrCreateTargetJar(
     icon: def.defaultJarIcon,
     color: def.defaultJarColor,
     order: maxOrder + 1,
-    defaultView: 'icons',
+    layout: 'tiles',
     importKey: def.defaultJarKey,
     validFrom: effectiveDate,
     validTo: null,
@@ -261,7 +260,6 @@ async function buildBlueprint(
       trinketImportKey: 'qotd',
       title: 'Question of the Day',
       icon: def.icon,
-      color: def.color,
       shape: def.shape,
       repeats: false,
       label: { mode: 'auto', source: 'qotd' },
@@ -326,7 +324,6 @@ async function buildBlueprint(
       trinketImportKey: 'preset.gratitude',
       title: 'Gratitude',
       icon: def.icon,
-      color: def.color,
       shape: def.shape,
       repeats: true,
       label: { mode: 'none' },
@@ -341,7 +338,6 @@ async function buildBlueprint(
       trinketImportKey: 'preset.sleep-log',
       title: 'Sleep',
       icon: def.icon,
-      color: def.color,
       shape: def.shape,
       repeats: false,
       label: { mode: 'none' },
@@ -354,10 +350,7 @@ async function buildBlueprint(
           kind: 'time',
           level: 'core',
           config: {
-            mode: 'range',
-            accepts: ['start', 'end', 'duration'],
             anchor: 'endsOnDay',
-            snapMinutes: 15,
             tracking: { mode: 'duration', op: 'gte', minutes: 450 },
           },
           inherit: false,
@@ -378,7 +371,6 @@ async function buildBlueprint(
       trinketImportKey: 'preset.mood-check-in',
       title: 'Check-in',
       icon: def.icon,
-      color: def.color,
       shape: def.shape,
       repeats: true,
       label: { mode: 'text' },
@@ -415,7 +407,6 @@ async function buildBlueprint(
       trinketImportKey: 'preset.photo-moment',
       title: 'Photo Moment',
       icon: def.icon,
-      color: def.color,
       shape: def.shape,
       repeats: true,
       label: { mode: 'text' },
@@ -445,7 +436,6 @@ async function buildBlueprint(
     trinketImportKey: 'preset.weekly-review',
     title: 'Weekly Review',
     icon: def.icon,
-    color: def.color,
     shape: def.shape,
     repeats: false,
     label: { mode: 'text' },
@@ -529,7 +519,6 @@ export async function applyStudioPreset(params: {
         jarId: jar.id,
         title: clampText(blueprint.title, LIMITS.SECTION_NAME),
         icon: blueprint.icon,
-        color: blueprint.color,
         shape: blueprint.shape,
         order: maxOrder + 1,
         repeats: blueprint.repeats,

@@ -129,6 +129,9 @@ export class EntryRepository {
     date: string
     trinketId: string
     parentEntryId?: string
+    source?: string
+    externalId?: string
+    at?: string
     label?: EntryLabelValue
     labelMeta?: EntryLabelMeta
     rating?: number
@@ -155,6 +158,9 @@ export class EntryRepository {
       date: params.date,
       trinketId: params.trinketId,
       instance: nextInstance,
+      ...(params.at ? { at: params.at } : {}),
+      ...(params.source ? { source: params.source } : {}),
+      ...(params.externalId ? { externalId: params.externalId } : {}),
       parentEntryId: params.parentEntryId,
       label: sanitizeLabel(params.label),
       labelMeta: params.labelMeta,

@@ -1,4 +1,4 @@
-import type { TrinketShape } from '../data/types'
+import { TRINKET_SHAPES, type TrinketShape } from '../data/types'
 
 const SOFT_SPHERE_THEMES = new Set([
   'cutesy-light',
@@ -16,6 +16,28 @@ export const TRINKET_SHAPE_LABELS: Record<TrinketShape, string> = {
   hexagon: 'Hexagon',
   diamond: 'Diamond',
   blob: 'Blob',
+  squircle: 'Squircle',
+  scallop: 'Scallop',
+  shield: 'Shield',
+  leaf: 'Leaf',
+  pebble: 'Pebble',
+  cloud: 'Cloud',
+  clover: 'Clover',
+  octagon: 'Octagon',
+  arch: 'Arch',
+}
+
+/**
+ * Deterministic fallback shape derived from trinket ID when imported JSON omits `shape`.
+ */
+export function deriveDefaultTrinketShape(trinketId: string): TrinketShape {
+  let hash = 2166136261
+  for (let i = 0; i < trinketId.length; i++) {
+    hash ^= trinketId.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  const index = Math.abs(hash) % TRINKET_SHAPES.length
+  return TRINKET_SHAPES[index] ?? 'circle'
 }
 
 /**

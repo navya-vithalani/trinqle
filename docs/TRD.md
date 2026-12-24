@@ -5,7 +5,7 @@ Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 ## 1. Stack & Architecture
 - **Frontend:** TypeScript, React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*` drag-and-drop, `@fontsource/*` locally bundled typography, `lucide-react` icons wrapped by `src/core/iconRegistry.ts`, `DOMPurify` SVG sanitization.
 - **PWA & Android:** `vite-plugin-pwa` (`registerType: 'prompt'`, offline app shell routing in `src/sw/`), wrapped in Capacitor 9 Android (`com.sqeptix.trinqle`, `android/`) with `@capacitor/app`, `filesystem`, `local-notifications`, `share`, `splash-screen`, `status-bar`, and `TrinqleAndroidPrint` `PrintManager` bridge.
-- **Persistence:** Dexie (IndexedDB `trinqle_db` v2, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
+- **Persistence:** Dexie (IndexedDB `trinqle-v3` v2 / `CURRENT_SCHEMA_VERSION: 4`, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
 - **Enforced Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred from importing `dexie` or `src/data/db` directly (`no-restricted-imports`). All reads/writes go through repositories, `src/core/settings.ts`, or `src/tools/` adapters.
 - **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistry.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
 
@@ -13,7 +13,7 @@ Companion architecture doc to [`docs/PRD.md`](./PRD.md).
 ```
 src/
   core/        Pure TS domain logic (settings, formEngine, logicalDay, book, bookPicks, bookPagination, bookStats, bookHtmlExport, freeze, metrics/, engine/, charts/compiler, cycle, tracking, fullBackup, export, markdownExport, snapshots, search, qotd, iconRegistry, pin, timeRange, native/, notifications/)
-  data/        Dexie v2 schema, v1->v2 migrations, reset, formPack/, repositories/
+  data/        Dexie v2 schema (trinqle-v3), v1->v2 migration (migrateV1ToV2.ts), reset, studioPack/ (formatVersion 1 & 2), repositories/
   ui/          Screens (Home, Dashboard, Insights, Explore, Archive, Cycle, Profile, Settings), Storybook (book/), Nightly form (form/), Form editor (editor/), Onboarding (onboarding/), Pin lock (security/), Charts (charts/), Calendar/Stage (components/), Layer-history Back navigation (hooks/backStack.ts)
   themes/      13 single-look themes with BookSkin + CSS variable injector (registry.ts)
   characters/  Piqsie SVG sprites + declarative role/clip animation engine
@@ -52,5 +52,5 @@ Mutable rows extend `{ id: UUIDv7, createdAt, updatedAt, deletedAt? }`. Logical 
 - **Insights Worker (`core/engine/`):** Deterministic Mann-Whitney U, Cliff's delta, Spearman correlation, CUSUM change points, repeating-session clustering (`sessionTests.ts`), language-agnostic text n-grams + same-label matching (`textAnalysis.ts`), target hit-rate correlations (`targetTests.ts`), Benjamini-Hochberg FDR control, `sureness * surprise` scoring (`score >= bar`).
 - **Freezing (`core/freeze.ts`):** `buildFrozenChapter` snapshots chart models, normalized Day Lines keyed by Question Label with distinct colors, target statistics, QOTD summary, highlights, best/worst selections, form diffs (suppressed for first chapters), and reflections; `readChapterFrozen()` upgrades v1 payloads in memory on read.
 - **Book Assembly & Exports (`core/book*.ts`, `core/bookHtmlExport.ts`):** Shared `paginateLongTextBlocks()` + CSS page box splits text deterministically with zero truncation. HTML export bundles standalone interactive spread flipping (`#turnLeaf`), ambient parallax orbs, Daily Forms looping carousel, and inline clickable Best/Worst highlights. PDF printing reuses `BookPageContent` (`isPrintMode={true}`) alongside Daily Forms booklet formatting.
-- **Full Backup (`formatVersion: 4`):** Exports all 20 stores + non-device-local settings (`isDeviceLocalSettingKey` excludes `pin*` and `native_auto_backup_*` keys), dry-run validates before share/download, and imports `formatVersion: 3` and `4` atomically while re-syncing native local ceremony schedules.
+- **Backup ZIP (`BACKUP_FORMAT_VERSION: 6`):** Exports all 24 v3 tables + non-device-local settings (`isDeviceLocalSettingKey` excludes `pin*` and `native_auto_backup_*` keys), dry-run validates before share/download, upgrades `formatVersion: 5` backups atomically on restore via `migrateV1ToV2Records`, and preserves both v5 and v6 safety snapshots in `SnapshotsDB`.
 - **Dev Sandbox (`src/tools/devSandbox.ts`):** Spawns isolated uniquely named `TrinqleDB` + `SnapshotsDB` seeded via `seedFreshDemoExperience`, then deletes both databases cleanly on exit (gated in Settings behind `isDevToolsEnabled()`).

@@ -21,7 +21,7 @@ import {
 } from '../../core/capture'
 import { saveMedia } from '../../core/media'
 import { CaptureRepository, EntryRepository, StudioRepository } from '../../data/repositories'
-import { DEFAULT_TRINKET_SHAPE, type Capture, type Jar, type Trinket } from '../../data/types'
+import { type Capture, type Jar, type Trinket } from '../../data/types'
 import { isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -436,8 +436,9 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     id: `pinned_${trinket.id}`,
     label: trinket.title,
     iconId: 'trinket_shape',
-    shape: trinket.shape ?? DEFAULT_TRINKET_SHAPE,
-    color: trinket.color ?? jar?.color ?? 'amber',
+    shape: trinket.shape,
+    trinketId: trinket.id,
+    color: jar?.color ?? 'amber',
     iconName: trinket.icon ?? jar?.icon,
     onClick: () => void handleTapPinnedTrinket(trinket),
     ref: undefined,
@@ -496,6 +497,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                   >
                     <TrinketShapeTile
                       shape={opt.shape}
+                      trinketId={opt.trinketId}
                       color={opt.color}
                       icon={opt.iconName}
                       size="md"

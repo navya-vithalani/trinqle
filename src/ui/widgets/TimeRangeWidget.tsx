@@ -1,13 +1,33 @@
-import React, { useRef, useState, useEffect } from 'react'
-import { Clock, Check, X } from 'lucide-react'
-import type { TimeAcceptField, TimeQubitConfig } from '../../data/types'
-import { deriveTimeValue, fillNow, type TimeAnchor, type TimeValue } from '../../core/timeValue'
-import { formatTimeByPreference, triggerHapticIfEnabled } from '../../core/settings'
+import React, { useEffect, useRef, useState } from 'react'
+import { Clock, Play, Square, X } from 'lucide-react'
+import type { TimeQubitConfig } from '../../data/types'
 import {
-  timeToMinutes,
-  calculateTimeRangeDuration,
-  formatMinutesToHours,
-} from '../../core/timeRange'
+  DEFAULT_TIME_ANCHOR,
+  DIAL_SNAP_MINUTES,
+  addMinutesToLocalDateTime,
+  applyDurationToTimeValue,
+  applyNowToTimeValue,
+  clockwiseMinutes,
+  deriveTimeValue,
+  formatClockByPreference,
+  formatDialHourLabel,
+  formatDuration,
+  formatLocalDateTimeDisplay,
+  formatMinutesToHHMM,
+  formatTimeValueDisplay,
+  getWeekdayAbbrevForDate,
+  parseDuration,
+  parseHHMMToMinutes,
+  parseLocalDateTime,
+  resolvePicks,
+  snapClockMinutes,
+  updateRangeEnd,
+  updateRangeStart,
+  type TimeAnchor,
+  type TimeValue,
+} from '../../core/timeValue'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
+import { triggerHapticIfEnabled } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -24,807 +44,626 @@ interface TimeRangeWidgetProps {
   dimmedPlaceholder?: string
 }
 
-const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const DIAL_SIZE = 260
+const DIAL_CENTER = 130
+const DIAL_RADIUS = 92
+const DIAL_STROKE = 22
+const HOUR_MARKS = Array.from({ length: 24 }, (_, i) => i)
 
-function getDayAbbrev(dateStr?: string, offsetDays: number = 0): string {
-  if (!dateStr) return offsetDays < 0 ? 'Prev' : 'Today'
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays))
-  return DAY_ABBREVS[dt.getUTCDay()]
+function minutesToPoint(minute: number, radius: number): { x: number; y: number } {
+  const norm = ((minute % 1440) + 1440) % 1440
+  const theta = (norm / 1440) * Math.PI * 2
+  return {
+    x: DIAL_CENTER + radius * Math.sin(theta),
+    y: DIAL_CENTER - radius * Math.cos(theta),
+  }
 }
 
-function getCurrentHHMM(snapMinutes = 5): string {
-  const filled = fillNow(null, 'start', new Date(), snapMinutes)
-  return filled?.start || '12:00'
+function buildClockwiseArcPath(startMin: number, endMin: number, radius: number): string {
+  const span = clockwiseMinutes(startMin, endMin)
+  if (span <= 0) return ''
+  if (span >= 1439) {
+    const p1 = minutesToPoint(startMin, radius)
+    const pMid = minutesToPoint(startMin + 720, radius)
+    const p2 = minutesToPoint(endMin, radius)
+    return `M ${p1.x} ${p1.y} A ${radius} ${radius} 0 0 1 ${pMid.x} ${pMid.y} A ${radius} ${radius} 0 0 1 ${p2.x} ${p2.y}`
+  }
+  const p1 = minutesToPoint(startMin, radius)
+  const p2 = minutesToPoint(endMin, radius)
+  const largeArc = span > 720 ? 1 : 0
+  return `M ${p1.x} ${p1.y} A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`
 }
 
-type ModalInputMode = 'range' | 'point' | 'duration' | 'at'
+function angularDistanceMin(a: number, b: number): number {
+  const diff = Math.abs((((a - b) % 1440) + 1440) % 1440)
+  return Math.min(diff, 1440 - diff)
+}
 
-interface DualClockModalProps {
+function formatHourLabel(hour: number, timeFormat: '12h' | '24h'): string {
+  return formatDialHourLabel(hour, timeFormat)
+}
+
+interface TimeDialModalProps {
   isOpen: boolean
   label: string
-  mode: 'range' | 'point'
-  accepts?: TimeAcceptField[]
-  anchor?: TimeAnchor
-  date?: string
+  entryDate: string
+  dayStartMin: number
+  anchor: TimeAnchor
   timeFormat: '12h' | '24h'
-  snapMinutes: number
-  initialStart: string
-  initialEnd: string
-  initialDurationMin?: number
-  initialValueShape?: 'empty' | 'point' | 'duration' | 'range'
-  initialHasAt?: boolean
-  onConfirmValue: (val: TimeValue) => void
+  canUseNow: boolean
+  initialValue: TimeValue | null | undefined
+  onCommit: (val: TimeValue | null) => void
   onClose: () => void
 }
 
-function getPhaseForClockHour(
-  hhmm: string,
-  target: 'start' | 'end',
-  mode: 'range' | 'point',
-  otherClock?: string,
-  anchor?: TimeAnchor
-): 'prev_pm' | 'today_am' | 'today_pm' | 'next_am' {
-  const mins = timeToMinutes(hhmm)
-  if (target === 'start') {
-    if (
-      mode === 'range' &&
-      anchor === 'endsOnDay' &&
-      mins >= 720 &&
-      otherClock &&
-      timeToMinutes(otherClock) < 720
-    ) {
-      return 'prev_pm'
-    }
-    return mins >= 720 ? 'today_pm' : 'today_am'
-  }
-  if (mins >= 720) return 'today_pm'
-  if (mode === 'range' && otherClock && mins <= timeToMinutes(otherClock)) {
-    return anchor === 'endsOnDay' ? 'today_am' : 'next_am'
-  }
-  return 'today_am'
-}
-
-function applyPeriodToHHMM(hhmm: string, period: 'am' | 'pm'): string {
-  const [hStr, mStr = '00'] = hhmm.split(':')
-  const h12 = (parseInt(hStr, 10) || 0) % 12
-  const h24 = period === 'pm' ? h12 + 12 : h12
-  return `${String(h24).padStart(2, '0')}:${mStr}`
-}
-
-const DualClockModal: React.FC<DualClockModalProps> = ({
+const TimeDialModal: React.FC<TimeDialModalProps> = ({
   isOpen,
   label,
-  mode,
-  accepts,
+  entryDate,
+  dayStartMin,
   anchor,
-  date,
   timeFormat,
-  snapMinutes,
-  initialStart,
-  initialEnd,
-  initialDurationMin,
-  initialValueShape,
-  initialHasAt,
-  onConfirmValue,
+  canUseNow,
+  initialValue,
+  onCommit,
   onClose,
 }) => {
-  useBackLayer(isOpen, onClose, { scrollLock: true })
-  const supportedModes: ModalInputMode[] = (() => {
-    if (!accepts || accepts.length === 0) return [mode]
-    const list: ModalInputMode[] = []
-    if (accepts.includes('start') || accepts.includes('end')) {
-      list.push(mode === 'point' ? 'point' : 'range')
-    }
-    if (accepts.includes('duration')) list.push('duration')
-    if (accepts.includes('at') && !list.includes('point')) list.push('at')
-    return list.length > 0 ? list : [mode]
-  })()
-
-  const resolveInitialInputMode = (): ModalInputMode => {
-    if (initialHasAt && supportedModes.includes('at')) return 'at'
-    if (initialValueShape === 'duration' && supportedModes.includes('duration')) return 'duration'
-    if (initialValueShape === 'point' && supportedModes.includes('at')) return 'at'
-    return supportedModes[0]
-  }
-
-  const [inputMode, setInputMode] = useState<ModalInputMode>(resolveInitialInputMode)
-  const effectiveClockMode: 'range' | 'point' =
-    inputMode === 'point' || inputMode === 'at' ? 'point' : 'range'
-
-  const [start, setStart] = useState(initialStart)
-  const [end, setEnd] = useState(initialEnd)
-  const [durationHours, setDurationHours] = useState(() =>
-    Math.floor((initialDurationMin ?? 60) / 60)
-  )
-  const [durationMins, setDurationMins] = useState(() => (initialDurationMin ?? 60) % 60)
-  const [startPhase, setStartPhase] = useState<'prev_pm' | 'today_am' | 'today_pm'>(() =>
-    getPhaseForClockHour(
-      initialStart,
-      'start',
-      mode,
-      initialEnd,
-      anchor
-    ) as 'prev_pm' | 'today_am' | 'today_pm'
-  )
-  const [endPhase, setEndPhase] = useState<'today_am' | 'today_pm' | 'next_am'>(() =>
-    getPhaseForClockHour(
-      initialEnd,
-      'end',
-      mode,
-      initialStart,
-      anchor
-    ) as 'today_am' | 'today_pm' | 'next_am'
-  )
-
-  const startClockRef = useRef<SVGSVGElement>(null)
-  const endClockRef = useRef<SVGSVGElement>(null)
-  const startPhaseRef = useRef(startPhase)
-  const endPhaseRef = useRef(endPhase)
-  const draggingRef = useRef<'start' | 'end' | null>(null)
-  const prevHandMinRef = useRef<{ start: number | null; end: number | null }>({
-    start: null,
-    end: null,
+  const [draft, setDraft] = useState<TimeValue | null>(() => {
+    const d = deriveTimeValue(initialValue)
+    if (d.shape === 'empty') return null
+    if (d.shape === 'point') return { start: d.start }
+    if (d.shape === 'range') return { start: d.start, end: d.end }
+    return { durationMin: d.durationMin }
   })
-  const lpTimerRef = useRef<number | null>(null)
+  const [durText, setDurText] = useState<string>(() => {
+    const d = deriveTimeValue(initialValue)
+    return d.durationMin ? formatDuration(d.durationMin) : ''
+  })
+  const [durInvalid, setDurInvalid] = useState(false)
+  const [editingClock, setEditingClock] = useState<'start' | 'end' | null>(null)
+  const [exactInput, setExactInput] = useState('')
+  const [showExactRow, setShowExactRow] = useState(false)
+  const draggingHandleRef = useRef<'start' | 'end' | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
 
-  const updateStartPhase = (next: 'prev_pm' | 'today_am' | 'today_pm') => {
-    startPhaseRef.current = next
-    setStartPhase(next)
-  }
-
-  const updateEndPhase = (next: 'today_am' | 'today_pm' | 'next_am') => {
-    endPhaseRef.current = next
-    setEndPhase(next)
-  }
-
-  useEffect(() => {
-    const nextStart = initialStart
-    const nextEnd = mode === 'point' ? initialStart : initialEnd
-    const initStartPhase = getPhaseForClockHour(nextStart, 'start', mode, nextEnd, anchor) as
-      | 'prev_pm'
-      | 'today_am'
-      | 'today_pm'
-    const initEndPhase = getPhaseForClockHour(nextEnd, 'end', mode, nextStart, anchor) as
-      | 'today_am'
-      | 'today_pm'
-      | 'next_am'
-    setStart(nextStart)
-    setEnd(nextEnd)
-    setInputMode(resolveInitialInputMode())
-    setDurationHours(Math.floor((initialDurationMin ?? 60) / 60))
-    setDurationMins((initialDurationMin ?? 60) % 60)
-    startPhaseRef.current = initStartPhase
-    endPhaseRef.current = initEndPhase
-    setStartPhase(initStartPhase)
-    setEndPhase(initEndPhase)
-    prevHandMinRef.current = { start: null, end: null }
-    draggingRef.current = null
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialStart, initialEnd, mode, anchor, initialDurationMin, initialValueShape, initialHasAt, isOpen])
-
-  const startOffset = startPhase === 'prev_pm' ? -1 : 0
-  const totalDurationInputMin = Math.max(0, Math.min(1440, durationHours * 60 + durationMins))
-  const { durationMinutes } =
-    inputMode === 'duration'
-      ? { durationMinutes: totalDurationInputMin }
-      : effectiveClockMode === 'point'
-        ? { durationMinutes: 0 }
-        : calculateTimeRangeDuration(start, end, startOffset)
-
-  const getDialPointer = (
-    e: React.PointerEvent<SVGSVGElement>,
-    svgEl: SVGSVGElement
-  ): { snappedMin: number; distFromCenter: number } => {
-    const rect = svgEl.getBoundingClientRect()
-    const cx = rect.left + rect.width / 2
-    const cy = rect.top + rect.height / 2
-    const dx = e.clientX - cx
-    const dy = e.clientY - cy
-    const distFromCenter = Math.hypot(dx, dy)
-    let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90
-    if (deg < 0) deg += 360
-    const step = Math.max(1, Math.min(60, snapMinutes))
-    const rawMin = (deg / 360) * 720
-    const snappedMin = ((Math.round(rawMin / step) * step) % 720 + 720) % 720
-    return { snappedMin, distFromCenter }
-  }
-
-  const handleStartPointer = (
-    e: React.PointerEvent<SVGSVGElement>,
-    isInitialDown = false
-  ) => {
-    if (!startClockRef.current) return
-    const { snappedMin, distFromCenter } = getDialPointer(e, startClockRef.current)
-    // Ignore jitter near the center pivot while dragging
-    if (!isInitialDown && distFromCenter < 6) return
-
-    const prevMin = prevHandMinRef.current.start
-    let currentPhase = startPhaseRef.current
-    if (prevMin !== null) {
-      if (prevMin > 540 && snappedMin < 180) {
-        if (mode === 'range' && currentPhase === 'prev_pm') currentPhase = 'today_am'
-        else if (currentPhase === 'today_am') currentPhase = 'today_pm'
-      } else if (prevMin < 180 && snappedMin > 540) {
-        if (currentPhase === 'today_pm') currentPhase = 'today_am'
-        else if (mode === 'range' && currentPhase === 'today_am') currentPhase = 'prev_pm'
+  const commitDraftAndClose = () => {
+    let nextDraft = draft
+    if (durText.trim()) {
+      const parsedDur = parseDuration(durText)
+      const currentDerived = deriveTimeValue(nextDraft)
+      if (parsedDur !== null && currentDerived.durationMin !== parsedDur) {
+        nextDraft = applyDurationToTimeValue(nextDraft, parsedDur)
       }
     }
-    prevHandMinRef.current.start = snappedMin
-
-    const rawH = Math.floor(snappedMin / 60)
-    const rawM = snappedMin % 60
-    const isPm = currentPhase === 'prev_pm' || currentPhase === 'today_pm'
-    const finalH = isPm ? (rawH % 12) + 12 : rawH % 12
-
-    const newStart = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
-    if (newStart !== start || currentPhase !== startPhaseRef.current) {
-      triggerHapticIfEnabled(10, 'tick', 25)
-    }
-    setStart(newStart)
-    if (mode === 'point') setEnd(newStart)
-    updateStartPhase(currentPhase)
+    onCommit(nextDraft)
+    onClose()
   }
 
-  const handleEndPointer = (
-    e: React.PointerEvent<SVGSVGElement>,
-    isInitialDown = false
-  ) => {
-    if (!endClockRef.current) return
-    const { snappedMin, distFromCenter } = getDialPointer(e, endClockRef.current)
-    if (!isInitialDown && distFromCenter < 6) return
-
-    const prevMin = prevHandMinRef.current.end
-    let currentPhase = endPhaseRef.current
-    if (prevMin !== null) {
-      if (prevMin > 540 && snappedMin < 180) {
-        if (currentPhase === 'today_am') currentPhase = 'today_pm'
-        else if (currentPhase === 'today_pm') currentPhase = 'next_am'
-      } else if (prevMin < 180 && snappedMin > 540) {
-        if (currentPhase === 'next_am') currentPhase = 'today_pm'
-        else if (currentPhase === 'today_pm') currentPhase = 'today_am'
-      }
-    }
-    prevHandMinRef.current.end = snappedMin
-
-    const rawH = Math.floor(snappedMin / 60)
-    const rawM = snappedMin % 60
-    const finalH = currentPhase === 'today_pm' ? (rawH % 12) + 12 : rawH % 12
-    const newEnd = `${String(finalH).padStart(2, '0')}:${String(rawM).padStart(2, '0')}`
-    if (newEnd !== end || currentPhase !== endPhaseRef.current) {
-      triggerHapticIfEnabled(10, 'tick', 25)
-    }
-    setEnd(newEnd)
-    updateEndPhase(currentPhase)
-  }
-
-  const startLongPressNow = (target: 'start' | 'end') => {
-    if (lpTimerRef.current !== null) window.clearTimeout(lpTimerRef.current)
-    lpTimerRef.current = window.setTimeout(() => {
-      lpTimerRef.current = null
-      const nowStr = getCurrentHHMM(snapMinutes)
-      triggerHapticIfEnabled(14, 'medium')
-      const m = timeToMinutes(nowStr)
-      if (target === 'start') {
-        setStart(nowStr)
-        updateStartPhase(m >= 720 ? 'today_pm' : 'today_am')
-        if (mode === 'point') setEnd(nowStr)
-      } else {
-        setEnd(nowStr)
-        updateEndPhase(m >= 720 ? 'today_pm' : 'today_am')
-      }
-    }, 420)
-  }
-
-  const cancelLongPressNow = () => {
-    if (lpTimerRef.current !== null) {
-      window.clearTimeout(lpTimerRef.current)
-      lpTimerRef.current = null
-    }
-  }
+  useBackLayer(isOpen, commitDraftAndClose, { scrollLock: true })
 
   if (!isOpen) return null
 
-  const getHandAngle = (timeStr: string) => ((timeToMinutes(timeStr) % 720) / 60) * 30
-  const startHandAngle = getHandAngle(start)
-  const endHandAngle = getHandAngle(end)
-  const startDayLabel = getDayAbbrev(date, startOffset)
-  const endDayLabel = getDayAbbrev(date, endPhase === 'next_am' ? 1 : 0)
+  const derived = deriveTimeValue(draft)
+  const startParsed = parseLocalDateTime(derived.start)
+  const endParsed = parseLocalDateTime(derived.end)
+  const startMin = startParsed?.clockMin ?? null
+  const endMin = endParsed?.clockMin ?? null
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 bg-[var(--color-ink)]/60 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${label} time picker`}
-        className="bg-[var(--color-surface)] w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl p-4 space-y-4"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--color-line)] pb-2.5">
-          <div className="flex items-center space-x-2">
-            <Clock size={16} className="text-[var(--color-accent)]" />
-            <h3 className="font-bold text-sm text-[var(--color-ink)]">{label}</h3>
-          </div>
+  const syncDraft = (next: TimeValue | null) => {
+    setDraft(next)
+    const nextDerived = deriveTimeValue(next)
+    setDurText(nextDerived.durationMin ? formatDuration(nextDerived.durationMin) : '')
+    setDurInvalid(false)
+  }
+
+  const pointerToSnappedMin = (clientX: number, clientY: number): number => {
+    const svg = svgRef.current
+    if (!svg) return 0
+    const rect = svg.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return 0
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const dx = clientX - cx
+    const dy = clientY - cy
+    let theta = Math.atan2(dx, -dy)
+    if (theta < 0) theta += Math.PI * 2
+    const rawMin = Math.round((theta / (Math.PI * 2)) * 1440)
+    return snapClockMinutes(rawMin, DIAL_SNAP_MINUTES)
+  }
+
+  const applyHandlePick = (target: 'start' | 'end', pickedMin: number) => {
+    if (target === 'start') {
+      if (derived.shape === 'range' && derived.end) {
+        syncDraft(updateRangeStart(pickedMin, derived.end))
+      } else if (derived.shape === 'duration' && derived.durationMin !== undefined) {
+        const pt = resolvePicks(entryDate, dayStartMin, { start: pickedMin }, anchor)
+        syncDraft({
+          start: pt.start!,
+          end: addMinutesToLocalDateTime(pt.start!, derived.durationMin),
+        })
+      } else {
+        syncDraft(resolvePicks(entryDate, dayStartMin, { start: pickedMin }, anchor))
+      }
+      return
+    }
+    if (derived.start) {
+      if (derived.shape === 'range') {
+        syncDraft(updateRangeEnd(derived.start, pickedMin))
+      } else {
+        syncDraft(
+          resolvePicks(
+            entryDate,
+            dayStartMin,
+            { start: startParsed!.clockMin, end: pickedMin },
+            anchor
+          )
+        )
+      }
+    }
+  }
+
+  const handleDialPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    const picked = pointerToSnappedMin(e.clientX, e.clientY)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // ignore in synthetic environments
+    }
+
+    if (startMin !== null && endMin !== null) {
+      const ds = angularDistanceMin(picked, startMin)
+      const de = angularDistanceMin(picked, endMin)
+      if (ds <= 40 || de <= 40) {
+        const which: 'start' | 'end' = ds <= de ? 'start' : 'end'
+        draggingHandleRef.current = which
+        applyHandlePick(which, picked)
+      }
+      return
+    }
+
+    if (startMin !== null) {
+      const ds = angularDistanceMin(picked, startMin)
+      if (ds <= 35) {
+        draggingHandleRef.current = 'start'
+        applyHandlePick('start', picked)
+      } else {
+        draggingHandleRef.current = 'end'
+        applyHandlePick('end', picked)
+      }
+      return
+    }
+
+    draggingHandleRef.current = 'start'
+    applyHandlePick('start', picked)
+  }
+
+  const handleDialPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const active = draggingHandleRef.current
+    if (!active) return
+    const picked = pointerToSnappedMin(e.clientX, e.clientY)
+    applyHandlePick(active, picked)
+  }
+
+  const handleDialPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!draggingHandleRef.current) return
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+    draggingHandleRef.current = null
+  }
+
+  const nudgeHandle = (target: 'start' | 'end', delta: number) => {
+    if (target === 'start' && startMin !== null) {
+      applyHandlePick('start', (startMin + delta + 1440) % 1440)
+    } else if (target === 'end' && endMin !== null) {
+      applyHandlePick('end', (endMin + delta + 1440) % 1440)
+    }
+  }
+
+  const handleNow = () => {
+    if (!canUseNow) return
+    triggerHapticIfEnabled(15, 'medium')
+    const next = applyNowToTimeValue(draft, entryDate, anchor, new Date(), dayStartMin)
+    if (next) syncDraft(next)
+  }
+
+  const handleDurationChange = (text: string) => {
+    setDurText(text)
+    if (!text.trim()) {
+      setDurInvalid(false)
+      return
+    }
+    setDurInvalid(parseDuration(text) === null)
+  }
+
+  const commitDurationInput = () => {
+    const trimmed = durText.trim()
+    if (!trimmed) {
+      setDurInvalid(false)
+      if (derived.shape === 'duration') {
+        syncDraft(null)
+      }
+      return
+    }
+    const mins = parseDuration(trimmed)
+    if (mins === null) {
+      setDurInvalid(true)
+      return
+    }
+    const next = applyDurationToTimeValue(draft, mins)
+    setDraft(next)
+    setDurText(formatDuration(mins))
+    setDurInvalid(false)
+  }
+
+  const openExactEditor = (which: 'start' | 'end') => {
+    setEditingClock(which)
+    setShowExactRow(true)
+    const fallback = which === 'start' ? startParsed?.hhmm : endParsed?.hhmm
+    setExactInput(fallback || '09:00')
+  }
+
+  const applyExactClock = (which: 'start' | 'end', hhmmVal: string) => {
+    const mins = parseHHMMToMinutes(hhmmVal)
+    if (mins === null) return
+    if (which === 'end' && startMin === null) {
+      applyHandlePick('start', mins)
+      return
+    }
+    applyHandlePick(which, mins)
+  }
+
+  const previewParsedDur = durText.trim() ? parseDuration(durText) : null
+  const arcPath =
+    startMin !== null && endMin !== null
+      ? buildClockwiseArcPath(startMin, endMin, DIAL_RADIUS)
+      : ''
+  const startPt = startMin !== null ? minutesToPoint(startMin, DIAL_RADIUS) : null
+  const endPt = endMin !== null ? minutesToPoint(endMin, DIAL_RADIUS) : null
+
+    return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/50 backdrop-blur-sm p-3"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${label} dial`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) commitDraftAndClose()
+      }}
+    >
+      <div className="w-full max-w-sm rounded-[var(--radius-l)] bg-[var(--color-surface)] border border-[var(--color-line)] shadow-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
+            {label}
+          </h4>
           <button
             type="button"
             data-icon-id="modal_close"
-            aria-label={getIconAriaLabel('modal_close', { subject: 'time picker' })}
-            onClick={onClose}
-            className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/50 active:scale-90"
+            onClick={commitDraftAndClose}
+            aria-label="Close time dial"
+            className="p-1.5 rounded-lg text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Optional Input Mode Switch when qubit accepts multiple representations */}
-        {supportedModes.length > 1 && (
-          <div className="flex items-center justify-center rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 gap-0.5">
-            {supportedModes.map((m) => {
-              const active = inputMode === m
-              const text =
-                m === 'range'
-                  ? 'Start – End'
-                  : m === 'duration'
-                    ? 'Duration only'
-                    : m === 'at'
-                      ? 'Exact time'
-                      : 'Point'
+        <div className="relative mx-auto w-[260px] h-[260px] select-none touch-none">
+          <svg
+            ref={svgRef}
+            width={DIAL_SIZE}
+            height={DIAL_SIZE}
+            viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
+            onPointerDown={handleDialPointerDown}
+            onPointerMove={handleDialPointerMove}
+            onPointerUp={handleDialPointerUp}
+            onPointerCancel={handleDialPointerUp}
+            className="w-full h-full cursor-pointer"
+            aria-label="24-hour time dial"
+          >
+            {/* Base ring */}
+            <circle
+              cx={DIAL_CENTER}
+              cy={DIAL_CENTER}
+              r={DIAL_RADIUS}
+              fill="none"
+              stroke="var(--color-line)"
+              strokeWidth={DIAL_STROKE}
+              opacity={0.45}
+            />
+
+            {/* Hour ticks */}
+            {HOUR_MARKS.map((h) => {
+              const inner = minutesToPoint(h * 60, DIAL_RADIUS - DIAL_STROKE / 2 - 2)
+              const outer = minutesToPoint(h * 60, DIAL_RADIUS + DIAL_STROKE / 2 + 2)
+              const isMajor = h % 3 === 0
+              const lblPos = minutesToPoint(h * 60, DIAL_RADIUS + DIAL_STROKE / 2 + 16)
               return (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setInputMode(m)}
-                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                    active
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-                  }`}
-                >
-                  {text}
-                </button>
+                <g key={h}>
+                  <line
+                    x1={inner.x}
+                    y1={inner.y}
+                    x2={outer.x}
+                    y2={outer.y}
+                    stroke="var(--color-ink-soft)"
+                    strokeWidth={isMajor ? 1.8 : 0.9}
+                    opacity={isMajor ? 0.7 : 0.35}
+                  />
+                  {isMajor && (
+                    <text
+                      x={lblPos.x}
+                      y={lblPos.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={h % 6 === 0 ? 10 : 8.5}
+                      fontWeight={h % 6 === 0 ? 700 : 500}
+                      fill="var(--color-ink-soft)"
+                    >
+                      {formatHourLabel(h, timeFormat)}
+                    </text>
+                  )}
+                </g>
               )
             })}
-          </div>
-        )}
 
-        {inputMode === 'duration' ? (
-          <div className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <label className="font-semibold text-[var(--color-ink-soft)]">
-                Hours
-                <input
-                  type="number"
-                  min={0}
-                  max={24}
-                  aria-label="Duration hours"
-                  value={durationHours}
-                  onChange={(e) =>
-                    setDurationHours(Math.max(0, Math.min(24, Number(e.target.value || 0))))
-                  }
-                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm font-bold text-center text-[var(--color-ink)]"
-                />
-              </label>
-              <label className="font-semibold text-[var(--color-ink-soft)]">
-                Minutes
-                <input
-                  type="number"
-                  min={0}
-                  max={59}
-                  step={Math.max(1, snapMinutes)}
-                  aria-label="Duration minutes"
-                  value={durationMins}
-                  onChange={(e) =>
-                    setDurationMins(Math.max(0, Math.min(59, Number(e.target.value || 0))))
-                  }
-                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm font-bold text-center text-[var(--color-ink)]"
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-1.5 justify-center">
-              {[15, 30, 45, 60, 120, 480].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => {
-                    setDurationHours(Math.floor(preset / 60))
-                    setDurationMins(preset % 60)
-                  }}
-                  className="px-2.5 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-bold text-[var(--color-ink)] hover:border-[var(--color-accent)]"
-                >
-                  {formatMinutesToHours(preset)}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-        <>
-        {/* Timestamp Readout */}
-        <div className="flex items-center justify-around px-3 py-2 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]">
-          <div
-            className="flex flex-col items-center space-y-0.5"
-            onPointerDown={() => startLongPressNow('start')}
-            onPointerUp={cancelLongPressNow}
-            onPointerCancel={cancelLongPressNow}
-            onPointerLeave={cancelLongPressNow}
-          >
-            <span className="text-[10px] text-[var(--color-accent)] uppercase">
-              {effectiveClockMode === 'point' ? 'Time (hold = Now)' : startDayLabel}
-            </span>
-            <input
-              type="time"
-              aria-label={effectiveClockMode === 'point' ? 'Point time' : 'Start time'}
-              value={start}
-              onChange={(e) => {
-                if (!e.target.value) return
-                setStart(e.target.value)
-                if (effectiveClockMode === 'point') setEnd(e.target.value)
-                const m = timeToMinutes(e.target.value)
-                updateStartPhase(m >= 720 ? 'today_pm' : 'today_am')
-              }}
-              className="bg-transparent text-xs font-bold text-center text-[var(--color-ink)] focus:outline-none"
-            />
-            <span className="text-[10px] text-[var(--color-ink-soft)]">
-              {formatTimeByPreference(start, timeFormat)}
-            </span>
-          </div>
-
-          {effectiveClockMode === 'range' && (
-            <>
-              <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">to</div>
-              <div
-                className="flex flex-col items-center space-y-0.5"
-                onPointerDown={() => startLongPressNow('end')}
-                onPointerUp={cancelLongPressNow}
-                onPointerCancel={cancelLongPressNow}
-                onPointerLeave={cancelLongPressNow}
-              >
-                <span className="text-[10px] text-[var(--color-accent2)] uppercase">
-                  {endDayLabel}
-                </span>
-                <input
-                  type="time"
-                  aria-label="End time"
-                  value={end}
-                  onChange={(e) => {
-                    if (!e.target.value) return
-                    setEnd(e.target.value)
-                    const m = timeToMinutes(e.target.value)
-                    updateEndPhase(
-                      m >= 720 ? 'today_pm' : endPhaseRef.current === 'next_am' ? 'next_am' : 'today_am'
-                    )
-                  }}
-                  className="bg-transparent text-xs font-bold text-center text-[var(--color-ink)] focus:outline-none"
-                />
-                <span className="text-[10px] text-[var(--color-ink-soft)]">
-                  {formatTimeByPreference(end, timeFormat)}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Clock Dial(s) */}
-        <div className={effectiveClockMode === 'point' ? 'flex justify-center pt-1' : 'grid grid-cols-2 gap-3 pt-1'}>
-          {/* Start / Point Clock */}
-          <div className="flex flex-col items-center space-y-1.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider">
-                {mode === 'point' ? 'Time' : 'Start'}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const nowStr = getCurrentHHMM(snapMinutes)
-                  setStart(nowStr)
-                  if (mode === 'point') setEnd(nowStr)
-                  updateStartPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
-                }}
-                className="text-[10px] font-bold text-[var(--color-accent)] px-1.5 py-0.5 rounded border border-[var(--color-line)] bg-[var(--color-bg)]"
-              >
-                Now
-              </button>
-            </div>
-            <svg
-              ref={startClockRef}
-              viewBox="0 0 140 140"
-              className="w-36 h-36 touch-none cursor-pointer drop-shadow-sm select-none"
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture?.(e.pointerId)
-                draggingRef.current = 'start'
-                prevHandMinRef.current.start = null
-                handleStartPointer(e, true)
-              }}
-              onPointerMove={(e) => {
-                if (draggingRef.current === 'start' || e.buttons > 0) handleStartPointer(e, false)
-              }}
-              onPointerUp={(e) => {
-                draggingRef.current = null
-                if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId)
-                }
-              }}
-              onPointerCancel={() => {
-                draggingRef.current = null
-              }}
-              onLostPointerCapture={() => {
-                draggingRef.current = null
-              }}
-            >
-              <circle
-                cx="70"
-                cy="70"
-                r="64"
-                className="fill-[var(--color-bg)] stroke-[var(--color-line)] stroke-2"
-              />
-              {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hr, idx) => {
-                const a = (idx * 30 * Math.PI) / 180
-                const tx = 70 + Math.sin(a) * 48
-                const ty = 70 - Math.cos(a) * 48
-                return (
-                  <g key={hr} className="pointer-events-none">
-                    <line
-                      x1={70 + Math.sin(a) * 58}
-                      y1={70 - Math.cos(a) * 58}
-                      x2={70 + Math.sin(a) * 62}
-                      y2={70 - Math.cos(a) * 62}
-                      className="stroke-[var(--color-line)] stroke-[1.5px]"
-                    />
-                    <text
-                      x={tx}
-                      y={ty + 4}
-                      textAnchor="middle"
-                      className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none"
-                    >
-                      {hr}
-                    </text>
-                  </g>
-                )
-              })}
-              <line
-                x1="70"
-                y1="70"
-                x2={70 + Math.sin((startHandAngle * Math.PI) / 180) * 40}
-                y2={70 - Math.cos((startHandAngle * Math.PI) / 180) * 40}
+            {/* Clockwise range band */}
+            {arcPath && (
+              <path
+                d={arcPath}
+                fill="none"
+                stroke="var(--color-accent)"
+                strokeWidth={DIAL_STROKE}
                 strokeLinecap="round"
-                className="stroke-[var(--color-accent)] stroke-[3px]"
+                opacity={0.85}
               />
-              <circle
-                cx={70 + Math.sin((startHandAngle * Math.PI) / 180) * 40}
-                cy={70 - Math.cos((startHandAngle * Math.PI) / 180) * 40}
-                r="6"
-                className="fill-[var(--color-accent)] stroke-[var(--color-surface)] stroke-2 shadow-sm"
-              />
-              <circle cx="70" cy="70" r="3.5" className="fill-[var(--color-ink)]" />
-            </svg>
-            <div className="flex items-center space-x-1 pt-0.5">
-              {mode === 'range' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateStartPhase('prev_pm')
-                    setStart(applyPeriodToHHMM(start, 'pm'))
-                  }}
-                  className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                    startPhase === 'prev_pm'
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                      : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                  }`}
-                >
-                  {timeFormat === '24h' ? 'Prev' : 'Prev PM'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  updateStartPhase('today_am')
-                  const next = applyPeriodToHHMM(start, 'am')
-                  setStart(next)
-                  if (mode === 'point') setEnd(next)
-                }}
-                className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                  startPhase === 'today_am'
-                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                    : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                }`}
-              >
-                {timeFormat === '24h' ? '00–11' : 'AM'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updateStartPhase('today_pm')
-                  const next = applyPeriodToHHMM(start, 'pm')
-                  setStart(next)
-                  if (mode === 'point') setEnd(next)
-                }}
-                className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                  startPhase === 'today_pm'
-                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
-                    : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                }`}
-              >
-                {timeFormat === '24h' ? '12–23' : 'PM'}
-              </button>
-            </div>
-          </div>
+            )}
 
-          {effectiveClockMode === 'range' && (
-            <div className="flex flex-col items-center space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider">
-                  End
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nowStr = getCurrentHHMM(snapMinutes)
-                    setEnd(nowStr)
-                    updateEndPhase(timeToMinutes(nowStr) >= 720 ? 'today_pm' : 'today_am')
-                  }}
-                  className="text-[10px] font-bold text-[var(--color-accent2)] px-1.5 py-0.5 rounded border border-[var(--color-line)] bg-[var(--color-bg)]"
-                >
-                  Now
-                </button>
-              </div>
-              <svg
-                ref={endClockRef}
-                viewBox="0 0 140 140"
-                className="w-36 h-36 touch-none cursor-pointer drop-shadow-sm select-none"
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture?.(e.pointerId)
-                  draggingRef.current = 'end'
-                  prevHandMinRef.current.end = null
-                  handleEndPointer(e, true)
-                }}
-                onPointerMove={(e) => {
-                  if (draggingRef.current === 'end' || e.buttons > 0) handleEndPointer(e, false)
-                }}
-                onPointerUp={(e) => {
-                  draggingRef.current = null
-                  if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-                    e.currentTarget.releasePointerCapture(e.pointerId)
+            {/* Start handle: filled with start icon */}
+            {startPt && (
+              <g
+                role="slider"
+                tabIndex={0}
+                aria-label="Start handle"
+                aria-valuemin={0}
+                aria-valuemax={1439}
+                aria-valuenow={startMin ?? 0}
+                aria-valuetext={derived.start ? formatLocalDateTimeDisplay(derived.start, timeFormat, true) : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    nudgeHandle('start', DIAL_SNAP_MINUTES)
+                  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    nudgeHandle('start', -DIAL_SNAP_MINUTES)
                   }
                 }}
-                onPointerCancel={() => {
-                  draggingRef.current = null
-                }}
-                onLostPointerCapture={() => {
-                  draggingRef.current = null
-                }}
+                className="cursor-grab active:cursor-grabbing focus:outline-none"
               >
                 <circle
-                  cx="70"
-                  cy="70"
-                  r="64"
-                  className="fill-[var(--color-bg)] stroke-[var(--color-line)] stroke-2"
+                  cx={startPt.x}
+                  cy={startPt.y}
+                  r={12}
+                  fill="var(--color-accent)"
+                  stroke="var(--color-surface)"
+                  strokeWidth={2}
                 />
-                {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hr, idx) => {
-                  const a = (idx * 30 * Math.PI) / 180
-                  const tx = 70 + Math.sin(a) * 48
-                  const ty = 70 - Math.cos(a) * 48
-                  return (
-                    <g key={hr} className="pointer-events-none">
-                      <line
-                        x1={70 + Math.sin(a) * 58}
-                        y1={70 - Math.cos(a) * 58}
-                        x2={70 + Math.sin(a) * 62}
-                        y2={70 - Math.cos(a) * 62}
-                        className="stroke-[var(--color-line)] stroke-[1.5px]"
-                      />
-                      <text
-                        x={tx}
-                        y={ty + 4}
-                        textAnchor="middle"
-                        className="text-[10px] font-bold fill-[var(--color-ink-soft)] select-none"
-                      >
-                        {hr}
-                      </text>
-                    </g>
-                  )
-                })}
-                <line
-                  x1="70"
-                  y1="70"
-                  x2={70 + Math.sin((endHandAngle * Math.PI) / 180) * 40}
-                  y2={70 - Math.cos((endHandAngle * Math.PI) / 180) * 40}
-                  strokeLinecap="round"
-                  className="stroke-[var(--color-accent2)] stroke-[3px]"
+                <polygon
+                  points={`${startPt.x - 2.5},${startPt.y - 4} ${startPt.x + 4},${startPt.y} ${startPt.x - 2.5},${startPt.y + 4}`}
+                  fill="var(--color-on-accent, var(--color-surface))"
                 />
+              </g>
+            )}
+
+            {/* End handle: outlined with end icon */}
+            {endPt && (
+              <g
+                role="slider"
+                tabIndex={0}
+                aria-label="End handle"
+                aria-valuemin={0}
+                aria-valuemax={1439}
+                aria-valuenow={endMin ?? 0}
+                aria-valuetext={derived.end ? formatLocalDateTimeDisplay(derived.end, timeFormat, true) : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    nudgeHandle('end', DIAL_SNAP_MINUTES)
+                  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    nudgeHandle('end', -DIAL_SNAP_MINUTES)
+                  }
+                }}
+                className="cursor-grab active:cursor-grabbing focus:outline-none"
+              >
                 <circle
-                  cx={70 + Math.sin((endHandAngle * Math.PI) / 180) * 40}
-                  cy={70 - Math.cos((endHandAngle * Math.PI) / 180) * 40}
-                  r="6"
-                  className="fill-[var(--color-accent2)] stroke-[var(--color-surface)] stroke-2 shadow-sm"
+                  cx={endPt.x}
+                  cy={endPt.y}
+                  r={12}
+                  fill="var(--color-surface)"
+                  stroke="var(--color-accent)"
+                  strokeWidth={3}
                 />
-                <circle cx="70" cy="70" r="3.5" className="fill-[var(--color-ink)]" />
-              </svg>
-              <div className="flex items-center space-x-1 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateEndPhase('today_am')
-                    setEnd(applyPeriodToHHMM(end, 'am'))
-                  }}
-                  className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                    endPhase === 'today_am'
-                      ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
-                      : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                  }`}
-                >
-                  {timeFormat === '24h' ? '00–11' : 'AM'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateEndPhase('today_pm')
-                    setEnd(applyPeriodToHHMM(end, 'pm'))
-                  }}
-                  className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                    endPhase === 'today_pm'
-                      ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
-                      : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                  }`}
-                >
-                  {timeFormat === '24h' ? '12–23' : 'PM'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateEndPhase('next_am')
-                    setEnd(applyPeriodToHHMM(end, 'am'))
-                  }}
-                  className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                    endPhase === 'next_am'
-                      ? 'bg-[var(--color-accent2)] text-[var(--color-on-accent,white)]'
-                      : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border border-[var(--color-line)]'
-                  }`}
-                >
-                  {timeFormat === '24h' ? 'Next' : 'Next AM'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-        </>
-        )}
+                <rect
+                  x={endPt.x - 3.5}
+                  y={endPt.y - 3.5}
+                  width={7}
+                  height={7}
+                  rx={1}
+                  fill="var(--color-accent)"
+                />
+              </g>
+            )}
+          </svg>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-2 border-t border-[var(--color-line)]">
-          <div className="space-y-0.5">
-            <span className="text-[10px] text-[var(--color-ink-soft)] block">
-              {effectiveClockMode === 'point' && inputMode !== 'duration' ? 'Selected time' : 'Total Duration'}
-            </span>
-            <span className="text-sm font-extrabold text-[var(--color-accent)]">
-              {effectiveClockMode === 'point' && inputMode !== 'duration'
-                ? formatTimeByPreference(start, timeFormat)
-                : formatMinutesToHours(durationMinutes)}
-            </span>
+          {/* Centre readouts */}
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-12 text-center">
+            <button
+              type="button"
+              onClick={() => openExactEditor('start')}
+              aria-label="Edit exact start time"
+              className="pointer-events-auto flex items-center justify-center gap-1 rounded-lg px-2 py-0.5 text-xs font-bold text-[var(--color-ink)] hover:bg-[var(--color-bg)]/80"
+            >
+              <Play size={10} className="fill-current text-[var(--color-accent)] shrink-0" />
+              <span>
+                {derived.start
+                  ? formatLocalDateTimeDisplay(derived.start, timeFormat, true)
+                  : '--'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openExactEditor('end')}
+              aria-label="Edit exact end time"
+              className="pointer-events-auto flex items-center justify-center gap-1 rounded-lg px-2 py-0.5 text-xs font-bold text-[var(--color-ink)] hover:bg-[var(--color-bg)]/80"
+            >
+              <Square size={10} className="text-[var(--color-accent)] shrink-0" />
+              <span>
+                {derived.end ? formatLocalDateTimeDisplay(derived.end, timeFormat, true) : '--'}
+              </span>
+            </button>
           </div>
+        </div>
 
+        {/* Exact HH:mm toggle/inputs */}
+        <div className="flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
             onClick={() => {
-              triggerHapticIfEnabled(15, 'medium')
-              if (inputMode === 'duration') {
-                onConfirmValue({
-                  durationMin: totalDurationInputMin,
-                  editOrder: ['durationMin'],
-                })
-              } else if (inputMode === 'at') {
-                onConfirmValue({ at: start })
-              } else if (mode === 'point') {
-                onConfirmValue({ start, end: start, editOrder: ['start', 'end'] })
+              if (!showExactRow) {
+                openExactEditor(editingClock ?? 'start')
               } else {
-                onConfirmValue({ start, end, editOrder: ['start', 'end'] })
+                setShowExactRow(false)
               }
-              onClose()
             }}
-            className="py-2 px-6 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] font-bold text-xs sticker-button flex items-center space-x-1.5 active:scale-95"
+            className="font-semibold text-[var(--color-accent)] hover:underline"
           >
-            <Check size={14} />
-            <span>OK</span>
+            {showExactRow ? 'Hide exact time' : 'Type exact time'}
           </button>
+          {showExactRow && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openExactEditor('start')}
+                className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
+                  editingClock === 'start'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
+                    : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                }`}
+              >
+                Start
+              </button>
+              <button
+                type="button"
+                onClick={() => openExactEditor('end')}
+                disabled={startMin === null}
+                className={`px-2 py-0.5 rounded border text-[10px] font-bold disabled:opacity-40 ${
+                  editingClock === 'end'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
+                    : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                }`}
+              >
+                End
+              </button>
+              <input
+                type="time"
+                aria-label={editingClock === 'end' ? 'Exact end time' : 'Exact start time'}
+                value={exactInput}
+                onChange={(e) => {
+                  setExactInput(e.target.value)
+                  applyExactClock(editingClock ?? 'start', e.target.value)
+                }}
+                className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--color-ink)]"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Duration box */}
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor={`dur-input-${label}`}
+              className="text-xs font-semibold text-[var(--color-ink-soft)] shrink-0"
+            >
+              Duration
+            </label>
+            <input
+              id={`dur-input-${label}`}
+              type="text"
+              aria-label="Duration"
+              aria-invalid={durInvalid ? 'true' : undefined}
+              placeholder="e.g. 90, 2:10, 1.5"
+              value={durText}
+              onChange={(e) => handleDurationChange(e.target.value)}
+              onBlur={commitDurationInput}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitDurationInput()
+                }
+              }}
+              className={`w-full rounded-[var(--radius-m)] border bg-[var(--color-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] ${
+                durInvalid ? 'border-[var(--color-danger)]' : 'border-[var(--color-line)]'
+              }`}
+            />
+          </div>
+          {durText.trim() && (
+            <p
+              className={`text-[11px] font-semibold ${
+                previewParsedDur !== null ? 'text-[var(--color-accent)]' : 'text-[var(--color-danger)]'
+              }`}
+            >
+              {previewParsedDur !== null
+                ? `= ${formatDuration(previewParsedDur)}`
+                : 'Not understood'}
+            </p>
+          )}
+        </div>
+
+        {/* Action row */}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!canUseNow}
+              onClick={handleNow}
+              className={`px-3 py-2 rounded-[var(--radius-m)] text-xs font-bold border transition-colors ${
+                canUseNow
+                  ? 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] hover:border-[var(--color-accent)]'
+                  : 'border-[var(--color-line)] bg-[var(--color-bg)]/40 text-[var(--color-ink-soft)] opacity-50 cursor-not-allowed'
+              }`}
+            >
+              Now
+            </button>
+            <button
+              type="button"
+              disabled={derived.shape !== 'range'}
+              onClick={() => {
+                if (derived.start) syncDraft({ start: derived.start })
+              }}
+              className="px-3 py-2 rounded-[var(--radius-m)] text-xs font-semibold border border-[var(--color-line)] text-[var(--color-ink)] disabled:opacity-40"
+            >
+              Remove end
+            </button>
+            <button
+              type="button"
+              onClick={() => syncDraft(null)}
+              className="px-3 py-2 rounded-[var(--radius-m)] text-xs font-semibold border border-[var(--color-line)] text-[var(--color-ink-soft)]"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={commitDraftAndClose}
+              className="ml-auto px-4 py-2 rounded-[var(--radius-m)] text-xs font-bold bg-[var(--color-accent)] text-[var(--color-on-accent,white)]"
+            >
+              Done
+            </button>
+          </div>
+          {!canUseNow && (
+            <p className="text-[11px] text-[var(--color-ink-soft)]">Now is only for today</p>
+          )}
         </div>
       </div>
     </div>
@@ -832,8 +671,7 @@ const DualClockModal: React.FC<DualClockModalProps> = ({
 }
 
 /**
- * V2-styled Time Qubit Widget supporting Range (dual clock) and Point (stored as start=end)
- * plus long-press-to-fill-Now shortcut.
+ * Unified Time Qubit Widget opening a single 24-hour clockwise dial.
  */
 export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
   label,
@@ -848,40 +686,32 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
 }) => {
   const [timeFormat] = useSetting('timeFormat')
   const [dayStartsAt] = useSetting('dayStartsAt')
-  const mode: 'range' | 'point' = config?.mode === 'point' ? 'point' : 'range'
-  const snapMinutes = config?.snapMinutes ?? 5
+
+  const todayLogicalDate = logicalDateFromBoundary(new Date(), dayStartsAt || '03:00')
+  const entryDate = date || todayLogicalDate
+  const dayStartMin = parseHHMMToMinutes(dayStartsAt || '03:00') ?? 180
+  const anchor: TimeAnchor = config?.anchor ?? DEFAULT_TIME_ANCHOR
+  const canUseNow = !disabled && (!date || date === todayLogicalDate)
 
   const derived = deriveTimeValue(value)
   const hasValue = derived.shape !== 'empty'
-  const start = derived.start || derived.pointClock || '16:00'
-  const end = derived.end || derived.start || derived.pointClock || '18:00'
-  const isPoint = mode === 'point' || derived.shape === 'point'
+  const isPoint = derived.shape === 'point'
   const isDurationOnly = derived.shape === 'duration'
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const longPressRef = useRef<number | null>(null)
   const longPressTriggeredRef = useRef(false)
 
-  const durationMinutes = isPoint
-    ? 0
-    : isDurationOnly
-      ? derived.durationMin ?? 0
-      : calculateTimeRangeDuration(start, end, 0).durationMinutes
-
   const triggerLongPressNow = () => {
-    if (disabled) return
+    if (!canUseNow) return
     longPressTriggeredRef.current = false
     if (longPressRef.current !== null) window.clearTimeout(longPressRef.current)
     longPressRef.current = window.setTimeout(() => {
       longPressRef.current = null
       longPressTriggeredRef.current = true
       triggerHapticIfEnabled(15, 'medium')
-      const nowStr = getCurrentHHMM(snapMinutes)
-      onChange({
-        start: nowStr,
-        end: nowStr,
-        editOrder: ['start', 'end'],
-      })
+      const next = applyNowToTimeValue(value, entryDate, anchor, new Date(), dayStartMin)
+      if (next) onChange(next)
     }, 450)
   }
 
@@ -892,27 +722,47 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
     }
   }
 
-  const sMin = timeToMinutes(start)
-  const dayStartMin = timeToMinutes(dayStartsAt || '03:00')
+  useEffect(() => () => cancelLongPress(), [])
+
+  const startParsed = parseLocalDateTime(derived.start)
+  const startClockMin = startParsed?.clockMin ?? 16 * 60
   let axisStartMin = dayStartMin
-  if (hasValue && sMin < dayStartMin) axisStartMin = Math.floor(sMin / 60) * 60
-  let normStartMin = sMin - axisStartMin
+  if (hasValue && startParsed && startClockMin < dayStartMin) {
+    axisStartMin = Math.floor(startClockMin / 60) * 60
+  }
+  let normStartMin = startClockMin - axisStartMin
   if (normStartMin < 0) normStartMin += 1440
   const topPct = (normStartMin / 1440) * 100
-  const heightPct = isPoint ? 6 : Math.min(100 - topPct, (durationMinutes / 1440) * 100)
+  const heightPct = isPoint
+    ? 6
+    : Math.min(100 - topPct, ((derived.durationMin ?? 0) / 1440) * 100)
 
   const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
   }`
+
+  const diffDates =
+    derived.shape === 'range' && Boolean(derived.startDate && derived.endDate && derived.startDate !== derived.endDate)
+  const headlineText = hasValue
+    ? isPoint && derived.startClock
+      ? formatClockByPreference(derived.startClock, timeFormat)
+      : derived.durationMin
+        ? formatDuration(derived.durationMin)
+        : ''
+    : ''
+
+  const triggerAria = hasValue
+    ? `Time: ${formatTimeValueDisplay(value, timeFormat, { includeWeekdays: 'differentDates' })}. Click to change.`
+    : `Set time for ${label}`
 
   return (
     <div className="h-full p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col justify-between gap-1.5 min-w-0">
       <div className="flex items-start justify-between gap-1 min-w-0">
         <div className="min-w-0 space-y-0.5">
           <span className={`text-xs leading-tight block break-words ${labelClass}`}>{label}</span>
-          {hasValue && (
+          {hasValue && headlineText && (
             <span className="text-[10px] font-bold text-[var(--color-accent)] block">
-              {isPoint ? formatTimeByPreference(start, timeFormat) : formatMinutesToHours(durationMinutes)}
+              {headlineText}
             </span>
           )}
         </div>
@@ -933,7 +783,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Set ${mode} for ${label}`}
+          aria-label={triggerAria}
           onPointerDown={triggerLongPressNow}
           onPointerUp={cancelLongPress}
           onPointerCancel={cancelLongPress}
@@ -952,7 +802,11 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
           <div className="text-left space-y-1">
             <Clock size={13} className="text-[var(--color-accent)]" />
             <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] block leading-tight">
-              {dimmedPlaceholder ? `Inherited: ${dimmedPlaceholder}` : 'Tap (hold = Now)'}
+              {dimmedPlaceholder
+                ? `Inherited: ${dimmedPlaceholder}`
+                : canUseNow
+                  ? 'Tap (hold = Now)'
+                  : 'Tap to set'}
             </span>
           </div>
         </button>
@@ -960,7 +814,7 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Time: ${formatTimeByPreference(start, timeFormat)}${!isPoint ? ` to ${formatTimeByPreference(end, timeFormat)}` : ''}. Click to change.`}
+          aria-label={triggerAria}
           onPointerDown={triggerLongPressNow}
           onPointerUp={cancelLongPress}
           onPointerCancel={cancelLongPress}
@@ -989,23 +843,27 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
               <div className="my-auto">
                 <span className="text-[var(--color-ink-soft)] block">Duration</span>
                 <span className="font-bold text-xs text-[var(--color-ink)] block break-words whitespace-normal">
-                  {formatMinutesToHours(durationMinutes)}
+                  {derived.durationMin ? formatDuration(derived.durationMin) : ''}
                 </span>
               </div>
             ) : (
               <>
                 <div>
                   <span className="text-[var(--color-ink-soft)] block">
-                    {String(Math.floor(axisStartMin / 60)).padStart(2, '0')}:00
+                    {derived.shape === 'range' && !diffDates && derived.startDate
+                      ? getWeekdayAbbrevForDate(derived.startDate)
+                      : formatMinutesToHHMM(axisStartMin)}
                   </span>
                   <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
-                    {formatTimeByPreference(start, timeFormat)}
+                    {derived.start
+                      ? formatLocalDateTimeDisplay(derived.start, timeFormat, diffDates)
+                      : ''}
                   </span>
                 </div>
-                {!isPoint && (
+                {!isPoint && derived.end && (
                   <div>
                     <span className="font-bold text-[var(--color-ink)] block break-words whitespace-normal">
-                      {formatTimeByPreference(end, timeFormat)}
+                      {formatLocalDateTimeDisplay(derived.end, timeFormat, diffDates)}
                     </span>
                   </div>
                 )}
@@ -1016,21 +874,16 @@ export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
       )}
 
       {isModalOpen && (
-        <DualClockModal
+        <TimeDialModal
           isOpen={isModalOpen}
           label={label}
-          mode={mode}
-          accepts={config?.accepts}
-          anchor={config?.anchor}
-          date={date}
+          entryDate={entryDate}
+          dayStartMin={dayStartMin}
+          anchor={anchor}
           timeFormat={timeFormat}
-          snapMinutes={snapMinutes}
-          initialStart={start}
-          initialEnd={end}
-          initialDurationMin={derived.durationMin}
-          initialValueShape={derived.shape}
-          initialHasAt={Boolean(value?.at)}
-          onConfirmValue={(nextVal) => onChange(nextVal)}
+          canUseNow={canUseNow}
+          initialValue={value}
+          onCommit={(nextVal) => onChange(nextVal)}
           onClose={() => setIsModalOpen(false)}
         />
       )}

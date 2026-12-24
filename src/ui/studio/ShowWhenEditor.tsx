@@ -8,6 +8,7 @@ import type {
   ShowWhenRule,
 } from '../../data/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { formatChoiceOptionLabel } from '../../core/choiceGroup'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ShowWhenEditorProps {
@@ -224,7 +225,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   const answerSummary = (() => {
     if (!value?.answer) return null
     const q = candidateQubits.find((c) => c.id === value.answer?.qubitId)
-    const name = q?.title ?? 'Field'
+    const name = q ? formatChoiceOptionLabel(q) : 'Field'
     if (value.answer.op === 'truthy') return `${name} is filled / Yes`
     if (value.answer.op === 'in') {
       const list = Array.isArray(value.answer.value)
@@ -571,7 +572,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                 >
                   {sameTrinketCandidates.map((q) => (
                     <option key={q.id} value={q.id}>
-                      {q.title}
+                      {formatChoiceOptionLabel(q)}
                     </option>
                   ))}
                 </select>

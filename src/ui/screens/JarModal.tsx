@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
 import { ChapterRepository, EntryRepository, StudioRepository } from '../../data/repositories'
-import type { Entry, Jar, JarDefaultView, Trinket } from '../../data/types'
+import type { Entry, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
@@ -39,7 +38,6 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
-  const [viewMode, setViewMode] = useState<JarDefaultView>('icons')
   const [formDirty, setFormDirty] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
@@ -64,11 +62,6 @@ export const JarModal: React.FC<JarModalProps> = ({
     setTrinkets(jarTrinkets)
     setEntriesOnDate(dayEntries)
     setIsPracticeMode(!openChapter)
-
-    const currentJar = allJars.find((j) => j.id === jarId)
-    if (currentJar) {
-      setViewMode(currentJar.defaultView)
-    }
   }, [isOpen, jarId, date])
 
   useEffect(() => {
@@ -87,15 +80,17 @@ export const JarModal: React.FC<JarModalProps> = ({
     ? trinkets.filter((t) => isTrinketVisible(t, jar, showWhenCtx))
     : []
 
+  const isFormLayout = jar?.layout === 'form'
+
   const guardedNavigate = useCallback(
     (action: () => void) => {
-      if (viewMode === 'form' && formDirty && !readOnly) {
+      if (isFormLayout && formDirty && !readOnly) {
         setPendingNav(() => action)
         return
       }
       action()
     },
-    [viewMode, formDirty, readOnly]
+    [isFormLayout, formDirty, readOnly]
   )
 
   useBackLayer(
@@ -168,37 +163,6 @@ export const JarModal: React.FC<JarModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* View Toggle (Icons | Form) */}
-              <div className="flex items-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
-                <button
-                  type="button"
-                  data-icon-id="jar_toggle_view"
-                  aria-label="Icons view"
-                  onClick={() => guardedNavigate(() => setViewMode('icons'))}
-                  className={`p-1.5 rounded-full transition-colors ${
-                    viewMode === 'icons'
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  <LayoutGrid size={13} />
-                </button>
-                <button
-                  type="button"
-                  data-icon-id="jar_toggle_view"
-                  aria-label="Form view"
-                  onClick={() => setViewMode('form')}
-                  className={`p-1.5 rounded-full transition-colors ${
-                    viewMode === 'form'
-                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                      : 'text-[var(--color-ink-soft)]'
-                  }`}
-                >
-                  <List size={13} />
-                </button>
-              </div>
-            </div>
           </header>
 
           {jar?.description?.trim() && (
@@ -219,7 +183,7 @@ export const JarModal: React.FC<JarModalProps> = ({
               <div className="py-12 text-center text-xs text-[var(--color-ink-soft)]">
                 Loading jar...
               </div>
-            ) : viewMode === 'icons' ? (
+            ) : !isFormLayout ? (
               visibleTrinkets.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[var(--color-line)] p-6 text-center text-xs text-[var(--color-ink-soft)]">
                   No trinkets active in {jar.title} right now.
@@ -250,7 +214,8 @@ export const JarModal: React.FC<JarModalProps> = ({
                           <span className="inline-block transition-transform group-hover:scale-105">
                             <TrinketShapeTile
                               shape={t.shape}
-                              color={t.color ?? 'amber'}
+                              trinketId={t.id}
+                              color={jar.color}
                               icon={t.icon}
                               size="lg"
                             />
@@ -286,8 +251,8 @@ export const JarModal: React.FC<JarModalProps> = ({
             )}
           </div>
 
-          {/* Footer: 50/50 Exit/Save in Form view, compact bottom-left Exit in Icons view */}
-          {viewMode === 'form' ? (
+          {/* Footer: 50/50 Exit/Save in Check-in jar, compact bottom-left Exit in Moments jar */}
+          {isFormLayout ? (
             <footer className="shrink-0 grid grid-cols-2 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
               <button
                 type="button"

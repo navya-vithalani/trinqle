@@ -23,7 +23,9 @@ import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
+import { buildDisplayQubitItems } from '../../core/choiceGroup'
 import { QubitField } from '../widgets/QubitField'
+import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
@@ -50,6 +52,37 @@ function isInteractiveSwipeTarget(target: EventTarget | null): boolean {
   )
 }
 
+function isDraftCardUntouched(card: JarFormDraftEntry, trinket: Trinket): boolean {
+  const hasAnyAnswer = Object.values(card.answers).some(
+    (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)
+  )
+  const hasLabel =
+    trinket.label.mode !== 'auto' &&
+    Boolean(
+      card.label &&
+        (('text' in card.label && card.label.text.trim()) ||
+          ('itemId' in card.label && card.label.itemId))
+    )
+  const hasRating = typeof card.rating === 'number'
+  return !hasAnyAnswer && !hasLabel && !hasRating && !card.starred
+}
+
+interface DraftConflictItem {
+  cardLocalId: string
+  trinketTitle: string
+  liveEntry: Entry
+  liveAnswers: Record<string, AnswerValue>
+  draftCard: JarFormDraftEntry
+}
+
+function getLiveEntriesForFormTrinket(dayEntries: Entry[], trinket: Trinket): Entry[] {
+  // Non-repeating trinkets have at most one live entry per date regardless of nesting (`parentEntryId`)
+  if (!trinket.repeats) {
+    return dayEntries.filter((e) => !e.deletedAt && e.trinketId === trinket.id)
+  }
+  return dayEntries.filter((e) => !e.deletedAt && e.trinketId === trinket.id && !e.parentEntryId)
+}
+
 export const JarFormView: React.FC<JarFormViewProps> = ({
   jar,
   date,
@@ -69,6 +102,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [pulsingKey, setPulsingKey] = useState<string | null>(null)
+  const [conflictPrompt, setConflictPrompt] = useState<DraftConflictItem[] | null>(null)
 
   const [dragState, setDragState] = useState<{
     trinketId: string
@@ -175,24 +209,51 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         if (draftItem.entryId) {
           const liveEntry = dayEntryById.get(draftItem.entryId)
           if (!liveEntry) {
-            // Entry was deleted outside Jar Form -> drop stale card
             continue
           }
           seenEntryIds.add(liveEntry.id)
           coveredTrinkets.add(trinket.id)
-          if (liveEntry.updatedAt > existingDraft.updatedAt && !draftItem.deleted) {
-            // External edit is newer than crash draft -> prefer fresh DB entry
+          const loadedAt = draftItem.loadedUpdatedAt ?? existingDraft.updatedAt
+          // Keep user's edits if untouched card vs changed externally; only auto-refresh if draft untouched
+          if (liveEntry.updatedAt > loadedAt && !draftItem.deleted && isDraftCardUntouched(draftItem, trinket)) {
             reconciled.push({
               localId: liveEntry.id,
               entryId: liveEntry.id,
               trinketId: trinket.id,
+              parentEntryId: liveEntry.parentEntryId,
               label: liveEntry.label,
               labelMeta: liveEntry.labelMeta,
               rating: liveEntry.rating,
               starred: liveEntry.starred,
               answers: { ...(answerByEntry.get(liveEntry.id) ?? {}) },
+              loadedUpdatedAt: liveEntry.updatedAt,
             })
           } else {
+            reconciled.push({
+              ...draftItem,
+              loadedUpdatedAt: draftItem.loadedUpdatedAt ?? existingDraft.updatedAt,
+            })
+          }
+        } else if (!trinket.repeats) {
+          const liveList = getLiveEntriesForFormTrinket(dayEntries as Entry[], trinket)
+          const liveEntry = liveList[0]
+          if (liveEntry && !seenEntryIds.has(liveEntry.id) && isDraftCardUntouched(draftItem, trinket)) {
+            seenEntryIds.add(liveEntry.id)
+            coveredTrinkets.add(trinket.id)
+            reconciled.push({
+              localId: liveEntry.id,
+              entryId: liveEntry.id,
+              trinketId: trinket.id,
+              parentEntryId: liveEntry.parentEntryId,
+              label: liveEntry.label,
+              labelMeta: liveEntry.labelMeta,
+              rating: liveEntry.rating,
+              starred: liveEntry.starred,
+              answers: { ...(answerByEntry.get(liveEntry.id) ?? {}) },
+              loadedUpdatedAt: liveEntry.updatedAt,
+            })
+          } else {
+            coveredTrinkets.add(trinket.id)
             reconciled.push(draftItem)
           }
         } else {
@@ -203,23 +264,46 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
 
       // Append any visible saved entries created after the draft or missing from draft
       for (const t of visibleTrinkets) {
-        const savedList = (dayEntries as Entry[]).filter(
-          (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
-        )
+        const savedList = getLiveEntriesForFormTrinket(dayEntries as Entry[], t)
         for (const e of savedList) {
           if (!seenEntryIds.has(e.id)) {
+            // If an unlinked untouched non-repeating card was added above? Already handled; bind if needed
+            const existingUnlinkedIdx = !t.repeats
+              ? reconciled.findIndex((c) => c.trinketId === t.id && !c.entryId)
+              : -1
+            if (existingUnlinkedIdx >= 0 && isDraftCardUntouched(reconciled[existingUnlinkedIdx], t)) {
+              reconciled[existingUnlinkedIdx] = {
+                localId: e.id,
+                entryId: e.id,
+                trinketId: t.id,
+                parentEntryId: e.parentEntryId,
+                label: e.label,
+                labelMeta: e.labelMeta,
+                rating: e.rating,
+                starred: e.starred,
+                answers: { ...(answerByEntry.get(e.id) ?? {}) },
+                loadedUpdatedAt: e.updatedAt,
+              }
+              seenEntryIds.add(e.id)
+              coveredTrinkets.add(t.id)
+              continue
+            }
             seenEntryIds.add(e.id)
             coveredTrinkets.add(t.id)
-            reconciled.push({
-              localId: e.id,
-              entryId: e.id,
-              trinketId: t.id,
-              label: e.label,
-              labelMeta: e.labelMeta,
-              rating: e.rating,
-              starred: e.starred,
-              answers: { ...(answerByEntry.get(e.id) ?? {}) },
-            })
+            if (existingUnlinkedIdx < 0 || t.repeats) {
+              reconciled.push({
+                localId: e.id,
+                entryId: e.id,
+                trinketId: t.id,
+                parentEntryId: e.parentEntryId,
+                label: e.label,
+                labelMeta: e.labelMeta,
+                rating: e.rating,
+                starred: e.starred,
+                answers: { ...(answerByEntry.get(e.id) ?? {}) },
+                loadedUpdatedAt: e.updatedAt,
+              })
+            }
           }
         }
         if (!coveredTrinkets.has(t.id)) {
@@ -239,18 +323,20 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
 
     const built: JarFormDraftEntry[] = []
     for (const t of visibleTrinkets) {
-      const savedList = (dayEntries as Entry[]).filter((e) => e.trinketId === t.id && !e.parentEntryId)
+      const savedList = getLiveEntriesForFormTrinket(dayEntries as Entry[], t)
       if (savedList.length > 0) {
         for (const e of savedList) {
             built.push({
               localId: e.id,
               entryId: e.id,
               trinketId: t.id,
+              parentEntryId: e.parentEntryId,
               label: e.label,
               labelMeta: e.labelMeta,
               rating: e.rating,
               starred: e.starred,
               answers: { ...(answerByEntry.get(e.id) ?? {}) },
+              loadedUpdatedAt: e.updatedAt,
             })
           }
         } else if (t.label.mode === 'auto' && t.label.source === 'qotd') {
@@ -306,84 +392,190 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     [jar.id, date, readOnly, markDirty, clearPulse]
   )
 
+  const commitValidatedEntries = useCallback(
+    async (entriesToCommit: JarFormDraftEntry[]): Promise<boolean> => {
+      for (const t of trinkets) {
+        const cards = entriesToCommit.filter((c) => c.trinketId === t.id && !c.deleted)
+        const trQubits = qubitsByTrinket.get(t.id) ?? []
+
+        for (let idx = 0; idx < cards.length; idx++) {
+          const card = cards[idx]
+          const visibleQubits = trQubits.filter((q) =>
+            isQubitVisible(q, {
+              ...showWhenCtx,
+              answers: Object.entries(card.answers).map(([qId, val]) => ({
+                id: qId,
+                entryId: card.entryId ?? card.localId,
+                trinketId: t.id,
+                qubitId: qId,
+                date,
+                value: val,
+                createdAt: 0,
+                updatedAt: 0,
+              })),
+            })
+          )
+
+          const issue = validateEntryFields({
+            trinket: t,
+            visibleQubits,
+            label: card.label,
+            rating: card.rating,
+            answers: card.answers,
+          })
+
+          if (issue) {
+            setActiveCardByTrinket((prev) =>
+              prev[t.id] === idx ? prev : { ...prev, [t.id]: idx }
+            )
+            const suffix =
+              issue.fieldKind === 'qubit' && issue.qubitId
+                ? `qubit:${issue.qubitId}`
+                : issue.fieldKind
+            const targetKey = `${card.localId}:${suffix}`
+            triggerPulse(targetKey, issue.message)
+
+            const scrollFn = () => {
+              const el = document.getElementById(`jar-form-${targetKey}`)
+              el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+            }
+            window.requestAnimationFrame(() => window.setTimeout(scrollFn, 40))
+            return false
+          }
+        }
+      }
+
+      await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, entriesToCommit)
+      clearPulse()
+      markDirty(false)
+      setRestoredFromCrashDraft(false)
+      setConflictPrompt(null)
+      setStatusMsg(`Saved ${jar.title}.`)
+      onSaved?.(`Saved ${jar.title}.`)
+      await loadForm()
+      return true
+    },
+    [
+      trinkets,
+      qubitsByTrinket,
+      showWhenCtx,
+      date,
+      jar.id,
+      jar.title,
+      triggerPulse,
+      clearPulse,
+      markDirty,
+      onSaved,
+      loadForm,
+    ]
+  )
+
   const handleSaveJar = useCallback(async (): Promise<boolean> => {
     if (readOnly) return false
 
-    // Validate all visible trinket cards before saving
-    for (const t of trinkets) {
-      const cards = draftEntries.filter((c) => c.trinketId === t.id && !c.deleted)
-      const trQubits = qubitsByTrinket.get(t.id) ?? []
+    // Check for external updates or newly-created live non-repeating entries before committing (A2 / A.5)
+    const [latestEntries, latestAnswers] = await Promise.all([
+      new EntryRepository().getEntriesForDate(date),
+      new AnswerRepository().getAnswersForDate(date),
+    ])
+    const liveById = new Map(latestEntries.filter((e) => !e.deletedAt).map((e) => [e.id, e]))
+    const liveAnsByEntry = new Map<string, Record<string, AnswerValue>>()
+    for (const ans of latestAnswers) {
+      const rec = liveAnsByEntry.get(ans.entryId) ?? {}
+      rec[ans.qubitId] = ans.value
+      liveAnsByEntry.set(ans.entryId, rec)
+    }
 
-      for (let idx = 0; idx < cards.length; idx++) {
-        const card = cards[idx]
-        const visibleQubits = trQubits.filter((q) =>
-          isQubitVisible(q, {
-            ...showWhenCtx,
-            answers: Object.entries(card.answers).map(([qId, val]) => ({
-              id: qId,
-              entryId: card.entryId ?? card.localId,
-              trinketId: t.id,
-              qubitId: qId,
-              date,
-              value: val,
-              createdAt: 0,
-              updatedAt: 0,
-            })),
+    const trinketById = new Map(trinkets.map((t) => [t.id, t]))
+    const nextDraft = [...draftEntries]
+    const conflicts: DraftConflictItem[] = []
+
+    for (let i = 0; i < nextDraft.length; i++) {
+      const card = nextDraft[i]
+      if (card.deleted) continue
+      const trinket = trinketById.get(card.trinketId)
+      if (!trinket) continue
+
+      if (card.entryId) {
+        const live = liveById.get(card.entryId)
+        if (live && card.loadedUpdatedAt !== undefined && live.updatedAt > card.loadedUpdatedAt) {
+          conflicts.push({
+            cardLocalId: card.localId,
+            trinketTitle: trinket.title,
+            liveEntry: live,
+            liveAnswers: liveAnsByEntry.get(live.id) ?? {},
+            draftCard: card,
           })
-        )
-
-        const issue = validateEntryFields({
-          trinket: t,
-          visibleQubits,
-          label: card.label,
-          rating: card.rating,
-          answers: card.answers,
-        })
-
-        if (issue) {
-          setActiveCardByTrinket((prev) =>
-            prev[t.id] === idx ? prev : { ...prev, [t.id]: idx }
-          )
-          const suffix =
-            issue.fieldKind === 'qubit' && issue.qubitId
-              ? `qubit:${issue.qubitId}`
-              : issue.fieldKind
-          const targetKey = `${card.localId}:${suffix}`
-          triggerPulse(targetKey, issue.message)
-
-          const scrollFn = () => {
-            const el = document.getElementById(`jar-form-${targetKey}`)
-            el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+        }
+      } else if (!trinket.repeats) {
+        const live = getLiveEntriesForFormTrinket(latestEntries, trinket)[0]
+        if (live) {
+          if (isDraftCardUntouched(card, trinket)) {
+            nextDraft[i] = {
+              localId: live.id,
+              entryId: live.id,
+              trinketId: trinket.id,
+              parentEntryId: live.parentEntryId,
+              label: live.label,
+              labelMeta: live.labelMeta,
+              rating: live.rating,
+              starred: live.starred,
+              answers: { ...(liveAnsByEntry.get(live.id) ?? {}) },
+              loadedUpdatedAt: live.updatedAt,
+            }
+          } else {
+            conflicts.push({
+              cardLocalId: card.localId,
+              trinketTitle: trinket.title,
+              liveEntry: live,
+              liveAnswers: liveAnsByEntry.get(live.id) ?? {},
+              draftCard: card,
+            })
           }
-          window.requestAnimationFrame(() => window.setTimeout(scrollFn, 40))
-          return false
         }
       }
     }
 
-    await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, draftEntries)
-    clearPulse()
-    markDirty(false)
-    setRestoredFromCrashDraft(false)
-    setStatusMsg(`Saved ${jar.title}.`)
-    onSaved?.(`Saved ${jar.title}.`)
-    await loadForm()
-    return true
-  }, [
-    readOnly,
-    trinkets,
-    draftEntries,
-    qubitsByTrinket,
-    showWhenCtx,
-    date,
-    jar.id,
-    jar.title,
-    triggerPulse,
-    clearPulse,
-    markDirty,
-    onSaved,
-    loadForm,
-  ])
+    if (conflicts.length > 0) {
+      setDraftEntries(nextDraft)
+      setConflictPrompt(conflicts)
+      return false
+    }
+
+    return commitValidatedEntries(nextDraft)
+  }, [readOnly, date, trinkets, draftEntries, commitValidatedEntries])
+
+  const resolveConflictChoice = async (choice: 'keep_mine' | 'use_saved') => {
+    if (!conflictPrompt) return
+    const conflictByLocalId = new Map(conflictPrompt.map((c) => [c.cardLocalId, c]))
+    const resolved = draftEntries.map((card) => {
+      const conf = conflictByLocalId.get(card.localId)
+      if (!conf) return card
+      if (choice === 'keep_mine') {
+        return {
+          ...card,
+          entryId: conf.liveEntry.id,
+          parentEntryId: conf.liveEntry.parentEntryId ?? card.parentEntryId,
+          loadedUpdatedAt: conf.liveEntry.updatedAt,
+        }
+      }
+      return {
+        localId: conf.liveEntry.id,
+        entryId: conf.liveEntry.id,
+        trinketId: conf.liveEntry.trinketId,
+        parentEntryId: conf.liveEntry.parentEntryId,
+        label: conf.liveEntry.label,
+        labelMeta: conf.liveEntry.labelMeta,
+        rating: conf.liveEntry.rating,
+        starred: conf.liveEntry.starred,
+        answers: { ...conf.liveAnswers },
+        loadedUpdatedAt: conf.liveEntry.updatedAt,
+      }
+    })
+    setDraftEntries(resolved)
+    setConflictPrompt(null)
+    await commitValidatedEntries(resolved)
+  }
 
   const handleDiscardDraft = useCallback(async () => {
     await new DraftRepository().deleteDraft(jar.id, date)
@@ -483,7 +675,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                   <h3 className="text-sm font-bold text-[var(--color-ink)] break-words whitespace-normal">
                     {trinket.title}
                   </h3>
-                  {trinket.repeats && cards.length > 0 && (
+                  {trinket.repeats && cards.length > 1 && (
                     <span className="text-[10px] font-semibold text-[var(--color-ink-soft)] shrink-0">
                       Entry {activeIdx + 1} of {cards.length}
                     </span>
@@ -525,7 +717,18 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                       </button>
                     </>
                   )}
-                  {trinket.repeats && !readOnly && (
+                  {trinket.repeats && !readOnly && cards.length === 1 && (
+                    <button
+                      type="button"
+                      data-icon-id="form_add_section"
+                      aria-label="Add another entry"
+                      onClick={addRepeatCard}
+                      className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                  {trinket.repeats && !readOnly && cards.length > 1 && (
                     <button
                       type="button"
                       onClick={addRepeatCard}
@@ -533,6 +736,17 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                     >
                       <Plus size={12} />
                       <span>Add</span>
+                    </button>
+                  )}
+                  {trinket.repeats && !readOnly && cards.length === 0 && (
+                    <button
+                      type="button"
+                      data-icon-id="form_add_section"
+                      aria-label="Add another entry"
+                      onClick={addRepeatCard}
+                      className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                    >
+                      <Plus size={12} />
                     </button>
                   )}
                 </div>
@@ -785,7 +999,36 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                               )}
 
                               <div className="grid grid-cols-6 gap-2 items-stretch">
-                                {visibleQubits.map((q) => {
+                                {buildDisplayQubitItems(visibleQubits).map((item) => {
+                                  if (item.type === 'choiceGroup') {
+                                    const firstOpt = item.options[0]
+                                    const gTargetKey = `${card.localId}:qubit:${firstOpt.id}`
+                                    return (
+                                      <div
+                                        key={`choice-${item.groupId}`}
+                                        id={`jar-form-${gTargetKey}`}
+                                        className="col-span-6 min-w-0"
+                                      >
+                                        <ChoiceGroupWidget
+                                          meta={item.meta}
+                                          options={item.options}
+                                          answers={card.answers}
+                                          disabled={readOnly}
+                                          isPulsing={pulsingKey === gTargetKey}
+                                          onBatchChange={(updates) => {
+                                            const nextAnswers = { ...card.answers }
+                                            for (const [qId, val] of Object.entries(updates)) {
+                                              if (val === undefined) delete nextAnswers[qId]
+                                              else nextAnswers[qId] = val
+                                            }
+                                            patchCard(card.localId, { answers: nextAnswers })
+                                          }}
+                                        />
+                                      </div>
+                                    )
+                                  }
+
+                                  const q = item.qubit
                                   const qTargetKey = `${card.localId}:qubit:${q.id}`
                                   return (
                                     <div
@@ -796,6 +1039,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                       <QubitField
                                         qubit={q}
                                         compact
+                                        date={date}
                                         isPulsing={pulsingKey === qTargetKey}
                                         value={card.answers[q.id]}
                                         itemsById={itemsById}
@@ -847,6 +1091,46 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             </section>
           )
         })
+      )}
+      {conflictPrompt && conflictPrompt.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Entry updated outside form"
+        >
+          <div className="w-full max-w-sm rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">
+              Updated outside form
+            </h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              {conflictPrompt.map((c) => c.trinketTitle).join(', ')} changed elsewhere since this draft started. Keep your version or use the saved one?
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={() => void resolveConflictChoice('keep_mine')}
+                className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                Keep my version
+              </button>
+              <button
+                type="button"
+                onClick={() => void resolveConflictChoice('use_saved')}
+                className="w-full py-2 rounded-xl border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]"
+              >
+                Use the saved one
+              </button>
+              <button
+                type="button"
+                onClick={() => setConflictPrompt(null)}
+                className="w-full py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

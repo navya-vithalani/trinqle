@@ -1,4 +1,5 @@
 import { db as defaultDb, type TrinqleDB } from '../data/db'
+import { migrateV1ToV2Records, type DataV2MigrationSummary } from '../data/migrateV1ToV2'
 import { CURRENT_SCHEMA_VERSION, WORDS_LIBRARY_ID, type MediaRecord, type Setting } from '../data/types'
 import { createZipArchive, iterateZipArchiveAsync, type ZipFileInput } from './zip'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
@@ -8,6 +9,9 @@ import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './sn
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
 export const BACKUP_V5_VERSION = 5
+export const BACKUP_FORMAT_VERSION = 6
+export const SUPPORTED_BACKUP_VERSIONS = [5, 6] as const
+export type SupportedBackupVersion = (typeof SUPPORTED_BACKUP_VERSIONS)[number]
 export const BACKUP_DATA_OVERDUE_DAYS = 30
 export const BACKUP_FULL_OVERDUE_CHAPTERS = 3
 
@@ -42,7 +46,7 @@ export interface BackupV5Counts {
 
 export interface BackupV5Manifest {
   format: typeof BACKUP_V5_FORMAT
-  formatVersion: typeof BACKUP_V5_VERSION
+  formatVersion: SupportedBackupVersion
   kind: BackupV5Kind
   appSchemaVersion: number
   createdAt: number
@@ -234,7 +238,7 @@ export async function buildBackupV5ZipBytes(options: {
   const now = Date.now()
   const manifest: BackupV5Manifest = {
     format: BACKUP_V5_FORMAT,
-    formatVersion: BACKUP_V5_VERSION,
+    formatVersion: BACKUP_FORMAT_VERSION,
     kind: options.includeMedia ? 'full' : 'data',
     appSchemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt: now,
@@ -323,6 +327,7 @@ export interface RestoreBackupV5Result {
   manifest: BackupV5Manifest
   restoredMediaCount: number
   missingMediaPaths: string[]
+  migrationSummary?: DataV2MigrationSummary
 }
 
 /**
@@ -355,7 +360,10 @@ export async function restoreBackupV5Zip(
         isLegacyV2 = true
         return
       }
-      if (raw.format !== BACKUP_V5_FORMAT || fmtVer !== BACKUP_V5_VERSION) {
+      if (
+        raw.format !== BACKUP_V5_FORMAT ||
+        !(SUPPORTED_BACKUP_VERSIONS as readonly number[]).includes(fmtVer)
+      ) {
         throw new Error('Unsupported backup archive format.')
       }
       manifest = raw as unknown as BackupV5Manifest
@@ -434,6 +442,25 @@ export async function restoreBackupV5Zip(
         missingMediaPaths.push(rec.path)
       }
     }
+  }
+
+  let migrationSummary: DataV2MigrationSummary | undefined
+  if ((manifest as BackupV5Manifest).formatVersion === BACKUP_V5_VERSION) {
+    const migrated = migrateV1ToV2Records({
+      jars: (parsedTables.get('jars') ?? []) as Record<string, unknown>[],
+      trinkets: (parsedTables.get('trinkets') ?? []) as Record<string, unknown>[],
+      qubits: (parsedTables.get('qubits') ?? []) as Record<string, unknown>[],
+      entries: (parsedTables.get('entries') ?? []) as Record<string, unknown>[],
+      answers: (parsedTables.get('answers') ?? []) as Record<string, unknown>[],
+      settings: (parsedTables.get('settings') ?? []) as Setting[],
+    })
+    parsedTables.set('jars', migrated.jars)
+    parsedTables.set('trinkets', migrated.trinkets)
+    parsedTables.set('qubits', migrated.qubits)
+    parsedTables.set('entries', migrated.entries)
+    parsedTables.set('answers', migrated.answers)
+    migrationSummary = migrated.summary
+    console.info('[Trinqle backup v5->v6 migration]', migrationSummary)
   }
 
   // Write restored tables inside bypass so closed-chapter records restore intact,
@@ -557,6 +584,7 @@ export async function restoreBackupV5Zip(
     manifest,
     restoredMediaCount,
     missingMediaPaths,
+    ...(migrationSummary ? { migrationSummary } : {}),
   }
 }
 

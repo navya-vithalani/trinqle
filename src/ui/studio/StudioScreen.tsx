@@ -33,6 +33,7 @@ import type { Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { reorderQubitsWithChoiceBlock } from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -74,6 +75,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   const [editingJarId, setEditingJarId] = useState<string | null>(null)
   const [selectedTrinketId, setSelectedTrinketId] = useState<string | null>(null)
   const [selectedQubitId, setSelectedQubitId] = useState<string | null>(null)
+  const [creatingItem, setCreatingItem] = useState<{
+    kind: 'jar' | 'trinket' | 'qubit'
+    id: string
+  } | null>(null)
 
   const [importModalOpen, setImportModalOpen] = useState(initialOpenImport)
   const [galleryModalOpen, setGalleryModalOpen] = useState(initialOpenGallery)
@@ -213,12 +218,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       activeData.trinketId === overData.trinketId
     ) {
       const trQubits = qubitsByTrinket.get(activeData.trinketId) ?? []
-      const ids = trQubits.map((q) => q.id)
-      const oldIdx = ids.indexOf(activeData.qubitId ?? '')
-      const newIdx = ids.indexOf(overData.qubitId ?? '')
-      if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
-        draft.reorderQubits(activeData.trinketId, arrayMove(ids, oldIdx, newIdx))
-      }
+      const reorderedIds = reorderQubitsWithChoiceBlock(
+        trQubits,
+        String(active.id),
+        String(over.id)
+      )
+      draft.reorderQubits(activeData.trinketId, reorderedIds)
     }
   }
 
@@ -230,6 +235,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setEditingJarId(null)
       setSelectedQubitId(null)
       setSelectedTrinketId(null)
+      setCreatingItem(null)
       setIsEditMode(false)
       setBanner('Studio changes saved.')
     } catch (err) {
@@ -243,6 +249,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     setEditingJarId(null)
     setSelectedQubitId(null)
     setSelectedTrinketId(null)
+    setCreatingItem(null)
     setErrorBanner(null)
     setIsEditMode(false)
     setBanner('Draft edits discarded.')
@@ -564,16 +571,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       type="button"
                       onClick={() => {
                         setIsEditMode(true)
-                        const created = draft.createJar({
-                          title: 'New jar',
-                          icon: 'Circle',
-                          color: 'sage',
-                          defaultView: 'icons',
-                        })
+                        const created = draft.createJar()
                         setSelectedJarId(created.id)
                         setSelectedTrinketId(null)
                         setSelectedQubitId(null)
                         setEditingJarId(created.id)
+                        setCreatingItem({ kind: 'jar', id: created.id })
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                     >
@@ -643,16 +646,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const created = draft.createJar({
-                            title: 'New jar',
-                            icon: 'Circle',
-                            color: 'sage',
-                            defaultView: 'icons',
-                          })
+                          const created = draft.createJar()
                           setSelectedJarId(created.id)
                           setSelectedTrinketId(null)
                           setSelectedQubitId(null)
                           setEditingJarId(created.id)
+                          setCreatingItem({ kind: 'jar', id: created.id })
                         }}
                         className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-2xl border border-dashed border-[var(--color-accent)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-accent)]"
                       >
@@ -708,7 +707,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                               {selectedJar.title}
                             </h2>
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
-                              Opens in {selectedJar.defaultView === 'form' ? 'Form' : 'Icons'}
+                              {selectedJar.layout === 'form' ? 'Check-in jar' : 'Moments jar'}
                             </span>
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)]">
                               {jarTrinkets.length} trinket{jarTrinkets.length === 1 ? '' : 's'}
@@ -731,6 +730,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                                 setEditingJarId(null)
                                 setSelectedQubitId(null)
                                 setSelectedTrinketId(created.id)
+                                setCreatingItem({ kind: 'trinket', id: created.id })
                               }}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                             >
@@ -753,6 +753,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                                 const created = draft.createTrinket(selectedJar.id)
                                 setSelectedQubitId(null)
                                 setSelectedTrinketId(created.id)
+                                setCreatingItem({ kind: 'trinket', id: created.id })
                               }}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
                             >
@@ -776,6 +777,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                                 <EditorTrinketBox
                                   key={t.id}
                                   trinket={t}
+                                  jarColor={selectedJar.color}
                                   qubits={qubitsByTrinket.get(t.id) ?? []}
                                   selectedTrinketId={isEditMode ? selectedTrinketId : null}
                                   selectedQubitId={isEditMode ? selectedQubitId : null}
@@ -799,6 +801,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                                     setEditingJarId(null)
                                     setSelectedTrinketId(null)
                                     setSelectedQubitId(createdQ.id)
+                                    setCreatingItem({ kind: 'qubit', id: createdQ.id })
                                   }}
                                 />
                               ))}
@@ -820,7 +823,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         </>
       )}
 
-      {/* Non-Blocking Bottom-Anchored Sheets (flush to bottom: 0 when open in Edit Mode) */}
+      {/* Bottom Drawer (edit) or Centered Modal (create new item) */}
       <TrinketSheet
         isOpen={isEditMode && Boolean(selectedTrinket)}
         trinket={selectedTrinket}
@@ -832,12 +835,34 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           draft.activeTrinkets.filter((t) => t.pinToCapture && t.id !== selectedTrinket?.id).length
         }
         cycleModuleEnabled={draft.cycleEnabled}
+        variant={
+          creatingItem?.kind === 'trinket' && creatingItem.id === selectedTrinket?.id
+            ? 'center'
+            : 'bottom'
+        }
+        onDone={
+          creatingItem?.kind === 'trinket' && creatingItem.id === selectedTrinket?.id
+            ? () => {
+                setCreatingItem(null)
+                setSelectedTrinketId(null)
+              }
+            : undefined
+        }
         onChange={draft.updateTrinket}
         onRetire={(tId) => {
           draft.retireTrinket(tId)
           setSelectedTrinketId(null)
+          if (creatingItem?.kind === 'trinket' && creatingItem.id === tId) {
+            setCreatingItem(null)
+          }
         }}
-        onClose={() => setSelectedTrinketId(null)}
+        onClose={() => {
+          if (creatingItem?.kind === 'trinket' && selectedTrinket?.id === creatingItem.id) {
+            draft.retireTrinket(creatingItem.id)
+            setCreatingItem(null)
+          }
+          setSelectedTrinketId(null)
+        }}
       />
 
       <QubitSheet
@@ -854,8 +879,22 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         libraries={draft.libraries}
         itemsByLibrary={draft.itemsByLibrary}
         cycleModuleEnabled={draft.cycleEnabled}
+        variant={
+          creatingItem?.kind === 'qubit' && creatingItem.id === selectedQubit?.id
+            ? 'center'
+            : 'bottom'
+        }
+        onDone={
+          creatingItem?.kind === 'qubit' && creatingItem.id === selectedQubit?.id
+            ? () => {
+                setCreatingItem(null)
+                setSelectedQubitId(null)
+              }
+            : undefined
+        }
         onOpenLibraryManager={() => {
           setSelectedQubitId(null)
+          setCreatingItem(null)
           setTab('libraries')
         }}
         onCreateLibrary={async (name) => {
@@ -867,22 +906,85 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onRetire={(qId) => {
           draft.retireQubit(qId)
           setSelectedQubitId(null)
+          if (creatingItem?.kind === 'qubit' && creatingItem.id === qId) {
+            setCreatingItem(null)
+          }
         }}
-        onClose={() => setSelectedQubitId(null)}
+        onConvertToChoice={(qId) => {
+          const firstId = draft.convertQubitToChoice(qId)
+          if (firstId) {
+            setSelectedQubitId(firstId)
+            if (creatingItem?.kind === 'qubit' && creatingItem.id === qId) {
+              setCreatingItem({ kind: 'qubit', id: firstId })
+            }
+          }
+        }}
+        onUpdateChoiceGroup={draft.updateChoiceGroup}
+        onUpdateChoiceOptionTitle={draft.updateChoiceOptionTitle}
+        onAddChoiceOption={draft.addChoiceOption}
+        onRemoveChoiceOption={draft.removeChoiceOption}
+        onReorderChoiceOptions={draft.reorderChoiceOptions}
+        onRetireChoiceGroup={(gId) => {
+          draft.retireChoiceGroup(gId)
+          setSelectedQubitId(null)
+          if (creatingItem?.kind === 'qubit') {
+            setCreatingItem(null)
+          }
+        }}
+        onClose={() => {
+          if (creatingItem?.kind === 'qubit' && selectedQubit?.id === creatingItem.id) {
+            const choiceMeta =
+              selectedQubit.kind === 'yesno' &&
+              selectedQubit.config &&
+              'choice' in selectedQubit.config
+                ? (selectedQubit.config as { choice?: { groupId?: string } }).choice
+                : undefined
+            if (choiceMeta?.groupId) {
+              draft.retireChoiceGroup(choiceMeta.groupId)
+            } else {
+              draft.retireQubit(selectedQubit.id)
+            }
+            setCreatingItem(null)
+          }
+          setSelectedQubitId(null)
+        }}
       />
 
-      {/* Jar Bottom Sheet (matches Trinket & Qubit sheets cleanly) */}
+      {/* Jar Sheet (bottom when editing, centered with Done when creating) */}
       <JarEditorModal
         isOpen={isEditMode && Boolean(editingJar)}
         jar={editingJar}
         showCycleOption={draft.cycleEnabled}
+        isNewJar={Boolean(editingJar && !draft.original.jars.some((j) => j.id === editingJar.id))}
+        variant={
+          creatingItem?.kind === 'jar' && creatingItem.id === editingJar?.id
+            ? 'center'
+            : 'bottom'
+        }
+        onDone={
+          creatingItem?.kind === 'jar' && creatingItem.id === editingJar?.id
+            ? () => {
+                setCreatingItem(null)
+                setEditingJarId(null)
+              }
+            : undefined
+        }
         onChange={draft.updateJar}
         onRetire={(jId) => {
           draft.retireJar(jId)
           setEditingJarId(null)
           setSelectedJarId(null)
+          if (creatingItem?.kind === 'jar' && creatingItem.id === jId) {
+            setCreatingItem(null)
+          }
         }}
-        onClose={() => setEditingJarId(null)}
+        onClose={() => {
+          if (creatingItem?.kind === 'jar' && editingJar?.id === creatingItem.id) {
+            draft.retireJar(creatingItem.id)
+            setCreatingItem(null)
+          }
+          setEditingJarId(null)
+        }}
       />
 
       {/* Detailed Change Summary Modal */}

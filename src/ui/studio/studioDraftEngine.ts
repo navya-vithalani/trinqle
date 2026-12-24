@@ -1,5 +1,6 @@
 import {
   DEFAULT_TRINKET_SHAPE,
+  type ChoiceGroupMeta,
   type Jar,
   type LibraryQubitConfig,
   MediaQubitConfig,
@@ -10,8 +11,9 @@ import {
   TimeQubitConfig,
   Trinket,
 } from '../../data/types'
+import { getChoiceMeta } from '../../core/choiceGroup'
 import { describeShowWhenRule } from '../../core/showWhen'
-import { StudioRepository } from '../../data/repositories'
+import { AnswerRepository, StudioRepository } from '../../data/repositories'
 
 export interface StudioSnapshot {
   jars: Jar[]
@@ -84,7 +86,7 @@ export function computeStudioDiff(
     if (!prev) {
       if (!j.validTo) {
         summaryLines.push(
-          `Added jar "${j.title}" (${j.icon}, ${j.color}, default ${j.defaultView})`
+          `Added jar "${j.title}" (${j.icon}, ${j.color}, ${j.layout === 'form' ? 'Check-in' : 'Moments'})`
         )
       }
       continue
@@ -103,8 +105,8 @@ export function computeStudioDiff(
     if ((prev.description ?? '') !== (j.description ?? '')) details.push('description updated')
     if (prev.icon !== j.icon) details.push(`icon ${prev.icon} -> ${j.icon}`)
     if (prev.color !== j.color) details.push(`color ${prev.color} -> ${j.color}`)
-    if (prev.defaultView !== j.defaultView) {
-      details.push(`default view ${prev.defaultView} -> ${j.defaultView}`)
+    if (prev.layout !== j.layout) {
+      details.push(`type ${prev.layout === 'form' ? 'Check-in' : 'Moments'} -> ${j.layout === 'form' ? 'Check-in' : 'Moments'}`)
     }
     if (prev.order !== j.order) details.push(`position #${prev.order} -> #${j.order}`)
     if (stableJson(prev.showWhen) !== stableJson(j.showWhen)) {
@@ -146,9 +148,6 @@ export function computeStudioDiff(
     if ((prev.icon ?? '') !== (t.icon ?? '')) {
       details.push(`icon ${prev.icon ?? 'default'} -> ${t.icon ?? 'default'}`)
     }
-    if ((prev.color ?? 'amber') !== (t.color ?? 'amber')) {
-      details.push(`color ${prev.color ?? 'amber'} -> ${t.color ?? 'amber'}`)
-    }
     if ((prev.shape ?? DEFAULT_TRINKET_SHAPE) !== (t.shape ?? DEFAULT_TRINKET_SHAPE)) {
       details.push(`shape ${prev.shape ?? DEFAULT_TRINKET_SHAPE} -> ${t.shape ?? DEFAULT_TRINKET_SHAPE}`)
     }
@@ -183,8 +182,80 @@ export function computeStudioDiff(
     }
   }
 
-  // 3. Qubits (separate type/meaning alerts cleanly from general details)
+  // 3. Qubits & Choice groups (A4: one group-level summary line per choice group)
+  const seenDraftGroups = new Set<string>()
+  const origGroupMembers = new Map<string, Qubit[]>()
+  for (const q of original.qubits) {
+    const meta = getChoiceMeta(q)
+    if (meta && !q.validTo && !q.deletedAt) {
+      origGroupMembers.set(meta.groupId, [...(origGroupMembers.get(meta.groupId) ?? []), q])
+    }
+  }
+  const draftGroupMembers = new Map<string, Qubit[]>()
   for (const q of draft.qubits) {
+    const meta = getChoiceMeta(q)
+    if (meta && !q.deletedAt) {
+      draftGroupMembers.set(meta.groupId, [...(draftGroupMembers.get(meta.groupId) ?? []), q])
+    }
+  }
+
+  for (const q of draft.qubits) {
+    const choiceMeta = getChoiceMeta(q)
+    if (choiceMeta) {
+      if (seenDraftGroups.has(choiceMeta.groupId)) continue
+      seenDraftGroups.add(choiceMeta.groupId)
+
+      const prevMembers = origGroupMembers.get(choiceMeta.groupId) ?? []
+      const curAll = draftGroupMembers.get(choiceMeta.groupId) ?? []
+      const curLive = curAll.filter((m) => !m.validTo)
+
+      if (prevMembers.length === 0) {
+        if (curLive.length > 0) {
+          summaryLines.push(
+            `Added choice "${choiceMeta.groupTitle}" in ${trinketNames.get(q.trinketId) ?? 'trinket'} (${choiceMeta.mode === 'single' ? 'pick one' : 'pick several'}, ${curLive.length} options)`
+          )
+        }
+        continue
+      }
+
+      if (curLive.length === 0) {
+        const prevMeta = getChoiceMeta(prevMembers[0])
+        summaryLines.push(`Retired choice "${prevMeta?.groupTitle ?? choiceMeta.groupTitle}"`)
+        continue
+      }
+
+      const prevMeta: ChoiceGroupMeta | undefined = getChoiceMeta(prevMembers[0])
+      const prevTitles = [...prevMembers].sort((a, b) => a.order - b.order).map((m) => m.title)
+      const curTitles = [...curLive].sort((a, b) => a.order - b.order).map((m) => m.title)
+      const details: string[] = []
+      if (prevMeta && prevMeta.groupTitle !== choiceMeta.groupTitle) {
+        details.push(`renamed "${prevMeta.groupTitle}" -> "${choiceMeta.groupTitle}"`)
+      }
+      if (prevMeta && prevMeta.mode !== choiceMeta.mode) {
+        details.push(`mode ${prevMeta.mode} -> ${choiceMeta.mode}`)
+      }
+      if (prevMembers[0].level !== curLive[0].level) {
+        details.push(`level ${prevMembers[0].level} -> ${curLive[0].level}`)
+      }
+      if (stableJson(prevTitles) !== stableJson(curTitles)) {
+        details.push(`options [${prevTitles.join(', ')}] -> [${curTitles.join(', ')}]`)
+      }
+      const prevMinOrder = Math.min(...prevMembers.map((m) => m.order))
+      const curMinOrder = Math.min(...curLive.map((m) => m.order))
+      if (prevMinOrder !== curMinOrder) {
+        details.push(`position #${prevMinOrder} -> #${curMinOrder}`)
+      }
+      if (stableJson(prevMembers[0].showWhen) !== stableJson(curLive[0].showWhen)) {
+        details.push(
+          `show-when "${describeRule(prevMembers[0].showWhen)}" -> "${describeRule(curLive[0].showWhen)}"`
+        )
+      }
+      if (details.length > 0) {
+        summaryLines.push(`Choice "${choiceMeta.groupTitle}": ${details.join(', ')}`)
+      }
+      continue
+    }
+
     const prev = origQubits.get(q.id)
     if (!prev) {
       if (!q.validTo) {
@@ -234,11 +305,10 @@ export function computeStudioDiff(
       } else if (q.kind === 'time') {
         const oldT = prev.config as Partial<TimeQubitConfig>
         const newT = q.config as Partial<TimeQubitConfig>
-        if ((oldT.mode ?? 'range') !== (newT.mode ?? 'range')) {
-          details.push(`time mode ${oldT.mode ?? 'range'} -> ${newT.mode ?? 'range'}`)
-        }
-        if ((oldT.snapMinutes ?? 5) !== (newT.snapMinutes ?? 5)) {
-          details.push(`snap ${oldT.snapMinutes ?? 5}m -> ${newT.snapMinutes ?? 5}m`)
+        if ((oldT.anchor ?? 'endsOnDay') !== (newT.anchor ?? 'endsOnDay')) {
+          details.push(`anchor ${oldT.anchor ?? 'endsOnDay'} -> ${newT.anchor ?? 'endsOnDay'}`)
+        } else {
+          details.push('time settings updated')
         }
       } else if (q.kind === 'media') {
         const oldM = (prev.config as Partial<MediaQubitConfig>).allows ?? 'both'
@@ -273,9 +343,16 @@ export async function commitStudioDraft(
   effectiveDate: string
 ): Promise<void> {
   const repo = new StudioRepository()
+  const ansRepo = new AnswerRepository()
   const origJars = new Map(original.jars.map((j) => [j.id, j]))
   const origTrinkets = new Map(original.trinkets.map((t) => [t.id, t]))
   const origQubits = new Map(original.qubits.map((q) => [q.id, q]))
+  const draftCheckInJarIds = new Set(
+    draft.jars.filter((j) => j.layout === 'form').map((j) => j.id)
+  )
+  const draftCheckInTrinketIds = new Set(
+    draft.trinkets.filter((t) => draftCheckInJarIds.has(t.jarId)).map((t) => t.id)
+  )
 
   // 1. Jars
   for (const j of draft.jars) {
@@ -289,7 +366,7 @@ export async function commitStudioDraft(
         icon: j.icon,
         color: j.color,
         order: j.order,
-        defaultView: j.defaultView,
+        layout: j.layout,
         showWhen: j.showWhen,
         validFrom: j.validFrom,
       })
@@ -305,7 +382,7 @@ export async function commitStudioDraft(
         prev.icon !== j.icon ||
         prev.color !== j.color ||
         prev.order !== j.order ||
-        prev.defaultView !== j.defaultView ||
+        prev.layout !== j.layout ||
         stableJson(prev.showWhen) !== stableJson(j.showWhen)
       ) {
         await repo.updateJar(j.id, {
@@ -314,15 +391,18 @@ export async function commitStudioDraft(
           icon: j.icon,
           color: j.color,
           order: j.order,
-          defaultView: j.defaultView,
+          layout: j.layout,
           showWhen: j.showWhen,
         })
       }
     }
   }
 
-  // 2. Trinkets
+  // 2. Trinkets (enforce Check-in invariants)
   for (const t of draft.trinkets) {
+    const isCheckIn = draftCheckInJarIds.has(t.jarId)
+    const sanitizedPin = isCheckIn ? false : t.pinToCapture
+    const sanitizedChildren = t.children.filter((cid) => !draftCheckInTrinketIds.has(cid))
     const prev = origTrinkets.get(t.id)
     if (!prev) {
       if (t.validTo) continue
@@ -331,14 +411,13 @@ export async function commitStudioDraft(
         jarId: t.jarId,
         title: t.title,
         icon: t.icon,
-        color: t.color,
         shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
         order: t.order,
         repeats: t.repeats,
-        pinToCapture: t.pinToCapture,
+        pinToCapture: sanitizedPin,
         label: t.label,
         rating: t.rating,
-        children: t.children,
+        children: sanitizedChildren,
         suggestOnTag: t.suggestOnTag,
         tagLabel: t.tagLabel,
         showWhen: t.showWhen,
@@ -354,30 +433,28 @@ export async function commitStudioDraft(
         prev.jarId !== t.jarId ||
         prev.title !== t.title ||
         prev.icon !== t.icon ||
-        prev.color !== t.color ||
         (prev.shape ?? DEFAULT_TRINKET_SHAPE) !== (t.shape ?? DEFAULT_TRINKET_SHAPE) ||
         prev.order !== t.order ||
         prev.repeats !== t.repeats ||
-        Boolean(prev.pinToCapture) !== Boolean(t.pinToCapture) ||
+        Boolean(prev.pinToCapture) !== Boolean(sanitizedPin) ||
         Boolean(prev.suggestOnTag) !== Boolean(t.suggestOnTag) ||
         (prev.tagLabel !== false) !== (t.tagLabel !== false) ||
         stableJson(prev.label) !== stableJson(t.label) ||
         stableJson(prev.rating) !== stableJson(t.rating) ||
-        stableJson(prev.children) !== stableJson(t.children) ||
+        stableJson(prev.children) !== stableJson(sanitizedChildren) ||
         stableJson(prev.showWhen) !== stableJson(t.showWhen)
       ) {
         await repo.updateTrinket(t.id, {
           jarId: t.jarId,
           title: t.title,
           icon: t.icon,
-          color: t.color,
           shape: t.shape ?? DEFAULT_TRINKET_SHAPE,
           order: t.order,
           repeats: t.repeats,
-          pinToCapture: t.pinToCapture,
+          pinToCapture: sanitizedPin,
           label: t.label,
           rating: t.rating,
-          children: t.children,
+          children: sanitizedChildren,
           suggestOnTag: t.suggestOnTag,
           tagLabel: t.tagLabel,
           showWhen: t.showWhen,
@@ -410,7 +487,16 @@ export async function commitStudioDraft(
       })
     } else {
       if (!prev.validTo && q.validTo) {
-        await repo.retireQubit(q.id, q.validTo)
+        if (getChoiceMeta(q)) {
+          const existingAnswers = await ansRepo.getAnswersForQubit(q.id)
+          if (existingAnswers.length === 0) {
+            await repo.softDeleteQubit(q.id)
+          } else {
+            await repo.retireQubit(q.id, q.validTo)
+          }
+        } else {
+          await repo.retireQubit(q.id, q.validTo)
+        }
         continue
       }
       if (prev.validTo && !q.validTo) await repo.restoreQubit(q.id)

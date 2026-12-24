@@ -32,6 +32,7 @@ import {
   type EntryDraftPayload,
   type EntryLabelValue,
   type Item,
+  type Jar,
   type Library,
   type Qubit,
   type TextQubitConfig,
@@ -57,10 +58,12 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
+import { buildDisplayQubitItems } from '../../core/choiceGroup'
 import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { applyAutoTagAndReanchor } from '../tagging/tagHighlightHelper'
 import { QubitField } from '../widgets/QubitField'
+import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
 import { type TextFieldTaggingProps } from '../widgets/TextWidget'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
@@ -143,6 +146,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   onOpenCapture,
 }) => {
   const [dateFormat] = useSetting('dateFormat')
+  const [allJars, setAllJars] = useState<Jar[]>([])
   const [allTrinkets, setAllTrinkets] = useState<Trinket[]>([])
   const [allQubits, setAllQubits] = useState<Qubit[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
@@ -216,6 +220,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }, 2400)
   }, [])
 
+  const jarsById = useMemo(
+    () => new Map(allJars.map((j) => [j.id, j])),
+    [allJars]
+  )
   const trinketsById = useMemo(
     () => new Map(allTrinkets.map((t) => [t.id, t])),
     [allTrinkets]
@@ -248,6 +256,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setActiveDraftId(resumeDraft?.draftId ?? null)
 
     const [
+      everyJar,
       everyTrinket,
       everyQubit,
       dayEntries,
@@ -260,6 +269,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       capLinks,
       pendingCap,
     ] = await Promise.all([
+      studioRepo.getJars({ includeRetired: true }),
       studioRepo.getTrinkets(undefined, { includeRetired: true }),
       studioRepo.getQubits(undefined, { includeRetired: true }),
       entryRepo.getEntriesForDate(date),
@@ -275,6 +285,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setIsPracticeMode(!openChapter)
     setPendingCaptureMeta(pendingCap ?? null)
     setLibraries(allLibs)
+    setAllJars(everyJar)
 
     const attList: Array<{ link: CaptureLink; capture: Capture }> = []
     for (const l of capLinks) {
@@ -400,6 +411,35 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       }
     } else if (loadedEntry) {
       nextRoot = await buildNodeFromPersisted(loadedEntry)
+      if (initialLabelText && !nextRoot.labelText.trim() && trMap.get(loadedEntry.trinketId)?.label.mode === 'text') {
+        nextRoot = { ...nextRoot, labelText: initialLabelText }
+      }
+      if (initialAnswers) {
+        const mergedAns = { ...nextRoot.answers }
+        const mergedSpans = { ...(nextRoot.stagedSpansBySource ?? {}) }
+        for (const [qId, val] of Object.entries(initialAnswers)) {
+          if (mergedAns[qId] === undefined) {
+            mergedAns[qId] = val as AnswerValue
+            if (
+              resolvedAttachCtx?.usedTextQubitId === qId &&
+              resolvedAttachCtx.copiedSpans?.length &&
+              !mergedSpans[`qubit:${qId}`]?.length
+            ) {
+              mergedSpans[`qubit:${qId}`] = resolvedAttachCtx.copiedSpans.map((sp) => ({
+                id: generateUUIDv7(),
+                start: sp.start,
+                end: sp.end,
+                quote: sp.quote,
+                itemId: sp.itemId,
+                rating: sp.rating,
+                auto: sp.auto,
+                rejected: sp.rejected,
+              }))
+            }
+          }
+        }
+        nextRoot = { ...nextRoot, answers: mergedAns, stagedSpansBySource: mergedSpans }
+      }
     } else {
       const targetTr = trMap.get(trinketId)
       const targetQubits = (everyQubit as Qubit[]).filter((q) => q.trinketId === trinketId)
@@ -599,10 +639,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       collectDraftTrinketIds(rootDraft, usedToday)
 
       const suggestedOrder = new Map(targetTr.children.map((id, idx) => [id, idx]))
+      const jarLayoutById = new Map(allJars.map((j) => [j.id, j.layout]))
       return allTrinkets
         .filter((cand) => {
           if (cand.deletedAt || !isActiveOnDate(cand, date)) return false
           if (cand.id === targetTr.id) return false
+          if (jarLayoutById.get(cand.jarId) === 'form') return false
           if (!cand.repeats && usedToday.has(cand.id)) return false
           return true
         })
@@ -615,7 +657,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           return a.order - b.order
         })
     },
-    [rootDraft, trinketsById, entriesOnDate, allTrinkets, date]
+    [rootDraft, trinketsById, entriesOnDate, allTrinkets, allJars, date]
   )
 
   const getLinkableForPath = useCallback(
@@ -1066,13 +1108,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         (link.sourceId === persistedSourceId || link.sourceId === sourceKey)
       if (!matchesSource) continue
       const otherTr = trinketsById.get(other.trinketId)
+      const otherJar = otherTr ? jarsById.get(otherTr.jarId) : undefined
       brackets.push({
         id: link.id,
         start: link.range.start,
         end: link.range.end,
         label: getEntryDisplayLabel(other, otherTr, itemsById),
         subtitle: link.quote ? `"${link.quote}"` : undefined,
-        colorHex: getColorSwatch(otherTr?.color ?? 'amber')?.hex,
+        colorHex: getColorSwatch(otherJar?.color ?? 'amber')?.hex,
         onClick: () =>
           onOpenLinkedEntry?.({
             date: other.date,
@@ -1098,13 +1141,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       if (!matchesSource) return
       const other = entriesById.get(staged.targetEntryId)
       const otherTr = other ? trinketsById.get(other.trinketId) : undefined
+      const otherJar = otherTr ? jarsById.get(otherTr.jarId) : undefined
       brackets.push({
         id: `staged_${idx}`,
         start: staged.range.start,
         end: staged.range.end,
         label: other ? getEntryDisplayLabel(other, otherTr, itemsById) : 'Linked entry',
         subtitle: staged.quote ? `"${staged.quote}"` : undefined,
-        colorHex: getColorSwatch(otherTr?.color ?? 'amber')?.hex,
+        colorHex: getColorSwatch(otherJar?.color ?? 'amber')?.hex,
         onClick: other
           ? () =>
               onOpenLinkedEntry?.({
@@ -1660,7 +1704,37 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-6 gap-2 items-stretch">
-              {rootVisibleQubits.map((q) => {
+              {buildDisplayQubitItems(rootVisibleQubits).map((item) => {
+                if (item.type === 'choiceGroup') {
+                  const firstOpt = item.options[0]
+                  const gTargetKey = `${rootDraft.localId}:qubit:${firstOpt.id}`
+                  return (
+                    <div
+                      key={`choice-${item.groupId}`}
+                      id={`entry-field-${gTargetKey}`}
+                      className="col-span-6 flex flex-col gap-1 min-w-0"
+                    >
+                      <ChoiceGroupWidget
+                        meta={item.meta}
+                        options={item.options}
+                        answers={rootDraft.answers}
+                        disabled={readOnly}
+                        isPulsing={pulsingKey === gTargetKey}
+                        onBatchChange={(updates) =>
+                          patchNode([], (n) => {
+                            const nextAnswers = { ...n.answers }
+                            for (const [qId, val] of Object.entries(updates)) {
+                              if (val === undefined) delete nextAnswers[qId]
+                              else nextAnswers[qId] = val
+                            }
+                            return { ...n, answers: nextAnswers }
+                          })
+                        }
+                      />
+                    </div>
+                  )
+                }
+                const q = item.qubit
                 const inh = rootInheritedMap.get(q.id)
                 const ownVal = rootDraft.answers[q.id]
                 const spanClass = getQubitBentoSpanClass(q.kind)
@@ -1872,6 +1946,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   readOnly={readOnly}
                   showWhenCtx={showWhenCtx}
                   pulsingKey={pulsingKey}
+                  jarsById={jarsById}
                   trinketsById={trinketsById}
                   qubitsById={qubitsById}
                   qubitsByTrinket={qubitsByTrinket}

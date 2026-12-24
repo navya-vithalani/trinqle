@@ -25,7 +25,7 @@ import { formatAutoCaptureLabel } from '../data/repositories/CaptureRepository'
 import { importStudioFile } from '../core/studioPack/importer'
 import { generateUUIDv7 } from '../core/ids'
 import { addDays, getLocalTimeZone, logicalDateFromBoundary, parseDate } from '../core/logicalDay'
-import { formatMinutesToHHMM } from '../core/timeValue'
+import { resolvePicks } from '../core/timeValue'
 import { BUILTIN_STICKERS } from '../core/stickers'
 import { COLOR_SWATCHES } from '../core/colors'
 import { WORDS_LIBRARY_ID } from '../data/types'
@@ -267,11 +267,8 @@ export async function seedDemoDataV3(
             } else if (q.kind === 'time') {
               const startMin = 8 * 60 + Math.floor(rng() * 12) * 30
               const dur = 30 + Math.floor(rng() * 4) * 15
-              val = {
-                start: formatMinutesToHHMM(startMin),
-                end: formatMinutesToHHMM(startMin + dur),
-                editOrder: ['start', 'end'],
-              }
+              const anchor = (q.config as { anchor?: 'startsOnDay' | 'endsOnDay' }).anchor ?? 'endsOnDay'
+              val = resolvePicks(date, 180, { start: startMin, end: (startMin + dur) % 1440 }, anchor)
             } else if (q.kind === 'library') {
               const libId = (q.config as LibraryQubitConfig).libraryId || ''
               const libItems = itemsByLib.get(libId) ?? []
@@ -378,7 +375,6 @@ export async function seedDemoDataV3(
           jarId: mealOrFirstJarId,
           title: 'Snack',
           icon: 'Coffee',
-          color: 'coral',
           repeats: true,
           label: { mode: 'library', libraryId: foodsLib.id },
           rating: { mode: 'scale', display: 'stars' },

@@ -226,10 +226,12 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     expect(addRes.success).toBe(true)
     expect(addRes.counts.jarsAdded).toBe(2)
 
-    // Round trip export -> import into fresh DB
+    // Round trip export -> import into fresh DB (formatVersion 2, shape left unset on omitted imports)
     const exported = await exportStudioFile(db)
+    expect(exported.formatVersion).toBe(2)
+    expect(exported.jars![0].layout).toBe('tiles')
+    expect(exported.jars![0].trinkets[0].shape).toBeUndefined()
     expect(validateStudioImportFile(exported).valid).toBe(true)
-    expect(exported.jars![0].trinkets[0].shape).toBeTruthy()
 
     const db2 = new TrinqleDB(`trinqle_roundtrip_${Math.random().toString(36).slice(2)}`)
     await db2.open()
@@ -240,6 +242,130 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
       expect((await studio2.getJars()).map((j) => j.title)).toEqual(['Moments', 'Reflection'])
     } finally {
       await db2.delete()
+    }
+
+    // Format 2: choice groups, Check-in layout, color deprecation warning, Check-in pin error & child warning
+    const badCheckInPack: StudioImportFile = {
+      format: 'trinqle-studio',
+      formatVersion: 2,
+      jars: [
+        {
+          key: 'checkin',
+          title: 'Daily Check-in',
+          icon: 'Heart',
+          color: 'rose',
+          layout: 'form',
+          trinkets: [
+            {
+              key: 'mood-log',
+              title: 'Mood Log',
+              color: 'amber',
+              pinToCapture: true,
+              qubits: [
+                {
+                  key: 'bad__key',
+                  title: 'Invalid',
+                  kind: 'choice',
+                  level: 'core',
+                  config: {
+                    mode: 'single',
+                    display: 'row',
+                    options: [
+                      { key: 'a', title: 'A' },
+                      { key: 'b', title: 'B' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          key: 'moments-v2',
+          title: 'Moments V2',
+          icon: 'Sparkles',
+          color: 'amber',
+          layout: 'tiles',
+          trinkets: [
+            {
+              key: 'moment-v2',
+              title: 'Moment V2',
+              children: ['mood-log'],
+              qubits: [],
+            },
+          ],
+        },
+      ],
+    }
+    const vRes = validateStudioImportFile(badCheckInPack)
+    expect(vRes.valid).toBe(false)
+    expect(vRes.warnings.some((w) => w.path.endsWith('.color'))).toBe(true)
+    expect(vRes.warnings.some((w) => w.message.includes('cannot be nested'))).toBe(true)
+    expect(vRes.errors.some((e) => e.message.includes('cannot set pinToCapture'))).toBe(true)
+    expect(vRes.errors.some((e) => e.message.includes('cannot contain "__"'))).toBe(true)
+
+    // Valid Format 2 pack with choice group + showWhen targeting expanded choiceKey__optionKey
+    const v2Db = new TrinqleDB(`trinqle_v2_${Math.random().toString(36).slice(2)}`)
+    await v2Db.open()
+    try {
+      const validV2: StudioImportFile = {
+        format: 'trinqle-studio',
+        formatVersion: 2,
+        jars: [
+          {
+            key: 'morning',
+            title: 'Morning',
+            icon: 'Sun',
+            color: 'amber',
+            layout: 'form',
+            trinkets: [
+              {
+                key: 'breakfast',
+                title: 'Breakfast',
+                qubits: [
+                  {
+                    key: 'drink',
+                    title: 'Drink',
+                    kind: 'choice',
+                    level: 'core',
+                    config: {
+                      mode: 'single',
+                      display: 'row',
+                      options: [
+                        { key: 'coffee', title: 'Coffee' },
+                        { key: 'tea', title: 'Tea' },
+                      ],
+                    },
+                  },
+                  {
+                    key: 'caffeine_note',
+                    title: 'Note',
+                    kind: 'text',
+                    level: 'extra',
+                    showWhen: { answer: { qubitKey: 'drink__coffee', op: 'truthy' } },
+                    config: { multiline: false },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }
+      const v2Check = validateStudioImportFile(validV2)
+      expect(v2Check.valid).toBe(true)
+      const impRes = await importStudioFile(validV2, { mode: 'add', effectiveDate: '2026-12-01' }, v2Db)
+      expect(impRes.success).toBe(true)
+      const exp2 = await exportStudioFile(v2Db)
+      expect(exp2.formatVersion).toBe(2)
+      expect(exp2.jars![0].layout).toBe('form')
+      expect(exp2.jars![0].trinkets[0].repeats).toBe(true)
+      const choiceQ = exp2.jars![0].trinkets[0].qubits[0]
+      expect(choiceQ.kind).toBe('choice')
+      expect(choiceQ.key).toBe('drink')
+      const noteQ = exp2.jars![0].trinkets[0].qubits[1]
+      expect(noteQ.showWhen?.answer?.qubitKey).toBe('drink__coffee')
+    } finally {
+      await v2Db.delete()
     }
 
     // Update mode rejects changing qubit kind while keeping valid updates

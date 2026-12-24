@@ -3,10 +3,14 @@ import { db as defaultDb, type TrinqleDB } from '../data/db'
 import { generateUUIDv7 } from './ids'
 import {
   BACKUP_V5_FORMAT,
-  BACKUP_V5_VERSION,
+  SUPPORTED_BACKUP_VERSIONS,
   buildBackupV5ZipBytes,
   restoreBackupV5Zip,
 } from './backupV5'
+
+function isSupportedSnapshotVersion(version?: number): boolean {
+  return typeof version === 'number' && (SUPPORTED_BACKUP_VERSIONS as readonly number[]).includes(version)
+}
 
 export const MAX_SAFETY_SNAPSHOTS = 5
 export const MAX_WEEKLY_SNAPSHOTS = 3
@@ -54,7 +58,7 @@ export const defaultSnapshotsDb = new SnapshotsDB()
 
 async function pruneSnapshots(snapshotDb: SnapshotsDB): Promise<void> {
   const ordered = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
-  const v3Only = ordered.filter((s) => s.formatVersion === BACKUP_V5_VERSION)
+  const v3Only = ordered.filter((s) => isSupportedSnapshotVersion(s.formatVersion))
   const weekly = v3Only.filter((s) => s.reason === 'weekly_auto')
   const safety = v3Only.filter((s) => s.reason !== 'weekly_auto')
 
@@ -78,7 +82,7 @@ export async function pruneLegacyV2Snapshots(
 ): Promise<number> {
   const all = await snapshotDb.snapshots.toArray()
   const legacyIds = all
-    .filter((s) => s.formatVersion !== BACKUP_V5_VERSION)
+    .filter((s) => !isSupportedSnapshotVersion(s.formatVersion))
     .map((s) => s.id)
   if (legacyIds.length > 0) {
     await snapshotDb.snapshots.bulkDelete(legacyIds)
@@ -107,7 +111,7 @@ export async function createSafetySnapshot(
   const record: SafetySnapshotRecord = {
     id: generateUUIDv7(),
     format: BACKUP_V5_FORMAT,
-    formatVersion: BACKUP_V5_VERSION,
+    formatVersion: built.manifest.formatVersion,
     reason,
     label,
     createdAt: built.manifest.createdAt,
@@ -134,7 +138,7 @@ export async function listSafetySnapshots(
   const all = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
   const filtered = options.includeLegacy
     ? all
-    : all.filter((s) => s.formatVersion === BACKUP_V5_VERSION)
+    : all.filter((s) => isSupportedSnapshotVersion(s.formatVersion))
   return filtered.map(({ payload: _omit, ...rest }) => rest)
 }
 
@@ -169,7 +173,7 @@ export async function restoreSafetySnapshot(
   const snapshotDb = options.snapshotsDb ?? defaultSnapshotsDb
   const rec = await snapshotDb.snapshots.get(snapshotId)
   if (!rec) throw new Error('Snapshot not found.')
-  if (rec.formatVersion !== BACKUP_V5_VERSION) {
+  if (!isSupportedSnapshotVersion(rec.formatVersion)) {
     throw new Error('Cannot restore legacy v2 snapshot inside v3.')
   }
   await restoreBackupV5Zip(rec.payload, {

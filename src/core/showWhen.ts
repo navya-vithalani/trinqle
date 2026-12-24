@@ -77,7 +77,7 @@ function isAnswerTruthy(val: AnswerValue | undefined): boolean {
   if (typeof val === 'object') {
     if ('mediaIds' in val) return val.mediaIds.length > 0
     if ('url' in val) return val.url.trim().length > 0
-    return Boolean(val.start || val.end || val.durationMin !== undefined || val.at)
+    return Boolean(val.start || val.end || val.durationMin !== undefined)
   }
   return false
 }

@@ -20,7 +20,12 @@ import type {
 } from '../../data/types'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
-import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from '../../core/timeValue'
+import {
+  deriveTimeValue,
+  formatTimeValueDisplay,
+  getDateTimeLogicalOffsetMinutes,
+  type TimeValue,
+} from '../../core/timeValue'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { isQubitVisible, type ShowWhenContext } from '../../core/showWhen'
@@ -63,15 +68,7 @@ function formatSummaryValue(
     return ids.map((id) => itemsById.get(String(id))?.name || String(id)).join(', ')
   }
   if (qubit.kind === 'time') {
-    const d = deriveTimeValue(value as TimeValue)
-    if (d.shape === 'point' && d.pointClock) {
-      return formatTimeByPreference(d.pointClock, timeFormat)
-    }
-    const parts: string[] = []
-    if (d.start) parts.push(formatTimeByPreference(d.start, timeFormat))
-    if (d.end) parts.push(formatTimeByPreference(d.end, timeFormat))
-    if (d.durationMin !== undefined && d.durationMin > 0) parts.push(`${d.durationMin}m`)
-    return parts.join(' – ') || '—'
+    return formatTimeValueDisplay(value as TimeValue, timeFormat) || '—'
   }
   if (qubit.kind === 'media' && typeof value === 'object' && 'mediaIds' in value) {
     const mv = value as MediaAnswerValue
@@ -189,9 +186,8 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
           const eff = effective.get(tq.id)
           if (!eff) continue
           const derived = deriveTimeValue(eff.value as TimeValue)
-          const clock = derived.start || derived.pointClock
-          if (clock) {
-            startOffset = toLogicalDayOffsetMinutes(clock, dayBoundaryMinutes)
+          if (derived.start) {
+            startOffset = getDateTimeLogicalOffsetMinutes(derived.start, entry.date, dayBoundaryMinutes)
             break
           }
         }

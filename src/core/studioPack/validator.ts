@@ -1,5 +1,6 @@
 import { isValidColorKey } from '../colors'
 import { isDayReviewEndValidForBoundary } from '../logicalDay'
+import { MIN_CHOICE_OPTIONS, MAX_CHOICE_OPTIONS } from '../choiceGroup'
 import {
   MAX_PINNED_CAPTURE_TRINKETS,
   TRINKET_SHAPES,
@@ -34,6 +35,7 @@ const VALID_UNDERLINES: ReadonlySet<string> = new Set<UnderlineStyle>([
 
 const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set([
   'yesno',
+  'choice',
   'scale',
   'number',
   'text',
@@ -47,11 +49,10 @@ const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set([
 ])
 
 const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'triangles', 'faces'])
+const VALID_JAR_LAYOUTS: ReadonlySet<string> = new Set(['tiles', 'form'])
 const VALID_DEFAULT_VIEWS: ReadonlySet<string> = new Set(['icons', 'form'])
 const VALID_TRINKET_SHAPES: ReadonlySet<string> = new Set<string>(TRINKET_SHAPES)
 const VALID_AGGREGATES: ReadonlySet<string> = new Set(['sum', 'avg', 'mean', 'last'])
-const VALID_TIME_MODES: ReadonlySet<string> = new Set(['range', 'point'])
-const VALID_TIME_ACCEPTS: ReadonlySet<string> = new Set(['start', 'end', 'duration', 'at'])
 const VALID_TIME_ANCHORS: ReadonlySet<string> = new Set(['startsOnDay', 'endsOnDay'])
 const VALID_MEDIA_ALLOWS: ReadonlySet<string> = new Set(['photo', 'video', 'both'])
 const VALID_PRESETS: ReadonlySet<string> = new Set([
@@ -182,8 +183,8 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
   if (file.format !== 'trinqle-studio') {
     errors.push({ path: '$.format', message: 'format must be "trinqle-studio"' })
   }
-  if (file.formatVersion !== 1) {
-    errors.push({ path: '$.formatVersion', message: 'formatVersion must be 1' })
+  if (file.formatVersion !== 1 && file.formatVersion !== 2) {
+    errors.push({ path: '$.formatVersion', message: 'formatVersion must be 1 or 2' })
   }
 
   // Settings
@@ -294,6 +295,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
 
   // Jars, trinkets, qubits
   const jarKeys = new Set<string>()
+  const checkInTrinketKeys = new Set<string>()
   const trinketKeys = new Set<string>()
   const globalQubitKeys = new Set<string>()
   const trinketQubitsMap = new Map<string, Map<string, QubitKind>>()
@@ -328,9 +330,16 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
         if (!isValidColorKey(jar.color)) {
           errors.push({ path: `${jp}.color`, message: `Invalid palette color "${String(jar.color)}"` })
         }
+        if (jar.layout !== undefined && !VALID_JAR_LAYOUTS.has(jar.layout)) {
+          errors.push({ path: `${jp}.layout`, message: 'layout must be "tiles" or "form"' })
+        }
         if (jar.defaultView !== undefined && !VALID_DEFAULT_VIEWS.has(jar.defaultView)) {
           errors.push({ path: `${jp}.defaultView`, message: 'defaultView must be "icons" or "form"' })
         }
+        const resolvedJarLayout: 'tiles' | 'form' =
+          jar.layout === 'form' || (jar.layout === undefined && jar.defaultView === 'form')
+            ? 'form'
+            : 'tiles'
         validateShowWhen(jar.showWhen, `${jp}.showWhen`, { allowAnswer: false }, errors)
 
         if (!Array.isArray(jar.trinkets)) {
@@ -350,9 +359,18 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             errors.push({ path: `${tp}.key`, message: `Duplicate trinket key "${tr.key}"` })
           } else {
             trinketKeys.add(tr.key)
+            if (resolvedJarLayout === 'form') {
+              checkInTrinketKeys.add(tr.key)
+            }
           }
           if (typeof tr.title !== 'string' || !tr.title.trim()) {
             errors.push({ path: `${tp}.title`, message: 'Trinket requires a non-empty title' })
+          }
+          if (tr.color !== undefined) {
+            warnings.push({
+              path: `${tp}.color`,
+              message: 'Trinket color is deprecated and will be ignored (trinkets inherit jar color)',
+            })
           }
           if (tr.shape !== undefined && (typeof tr.shape !== 'string' || !VALID_TRINKET_SHAPES.has(tr.shape))) {
             errors.push({
@@ -360,7 +378,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               message: `Trinket shape must be one of: ${TRINKET_SHAPES.join(', ')}`,
             })
           }
-          if (typeof tr.repeats !== 'boolean') {
+          if (tr.repeats !== undefined && typeof tr.repeats !== 'boolean') {
             errors.push({ path: `${tp}.repeats`, message: 'repeats must be a boolean' })
           }
           if (tr.suggestOnTag !== undefined && typeof tr.suggestOnTag !== 'boolean') {
@@ -373,7 +391,14 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             if (typeof tr.pinToCapture !== 'boolean') {
               errors.push({ path: `${tp}.pinToCapture`, message: 'pinToCapture must be a boolean' })
             } else if (tr.pinToCapture) {
-              pinnedCount++
+              if (resolvedJarLayout === 'form') {
+                errors.push({
+                  path: `${tp}.pinToCapture`,
+                  message: 'Check-in jar trinkets cannot set pinToCapture',
+                })
+              } else {
+                pinnedCount++
+              }
             }
           }
 
@@ -428,7 +453,19 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             // Collect same-trinket qubit keys first for showWhen.answer validation
             const sameKeys = new Set<string>()
             tr.qubits.forEach((q) => {
-              if (isPlainObject(q) && typeof q.key === 'string') sameKeys.add(q.key)
+              if (!isPlainObject(q) || typeof q.key !== 'string') return
+              if (q.kind === 'choice') {
+                const cfg = isPlainObject(q.config) ? q.config : {}
+                if (Array.isArray(cfg.options)) {
+                  cfg.options.forEach((opt) => {
+                    if (isPlainObject(opt) && typeof opt.key === 'string') {
+                      sameKeys.add(`${q.key}__${opt.key}`)
+                    }
+                  })
+                }
+              } else {
+                sameKeys.add(q.key)
+              }
             })
 
             validateShowWhen(
@@ -444,14 +481,26 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                 errors.push({ path: qp, message: 'Qubit must be an object' })
                 return
               }
-              if (typeof q.key !== 'string' || !KEY_RE.test(q.key)) {
+              const qKindStr = String(q.kind ?? '')
+              if (qKindStr === 'choice') {
+                if (typeof q.key !== 'string' || !KEY_RE.test(q.key)) {
+                  errors.push({ path: `${qp}.key`, message: 'Choice key must match /^[A-Za-z0-9_-]{1,40}$/' })
+                } else if (q.key.includes('__')) {
+                  errors.push({ path: `${qp}.key`, message: 'Choice key cannot contain "__"' })
+                } else if (globalQubitKeys.has(q.key)) {
+                  errors.push({ path: `${qp}.key`, message: `Duplicate qubit key "${q.key}" across file` })
+                } else {
+                  globalQubitKeys.add(q.key)
+                }
+              } else if (typeof q.key !== 'string' || !KEY_RE.test(q.key)) {
                 errors.push({ path: `${qp}.key`, message: 'Qubit key must match /^[A-Za-z0-9_-]{1,40}$/' })
               } else if (globalQubitKeys.has(q.key)) {
                 errors.push({ path: `${qp}.key`, message: `Duplicate qubit key "${q.key}" across file` })
               } else {
                 globalQubitKeys.add(q.key)
                 if (typeof q.kind === 'string' && VALID_QUBIT_KINDS.has(q.kind)) {
-                  sameTrinketQubits.set(q.key, q.kind as QubitKind)
+                  const qk = q.kind as string
+                  sameTrinketQubits.set(q.key, (qk === 'photo' || qk === 'video' ? 'media' : qk) as QubitKind)
                 }
               }
               if (typeof q.title !== 'string' || !q.title.trim()) {
@@ -476,8 +525,76 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               )
 
               const cfg = isPlainObject(q.config) ? q.config : {}
-              const qKindStr = String(q.kind ?? '')
-              if (qKindStr === 'library') {
+              if (qKindStr === 'choice') {
+                if (cfg.mode !== undefined && cfg.mode !== 'single' && cfg.mode !== 'multi') {
+                  errors.push({
+                    path: `${qp}.config.mode`,
+                    message: 'Choice mode must be "single" or "multi"',
+                  })
+                }
+                if (cfg.display !== undefined && cfg.display !== 'row') {
+                  errors.push({
+                    path: `${qp}.config.display`,
+                    message: 'Choice display must be "row"',
+                  })
+                }
+                if (cfg.tracking !== undefined) {
+                  errors.push({
+                    path: `${qp}.config.tracking`,
+                    message: 'Choice qubits do not support tracking',
+                  })
+                }
+                if (!Array.isArray(cfg.options)) {
+                  errors.push({
+                    path: `${qp}.config.options`,
+                    message: 'Choice qubit requires an options array',
+                  })
+                } else {
+                  if (cfg.options.length < MIN_CHOICE_OPTIONS || cfg.options.length > MAX_CHOICE_OPTIONS) {
+                    errors.push({
+                      path: `${qp}.config.options`,
+                      message: `Choice qubit requires ${MIN_CHOICE_OPTIONS} to ${MAX_CHOICE_OPTIONS} options`,
+                    })
+                  }
+                  const optionKeysInGroup = new Set<string>()
+                  cfg.options.forEach((opt, oIdx) => {
+                    const op = `${qp}.config.options[${oIdx}]`
+                    if (!isPlainObject(opt)) {
+                      errors.push({ path: op, message: 'Choice option must be an object' })
+                      return
+                    }
+                    if (typeof opt.title !== 'string' || !opt.title.trim()) {
+                      errors.push({ path: `${op}.title`, message: 'Choice option requires a non-empty title' })
+                    }
+                    if (typeof opt.key !== 'string' || !KEY_RE.test(opt.key)) {
+                      errors.push({ path: `${op}.key`, message: 'Option key must match /^[A-Za-z0-9_-]{1,40}$/' })
+                    } else if (opt.key.includes('__')) {
+                      errors.push({ path: `${op}.key`, message: 'Option key cannot contain "__"' })
+                    } else if (optionKeysInGroup.has(opt.key)) {
+                      errors.push({ path: `${op}.key`, message: `Duplicate option key "${opt.key}" in choice group` })
+                    } else {
+                      optionKeysInGroup.add(opt.key)
+                      if (typeof q.key === 'string' && !q.key.includes('__')) {
+                        const expandedKey = `${q.key}__${opt.key}`
+                        if (expandedKey.length > 82) {
+                          errors.push({
+                            path: `${op}.key`,
+                            message: `Expanded choice key "${expandedKey}" exceeds 82 characters`,
+                          })
+                        } else if (globalQubitKeys.has(expandedKey)) {
+                          errors.push({
+                            path: `${op}.key`,
+                            message: `Duplicate expanded choice key "${expandedKey}" across file`,
+                          })
+                        } else {
+                          globalQubitKeys.add(expandedKey)
+                          sameTrinketQubits.set(expandedKey, 'yesno')
+                        }
+                      }
+                    }
+                  })
+                }
+              } else if (qKindStr === 'library') {
                 if (typeof cfg.libraryKey !== 'string' || !libraryKeys.has(cfg.libraryKey)) {
                   errors.push({
                     path: `${qp}.config.libraryKey`,
@@ -529,26 +646,23 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                   })
                 }
               } else if (q.kind === 'time') {
-                if (
-                  cfg.mode !== undefined &&
-                  (typeof cfg.mode !== 'string' || !VALID_TIME_MODES.has(cfg.mode))
-                ) {
-                  errors.push({
+                if (cfg.mode !== undefined) {
+                  warnings.push({
                     path: `${qp}.config.mode`,
-                    message: 'Time mode must be range or point',
+                    message: 'Time mode is obsolete in unified dial and will be ignored',
                   })
                 }
                 if (cfg.accepts !== undefined) {
-                  if (
-                    !Array.isArray(cfg.accepts) ||
-                    cfg.accepts.length === 0 ||
-                    cfg.accepts.some((a) => typeof a !== 'string' || !VALID_TIME_ACCEPTS.has(a))
-                  ) {
-                    errors.push({
-                      path: `${qp}.config.accepts`,
-                      message: 'Time accepts must be a non-empty subset of start, end, duration, at',
-                    })
-                  }
+                  warnings.push({
+                    path: `${qp}.config.accepts`,
+                    message: 'Time accepts is obsolete in unified dial and will be ignored',
+                  })
+                }
+                if (cfg.snapMinutes !== undefined) {
+                  warnings.push({
+                    path: `${qp}.config.snapMinutes`,
+                    message: 'Time snapMinutes is fixed at 10 minutes and will be ignored',
+                  })
                 }
                 if (
                   cfg.anchor !== undefined &&
@@ -589,6 +703,11 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               errors.push({
                 path: `${tp}[${cIdx}]`,
                 message: `Trinket "${tr.key}" cannot list itself as a child`,
+              })
+            } else if (checkInTrinketKeys.has(childKey)) {
+              warnings.push({
+                path: `${tp}[${cIdx}]`,
+                message: `Check-in trinket "${childKey}" cannot be nested under "Add inside" and will be omitted`,
               })
             }
           })

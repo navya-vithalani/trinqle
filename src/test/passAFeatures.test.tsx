@@ -1,0 +1,576 @@
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto'
+import { act, createRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, it, expect, beforeEach } from 'vitest'
+import { db } from '../data/db'
+import { AnswerRepository, EntryRepository, StudioRepository } from '../data/repositories'
+import { TRINKET_SHAPES, type Qubit, type Trinket } from '../data/types'
+import { deriveDefaultTrinketShape } from '../core/appIconShape'
+import { reorderQubitsWithChoiceBlock } from '../core/choiceGroup'
+import { validateEntryFields } from '../core/entryValidation'
+import { logicalDateFromBoundary } from '../core/logicalDay'
+import { commitStudioDraft, computeStudioDiff, type StudioSnapshot } from '../ui/studio/studioDraftEngine'
+import { TrinketShapeTile } from '../ui/components/TrinketShapeTile'
+import { PreferenceTimeInput } from '../ui/components/PreferenceTimeInput'
+import { JarFormView, type JarFormViewHandle } from '../ui/screens/JarFormView'
+import { EntryModal } from '../ui/screens/EntryModal'
+import { QubitSheet } from '../ui/studio/QubitSheet'
+import { TrinketSheet } from '../ui/studio/TrinketSheet'
+import { StudioScreen } from '../ui/studio/StudioScreen'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+async function flushUi(ms = 40) {
+  await act(async () => {
+    await Promise.resolve()
+    await new Promise((r) => setTimeout(r, ms))
+  })
+}
+
+async function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs = 4000): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const val = fn()
+    if (val) return val
+    await flushUi(35)
+  }
+  const finalVal = fn()
+  if (!finalVal) {
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for UI condition`)
+  }
+  return finalVal
+}
+
+describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Shapes, A8/U2 Studio & Day start)', () => {
+  beforeEach(async () => {
+    await db.delete()
+    await db.open()
+  })
+
+  it('A2: enforces Check-in invariants across updateJar, updateTrinket, and commitStudioDraft', async () => {
+    const repo = new StudioRepository()
+    const momentsJar = await repo.createJar({ title: 'Moments', layout: 'tiles' })
+    const formJar = await repo.createJar({ title: 'Check-in', layout: 'form' })
+
+    const trMoment = await repo.createTrinket({
+      jarId: momentsJar.id,
+      title: 'Moment',
+      pinToCapture: true,
+    })
+    const trPinned = await repo.createTrinket({
+      jarId: momentsJar.id,
+      title: 'Walk',
+      pinToCapture: true,
+    })
+    await repo.updateTrinket(trMoment.id, { children: [trPinned.id] })
+
+    // 1. Moving trPinned into formJar clears pinToCapture & removes it from trMoment.children
+    const moved = await repo.updateTrinket(trPinned.id, {
+      jarId: formJar.id,
+      children: [trPinned.id],
+    })
+    expect(moved.pinToCapture).toBe(false)
+    expect(moved.children).toEqual([])
+    expect((await repo.getTrinketById(trMoment.id))?.children).toEqual([])
+
+    // 2. Switching momentsJar -> Check-in clears trMoment.pinToCapture & removes from other parents
+    const extraMoments = await repo.createJar({ title: 'Extra', layout: 'tiles' })
+    const parentInExtra = await repo.createTrinket({
+      jarId: extraMoments.id,
+      title: 'Day Note',
+      children: [trMoment.id],
+    })
+    await repo.updateJar(momentsJar.id, { layout: 'form' })
+    expect((await repo.getTrinketById(trMoment.id))?.pinToCapture).toBe(false)
+    expect((await repo.getTrinketById(parentInExtra.id))?.children).toEqual([])
+
+    // 3. commitStudioDraft enforces Check-in pinToCapture=false and omits Check-in children
+    const jars = await repo.getJars()
+    const trinkets = await repo.getTrinkets()
+    const qubits = await repo.getQubits()
+    const original: StudioSnapshot = { jars, trinkets, qubits }
+    const draft: StudioSnapshot = {
+      jars: structuredClone(jars),
+      trinkets: trinkets.map((t) =>
+        t.id === trPinned.id
+          ? { ...t, pinToCapture: true, children: [trMoment.id] }
+          : t.id === parentInExtra.id
+            ? { ...t, children: [trPinned.id] }
+            : structuredClone(t)
+      ),
+      qubits: structuredClone(qubits),
+    }
+    await commitStudioDraft(original, draft, '2026-12-24')
+    expect((await repo.getTrinketById(trPinned.id))?.pinToCapture).toBe(false)
+    expect((await repo.getTrinketById(trPinned.id))?.children).toEqual([])
+    expect((await repo.getTrinketById(parentInExtra.id))?.children).toEqual([])
+  })
+
+  it('A3: JarFormView hides "Entry n of m" and arrows for <=1 card, shows subtle "+" button, and surfaces conflict prompt when updated outside form', async () => {
+    const repo = new StudioRepository()
+    const entryRepo = new EntryRepository()
+    const answerRepo = new AnswerRepository()
+    const jar = await repo.createJar({ title: 'Journal', layout: 'form', validFrom: '2026-12-01' })
+    const trRepeat = await repo.createTrinket({
+      jarId: jar.id,
+      title: 'Water',
+      repeats: true,
+      validFrom: '2026-12-01',
+    })
+    const trSingle = await repo.createTrinket({
+      jarId: jar.id,
+      title: 'Sleep',
+      repeats: false,
+      validFrom: '2026-12-01',
+    })
+    const qNote = await repo.createQubit({
+      trinketId: trSingle.id,
+      kind: 'text',
+      title: 'Sleep note',
+      validFrom: '2026-12-01',
+    })
+
+    const date = '2026-12-20'
+    // Seed 1 repeating entry so trRepeat starts with 1 card
+    await entryRepo.createEntry({ date, trinketId: trRepeat.id })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const handleRef = createRef<JarFormViewHandle>()
+
+    try {
+      await act(async () => {
+        root.render(
+          <JarFormView
+            jar={jar}
+            date={date}
+            showWhenCtx={{ date, dayStartsAt: '03:00' }}
+            onDirtyChange={() => {}}
+            handleRef={handleRef}
+          />
+        )
+      })
+      await waitFor(() => container.textContent?.includes('Sleep note'))
+
+      // <= 1 repeating card -> NO "Entry 1 of 1", NO prev/next arrows, YES "Add another entry" "+" button
+      expect(container.textContent).not.toContain('Entry 1 of 1')
+      expect(container.querySelector('button[aria-label="Previous Water"]')).toBeNull()
+      expect(container.querySelector('button[aria-label="Next Water"]')).toBeNull()
+      const addAnother = container.querySelector('button[aria-label="Add another entry"]') as HTMLButtonElement | null
+      expect(addAnother).not.toBeNull()
+
+      // Clicking "+" creates card 2 -> now "Entry 2 of 2" and prev/next arrows appear
+      await act(async () => {
+        addAnother!.click()
+      })
+      await waitFor(() => container.textContent?.includes('Entry 2 of 2'))
+      expect(container.querySelector('button[aria-label="Previous Water"]')).not.toBeNull()
+      expect(container.querySelector('button[aria-label="Next Water"]')).not.toBeNull()
+
+      // Type into unlinked non-repeating Sleep draft card while another screen saves a Sleep entry
+      const sleepInput = container.querySelector('textarea') ?? container.querySelector('input[type="text"]')
+      expect(sleepInput).not.toBeNull()
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(
+          sleepInput instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
+          'value'
+        )?.set
+        setter?.call(sleepInput, 'My draft note')
+        sleepInput!.dispatchEvent(new Event('input', { bubbles: true }))
+        sleepInput!.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+
+      const externalEntry = await entryRepo.createEntry({ date, trinketId: trSingle.id })
+      await answerRepo.setAnswer(externalEntry.id, qNote.id, 'External saved note')
+
+      let saveResult = true
+      await act(async () => {
+        saveResult = (await handleRef.current?.saveJar()) ?? true
+      })
+      expect(saveResult).toBe(false)
+
+      const dialog = await waitFor(() =>
+        container.querySelector('[aria-label="Entry updated outside form"]')
+      )!
+      expect(dialog.textContent).toContain('Keep my version')
+      expect(dialog.textContent).toContain('Use the saved one')
+
+      const keepBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Keep my version')
+      ) as HTMLButtonElement
+      await act(async () => {
+        keepBtn.click()
+      })
+      await waitFor(() => !container.querySelector('[aria-label="Entry updated outside form"]'))
+
+      const updatedAnsList = await answerRepo.getAnswersForEntry(externalEntry.id)
+      const updatedAns = updatedAnsList.find((a) => a.qubitId === qNote.id)
+      expect(updatedAns?.value).toBe('My draft note')
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('A4: choice group supports single re-tap clear to undefined, core validation, contiguous drag reorder, and single diff line', async () => {
+    const repo = new StudioRepository()
+    const entryRepo = new EntryRepository()
+    const answerRepo = new AnswerRepository()
+    const jar = await repo.createJar({ title: 'Daily', layout: 'tiles' })
+    const trinket = await repo.createTrinket({ jarId: jar.id, title: 'Drink' })
+    const group = await repo.createChoiceGroup({
+      trinketId: trinket.id,
+      groupTitle: 'Beverage',
+      mode: 'single',
+      level: 'core',
+      options: [{ title: 'Coffee' }, { title: 'Tea' }],
+    })
+    const followUp = await repo.createQubit({
+      trinketId: trinket.id,
+      kind: 'text',
+      title: 'Note',
+      level: 'extra',
+      showWhen: { answer: { qubitId: group[0].id, op: 'truthy' } },
+    })
+
+    // 1. Core choice validation
+    expect(
+      validateEntryFields({
+        trinket,
+        visibleQubits: [...group, followUp],
+        answers: {},
+        rating: undefined,
+      })
+    ).not.toBeNull()
+    expect(
+      validateEntryFields({
+        trinket,
+        visibleQubits: [...group, followUp],
+        answers: { [group[0].id]: false, [group[1].id]: false },
+        rating: undefined,
+      })
+    ).not.toBeNull()
+    expect(
+      validateEntryFields({
+        trinket,
+        visibleQubits: [...group, followUp],
+        answers: { [group[0].id]: true, [group[1].id]: false },
+        rating: undefined,
+      })
+    ).toBeNull()
+
+    // 2. EntryModal single mode select & re-tap clear -> undefined (plus conditional follow-up visibility)
+    const today = logicalDateFromBoundary(new Date(), '03:00')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <EntryModal
+            isOpen
+            date={today}
+            trinketId={trinket.id}
+            showWhenCtx={{ date: today, dayStartsAt: '03:00' }}
+            onClose={() => {}}
+          />
+        )
+      })
+      const coffeeBtn = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Coffee'))
+      )
+      await act(async () => {
+        coffeeBtn.click()
+      })
+      await waitFor(() => container.textContent?.includes('Note'))
+      const teaBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Tea')
+      )!
+      expect(coffeeBtn.getAttribute('aria-checked')).toBe('true')
+      expect(teaBtn.getAttribute('aria-checked')).toBe('false')
+
+      // Re-tap Coffee -> clears all options (undefined) & hides follow-up
+      await act(async () => {
+        coffeeBtn.click()
+      })
+      await flushUi()
+      expect(coffeeBtn.getAttribute('aria-checked')).toBe('false')
+      expect(teaBtn.getAttribute('aria-checked')).toBe('false')
+      expect(container.textContent).not.toContain('Note')
+
+      // Cannot save cleared core choice group
+      const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.trim() === 'Save'
+      ) as HTMLButtonElement
+      await act(async () => {
+        saveBtn.click()
+      })
+      await flushUi()
+      expect(await entryRepo.getEntriesForDate(today)).toHaveLength(0)
+
+      // Pick Coffee and Save -> DB gets true/false explicitly
+      await act(async () => {
+        coffeeBtn.click()
+      })
+      await flushUi()
+      await act(async () => {
+        saveBtn.click()
+      })
+      const entries = await waitFor(async () => {
+        const list = await entryRepo.getEntriesForDate(today)
+        return list.length === 1 ? list : null
+      })
+      const savedAnswers = await answerRepo.getAnswersForEntry(entries![0].id)
+      expect(savedAnswers.find((a) => a.qubitId === group[0].id)?.value).toBe(true)
+      expect(savedAnswers.find((a) => a.qubitId === group[1].id)?.value).toBe(false)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
+
+    // 3. Contiguous drag reorder & single group-level diff line
+    const reordered = reorderQubitsWithChoiceBlock(
+      [group[0], group[1], followUp],
+      `choice:${group[0].config && 'choice' in group[0].config ? (group[0].config as { choice: { groupId: string } }).choice.groupId : ''}`,
+      `qubit:${followUp.id}`
+    )
+    expect(reordered).toEqual([followUp.id, group[0].id, group[1].id])
+
+    const origSnap: StudioSnapshot = {
+      jars: [jar],
+      trinkets: [trinket],
+      qubits: [followUp],
+    }
+    const nextSnap: StudioSnapshot = {
+      jars: [jar],
+      trinkets: [trinket],
+      qubits: [followUp, group[0], group[1]],
+    }
+    const diff = computeStudioDiff(origSnap, nextSnap, '2026-12-24')
+    const choiceLines = diff.summaryLines.filter((l) => l.includes('Beverage'))
+    expect(choiceLines).toHaveLength(1)
+  })
+
+  it('A5: renders all 16 shapes, derives deterministic shape from ID when omitted, and removes trinket color picker', () => {
+    expect(TRINKET_SHAPES).toHaveLength(16)
+    const firstRender = deriveDefaultTrinketShape('trinket_alpha_123')
+    expect(TRINKET_SHAPES).toContain(firstRender)
+    expect(deriveDefaultTrinketShape('trinket_alpha_123')).toBe(firstRender)
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(
+          <div>
+            {TRINKET_SHAPES.map((shape) => (
+              <TrinketShapeTile key={shape} shape={shape} color="rose" previewOnly />
+            ))}
+          </div>
+        )
+      })
+      expect(container.querySelectorAll('svg')).toHaveLength(16)
+
+      const mockTrinket: Trinket = {
+        id: 't1',
+        jarId: 'j1',
+        title: 'Mood',
+        order: 1,
+        repeats: true,
+        label: { mode: 'none' },
+        rating: { mode: 'none' },
+        children: [],
+        suggestOnTag: false,
+        validFrom: '2026-12-01',
+        validTo: null,
+        createdAt: 1,
+        updatedAt: 1,
+      }
+      act(() => {
+        root.render(
+          <TrinketSheet
+            isOpen
+            trinket={mockTrinket}
+            jars={[
+              {
+                id: 'j1',
+                title: 'Daily',
+                icon: 'Sun',
+                color: 'teal',
+                order: 1,
+                layout: 'tiles',
+                validFrom: '2026-12-01',
+                validTo: null,
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            ]}
+            allTrinkets={[mockTrinket]}
+            libraries={[]}
+            itemsByLibrary={{}}
+            pinnedCountOtherThanCurrent={0}
+            cycleModuleEnabled={false}
+            onChange={() => {}}
+            onRetire={() => {}}
+            onClose={() => {}}
+          />
+        )
+      })
+      expect(container.querySelector('button[aria-label^="Trinket color"]')).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('A8 & U2: QubitSheet hides flags/Daily summary/ShowWhen under Advanced, PreferenceTimeInput restricts dayStartsAt to 12-5 AM, random creation avoids duplicates, and U2 centered modal discards on Close', async () => {
+    const repo = new StudioRepository()
+    const j1 = await repo.createJar({ title: 'Jar 1' })
+    const j2 = await repo.createJar({ title: 'Jar 2' })
+    expect(j1.color).not.toBe(j2.color)
+
+    const t1 = await repo.createTrinket({ jarId: j1.id, title: 'T1' })
+    const t2 = await repo.createTrinket({ jarId: j1.id, title: 'T2' })
+    expect(t1.shape).toBeTruthy()
+    expect(t2.shape).toBeTruthy()
+    expect(t1.shape === t2.shape && t1.icon === t2.icon).toBe(false)
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      // 1. QubitSheet hides Daily summary, Inherit, Show in calendar inside Advanced settings
+      const numQ: Qubit = {
+        id: 'q-num',
+        trinketId: t1.id,
+        kind: 'number',
+        title: 'Steps',
+        order: 1,
+        level: 'extra',
+        config: { unit: 'steps', aggregate: 'sum' },
+        inherit: false,
+        validFrom: '2026-12-01',
+        validTo: null,
+        createdAt: 1,
+        updatedAt: 1,
+      }
+      act(() => {
+        root.render(
+          <QubitSheet
+            isOpen
+            qubit={numQ}
+            originalQubit={numQ}
+            meaningConflictReason={null}
+            trinket={t1}
+            sameTrinketQubits={[numQ]}
+            libraries={[]}
+            itemsByLibrary={{}}
+            cycleModuleEnabled={false}
+            onOpenLibraryManager={() => {}}
+            onCreateLibrary={async () => null}
+            onChange={() => {}}
+            onRetire={() => {}}
+            onClose={() => {}}
+          />
+        )
+      })
+      expect(container.textContent).not.toContain('Daily summary')
+      expect(container.textContent).not.toContain('Show in calendar')
+      expect(container.textContent).not.toContain('Inherit from parent')
+      const advBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Advanced settings')
+      ) as HTMLButtonElement
+      act(() => advBtn.click())
+      expect(container.textContent).toContain('Daily summary')
+      expect(container.textContent).toContain('Show in calendar')
+      expect(container.textContent).toContain('Inherit from parent')
+
+      // 2. PreferenceTimeInput dayBoundaryMode: keeps out-of-range stored display, restricts hours 12-5 AM & locks 5 AM to :00
+      let picked = ''
+      act(() => {
+        root.render(
+          <PreferenceTimeInput
+            ariaLabel="Day starts at"
+            value="06:30"
+            timeFormat="12h"
+            dayBoundaryMode
+            onChange={(v) => {
+              picked = v
+            }}
+          />
+        )
+      })
+      const trigger = container.querySelector('button[aria-label="Day starts at"]') as HTMLButtonElement
+      expect(trigger.textContent).toContain('6:30 AM')
+      act(() => trigger.click())
+      const modalBtns = Array.from(container.querySelectorAll('button')).map((b) =>
+        b.textContent?.trim()
+      )
+      expect(modalBtns).toContain('12 AM')
+      expect(modalBtns).toContain('5 AM')
+      expect(modalBtns).not.toContain('6 AM')
+      expect(container.querySelector('select[aria-label="Exact minute"]')).toBeNull()
+
+      const fiveAmBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '5 AM'
+      ) as HTMLButtonElement
+      act(() => fiveAmBtn.click())
+      const min05Btn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === ':05'
+      ) as HTMLButtonElement
+      expect(min05Btn.disabled).toBe(true)
+      const setBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Set time'
+      ) as HTMLButtonElement
+      await act(async () => setBtn.click())
+      expect(picked).toBe('05:00')
+
+      // 3. U2: StudioScreen Add jar opens centered dialog with Done; Close discards, Done keeps
+      await act(async () => {
+        root.render(<StudioScreen />)
+      })
+      const editBtn = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find(
+          (b) =>
+            b.getAttribute('aria-label')?.toLowerCase().includes('edit') ||
+            b.textContent?.toLowerCase().includes('edit mode')
+        ) ?? null
+      )
+      await act(async () => editBtn.click())
+      const addJarBtn = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Add jar')
+        ) as HTMLButtonElement | undefined
+      )
+
+      // Tap Add jar -> centered dialog opens -> close without Done -> discards
+      await act(async () => addJarBtn.click())
+      const dialog1 = await waitFor(() =>
+        container.querySelector('[role="dialog"][aria-label^="New Jar"]')
+      )
+      expect(dialog1.textContent).toContain('Done')
+      const closeBtn = dialog1.querySelector('button[data-icon-id="modal_close"]') as HTMLButtonElement
+      await act(async () => closeBtn.click())
+      await flushUi()
+      expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2)
+
+      // Tap Add jar -> Done -> kept in draft (3 tabs)
+      await act(async () => addJarBtn.click())
+      const dialog2 = await waitFor(() =>
+        container.querySelector('[role="dialog"][aria-label^="New Jar"]')
+      )
+      const doneBtn = Array.from(dialog2.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
+      ) as HTMLButtonElement
+      await act(async () => doneBtn.click())
+      await flushUi()
+      expect(container.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
+  })
+})

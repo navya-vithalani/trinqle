@@ -13,6 +13,7 @@ import type {
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
 import { softDeleteEntryCascadeInTx } from './entryCascade'
+import { syncEntryAtInTx } from './entryAtSync'
 import { SpanRepository } from './SpanRepository'
 
 function isEmptyAnswer(val: AnswerValue | undefined): boolean {
@@ -299,6 +300,7 @@ export class DraftRepository {
               }
             }
           }
+          await syncEntryAtInTx(this.db, entry.id)
         }
 
         await this.db.drafts.delete(DraftRepository.makeDraftId(jarId, date))

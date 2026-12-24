@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LibraryRepository, StudioRepository } from '../../data/repositories'
 import {
-  DEFAULT_TRINKET_SHAPE,
   type Item,
   type Jar,
   type Library,
   type Qubit,
   type QubitKind,
   type Trinket,
+  type TrinketShape,
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
+import { type ColorKey } from '../../core/colors'
+import {
+  pickRandomJarColor,
+  pickRandomStudioIcon,
+  pickRandomTrinketShape,
+} from '../../core/studioDefaults'
 import { loadAppSettings } from '../../core/settings'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import type { JarDraftInput } from './JarEditorModal'
@@ -41,6 +47,10 @@ export function useStudioDraft() {
   })
   const [libraries, setLibraries] = useState<Library[]>([])
   const [itemsByLibrary, setItemsByLibrary] = useState<Record<string, Item[]>>({})
+  const lastJarIconRef = useRef<string | undefined>(undefined)
+  const lastJarColorRef = useRef<ColorKey | undefined>(undefined)
+  const lastTrinketIconRef = useRef<string | undefined>(undefined)
+  const lastTrinketShapeRef = useRef<TrinketShape | undefined>(undefined)
   const [cycleEnabled, setCycleEnabled] = useState(false)
   const [effectiveDate, setEffectiveDate] = useState(() =>
     logicalDateFromBoundary(new Date(), '03:00')
@@ -199,17 +209,24 @@ export function useStudioDraft() {
   )
 
   const createJar = useCallback(
-    (input: JarDraftInput): Jar => {
+    (input: Partial<JarDraftInput> = {}): Jar => {
       const now = Date.now()
       const maxOrder = activeJars.reduce((m, j) => Math.max(m, j.order), 0)
+      const resolvedIcon =
+        input.icon ?? pickRandomStudioIcon(activeJars.map((j) => j.icon), lastJarIconRef.current)
+      const resolvedColor =
+        input.color ?? pickRandomJarColor(activeJars.map((j) => j.color), lastJarColorRef.current)
+      lastJarIconRef.current = resolvedIcon
+      lastJarColorRef.current = resolvedColor
+
       const created: Jar = {
         id: generateUUIDv7(now),
-        title: input.title,
+        title: input.title ?? 'New jar',
         ...(input.description ? { description: input.description } : {}),
-        icon: input.icon,
-        color: input.color,
+        icon: resolvedIcon,
+        color: resolvedColor,
         order: maxOrder + 1,
-        defaultView: input.defaultView,
+        layout: input.layout ?? 'tiles',
         showWhen: input.showWhen,
         validFrom: effectiveDate,
         validTo: null,
@@ -224,12 +241,29 @@ export function useStudioDraft() {
 
   const updateJar = useCallback(
     (jarId: string, patch: JarDraftInput) => {
-      commitChange((s) => ({
-        ...s,
-        jars: s.jars.map((j) =>
+      commitChange((s) => {
+        const nextJars = s.jars.map((j) =>
           j.id === jarId ? { ...j, ...patch, updatedAt: Date.now() } : j
-        ),
-      }))
+        )
+        const formJarIds = new Set(nextJars.filter((j) => j.layout === 'form').map((j) => j.id))
+        const formTrinketIds = new Set(
+          s.trinkets.filter((t) => formJarIds.has(t.jarId)).map((t) => t.id)
+        )
+        const nextTrinkets = s.trinkets.map((t) => {
+          const inFormJar = formJarIds.has(t.jarId)
+          const filteredChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
+          if ((inFormJar && t.pinToCapture) || filteredChildren.length !== t.children.length) {
+            return {
+              ...t,
+              ...(inFormJar ? { pinToCapture: false } : {}),
+              children: filteredChildren,
+              updatedAt: Date.now(),
+            }
+          }
+          return t
+        })
+        return { ...s, jars: nextJars, trinkets: nextTrinkets }
+      })
     },
     [commitChange]
   )
@@ -273,15 +307,24 @@ export function useStudioDraft() {
       const now = Date.now()
       const siblings = activeTrinkets.filter((t) => t.jarId === jarId)
       const maxOrder = siblings.reduce((m, t) => Math.max(m, t.order), 0)
+      const resolvedIcon = pickRandomStudioIcon(
+        siblings.map((t) => t.icon).filter((i): i is string => Boolean(i)),
+        lastTrinketIconRef.current
+      )
+      const resolvedShape = pickRandomTrinketShape(
+        siblings.map((t) => t.shape).filter((s): s is TrinketShape => Boolean(s)),
+        lastTrinketShapeRef.current
+      )
+      lastTrinketIconRef.current = resolvedIcon
+      lastTrinketShapeRef.current = resolvedShape
       const created: Trinket = {
         id: generateUUIDv7(now),
         jarId,
         title,
-        icon: 'Sparkles',
-        color: 'amber',
-        shape: DEFAULT_TRINKET_SHAPE,
+        icon: resolvedIcon,
+        shape: resolvedShape,
         order: maxOrder + 1,
-        repeats: false,
+        repeats: true,
         pinToCapture: false,
         label: { mode: 'none' },
         rating: { mode: 'none' },
@@ -300,12 +343,34 @@ export function useStudioDraft() {
 
   const updateTrinket = useCallback(
     (updated: Trinket) => {
-      commitChange((s) => ({
-        ...s,
-        trinkets: s.trinkets.map((t) =>
-          t.id === updated.id ? { ...updated, updatedAt: Date.now() } : t
-        ),
-      }))
+      commitChange((s) => {
+        const formJarIds = new Set(s.jars.filter((j) => j.layout === 'form').map((j) => j.id))
+        const isInFormJar = formJarIds.has(updated.jarId)
+        const formTrinketIds = new Set(
+          s.trinkets
+            .map((t) => (t.id === updated.id ? updated : t))
+            .filter((t) => formJarIds.has(t.jarId))
+            .map((t) => t.id)
+        )
+        return {
+          ...s,
+          trinkets: s.trinkets.map((t) => {
+            if (t.id === updated.id) {
+              return {
+                ...updated,
+                pinToCapture: isInFormJar ? false : updated.pinToCapture,
+                children: updated.children.filter((cid) => !formTrinketIds.has(cid) && cid !== updated.id),
+                updatedAt: Date.now(),
+              }
+            }
+            const nextChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
+            if (nextChildren.length !== t.children.length) {
+              return { ...t, children: nextChildren, updatedAt: Date.now() }
+            }
+            return t
+          }),
+        }
+      })
     },
     [commitChange]
   )
@@ -362,7 +427,7 @@ export function useStudioDraft() {
           kind === 'scale'
             ? { display: 'triangles' }
             : kind === 'time'
-              ? { mode: 'range', snapMinutes: 5 }
+              ? { anchor: 'endsOnDay' }
               : kind === 'media'
                 ? { allows: 'both', maxSeconds: 30 }
                 : kind === 'text'
@@ -420,6 +485,226 @@ export function useStudioDraft() {
       }))
     },
     [original.qubits, commitChange, effectiveDate]
+  )
+
+  const convertQubitToChoice = useCallback(
+    (qubitId: string): string | null => {
+      let firstOptId: string | null = null
+      const now = Date.now()
+      const groupId = generateUUIDv7(now)
+      commitChange((s) => {
+        const target = s.qubits.find((q) => q.id === qubitId)
+        if (!target) return s
+        const existed = original.qubits.some((q) => q.id === qubitId)
+        const baseMeta = {
+          groupId,
+          groupTitle: target.title && !target.title.startsWith('Question ') ? target.title : 'Choice',
+          mode: 'single' as const,
+          display: 'row' as const,
+        }
+        const opt1: Qubit = {
+          id: generateUUIDv7(now + 1),
+          trinketId: target.trinketId,
+          kind: 'yesno',
+          title: 'Option 1',
+          order: target.order,
+          level: target.level,
+          config: { noOnSavedDay: true, choice: baseMeta },
+          inherit: false,
+          showInCalendar: false,
+          showOnCycle: false,
+          validFrom: effectiveDate,
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        const opt2: Qubit = {
+          ...opt1,
+          id: generateUUIDv7(now + 2),
+          title: 'Option 2',
+          order: target.order + 1,
+        }
+        firstOptId = opt1.id
+
+        const nextQubits: Qubit[] = []
+        for (const q of s.qubits) {
+          if (q.id === qubitId) {
+            if (existed) {
+              nextQubits.push({ ...q, validTo: effectiveDate })
+            }
+            nextQubits.push(opt1, opt2)
+          } else if (q.trinketId === target.trinketId && q.order > target.order) {
+            nextQubits.push({ ...q, order: q.order + 1 })
+          } else {
+            nextQubits.push(q)
+          }
+        }
+        return { ...s, qubits: nextQubits }
+      })
+      return firstOptId
+    },
+    [original.qubits, effectiveDate, commitChange]
+  )
+
+  const updateChoiceGroup = useCallback(
+    (
+      groupId: string,
+      patch: {
+        groupTitle?: string
+        mode?: 'single' | 'multi'
+        level?: Qubit['level']
+        showWhen?: Qubit['showWhen']
+      }
+    ) => {
+      const now = Date.now()
+      commitChange((s) => ({
+        ...s,
+        qubits: s.qubits.map((q) => {
+          const cfg = q.config as { choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' } }
+          if (q.validTo || q.deletedAt || cfg?.choice?.groupId !== groupId) return q
+          return {
+            ...q,
+            level: patch.level ?? q.level,
+            ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
+            config: {
+              ...cfg,
+              choice: {
+                ...cfg.choice,
+                ...(patch.groupTitle !== undefined ? { groupTitle: patch.groupTitle } : {}),
+                ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
+              },
+            },
+            updatedAt: now,
+          }
+        }),
+      }))
+    },
+    [commitChange]
+  )
+
+  const updateChoiceOptionTitle = useCallback(
+    (optionId: string, title: string) => {
+      const now = Date.now()
+      commitChange((s) => ({
+        ...s,
+        qubits: s.qubits.map((q) => (q.id === optionId ? { ...q, title, updatedAt: now } : q)),
+      }))
+    },
+    [commitChange]
+  )
+
+  const addChoiceOption = useCallback(
+    (groupId: string) => {
+      const now = Date.now()
+      commitChange((s) => {
+        const members = s.qubits
+          .filter(
+            (q) =>
+              !q.validTo &&
+              !q.deletedAt &&
+              (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
+          )
+          .sort((a, b) => a.order - b.order)
+        if (members.length === 0 || members.length >= 8) return s
+        const ref = members[0]
+        const insertOrder = members[members.length - 1].order + 1
+        const fresh: Qubit = {
+          id: generateUUIDv7(now + 1),
+          trinketId: ref.trinketId,
+          kind: 'yesno',
+          title: `Option ${members.length + 1}`,
+          order: insertOrder,
+          level: ref.level,
+          config: { ...(ref.config as Record<string, unknown>) },
+          inherit: false,
+          showInCalendar: false,
+          showOnCycle: false,
+          ...(ref.showWhen ? { showWhen: ref.showWhen } : {}),
+          validFrom: effectiveDate,
+          validTo: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        const shifted = s.qubits.map((q) =>
+          q.trinketId === ref.trinketId && q.order >= insertOrder
+            ? { ...q, order: q.order + 1 }
+            : q
+        )
+        return { ...s, qubits: [...shifted, fresh] }
+      })
+    },
+    [effectiveDate, commitChange]
+  )
+
+  const removeChoiceOption = useCallback(
+    (groupId: string, optionId: string) => {
+      commitChange((s) => {
+        const liveMembers = s.qubits.filter(
+          (q) =>
+            !q.validTo &&
+            !q.deletedAt &&
+            (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
+        )
+        if (liveMembers.length <= 2) return s
+        const existed = original.qubits.some((q) => q.id === optionId)
+        return {
+          ...s,
+          qubits: existed
+            ? s.qubits.map((q) => (q.id === optionId ? { ...q, validTo: effectiveDate } : q))
+            : s.qubits.filter((q) => q.id !== optionId),
+        }
+      })
+    },
+    [original.qubits, effectiveDate, commitChange]
+  )
+
+  const reorderChoiceOptions = useCallback(
+    (groupId: string, orderedOptionIds: string[]) => {
+      commitChange((s) => {
+        const members = s.qubits
+          .filter(
+            (q) =>
+              !q.validTo &&
+              !q.deletedAt &&
+              (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
+          )
+          .sort((a, b) => a.order - b.order)
+        if (members.length === 0) return s
+        const orderSlots = members.map((m) => m.order)
+        const slotById = new Map<string, number>()
+        orderedOptionIds.forEach((id, idx) => {
+          if (orderSlots[idx] !== undefined) slotById.set(id, orderSlots[idx])
+        })
+        return {
+          ...s,
+          qubits: s.qubits.map((q) =>
+            slotById.has(q.id) ? { ...q, order: slotById.get(q.id)! } : q
+          ),
+        }
+      })
+    },
+    [commitChange]
+  )
+
+  const retireChoiceGroup = useCallback(
+    (groupId: string) => {
+      const origIds = new Set(original.qubits.map((q) => q.id))
+      commitChange((s) => {
+        const next: Qubit[] = []
+        for (const q of s.qubits) {
+          const cid = (q.config as { choice?: { groupId: string } })?.choice?.groupId
+          if (cid === groupId) {
+            if (origIds.has(q.id)) {
+              next.push({ ...q, validTo: effectiveDate })
+            }
+          } else {
+            next.push(q)
+          }
+        }
+        return { ...s, qubits: next }
+      })
+    },
+    [original.qubits, effectiveDate, commitChange]
   )
 
   const restoreQubit = useCallback(
@@ -481,6 +766,13 @@ export function useStudioDraft() {
     reorderQubits,
     retireQubit,
     restoreQubit,
+    convertQubitToChoice,
+    updateChoiceGroup,
+    updateChoiceOptionTitle,
+    addChoiceOption,
+    removeChoiceOption,
+    reorderChoiceOptions,
+    retireChoiceGroup,
     applySave,
   }
 }

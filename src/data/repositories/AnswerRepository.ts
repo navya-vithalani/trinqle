@@ -3,6 +3,7 @@ import { db as defaultDb } from '../db'
 import type { Answer, AnswerLink, AnswerValue, LibraryQubitConfig } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS, clampText } from '../../core/limits'
+import { syncEntryAtInTx } from './entryAtSync'
 
 function isEmptyValue(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return true
@@ -41,7 +42,7 @@ export class AnswerRepository {
   async clearAnswer(entryId: string, qubitId: string): Promise<void> {
     await this.db.transaction(
       'rw',
-      [this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
+      [this.db.entries, this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
       async () => {
         const existing = await this.db.answers.where('[entryId+qubitId]').equals([entryId, qubitId]).first()
         if (!existing) return
@@ -62,6 +63,7 @@ export class AnswerRepository {
           }
         }
         await this.db.answers.delete(existing.id)
+        await syncEntryAtInTx(this.db, entryId)
       }
     )
   }
@@ -103,7 +105,7 @@ export class AnswerRepository {
 
     await this.db.transaction(
       'rw',
-      [this.db.answers, this.db.answerLinks, this.db.chapters],
+      [this.db.entries, this.db.answers, this.db.answerLinks, this.db.chapters],
       async () => {
         const existing = await this.db.answers
           .where('[entryId+qubitId]')
@@ -150,6 +152,7 @@ export class AnswerRepository {
             await this.db.answerLinks.bulkPut(newLinks)
           }
         }
+        await syncEntryAtInTx(this.db, entryId)
       }
     )
 
@@ -177,7 +180,7 @@ export class AnswerRepository {
     const now = Date.now()
     await this.db.transaction(
       'rw',
-      [this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
+      [this.db.entries, this.db.answers, this.db.answerLinks, this.db.spans, this.db.chapters],
       async () => {
         for (const qubitId of qubitIds) {
           const val = valuesByQubitId[qubitId]
@@ -250,6 +253,7 @@ export class AnswerRepository {
             }
           }
         }
+        await syncEntryAtInTx(this.db, entryId)
       }
     )
     return savedAnswerIdByQubit

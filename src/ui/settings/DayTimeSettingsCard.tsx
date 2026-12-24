@@ -58,6 +58,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
           ariaLabel="Day starts at"
           value={dayStartsAt}
           timeFormat={timeFormat}
+          dayBoundaryMode
           onChange={async (nextBoundary) => {
             if (
               !dayReviewAlwaysOpen &&

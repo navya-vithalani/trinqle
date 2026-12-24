@@ -13,6 +13,7 @@ import type {
 import { resolveEffectiveAnswersForEntry } from './inheritance'
 import { isQubitVisible, type ShowWhenContext } from './showWhen'
 import { deriveTimeValue, type TimeValue } from './timeValue'
+import { getChoiceMeta, isCoreChoiceGroupFilled } from './choiceGroup'
 
 export interface EntryDraftNode {
   localId: string
@@ -223,8 +224,32 @@ export function validateEntryFields(params: {
     }
   }
 
+  const checkedChoiceGroups = new Set<string>()
+  const visibleChoiceByGroup = new Map<string, Qubit[]>()
+  for (const q of visibleQubits) {
+    const meta = getChoiceMeta(q)
+    if (meta) {
+      visibleChoiceByGroup.set(meta.groupId, [...(visibleChoiceByGroup.get(meta.groupId) ?? []), q])
+    }
+  }
+
   for (const q of visibleQubits) {
     if (q.level !== 'core') continue
+
+    const choiceMeta = getChoiceMeta(q)
+    if (choiceMeta) {
+      if (checkedChoiceGroups.has(choiceMeta.groupId)) continue
+      checkedChoiceGroups.add(choiceMeta.groupId)
+      const groupOpts = visibleChoiceByGroup.get(choiceMeta.groupId) ?? [q]
+      if (!isCoreChoiceGroupFilled(groupOpts, answers, inheritedValues)) {
+        return {
+          fieldKind: 'qubit',
+          qubitId: groupOpts[0].id,
+          message: `Please select an option for "${choiceMeta.groupTitle}" in "${trinket.title}".`,
+        }
+      }
+      continue
+    }
 
     const effectiveVal = answers[q.id] !== undefined ? answers[q.id] : inheritedValues?.get(q.id)
     if (isAnswerMissingForQubit(q, effectiveVal)) {

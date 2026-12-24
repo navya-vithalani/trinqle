@@ -6,6 +6,7 @@ import {
   type Answer,
   type Entry,
   type Item,
+  type Jar,
   type Qubit,
   type Trinket,
 } from '../../data/types'
@@ -19,8 +20,10 @@ import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
+import { buildDisplayQubitItems } from '../../core/choiceGroup'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { QubitField } from '../widgets/QubitField'
+import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
 import { type TextFieldTaggingProps } from '../widgets/TextWidget'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { ScaleWidget } from '../widgets/ScaleWidget'
@@ -43,6 +46,7 @@ interface InlineSubEntryCardProps {
   readOnly: boolean
   showWhenCtx: ShowWhenContext
   pulsingKey: string | null
+  jarsById?: Map<string, Jar>
   trinketsById: Map<string, Trinket>
   qubitsById: Map<string, Qubit>
   qubitsByTrinket: Map<string, Qubit[]>
@@ -80,6 +84,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
   readOnly,
   showWhenCtx,
   pulsingKey,
+  jarsById,
   trinketsById,
   qubitsById,
   qubitsByTrinket,
@@ -168,6 +173,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
   const canNestMore = depth < MAX_ENTRY_NESTING_DEPTH
   const labelTargetKey = `${node.localId}:label`
   const ratingTargetKey = `${node.localId}:rating`
+  const parentJar = jarsById?.get(trinket.jarId)
 
   return (
     <div
@@ -179,7 +185,8 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <TrinketShapeTile
             shape={trinket.shape}
-            color={trinket.color ?? 'amber'}
+            trinketId={trinket.id}
+            color={parentJar?.color ?? 'amber'}
             icon={trinket.icon}
             size="sm"
           />
@@ -313,7 +320,37 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
 
           {visibleQubits.length > 0 && (
             <div className="grid grid-cols-6 gap-2 items-stretch">
-              {visibleQubits.map((q) => {
+              {buildDisplayQubitItems(visibleQubits).map((item) => {
+                if (item.type === 'choiceGroup') {
+                  const firstOpt = item.options[0]
+                  const gTargetKey = `${node.localId}:qubit:${firstOpt.id}`
+                  return (
+                    <div
+                      key={`choice-${item.groupId}`}
+                      id={`entry-field-${gTargetKey}`}
+                      className="col-span-6 flex flex-col gap-1 min-w-0"
+                    >
+                      <ChoiceGroupWidget
+                        meta={item.meta}
+                        options={item.options}
+                        answers={node.answers}
+                        disabled={readOnly}
+                        isPulsing={pulsingKey === gTargetKey}
+                        onBatchChange={(updates) =>
+                          onPatchNode(path, (n) => {
+                            const nextAnswers = { ...n.answers }
+                            for (const [qId, val] of Object.entries(updates)) {
+                              if (val === undefined) delete nextAnswers[qId]
+                              else nextAnswers[qId] = val
+                            }
+                            return { ...n, answers: nextAnswers }
+                          })
+                        }
+                      />
+                    </div>
+                  )
+                }
+                const q = item.qubit
                 const inh = inheritedMap.get(q.id)
                 const ownVal = node.answers[q.id]
                 const qTargetKey = `${node.localId}:qubit:${q.id}`
@@ -458,6 +495,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                   readOnly={readOnly}
                   showWhenCtx={showWhenCtx}
                   pulsingKey={pulsingKey}
+                  jarsById={jarsById}
                   trinketsById={trinketsById}
                   qubitsById={qubitsById}
                   qubitsByTrinket={qubitsByTrinket}

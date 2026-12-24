@@ -123,15 +123,27 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('dialog', { name: /Studio Gallery/i }).locator('button[data-icon-id="modal_close"]').click()
     await expect(page.getByRole('dialog', { name: /Studio Gallery/i })).toHaveCount(0)
 
-    // Add custom Projects Jar -> Trinket -> Qubit
+    // Add custom Projects Jar -> Trinket -> Qubit (centered modals with Done button per U2)
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^Add jar$/i }).click()
-    await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
+    const jarDialog = page.getByRole('dialog', { name: /New Jar/i })
+    await expect(jarDialog).toBeVisible()
+    await jarDialog.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Projects')
+    await jarDialog.getByRole('button', { name: /^Done$/i }).click()
+    await expect(jarDialog).toHaveCount(0)
 
     await page.getByRole('button', { name: /Add first trinket/i }).click()
+    const trinketDialog = page.getByRole('dialog', { name: /New Trinket/i })
+    await expect(trinketDialog).toBeVisible()
+    await trinketDialog.getByRole('button', { name: /^Done$/i }).click()
+    await expect(trinketDialog).toHaveCount(0)
+
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
-    await expect(page.getByRole('region', { name: /Qubit/i })).toBeVisible()
-    await assertNoHorizontalOverflow(page, 'Studio Qubit Sheet')
+    const qubitDialog = page.getByRole('dialog', { name: /New Qubit/i })
+    await expect(qubitDialog).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Studio Qubit Dialog')
+    await qubitDialog.getByRole('button', { name: /^Done$/i }).click()
+    await expect(qubitDialog).toHaveCount(0)
 
     await page.getByRole('button', { name: /^Save\s*\(/i }).click()
     await expect(page.getByText(/Save studio changes/i)).toBeVisible()
@@ -185,12 +197,15 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await completeOnboardingInPracticeMode(page)
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
 
-    // Create 1 Jar + 1 Trinket + 1 Text Qubit
+    // Create 1 Jar + 1 Trinket (centered modals with Done button per U2)
     await page.getByRole('button', { name: /^Create in Studio$/i }).click()
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^New Jar$/i }).click()
-    await page.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Journal')
+    const journalDialog = page.getByRole('dialog', { name: /New Jar/i })
+    await journalDialog.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Journal')
+    await journalDialog.getByRole('button', { name: /^Done$/i }).click()
     await page.getByRole('button', { name: /Add first trinket/i }).click()
+    await page.getByRole('dialog', { name: /New Trinket/i }).getByRole('button', { name: /^Done$/i }).click()
     await page.getByRole('button', { name: /^Save\s*\(/i }).click()
     await page.getByRole('button', { name: /^Save changes$/i }).click()
     await expect(page.getByRole('dialog', { name: /Save studio changes/i })).toHaveCount(0)
@@ -225,5 +240,78 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: 'Archive' }).click()
     await page.getByLabel('Search archive').fill('Canal walk')
     await expect(page.getByText('Canal walk').first()).toBeVisible({ timeout: 5000 })
+  })
+
+  test('4. Pass A: Unified 24h Dial sleep across midnight (21:00–06:00), Check-in jar & Choice group', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await completeOnboardingInPracticeMode(page)
+    await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
+
+    // Import Starter Studio
+    await page.getByRole('button', { name: /Import Studio/i }).click()
+    await page.getByRole('button', { name: /Starter Studio/i }).click()
+    await page.getByRole('button', { name: /Review & Add/i }).click()
+    await page.getByRole('button', { name: /^Save changes$/i }).click()
+    await expect(page.getByRole('dialog', { name: /Import or export Studio/i })).toHaveCount(0)
+
+    // Add a Check-in jar with a Choice qubit in Studio
+    await page.getByRole('button', { name: /Edit Mode/i }).click()
+    await page.getByRole('button', { name: /^Add jar$/i }).click()
+    const newJarDialog = page.getByRole('dialog', { name: /New Jar/i })
+    await newJarDialog.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Evening')
+    await newJarDialog.getByRole('button', { name: /Check-in jar/i }).click()
+    await newJarDialog.getByRole('button', { name: /^Done$/i }).click()
+
+    await page.getByRole('button', { name: /Add first trinket/i }).click()
+    const newTrDialog = page.getByRole('dialog', { name: /New Trinket/i })
+    await newTrDialog.getByLabel(/Trinket title/i).fill('Wind Down')
+    await newTrDialog.getByRole('button', { name: /^Done$/i }).click()
+
+    await page.getByRole('button', { name: /Add qubit to Wind Down/i }).click()
+    const newQDialog = page.getByRole('dialog', { name: /New (Qubit|Choice)/i })
+    await newQDialog.getByLabel(/Qubit kind/i).selectOption('choice')
+    await newQDialog.getByLabel(/Choice question title/i).fill('Read')
+    await newQDialog.getByRole('button', { name: /^Done$/i }).click()
+
+    await page.getByRole('button', { name: /^Save\s*\(/i }).click()
+    await page.getByRole('button', { name: /^Save changes$/i }).click()
+    await page.locator('button[data-icon-id="back_arrow"]').first().click()
+
+    // Test Check-in jar & Choice chips on Home
+    await page.getByRole('button', { name: /Evening/i }).first().click()
+    await expect(page.getByText('Wind Down')).toBeVisible()
+    await page.getByRole('radio', { name: 'Option 1' }).click()
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText(/Saved Evening/i).first()).toBeVisible()
+    await assertNoHorizontalOverflow(page, 'Check-in jar with Choice group')
+    await page.getByRole('button', { name: /^Exit$/i }).click()
+
+    // Test Sleep across midnight (21:00 -> 06:00, 9 h) on the unified 24h Dial
+    await page.getByRole('button', { name: /Daily Pulse/i }).first().click()
+    await page.getByRole('button', { name: /^Sleep$/i }).first().click()
+    await page.getByRole('button', { name: 'Set time for Slept' }).click()
+    const dialDialog = page.getByRole('dialog', { name: /Slept dial/i })
+    await expect(dialDialog).toBeVisible()
+    const svg = dialDialog.getByLabel('24-hour time dial')
+    const box = await svg.boundingBox()
+    expect(box).not.toBeNull()
+    // 21:00 on 24h SVG (radius 92 / 260): x=65, y=65; 06:00: x=222, y=130
+    await page.mouse.click(box!.x + (65 / 260) * box!.width, box!.y + (65 / 260) * box!.height)
+    await page.mouse.click(box!.x + (222 / 260) * box!.width, box!.y + (130 / 260) * box!.height)
+    await expect(dialDialog.getByText(/9 h/i)).toBeVisible()
+    await assertNoHorizontalOverflow(page, '24h Time Dial modal')
+    await dialDialog.getByRole('button', { name: /^Done$/i }).click()
+    await expect(
+      page.getByRole('button', { name: /Time:.*9:00 PM.*6:00 AM.*9 h/i })
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Rate 4 of 5' }).click()
+    await page.getByRole('button', { name: /^Save$/i }).click()
+    await expect(page.getByText(/Entry saved/i)).toBeVisible()
+    await page.getByRole('button', { name: /\bSleep$/i }).first().click()
+    await expect(
+      page.getByRole('button', { name: /Time:.*9:00 PM.*6:00 AM.*9 h/i })
+    ).toBeVisible()
   })
 })

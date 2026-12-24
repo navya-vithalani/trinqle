@@ -1,9 +1,9 @@
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import {
-  DEFAULT_TRINKET_SHAPE,
   WORDS_LIBRARY_ID,
   type LibraryQubitConfig,
+  type Qubit,
   type ShowWhenRule,
   type StudioImportFile,
   type StudioImportJar,
@@ -11,15 +11,17 @@ import {
   type StudioImportQubit,
   type StudioImportShowWhenRule,
   type StudioImportTrinket,
+  type TimeQubitConfig,
 } from '../../data/types'
+import { buildDisplayQubitItems, getChoiceMeta } from '../choiceGroup'
 
-function slugifyKey(raw: string, fallbackPrefix: string, used: Set<string>): string {
-  const base =
-    raw
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 34) || fallbackPrefix
+function slugifyKey(raw: string, fallbackPrefix: string, used: Set<string>, stripDoubleUnderscore = false): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const sanitized = stripDoubleUnderscore ? cleaned.replace(/_{2,}/g, '-') : cleaned
+  const base = sanitized.slice(0, 34) || fallbackPrefix
   let cand = base
   let n = 2
   while (used.has(cand)) {
@@ -29,6 +31,20 @@ function slugifyKey(raw: string, fallbackPrefix: string, used: Set<string>): str
   }
   used.add(cand)
   return cand
+}
+
+function inferKnownGroupPrefix(members: Qubit[]): string | null {
+  const importKeys = members
+    .map((m) => m.importKey)
+    .filter((k): k is string => typeof k === 'string' && k.length > 0)
+  if (importKeys.length === 0) return null
+  const firstIdx = importKeys[0].indexOf('__')
+  if (firstIdx <= 0) return null
+  const candidate = importKeys[0].slice(0, firstIdx)
+  if (importKeys.every((k) => k.startsWith(`${candidate}__`))) {
+    return candidate
+  }
+  return null
 }
 
 function serializeShowWhen(
@@ -117,11 +133,58 @@ export async function exportStudioFile(
     trinketKeyById.set(tr.id, key)
   }
   for (const q of qubits) {
+    if (getChoiceMeta(q)) continue
     const key =
       q.importKey && !usedQubitKeys.has(q.importKey)
         ? (usedQubitKeys.add(q.importKey), q.importKey)
         : slugifyKey(q.title, 'qubit', usedQubitKeys)
     qubitKeyById.set(q.id, key)
+  }
+
+  // Group choice members by choice.groupId and strip known group key prefix cleanly (never splitting on __ blindly)
+  const choiceGroupMembersById = new Map<string, Qubit[]>()
+  for (const q of qubits) {
+    const meta = getChoiceMeta(q)
+    if (!meta) continue
+    const arr = choiceGroupMembersById.get(meta.groupId) ?? []
+    arr.push(q)
+    choiceGroupMembersById.set(meta.groupId, arr)
+  }
+  const choiceGroupKeyById = new Map<string, string>()
+  const choiceOptionKeyByQubitId = new Map<string, string>()
+  for (const [groupId, members] of choiceGroupMembersById.entries()) {
+    const firstMeta = getChoiceMeta(members[0])!
+    const knownPrefix = inferKnownGroupPrefix(members)
+    const groupKey =
+      knownPrefix && !usedQubitKeys.has(knownPrefix) && !knownPrefix.includes('__')
+        ? (usedQubitKeys.add(knownPrefix), knownPrefix)
+        : slugifyKey(firstMeta.groupTitle, 'choice', usedQubitKeys, true)
+    choiceGroupKeyById.set(groupId, groupKey)
+
+    const usedOptionKeys = new Set<string>()
+    const knownPrefixWithSep = `${groupKey}__`
+    for (const member of members) {
+      let optKey: string
+      if (
+        member.importKey &&
+        member.importKey.startsWith(knownPrefixWithSep) &&
+        !member.importKey.slice(knownPrefixWithSep.length).includes('__')
+      ) {
+        const candidate = member.importKey.slice(knownPrefixWithSep.length)
+        if (!usedOptionKeys.has(candidate)) {
+          usedOptionKeys.add(candidate)
+          optKey = candidate
+        } else {
+          optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+        }
+      } else {
+        optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+      }
+      choiceOptionKeyByQubitId.set(member.id, optKey)
+      const expandedKey = `${groupKey}__${optKey}`
+      usedQubitKeys.add(expandedKey)
+      qubitKeyById.set(member.id, expandedKey)
+    }
   }
 
   const exportedJars: StudioImportJar[] = jars.map((jar) => {
@@ -135,12 +198,42 @@ export async function exportStudioFile(
       .filter((tr) => tr.label.mode !== 'auto')
       .map((tr) => {
         const trQubits = qubits.filter((q) => q.trinketId === tr.id)
-        const exportedQubits: StudioImportQubit[] = trQubits.map((q) => {
-          const cfg: Record<string, unknown> = { ...(q.config as Record<string, unknown>) }
+        const displayItems = buildDisplayQubitItems(trQubits)
+        const exportedQubits: StudioImportQubit[] = displayItems.map((item) => {
+          if (item.type === 'choiceGroup') {
+            const first = item.options[0]
+            const groupKey = choiceGroupKeyById.get(item.groupId) || 'choice'
+            return {
+              key: groupKey,
+              title: item.meta.groupTitle,
+              kind: 'choice',
+              level: first.level,
+              inherit: first.inherit,
+              ...(first.showInCalendar !== undefined ? { showInCalendar: first.showInCalendar } : {}),
+              ...(first.showOnCycle !== undefined ? { showOnCycle: first.showOnCycle } : {}),
+              ...(first.showWhen ? { showWhen: serializeShowWhen(first.showWhen, qubitKeyById) } : {}),
+              config: {
+                mode: item.meta.mode,
+                display: item.meta.display,
+                options: item.options.map((m) => ({
+                  key: choiceOptionKeyByQubitId.get(m.id) || 'option',
+                  title: m.title,
+                })),
+              },
+            }
+          }
+          const q = item.qubit
+          let cfg: Record<string, unknown> = { ...(q.config as Record<string, unknown>) }
           if (q.kind === 'library') {
             const libId = (q.config as LibraryQubitConfig).libraryId
             delete cfg.libraryId
             cfg.libraryKey = libKeyById.get(libId) || ''
+          } else if (q.kind === 'time') {
+            const tCfg = q.config as TimeQubitConfig
+            cfg = {
+              anchor: tCfg.anchor === 'startsOnDay' ? 'startsOnDay' : 'endsOnDay',
+              ...(tCfg.tracking !== undefined ? { tracking: tCfg.tracking } : {}),
+            }
           }
           return {
             key: qubitKeyById.get(q.id)!,
@@ -171,8 +264,7 @@ export async function exportStudioFile(
           key: trinketKeyById.get(tr.id)!,
           title: tr.title,
           ...(tr.icon ? { icon: tr.icon } : {}),
-          ...(tr.color ? { color: tr.color } : {}),
-          shape: tr.shape ?? DEFAULT_TRINKET_SHAPE,
+          ...(tr.shape ? { shape: tr.shape } : {}),
           repeats: tr.repeats,
           ...(tr.pinToCapture ? { pinToCapture: true } : {}),
           ...(tr.suggestOnTag !== undefined ? { suggestOnTag: tr.suggestOnTag } : {}),
@@ -193,7 +285,7 @@ export async function exportStudioFile(
       ...(jar.description ? { description: jar.description } : {}),
       icon: jar.icon,
       color: jar.color,
-      defaultView: jar.defaultView,
+      layout: jar.layout,
       ...(jar.showWhen ? { showWhen: serializeShowWhen(jar.showWhen, qubitKeyById) } : {}),
       trinkets: exportedTrinkets,
     }
@@ -206,7 +298,7 @@ export async function exportStudioFile(
 
   return {
     format: 'trinqle-studio',
-    formatVersion: 1,
+    formatVersion: 2,
     meta: meta ?? { name: 'Exported Studio', description: 'Exported from Trinqle' },
     settings: {
       dayStartsAt: typeof dayStartsRow?.value === 'string' ? dayStartsRow.value : '03:00',

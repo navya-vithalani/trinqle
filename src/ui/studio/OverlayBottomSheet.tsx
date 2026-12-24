@@ -1,25 +1,33 @@
 import React, { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface OverlayBottomSheetProps {
   isOpen: boolean
   title: string
   headerActions?: React.ReactNode
   scrollTargetId?: string
+  variant?: 'bottom' | 'center'
+  onDone?: () => void
+  doneLabel?: string
   onClose: () => void
   children: React.ReactNode
 }
 
 /**
- * Unobtrusive ~1/3 screen-height bottom-anchored drawer sitting directly flush
- * above the bottom Save/Discard bar with clean top framing and no bottom box edge.
+ * Unobtrusive bottom-anchored drawer for editing existing Studio items, OR centered
+ * modal with background scroll lock and a prominent bottom Done button when creating
+ * a new item.
  */
 export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   isOpen,
   title,
   headerActions,
   scrollTargetId,
+  variant = 'bottom',
+  onDone,
+  doneLabel = 'Done',
   onClose,
   children,
 }) => {
@@ -27,6 +35,8 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   const [viewportHeightPx, setViewportHeightPx] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerHeight : 800
   )
+
+  useBackLayer(isOpen && variant === 'center', onClose, { scrollLock: true })
 
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return
@@ -59,7 +69,7 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   }, [isOpen])
 
   useEffect(() => {
-    if (!isOpen || !scrollTargetId || typeof document === 'undefined') return
+    if (!isOpen || !scrollTargetId || variant === 'center' || typeof document === 'undefined') return
     const timer = window.setTimeout(() => {
       const el = document.getElementById(scrollTargetId)
       if (el && typeof el.scrollIntoView === 'function') {
@@ -67,9 +77,64 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
       }
     }, 50)
     return () => window.clearTimeout(timer)
-  }, [isOpen, scrollTargetId])
+  }, [isOpen, scrollTargetId, variant])
 
   if (!isOpen) return null
+
+  const header = (
+    <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
+      <h3 className="text-xs font-bold text-[var(--color-ink)] break-words min-w-0 flex-1">
+        {title}
+      </h3>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {headerActions}
+        <button
+          type="button"
+          data-icon-id="modal_close"
+          aria-label={getIconAriaLabel('modal_close')}
+          onClick={onClose}
+          className="p-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]"
+        >
+          <X size={13} />
+        </button>
+      </div>
+    </div>
+  )
+
+  if (variant === 'center') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-[440px] max-h-[85vh] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-xl)] shadow-2xl flex flex-col overflow-hidden"
+        >
+          {header}
+          <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-2.5 touch-pan-y">
+            {children}
+          </div>
+          {onDone && (
+            <div className="shrink-0 px-3.5 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)]">
+              <button
+                type="button"
+                onClick={onDone}
+                className="w-full py-2.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition-all"
+              >
+                {doneLabel}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   const bottomOffset = keyboardOffsetPx > 0 ? keyboardOffsetPx : 0
   const bottomCss = keyboardOffsetPx > 0 ? `${keyboardOffsetPx}px` : '0px'
@@ -87,23 +152,7 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
         }}
         className="fixed w-full max-w-[440px] pointer-events-auto bg-[var(--color-surface)] border-t-2 border-x-2 border-b-0 border-[var(--color-line)] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
-          <h3 className="text-xs font-bold text-[var(--color-ink)] break-words min-w-0 flex-1">
-            {title}
-          </h3>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {headerActions}
-            <button
-              type="button"
-              data-icon-id="modal_close"
-              aria-label={getIconAriaLabel('modal_close')}
-              onClick={onClose}
-              className="p-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)]"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
+        {header}
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-2.5">{children}</div>
       </div>
     </div>

@@ -55,12 +55,18 @@ import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../cor
 import { buildDayHighlightSentence } from '../../core/highlights'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
-import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from '../../core/timeValue'
+import {
+  deriveTimeValue,
+  formatTimeValueDisplay,
+  getDateTimeLogicalOffsetMinutes,
+  type TimeValue,
+} from '../../core/timeValue'
 import { BUILTIN_STICKERS, loadCustomStickerItems, RATING_FACE_STICKERS, type StickerItem } from '../../core/stickers'
-import { formatDateForUser, formatTimeByPreference } from '../../core/settings'
+import { formatDateForUser } from '../../core/settings'
 import { getLocalTimeZone } from '../../core/logicalDay'
 import { LIMITS } from '../../core/limits'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
+import { formatChoiceOptionLabel } from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -123,15 +129,7 @@ function formatReadableValue(
     }
   }
   if (qubit.kind === 'time') {
-    const d = deriveTimeValue(val as TimeValue)
-    if (d.shape === 'point' && d.pointClock) {
-      return { text: formatTimeByPreference(d.pointClock, timeFormat) }
-    }
-    const parts: string[] = []
-    if (d.start) parts.push(formatTimeByPreference(d.start, timeFormat))
-    if (d.end) parts.push(formatTimeByPreference(d.end, timeFormat))
-    if (d.durationMin !== undefined && d.durationMin > 0) parts.push(`${d.durationMin}m`)
-    return { text: parts.join(' – ') }
+    return { text: formatTimeValueDisplay(val as TimeValue, timeFormat) }
   }
   if (qubit.kind === 'media' && typeof val === 'object' && 'mediaIds' in val) {
     const n = (val as { mediaIds: string[] }).mediaIds.length
@@ -331,9 +329,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         const ans = entAnswers.find((a) => a.qubitId === q.id)
         if (ans && typeof ans.value === 'object' && ans.value !== null) {
           const d = deriveTimeValue(ans.value as TimeValue)
-          const clock = d.start ?? d.pointClock
-          if (clock) {
-            const off = toLogicalDayOffsetMinutes(clock, dayBoundaryMinutes)
+          if (d.start) {
+            const off = getDateTimeLogicalOffsetMinutes(d.start, e.date, dayBoundaryMinutes)
             if (off !== null) return off
           }
         }
@@ -566,7 +563,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
             if (!formatted.text) return null
             return (
               <div key={q.id} className="text-[11px] flex flex-wrap gap-1.5">
-                <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
+                <span className="font-semibold text-[var(--color-ink-soft)]">{formatChoiceOptionLabel(q)}:</span>
                 <span
                   className={`break-words whitespace-normal ${
                     eff?.inheritedFrom || formatted.isDefaultNo

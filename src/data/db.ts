@@ -32,6 +32,7 @@ import {
   type Sticker,
   type Trinket,
 } from './types'
+import { migrateV1ToV2Records, type DataV2MigrationSummary } from './migrateV1ToV2'
 
 export const V3_DB_NAME = 'trinqle-v3'
 export const LEGACY_V2_DB_NAME = 'trinqle_db'
@@ -84,6 +85,7 @@ export class TrinqleDB extends Dexie {
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
   private openChapterIds = new Set<string>()
   private bypassClosedGuardDepth = 0
+  lastV2MigrationSummary?: DataV2MigrationSummary
 
   private get isBypassingClosedGuard(): boolean {
     return this.bypassClosedGuardDepth > 0
@@ -135,6 +137,44 @@ export class TrinqleDB extends Dexie {
       facts: 'date, chapterId, updatedAt',
       searchIndex: 'id, kind, date, refId, updatedAt',
     })
+
+    this.version(2)
+      .stores({
+        jars: 'id, order, layout, validFrom, validTo, importKey, deletedAt',
+        entries:
+          'id, [date+trinketId], parentEntryId, trinketId, date, at, [source+externalId], practice, deletedAt',
+      })
+      .upgrade(async (tx) => {
+        this.bypassClosedGuardDepth += 1
+        try {
+          const [jars, trinkets, qubits, entries, answers, settings] = await Promise.all([
+            tx.table('jars').toArray(),
+            tx.table('trinkets').toArray(),
+            tx.table('qubits').toArray(),
+            tx.table('entries').toArray(),
+            tx.table('answers').toArray(),
+            tx.table('settings').toArray(),
+          ])
+          const result = migrateV1ToV2Records({
+            jars,
+            trinkets,
+            qubits,
+            entries,
+            answers,
+            settings,
+          })
+          if (result.changedJars.length > 0) await tx.table('jars').bulkPut(result.changedJars)
+          if (result.changedTrinkets.length > 0) await tx.table('trinkets').bulkPut(result.changedTrinkets)
+          if (result.changedQubits.length > 0) await tx.table('qubits').bulkPut(result.changedQubits)
+          if (result.changedAnswers.length > 0) await tx.table('answers').bulkPut(result.changedAnswers)
+          if (result.changedEntries.length > 0) await tx.table('entries').bulkPut(result.changedEntries)
+          await tx.table('settings').put(result.schemaSetting)
+          this.lastV2MigrationSummary = result.summary
+          console.info('[Trinqle Dexie v2 upgrade]', result.summary)
+        } finally {
+          this.bypassClosedGuardDepth -= 1
+        }
+      })
 
     this.on('ready', async () => {
       await this.refreshChapterGuardCache()

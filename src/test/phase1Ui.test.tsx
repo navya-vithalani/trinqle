@@ -128,7 +128,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       description: 'Daily hydration and vitals',
       color: 'mint',
       icon: 'Check',
-      defaultView: 'form',
+      layout: 'form',
     })
     const trinket = await studioRepo.createTrinket({
       jarId: jar.id,
@@ -333,7 +333,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('Widgets: Triangles 7-step clears on second click, Number clears to undefined, TimeRange supports Point mode, Media enforces allows', async () => {
+  it('Widgets: Triangles 7-step clears on second click, Number clears to undefined, TimeRange supports Point dial, Media enforces allows', async () => {
     const onNumChange = vi.fn()
     const onScaleChange = vi.fn()
     const onTimeChange = vi.fn()
@@ -354,8 +354,9 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
             />
             <TimeRangeWidget
               label="Focus"
-              value={{ start: '09:00', end: '09:00' }}
-              config={{ mode: 'point', snapMinutes: 5 }}
+              value={{ start: '2026-12-16T09:00' }}
+              config={{ anchor: 'startsOnDay' }}
+              date="2026-12-16"
               onChange={onTimeChange}
             />
             <MediaWidget
@@ -386,25 +387,23 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       })
       expect(onScaleChange).toHaveBeenCalledWith(undefined)
 
-      // Point mode clock opens single dial ('Selected time') + Now & OK emits { start: t, end: t }
+      // Point value opens 24-hour dial and Done keeps point { start }
       const focusTrigger = container.querySelector(
         'button[aria-label^="Time:"]'
       ) as HTMLButtonElement
       await act(async () => {
         focusTrigger.click()
       })
-      await waitFor(() => container.textContent?.includes('Selected time'))
-      expect(container.querySelector('input[aria-label="End time"]')).toBeNull()
+      await waitFor(() => container.textContent?.includes('Type exact time'))
+      expect(container.querySelector('svg[aria-label="24-hour time dial"]')).not.toBeNull()
 
-      const okBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'OK'
+      const doneBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
       )!
       await act(async () => {
-        okBtn.click()
+        doneBtn.click()
       })
-      expect(onTimeChange).toHaveBeenCalledWith(
-        expect.objectContaining({ start: '09:00', end: '09:00' })
-      )
+      expect(onTimeChange).toHaveBeenCalledWith({ start: '2026-12-16T09:00' })
 
       // MediaWidget photo-only exposes Camera + Gallery without video-only labels
       const mediaTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -429,7 +428,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
 
   it('StudioScreen opens in Read-only Form View with Jar tabs, switches to Edit Mode for bottom sheet edits, shows orange alert for unit change, and commits cleanly', async () => {
     const studioRepo = new StudioRepository()
-    const jar = await studioRepo.createJar({ title: 'Run', color: 'sky', icon: 'Activity', defaultView: 'form' })
+    const jar = await studioRepo.createJar({ title: 'Run', color: 'sky', icon: 'Activity', layout: 'form' })
     const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Jog' })
     const q = await studioRepo.createQubit({
       trinketId: trinket.id,
@@ -530,7 +529,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('DualClockModal converts AM/PM/Prev PM/Next AM across 12:xx and 00:xx cleanly without producing 24:00', async () => {
+  it('TimeDialModal edits exact start/end across midnight, disables Now on backfill, and removes end cleanly', async () => {
     const onChange = vi.fn()
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -541,8 +540,8 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(
           <TimeRangeWidget
             label="Sleep"
-            value={{ start: '00:30', end: '07:00' }}
-            config={{ mode: 'range', snapMinutes: 5 }}
+            value={{ start: '2026-12-16T00:30', end: '2026-12-16T07:00' }}
+            config={{ anchor: 'endsOnDay' }}
             date="2026-12-16"
             onChange={onChange}
           />
@@ -553,33 +552,27 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       await act(async () => {
         trigger.click()
       })
-      await waitFor(() => container.textContent?.includes('Total Duration'))
+      await waitFor(() => container.textContent?.includes('Now is only for today'))
 
-      const prevPmBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Prev PM'
-      )!
-      const pmBtns = Array.from(container.querySelectorAll('button')).filter(
-        (b) => b.textContent?.trim() === 'PM'
-      )
+      const nowBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Now'
+      ) as HTMLButtonElement
+      expect(nowBtn.disabled).toBe(true)
+
+      const removeEndBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Remove end'
+      ) as HTMLButtonElement
       await act(async () => {
-        prevPmBtn.click()
-        pmBtns[1].click()
+        removeEndBtn.click()
       })
 
-      const startInput = container.querySelector('input[aria-label="Start time"]') as HTMLInputElement
-      const endInput = container.querySelector('input[aria-label="End time"]') as HTMLInputElement
-      expect(startInput.value).toBe('12:30')
-      expect(endInput.value).toBe('19:00')
-
-      const okBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'OK'
+      const doneBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
       )!
       await act(async () => {
-        okBtn.click()
+        doneBtn.click()
       })
-      expect(onChange).toHaveBeenCalledWith(
-        expect.objectContaining({ start: '12:30', end: '19:00' })
-      )
+      expect(onChange).toHaveBeenCalledWith({ start: '2026-12-16T00:30' })
     } finally {
       act(() => root.unmount())
       container.remove()
@@ -838,7 +831,7 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
     }
   }, 15_000)
 
-  it('Practice & ceremony alerts render cleanly, and TimeRangeWidget supports Duration mode via accepts config', async () => {
+  it('Practice & ceremony alerts render cleanly, and TimeRangeWidget supports Duration box typing and formatting', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -859,40 +852,36 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
         root.render(
           <TimeRangeWidget
             label="Session window"
-            config={{ accepts: ['start', 'end', 'duration', 'at'], anchor: 'startsOnDay' }}
+            config={{ anchor: 'startsOnDay' }}
             date="2026-12-16"
             onChange={onTimeChange}
           />
         )
       })
-      const openBtn = container.querySelector('button[aria-label="Set range for Session window"]') as HTMLButtonElement
+      const openBtn = container.querySelector('button[aria-label="Set time for Session window"]') as HTMLButtonElement
       await act(async () => {
         openBtn.click()
       })
-      const durTab = await waitFor(() =>
-        Array.from(container.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('Duration only')
-        )
-      )
+      const durInput = (await waitFor(() =>
+        container.querySelector('input[aria-label="Duration"]')
+      )) as HTMLInputElement
       await act(async () => {
-        durTab.click()
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        setter.call(durInput, '120')
+        durInput.dispatchEvent(new Event('input', { bubbles: true }))
+        durInput.dispatchEvent(new Event('change', { bubbles: true }))
       })
-      const presetBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '1h'
+      expect(container.textContent).toContain('= 1 h 20 min')
+      await act(async () => {
+        durInput.dispatchEvent(new FocusEvent('blur', { bubbles: true }))
+      })
+      const doneBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
       )!
       await act(async () => {
-        presetBtn.click()
+        doneBtn.click()
       })
-      const okBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'OK'
-      )!
-      await act(async () => {
-        okBtn.click()
-      })
-      expect(onTimeChange).toHaveBeenCalledWith({
-        durationMin: 60,
-        editOrder: ['durationMin'],
-      })
+      expect(onTimeChange).toHaveBeenCalledWith({ durationMin: 80 })
     } finally {
       act(() => root.unmount())
       container.remove()

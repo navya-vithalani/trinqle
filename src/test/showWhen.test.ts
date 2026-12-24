@@ -16,7 +16,7 @@ const baseJar: Jar = {
   icon: 'Moon',
   color: 'indigo' as never,
   order: 1,
-  defaultView: 'icons',
+  layout: 'tiles',
   validFrom: '2026-01-01',
   validTo: null,
   createdAt: 1,

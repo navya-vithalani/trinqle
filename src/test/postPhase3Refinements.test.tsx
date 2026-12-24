@@ -59,7 +59,7 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
 
   it('StudioScreen renders 4 icon-only header buttons, swaps to Undo/Redo/Discard/Save in Edit Mode, and confirms Discard', async () => {
     const studioRepo = new StudioRepository()
-    const jar = await studioRepo.createJar({ title: 'Daily', icon: 'sun', color: 'amber', defaultView: 'form' })
+    const jar = await studioRepo.createJar({ title: 'Daily', icon: 'sun', color: 'amber', layout: 'form' })
     const trinket = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Mood',
@@ -352,7 +352,7 @@ describe('Post-Phase 3 UX & Feature Refinements', () => {
       startDate: '2026-12-10',
       plannedEndDate: '2026-12-30',
     })
-    const jar = await studioRepo.createJar({ title: 'Mind', icon: 'sun', color: 'teal', defaultView: 'form' })
+    const jar = await studioRepo.createJar({ title: 'Mind', icon: 'sun', color: 'teal', layout: 'form' })
     const trinket = await studioRepo.createTrinket({
       jarId: jar.id,
       title: 'Focus',

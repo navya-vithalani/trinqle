@@ -28,7 +28,7 @@ function getQubitSubtitle(q: Qubit): string {
   }
   if (q.kind === 'time') {
     const cfg = q.config as Partial<TimeQubitConfig> | undefined
-    return `time · ${cfg?.mode === 'point' ? 'point' : 'range'}`
+    return `time · ${cfg?.anchor === 'startsOnDay' ? 'starts on day' : 'ends on day'}`
   }
   if (q.kind === 'media') {
     const cfg = q.config as Partial<MediaQubitConfig> | undefined

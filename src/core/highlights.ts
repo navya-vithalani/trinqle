@@ -1,6 +1,11 @@
 import type { Answer, Capture, Entry, Item, Qubit, Trinket } from '../data/types'
 import { getEntryDisplayLabel } from './inheritance'
-import { deriveTimeValue, toLogicalDayOffsetMinutes, type TimeValue } from './timeValue'
+import {
+  deriveTimeValue,
+  getDateTimeLogicalOffsetMinutes,
+  toLogicalDayOffsetMinutes,
+  type TimeValue,
+} from './timeValue'
 
 interface HighlightCandidate {
   text: string
@@ -65,9 +70,8 @@ export function collectDayHighlightItems(params: {
     for (const ans of entAnswers) {
       if (!timeQubitIds.has(ans.qubitId) || typeof ans.value !== 'object' || ans.value === null) continue
       const derived = deriveTimeValue(ans.value as TimeValue)
-      const clock = derived.start ?? derived.pointClock
-      if (clock) {
-        const off = toLogicalDayOffsetMinutes(clock, boundaryMin)
+      if (derived.start) {
+        const off = getDateTimeLogicalOffsetMinutes(derived.start, e.date, boundaryMin)
         if (off !== null) return off * 60_000 + (e.createdAt % 60_000)
       }
     }

@@ -7,17 +7,17 @@ Folder-level overview of the project structure and enforced layering rules.
 
 ## Source Folders (`src/`)
 
-- **`src/data/`** — IndexedDB (Dexie v2), schema types, upgrades, and repositories:
-  - `types.ts`: Canonical v2 entity interfaces (`Section`, `Question`, `Part`, `Day`, `Chapter`, `QotdEntry`, `SavedChart`, `BookPick`, `ChapterPhoto`, `ChapterFrozen`, `FormPack`, etc.) and constants (`WORDS_LIBRARY_ID`, `CURRENT_SCHEMA_VERSION`). Note: `ChapterFrozen` uses `CURRENT_FROZEN_SCHEMA_VERSION = 3` in `src/core/freeze.ts`.
-  - `db.ts`: `TrinqleDB` Dexie v2 schema (20 tables), closed-chapter write-protection hooks, and pre-upgrade snapshot hook.
-  - `migrations.ts`: Full v1 -> v2 schema upgrade (`runV1ToV2Upgrade`) migrating embedded photos/frozen/reflections/scales cleanly.
+- **`src/data/`** — IndexedDB (`trinqle-v3`, Dexie v2), schema types, upgrades, and repositories:
+  - `types.ts`: Canonical v3 entity interfaces (`Jar` with `layout: 'tiles' | 'form'`, `Trinket` inheriting jar colour with 16 `TrinketShape` silhouettes and `repeats` default `true`, `Qubit` including `TimeValue` and `choice` groups, `Entry` with `at` / `source` / `externalId`, `Capture`, `Span`, `Chapter`, `JarFormDraft`, `StudioImportFile` `formatVersion: 1 | 2`, `FactRow`) and `CURRENT_SCHEMA_VERSION = 4`.
+  - `db.ts` & `migrateV1ToV2.ts`: `TrinqleDB` Dexie v2 schema (`jars.layout`, `entries.at`, `entries.[source+externalId]`), shared idempotent `migrateV1ToV2Records` upgrading `defaultView -> layout`, dropping `trinket.color`, converting all legacy time records (`startsOnDay` fallback when anchor unset), and recomputing `entries.at` alongside closed-chapter mutation hooks.
   - `reset.ts`: Wipes user data cleanly after saving a safety snapshot, preserving clean onboarding reset state and re-seeding default `Words` library.
   - `repositories/`: Data access layer (`ChapterRepository`, `DayRepository`, `FormRepository`, `LibraryRepository`, `CycleRepository`, `SettingsRepository`, `InsightRepository`, and `V2Repositories` for QOTD/SavedCharts/BookPicks), each injectable with a custom `TrinqleDB` instance for tests and dev sandboxes.
   - `formPack/`: Bundled/portable form-pack validation (`validator.ts`), import (`importer.ts`), and export (`exporter.ts`).
 
 - **`src/core/`** — Pure domain logic, workers, exports, settings, and checks:
   - `settings.ts` & `iconRegistry.ts` & `pin.ts`: Single typed `AppSettings` schema, legacy migration, `isDeviceLocalSettingKey` filtering, live logical-date header formatting, PBKDF2 PIN & recovery helpers, and central `ICON_REGISTRY`.
-  - `formEngine.ts`, `logicalDay.ts`, `timeRange.ts`, `limits.ts`, `chapters.ts`, `colors.ts`, `stickers.ts`: Visibility/gate rules, midnight-crossing logical day & timer utilities, clamped bounds, 12 swatches, 1–5 day ratings, and stickers.
+  - `timeValue.ts`, `choiceGroup.ts`, `studioDefaults.ts`, `entryValidation.ts`, `inheritance.ts`, `showWhen.ts`, `appIconShape.ts`: Strict 3-shape `TimeValue` arithmetic/formatting (`resolvePicks`, `parseDuration`, `formatDuration` omitting zero parts, `migrateLegacyTimeValue`), grouped `yesno` Choice helpers, random Studio creation defaults, core validation, ancestor inheritance, conditional visibility, and 16 Trinket shapes with ID-derived deterministic fallback.
+  - `backupV5.ts` & `snapshots.ts`: Backup ZIP (`BACKUP_FORMAT_VERSION = 6`, upgrading v5 archives on restore via `migrateV1ToV2Records`), rolling weekly & safety snapshots accepting both v5 and v6 without pruning valid versions.
   - `book.ts`, `bookPicks.ts`, `bookPagination.ts`, `bookStats.ts`, `bookChapterData.ts`, `bookHtmlExport.ts`, `freeze.ts`: Storybook picks/autofill, non-truncating multi-page pagination, TOC generation, Best/Worst/Target stats, versioned chapter freeze (`buildFrozenChapter` / `readChapterFrozen`), and standalone interactive HTML + Daily Forms carousel exporter.
   - `metrics/`, `tracking.ts`, `cycle.ts`, `calendar.ts`, `sessions.ts`: Metric calculator, target hit-rate & streak stats, irregular-safe cycle analytics, monthly calendar builder, and shared Day Line session derivation.
   - `engine/`: Deterministic Web Worker statistical insights engine (`generator.ts`, `stats.ts`, `phrasing.ts`, `sessionTests.ts`, `textAnalysis.ts`, `targetTests.ts`, `baseline.ts`).

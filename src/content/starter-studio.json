@@ -1,6 +1,6 @@
 {
   "format": "trinqle-studio",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "meta": {
     "name": "Trinqle Starter Studio",
     "description": "Journal-friendly daily capture, moments, reflections, and insight-ready metrics.",
@@ -142,7 +142,6 @@
       "title": "Daily Pulse",
       "icon": "HeartPulse",
       "color": "rose",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "sleep",
@@ -164,9 +163,7 @@
               "level": "core",
               "showInCalendar": true,
               "config": {
-                "mode": "range",
                 "anchor": "endsOnDay",
-                "snapMinutes": 15,
                 "tracking": {
                   "mode": "duration",
                   "op": "gte",
@@ -368,14 +365,14 @@
           "shape": "blob"
         }
       ],
-      "description": "Daily sleep, check-in mood & energy, hydration, and body rhythm."
+      "description": "Daily sleep, check-in mood & energy, hydration, and body rhythm.",
+      "layout": "tiles"
     },
     {
       "key": "moments",
       "title": "Moments",
       "icon": "Sparkles",
       "color": "amber",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "moment",
@@ -402,10 +399,7 @@
               "kind": "time",
               "level": "core",
               "inherit": true,
-              "config": {
-                "mode": "point",
-                "snapMinutes": 5
-              }
+              "config": {}
             },
             {
               "key": "moment-where",
@@ -474,10 +468,7 @@
               "kind": "time",
               "level": "core",
               "inherit": true,
-              "config": {
-                "mode": "point",
-                "snapMinutes": 15
-              }
+              "config": {}
             },
             {
               "key": "meal-where",
@@ -530,14 +521,14 @@
           "shape": "triangle"
         }
       ],
-      "description": "Memorable moments, meals, and small wins across your day."
+      "description": "Memorable moments, meals, and small wins across your day.",
+      "layout": "tiles"
     },
     {
       "key": "thoughts",
       "title": "Thoughts",
       "icon": "Brain",
       "color": "lavender",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "thought",
@@ -662,14 +653,14 @@
           "shape": "hexagon"
         }
       ],
-      "description": "Quick written notes, voice captures, and rabbit holes."
+      "description": "Quick written notes, voice captures, and rabbit holes.",
+      "layout": "tiles"
     },
     {
       "key": "social",
       "title": "Social",
       "icon": "Users",
       "color": "sky",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "conversation",
@@ -768,10 +759,7 @@
               "kind": "time",
               "level": "extra",
               "inherit": true,
-              "config": {
-                "mode": "range",
-                "snapMinutes": 15
-              }
+              "config": {}
             }
           ],
           "shape": "diamond"
@@ -804,14 +792,14 @@
           "shape": "star"
         }
       ],
-      "description": "Conversations, hangouts, and reaching out to people."
+      "description": "Conversations, hangouts, and reaching out to people.",
+      "layout": "tiles"
     },
     {
       "key": "activities",
       "title": "Activities",
       "icon": "Palette",
       "color": "coral",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "study-work",
@@ -835,8 +823,6 @@
               "level": "core",
               "showInCalendar": true,
               "config": {
-                "mode": "range",
-                "snapMinutes": 5,
                 "tracking": {
                   "mode": "duration",
                   "op": "gte",
@@ -895,10 +881,7 @@
               "title": "Time Spent",
               "kind": "time",
               "level": "core",
-              "config": {
-                "mode": "range",
-                "snapMinutes": 15
-              }
+              "config": {}
             },
             {
               "key": "creative-snap",
@@ -952,10 +935,7 @@
               "title": "Duration",
               "kind": "time",
               "level": "extra",
-              "config": {
-                "mode": "range",
-                "snapMinutes": 10
-              }
+              "config": {}
             },
             {
               "key": "media-quote",
@@ -989,10 +969,7 @@
               "kind": "time",
               "level": "core",
               "inherit": true,
-              "config": {
-                "mode": "range",
-                "snapMinutes": 15
-              }
+              "config": {}
             },
             {
               "key": "activity-where",
@@ -1022,14 +999,14 @@
           "shape": "triangle"
         }
       ],
-      "description": "Study, work blocks, creative sessions, reading, and hobbies."
+      "description": "Study, work blocks, creative sessions, reading, and hobbies.",
+      "layout": "tiles"
     },
     {
       "key": "routine",
       "title": "Routine & Habits",
       "icon": "ListChecks",
       "color": "sage",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "exercise",
@@ -1051,8 +1028,6 @@
               "level": "core",
               "showInCalendar": true,
               "config": {
-                "mode": "range",
-                "snapMinutes": 5,
                 "tracking": {
                   "mode": "duration",
                   "op": "gte",
@@ -1102,8 +1077,6 @@
               "kind": "time",
               "level": "core",
               "config": {
-                "mode": "range",
-                "snapMinutes": 5,
                 "tracking": {
                   "mode": "duration",
                   "op": "gte",
@@ -1224,14 +1197,14 @@
           ]
         }
       ],
-      "description": "Movement, outdoors walks, self-care, and weekend resets."
+      "description": "Movement, outdoors walks, self-care, and weekend resets.",
+      "layout": "tiles"
     },
     {
       "key": "reflection",
       "title": "Reflection",
       "icon": "Feather",
       "color": "plum",
-      "defaultView": "icons",
       "trinkets": [
         {
           "key": "evening-wrap",
@@ -1378,7 +1351,8 @@
           ]
         }
       ],
-      "description": "Evening wrap-up, screen time check, and monthly milestones."
+      "description": "Evening wrap-up, screen time check, and monthly milestones.",
+      "layout": "tiles"
     }
   ],
   "presets": [

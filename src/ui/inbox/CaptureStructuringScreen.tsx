@@ -434,10 +434,15 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       : undefined
     setFileModalMode(null)
 
+    const existingNonRepeating = !selectedTrinket.repeats
+      ? dayEntries.find((e) => !e.deletedAt && e.trinketId === selectedTrinket.id)
+      : undefined
+
     onOpenEntry({
       date: capture.date,
       trinketId: selectedTrinket.id,
-      parentEntryId: pickedParentId || undefined,
+      entryId: existingNonRepeating?.id,
+      parentEntryId: existingNonRepeating ? existingNonRepeating.parentEntryId : (pickedParentId || undefined),
       initialLabelText,
       initialAnswers: Object.keys(initialAnswers).length > 0 ? initialAnswers : undefined,
       captureAttachContext: {
@@ -465,7 +470,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
         end: l.range.end,
         label: entryLabel,
         subtitle: ent ? `"${workingText.slice(l.range.start, l.range.end)}"` : undefined,
-        colorHex: getColorSwatch(tr?.color ?? jar?.color ?? 'amber')?.hex,
+        colorHex: getColorSwatch(jar?.color ?? 'amber')?.hex,
         onClick: ent
           ? () => onOpenEntry({ date: ent.date, trinketId: ent.trinketId, entryId: ent.id })
           : undefined,
@@ -980,6 +985,14 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                   })}
                 </select>
               </label>
+
+              {selectedTrinket &&
+                !selectedTrinket.repeats &&
+                dayEntries.some((e) => !e.deletedAt && e.trinketId === selectedTrinket.id) && (
+                  <p className="text-[11px] font-semibold text-[var(--color-accent)]">
+                    Already logged today — opens existing entry and fills empty fields only.
+                  </p>
+                )}
 
               {!(fileModalMode === 'make' && primaryEntry) && (
                 <label className="block font-semibold text-[var(--color-ink-soft)]">

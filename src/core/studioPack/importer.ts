@@ -1,8 +1,9 @@
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import {
-  DEFAULT_TRINKET_SHAPE,
+  type ChoiceGroupMeta,
   type Jar,
+  type JarLayout,
   type Library,
   LibraryQubitConfig,
   NumberAggregate,
@@ -11,10 +12,12 @@ import {
   QubitConfig,
   ShowWhenRule,
   StudioImportFile,
+  StudioImportJar,
   StudioImportShowWhenRule,
   Trinket,
   TrinketLabelConfig,
   TrinketRatingConfig,
+  type YesNoQubitConfig,
 } from '../../data/types'
 import { generateUUIDv7 } from '../ids'
 import { formatDate } from '../logicalDay'
@@ -49,6 +52,58 @@ export interface StudioImportResult {
   errors: StudioValidationIssue[]
   qubitErrors: StudioValidationIssue[]
   counts: StudioImportPreview['counts']
+}
+
+function normalizeJarLayout(
+  jarSpec: Pick<StudioImportJar, 'layout' | 'defaultView'>,
+  fallback: JarLayout = 'tiles'
+): JarLayout {
+  if (jarSpec.layout === 'tiles' || jarSpec.layout === 'form') return jarSpec.layout
+  if (jarSpec.defaultView === 'form') return 'form'
+  if (jarSpec.defaultView === 'icons') return 'tiles'
+  return fallback
+}
+
+interface ParsedChoiceOptionSpec {
+  optionKey: string
+  expandedKey: string
+  title: string
+}
+
+interface ParsedChoiceQubitSpec {
+  groupTitle: string
+  mode: ChoiceGroupMeta['mode']
+  display: ChoiceGroupMeta['display']
+  options: ParsedChoiceOptionSpec[]
+}
+
+function parseChoiceQubitSpec(qSpec: {
+  key: string
+  title: string
+  config?: Record<string, unknown>
+}): ParsedChoiceQubitSpec {
+  const cfg = qSpec.config ?? {}
+  const mode: ChoiceGroupMeta['mode'] = cfg.mode === 'multi' ? 'multi' : 'single'
+  const rawOptions = Array.isArray(cfg.options) ? cfg.options : []
+  const options: ParsedChoiceOptionSpec[] = rawOptions
+    .filter(
+      (opt): opt is { key: string; title: string } =>
+        Boolean(opt) &&
+        typeof opt === 'object' &&
+        typeof (opt as { key?: unknown }).key === 'string' &&
+        typeof (opt as { title?: unknown }).title === 'string'
+    )
+    .map((opt) => ({
+      optionKey: opt.key,
+      expandedKey: `${qSpec.key}__${opt.key}`,
+      title: opt.title,
+    }))
+  return {
+    groupTitle: qSpec.title,
+    mode,
+    display: 'row',
+    options,
+  }
 }
 
 function normalizeNumberAggregate(raw: unknown): NumberAggregate | undefined {
@@ -100,10 +155,11 @@ function mapQubitConfig(
     }
   }
   if (kind === 'time') {
-    return {
-      ...cfg,
-      mode: cfg.mode === 'point' ? 'point' : 'range',
+    const out: Record<string, unknown> = {
+      anchor: cfg.anchor === 'startsOnDay' || cfg.anchor === 'endsOnDay' ? cfg.anchor : 'endsOnDay',
     }
+    if (cfg.tracking !== undefined) out.tracking = cfg.tracking
+    return out
   }
   if (kind === 'media') {
     const inferredAllows =
@@ -286,6 +342,29 @@ export async function previewStudioImport(
       }
 
       tr.qubits.forEach((q, qIdx) => {
+        if (q.kind === 'choice') {
+          const parsedChoice = parseChoiceQubitSpec(q)
+          parsedChoice.options.forEach((opt) => {
+            const qMatch = existing.qubitByKey.get(opt.expandedKey)
+            if (!qMatch) {
+              counts.qubitsAdded++
+            } else if (mode === 'update') {
+              const err = checkQubitUpdateCompatibility(
+                qMatch,
+                'yesno',
+                { noOnSavedDay: true },
+                `$.jars[${jIdx}].trinkets[${tIdx}].qubits[${qIdx}].options.${opt.optionKey}`
+              )
+              if (err) {
+                counts.qubitsRejected++
+                qubitErrors.push(err)
+              } else {
+                counts.qubitsUpdated++
+              }
+            }
+          })
+          return
+        }
         const qMatch = existing.qubitByKey.get(q.key)
         if (!qMatch) {
           counts.qubitsAdded++
@@ -339,7 +418,7 @@ export async function importStudioFile(
 
   await db.transaction(
     'rw',
-    [db.libraries, db.items, db.jars, db.trinkets, db.qubits, db.settings],
+    [db.libraries, db.items, db.jars, db.trinkets, db.qubits, db.drafts, db.settings],
     async () => {
       const existing = await loadExistingByImportKey(db)
       const libIdByKey = new Map<string, string>()
@@ -407,16 +486,35 @@ export async function importStudioFile(
       // Pre-assign IDs for trinkets and qubits so `children` and `showWhen.answer` resolve cleanly
       const trinketIdByKey = new Map<string, string>()
       const qubitIdByKey = new Map<string, string>()
+      const checkInTrinketKeys = new Set<string>()
       for (const jarSpec of file.jars ?? []) {
+        const existingJar = existing.jarByKey.get(jarSpec.key)
+        const plannedLayout = normalizeJarLayout(jarSpec, existingJar?.layout ?? 'tiles')
         for (const trSpec of jarSpec.trinkets) {
           const existingTr = existing.trinketByKey.get(trSpec.key)
           trinketIdByKey.set(trSpec.key, existingTr?.id ?? generateUUIDv7(now))
+          if (plannedLayout === 'form') {
+            checkInTrinketKeys.add(trSpec.key)
+          }
           for (const qSpec of trSpec.qubits) {
-            const existingQ = existing.qubitByKey.get(qSpec.key)
-            qubitIdByKey.set(qSpec.key, existingQ?.id ?? generateUUIDv7(now))
+            if (qSpec.kind === 'choice') {
+              const parsedChoice = parseChoiceQubitSpec(qSpec)
+              for (const opt of parsedChoice.options) {
+                const existingQ = existing.qubitByKey.get(opt.expandedKey)
+                qubitIdByKey.set(opt.expandedKey, existingQ?.id ?? generateUUIDv7(now))
+              }
+            } else {
+              const existingQ = existing.qubitByKey.get(qSpec.key)
+              qubitIdByKey.set(qSpec.key, existingQ?.id ?? generateUUIDv7(now))
+            }
           }
         }
       }
+
+      const existingJarsAll = await db.jars.filter((j) => !j.deletedAt).toArray()
+      const existingCheckInJarIds = new Set(
+        existingJarsAll.filter((j) => j.layout === 'form').map((j) => j.id)
+      )
 
       // 2. Jars, trinkets, qubits
       let nextJarOrder = existing.maxJarOrder
@@ -424,10 +522,19 @@ export async function importStudioFile(
         const jarSpec = file.jars![jIdx]
         const existingJar = existing.jarByKey.get(jarSpec.key)
         let jarId: string
+        let resolvedLayout: JarLayout
 
         if (existingJar) {
           jarId = existingJar.id
+          resolvedLayout =
+            mode === 'update' ? normalizeJarLayout(jarSpec, existingJar.layout) : existingJar.layout
           if (mode === 'update') {
+            if (existingJar.layout !== resolvedLayout) {
+              const staleDrafts = await db.drafts.filter((d) => d.jarId === jarId).toArray()
+              if (staleDrafts.length > 0) {
+                await db.drafts.bulkDelete(staleDrafts.map((d) => d.id))
+              }
+            }
             const nextDesc =
               jarSpec.description !== undefined
                 ? jarSpec.description.trim()
@@ -440,7 +547,7 @@ export async function importStudioFile(
               description: nextDesc,
               icon: jarSpec.icon || existingJar.icon,
               color: jarSpec.color,
-              defaultView: jarSpec.defaultView ?? existingJar.defaultView,
+              layout: resolvedLayout,
               showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey),
               validTo: null,
               updatedAt: now,
@@ -450,6 +557,7 @@ export async function importStudioFile(
         } else {
           nextJarOrder++
           jarId = generateUUIDv7(now)
+          resolvedLayout = normalizeJarLayout(jarSpec, 'tiles')
           const cleanDesc = jarSpec.description?.trim()
           await db.jars.put({
             id: jarId,
@@ -458,7 +566,7 @@ export async function importStudioFile(
             icon: jarSpec.icon || 'Sparkles',
             color: jarSpec.color,
             order: nextJarOrder,
-            defaultView: jarSpec.defaultView ?? 'icons',
+            layout: resolvedLayout,
             showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey),
             importKey: jarSpec.key,
             validFrom: effectiveDate,
@@ -467,6 +575,8 @@ export async function importStudioFile(
             updatedAt: now,
           })
         }
+        if (resolvedLayout === 'form') existingCheckInJarIds.add(jarId)
+        else existingCheckInJarIds.delete(jarId)
 
         for (let tIdx = 0; tIdx < jarSpec.trinkets.length; tIdx++) {
           const trSpec = jarSpec.trinkets[tIdx]
@@ -489,8 +599,12 @@ export async function importStudioFile(
               : { mode: 'none' }
 
           const resolvedChildren = (trSpec.children ?? [])
+            .filter((k) => !checkInTrinketKeys.has(k))
             .map((k) => trinketIdByKey.get(k))
-            .filter((id): id is string => Boolean(id))
+            .filter((id): id is string => Boolean(id) && id !== trinketId)
+
+          const isCheckIn = resolvedLayout === 'form'
+          const sanitizedPin = isCheckIn ? false : (trSpec.pinToCapture ?? false)
 
           if (existingTr) {
             if (mode === 'update') {
@@ -498,17 +612,16 @@ export async function importStudioFile(
                 ...existingTr,
                 jarId,
                 title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
-                ...(trSpec.color ? { color: trSpec.color } : {}),
-                shape: trSpec.shape ?? existingTr.shape ?? DEFAULT_TRINKET_SHAPE,
+                shape: trSpec.shape ?? existingTr.shape,
                 icon: trSpec.icon ?? existingTr.icon,
                 order: tIdx + 1,
-                repeats: trSpec.repeats,
+                repeats: trSpec.repeats ?? existingTr.repeats,
                 label: resolvedLabel,
                 rating: resolvedRating,
                 children: resolvedChildren,
                 suggestOnTag: trSpec.suggestOnTag ?? true,
                 tagLabel: trSpec.tagLabel ?? existingTr.tagLabel ?? true,
-                pinToCapture: trSpec.pinToCapture ?? false,
+                pinToCapture: sanitizedPin,
                 showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey),
                 validTo: null,
                 updatedAt: now,
@@ -521,16 +634,15 @@ export async function importStudioFile(
               jarId,
               title: clampText(trSpec.title.trim(), LIMITS.QUESTION_LABEL),
               icon: trSpec.icon,
-              ...(trSpec.color ? { color: trSpec.color } : {}),
-              shape: trSpec.shape ?? DEFAULT_TRINKET_SHAPE,
+              shape: trSpec.shape,
               order: tIdx + 1,
-              repeats: trSpec.repeats,
+              repeats: trSpec.repeats ?? true,
               label: resolvedLabel,
               rating: resolvedRating,
               children: resolvedChildren,
               suggestOnTag: trSpec.suggestOnTag ?? true,
               tagLabel: trSpec.tagLabel ?? true,
-              pinToCapture: trSpec.pinToCapture ?? false,
+              pinToCapture: sanitizedPin,
               showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey),
               importKey: trSpec.key,
               validFrom: effectiveDate,
@@ -540,8 +652,82 @@ export async function importStudioFile(
             })
           }
 
+          let qubitOrder = 0
           for (let qIdx = 0; qIdx < trSpec.qubits.length; qIdx++) {
             const qSpec = trSpec.qubits[qIdx]
+            if (qSpec.kind === 'choice') {
+              const parsedChoice = parseChoiceQubitSpec(qSpec)
+              const reusedGroupId =
+                parsedChoice.options
+                  .map((o) => existing.qubitByKey.get(o.expandedKey))
+                  .find((q) => q && (q.config as YesNoQubitConfig).choice?.groupId)
+                  ?.config
+              const groupId =
+                (reusedGroupId as YesNoQubitConfig | undefined)?.choice?.groupId ??
+                generateUUIDv7(now)
+              const choiceMeta: ChoiceGroupMeta = {
+                groupId,
+                groupTitle: clampText(parsedChoice.groupTitle.trim(), LIMITS.PART_LABEL),
+                mode: parsedChoice.mode,
+                display: parsedChoice.display,
+              }
+              for (const opt of parsedChoice.options) {
+                qubitOrder++
+                const existingQ = existing.qubitByKey.get(opt.expandedKey)
+                const qubitId = qubitIdByKey.get(opt.expandedKey)!
+                const choiceConfig: YesNoQubitConfig = {
+                  noOnSavedDay: true,
+                  choice: choiceMeta,
+                }
+                if (existingQ) {
+                  if (mode === 'update') {
+                    const compatErr = checkQubitUpdateCompatibility(
+                      existingQ,
+                      'yesno',
+                      choiceConfig,
+                      opt.expandedKey
+                    )
+                    if (compatErr) continue
+                    await db.qubits.put({
+                      ...existingQ,
+                      trinketId,
+                      title: clampText(opt.title.trim(), LIMITS.PART_LABEL),
+                      order: qubitOrder,
+                      level: qSpec.level,
+                      config: choiceConfig,
+                      inherit: qSpec.inherit ?? false,
+                      showInCalendar: qSpec.showInCalendar,
+                      showOnCycle: qSpec.showOnCycle,
+                      showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
+                      validTo: null,
+                      updatedAt: now,
+                    })
+                  }
+                } else {
+                  await db.qubits.put({
+                    id: qubitId,
+                    trinketId,
+                    kind: 'yesno',
+                    title: clampText(opt.title.trim(), LIMITS.PART_LABEL),
+                    order: qubitOrder,
+                    level: qSpec.level,
+                    config: choiceConfig,
+                    inherit: qSpec.inherit ?? false,
+                    showInCalendar: qSpec.showInCalendar,
+                    showOnCycle: qSpec.showOnCycle,
+                    showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
+                    importKey: opt.expandedKey,
+                    validFrom: effectiveDate,
+                    validTo: null,
+                    createdAt: now,
+                    updatedAt: now,
+                  })
+                }
+              }
+              continue
+            }
+
+            qubitOrder++
             const existingQ = existing.qubitByKey.get(qSpec.key)
             const qubitId = qubitIdByKey.get(qSpec.key)!
             const normalizedKind = normalizeQubitKind(qSpec.kind)
@@ -559,7 +745,7 @@ export async function importStudioFile(
                   ...existingQ,
                   trinketId,
                   title: clampText(qSpec.title.trim(), LIMITS.PART_LABEL),
-                  order: qIdx + 1,
+                  order: qubitOrder,
                   level: qSpec.level,
                   config: mappedConfig,
                   inherit: qSpec.inherit ?? defaultInherit,
@@ -577,7 +763,7 @@ export async function importStudioFile(
                 trinketId,
                 kind: normalizedKind,
                 title: clampText(qSpec.title.trim(), LIMITS.PART_LABEL),
-                order: qIdx + 1,
+                order: qubitOrder,
                 level: qSpec.level,
                 config: mappedConfig,
                 inherit: qSpec.inherit ?? defaultInherit,
@@ -591,6 +777,25 @@ export async function importStudioFile(
                 updatedAt: now,
               })
             }
+          }
+        }
+      }
+
+      // Enforce Check-in invariant across any existing trinkets whose jar switched to Check-in
+      if (existingCheckInJarIds.size > 0) {
+        const allTrinketsNow = await db.trinkets.filter((t) => !t.deletedAt).toArray()
+        const allCheckInTrinketIds = new Set(
+          allTrinketsNow.filter((t) => existingCheckInJarIds.has(t.jarId)).map((t) => t.id)
+        )
+        for (const tr of allTrinketsNow) {
+          const isCheckIn = existingCheckInJarIds.has(tr.jarId)
+          const nextChildren = tr.children.filter((cid) => !allCheckInTrinketIds.has(cid))
+          if ((isCheckIn && tr.pinToCapture) || nextChildren.length !== tr.children.length) {
+            await db.trinkets.update(tr.id, {
+              ...(isCheckIn ? { pinToCapture: false } : {}),
+              children: nextChildren,
+              updatedAt: now,
+            })
           }
         }
       }

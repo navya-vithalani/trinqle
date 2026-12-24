@@ -3,7 +3,7 @@ import type { TimeAnchor, TimeValue } from '../core/timeValue'
 
 export const WORDS_LIBRARY_ID = 'lib_words'
 export const WORDS_LIBRARY_NAME = 'Words'
-export const CURRENT_SCHEMA_VERSION = 3
+export const CURRENT_SCHEMA_VERSION = 4
 export const MAX_PINNED_CAPTURE_TRINKETS = 3
 export const MAX_ENTRY_NESTING_DEPTH = 3
 
@@ -20,7 +20,8 @@ export interface EffectiveDatedRecord extends BaseRecord {
 }
 
 export type UnderlineStyle = 'solid' | 'dotted' | 'dashed' | 'wavy' | 'double'
-export type JarDefaultView = 'icons' | 'form'
+export type JarLayout = 'tiles' | 'form'
+export type JarDefaultView = JarLayout // alias for legacy v1 import types only
 export type TrinketShape =
   | 'circle'
   | 'square'
@@ -29,6 +30,15 @@ export type TrinketShape =
   | 'hexagon'
   | 'diamond'
   | 'blob'
+  | 'squircle'
+  | 'scallop'
+  | 'shield'
+  | 'leaf'
+  | 'pebble'
+  | 'cloud'
+  | 'clover'
+  | 'octagon'
+  | 'arch'
 export const TRINKET_SHAPES: readonly TrinketShape[] = [
   'circle',
   'square',
@@ -37,6 +47,15 @@ export const TRINKET_SHAPES: readonly TrinketShape[] = [
   'hexagon',
   'diamond',
   'blob',
+  'squircle',
+  'scallop',
+  'shield',
+  'leaf',
+  'pebble',
+  'cloud',
+  'clover',
+  'octagon',
+  'arch',
 ] as const
 export const DEFAULT_TRINKET_SHAPE: TrinketShape = 'circle'
 export type ScaleDisplayType = 'stars' | 'slider' | 'blocks' | 'triangles'
@@ -103,9 +122,20 @@ export type QubitKind =
 
 export type NumberAggregate = 'sum' | 'avg' | 'last'
 
+export type ChoiceGroupMode = 'single' | 'multi'
+export type ChoiceGroupDisplay = 'row'
+
+export interface ChoiceGroupMeta {
+  groupId: string
+  groupTitle: string
+  mode: ChoiceGroupMode
+  display: ChoiceGroupDisplay
+}
+
 export interface YesNoQubitConfig {
   noOnSavedDay?: boolean // default true: visible unanswered yes/no on existing entries becomes No on saved day
   tracking?: QubitTracking
+  choice?: ChoiceGroupMeta
 }
 
 export interface ScaleQubitConfig {
@@ -129,13 +159,7 @@ export interface TextQubitConfig {
   tags?: boolean // default true
 }
 
-export type TimeAcceptField = 'start' | 'end' | 'duration' | 'at'
-export type TimeQubitMode = 'range' | 'point'
-
 export interface TimeQubitConfig {
-  mode?: TimeQubitMode // default 'range'; 'point' stores { start: t, end: t }
-  snapMinutes?: number
-  accepts?: TimeAcceptField[]
   anchor?: TimeAnchor
   tracking?: QubitTracking
 }
@@ -179,7 +203,7 @@ export interface Jar extends EffectiveDatedRecord {
   icon: string
   color: ColorKey
   order: number
-  defaultView: JarDefaultView
+  layout: JarLayout
   showWhen?: ShowWhenRule
   importKey?: string
 }
@@ -198,7 +222,6 @@ export interface Trinket extends EffectiveDatedRecord {
   jarId: string
   title: string
   icon?: string
-  color?: ColorKey
   shape?: TrinketShape
   order: number
   repeats: boolean
@@ -255,6 +278,9 @@ export interface Entry extends BaseRecord {
   date: string // YYYY-MM-DD
   trinketId: string
   instance: number // 1-based display order among this trinket's entries on date
+  at?: string // YYYY-MM-DDTHH:mm (earliest start across own time answers)
+  source?: string
+  externalId?: string
   parentEntryId?: string
   label?: EntryLabelValue
   labelMeta?: EntryLabelMeta
@@ -505,6 +531,7 @@ export interface JarFormDraftEntry {
   starred?: boolean
   answers: Record<string, AnswerValue> // keyed by qubitId
   deleted?: boolean
+  loadedUpdatedAt?: number
 }
 
 export interface CopiedSpanSeed {
@@ -621,7 +648,7 @@ export interface StudioImportRating {
 export interface StudioImportQubit {
   key: string
   title: string
-  kind: QubitKind
+  kind: QubitKind | 'choice'
   level: QubitLevel
   inherit?: boolean
   showInCalendar?: boolean
@@ -636,7 +663,7 @@ export interface StudioImportTrinket {
   icon?: string
   color?: ColorKey
   shape?: TrinketShape
-  repeats: boolean
+  repeats?: boolean
   pinToCapture?: boolean
   suggestOnTag?: boolean
   tagLabel?: boolean
@@ -653,7 +680,8 @@ export interface StudioImportJar {
   description?: string
   icon: string
   color: ColorKey
-  defaultView?: JarDefaultView
+  layout?: JarLayout
+  defaultView?: 'icons' | 'form'
   showWhen?: StudioImportShowWhenRule
   trinkets: StudioImportTrinket[]
 }
@@ -675,7 +703,7 @@ export interface StudioImportPreset {
 
 export interface StudioImportFile {
   format: 'trinqle-studio'
-  formatVersion: 1
+  formatVersion: 1 | 2
   meta?: {
     name?: string
     description?: string

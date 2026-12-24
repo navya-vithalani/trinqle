@@ -12,7 +12,6 @@ import {
 import { LIMITS } from '../../core/limits'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
-import { ColorDropdown } from './ColorDropdown'
 import { IconPickerButton } from './IconPickerModal'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
 import { ShapeDropdown } from './ShapeDropdown'
@@ -27,6 +26,8 @@ interface TrinketSheetProps {
   itemsByLibrary: Record<string, Item[]>
   pinnedCountOtherThanCurrent: number
   cycleModuleEnabled: boolean
+  variant?: 'bottom' | 'center'
+  onDone?: () => void
   onChange: (updated: Trinket) => void
   onRetire: (trinketId: string) => void
   onClose: () => void
@@ -41,22 +42,28 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
   itemsByLibrary,
   pinnedCountOtherThanCurrent,
   cycleModuleEnabled,
+  variant = 'bottom',
+  onDone,
   onChange,
   onRetire,
   onClose,
 }) => {
   const [subEntriesModalOpen, setSubEntriesModalOpen] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [moveNotice, setMoveNotice] = useState<string | null>(null)
   useBackLayer(subEntriesModalOpen, () => setSubEntriesModalOpen(false), { scrollLock: true })
 
   if (!trinket) return null
 
   const patch = (fields: Partial<Trinket>) => onChange({ ...trinket, ...fields })
-  const effectiveColor = trinket.color ?? 'amber'
+  const currentJar = jars.find((j) => j.id === trinket.jarId)
+  const effectiveColor = currentJar?.color ?? 'amber'
+  const isInCheckInJar = currentJar?.layout === 'form'
+  const checkInJarIds = new Set(jars.filter((j) => j.layout === 'form').map((j) => j.id))
   const pinDisabled = !trinket.pinToCapture && pinnedCountOtherThanCurrent >= 3
   const labelLibraries = libraries.filter((l) => l.id !== WORDS_LIBRARY_ID)
   const subEntryCandidates = allTrinkets.filter(
-    (c) => !c.validTo && !c.deletedAt && c.id !== trinket.id
+    (c) => !c.validTo && !c.deletedAt && c.id !== trinket.id && !checkInJarIds.has(c.jarId)
   )
   const selectedChildCount = trinket.children.filter((id) =>
     subEntryCandidates.some((c) => c.id === id)
@@ -66,16 +73,12 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
     <>
       <OverlayBottomSheet
         isOpen={isOpen}
-        title={`Trinket · ${trinket.title}`}
+        title={variant === 'center' ? `New Trinket · ${trinket.title}` : `Trinket · ${trinket.title}`}
         scrollTargetId={`editor-trinket-box-${trinket.id}`}
+        variant={variant}
+        onDone={onDone}
         headerActions={
           <div className="flex items-center gap-1.5">
-            <ColorDropdown
-              iconOnly
-              label="Trinket color"
-              value={effectiveColor}
-              onChange={(c) => patch({ color: c })}
-            />
             <ShapeDropdown
               value={trinket.shape}
               color={effectiveColor}
@@ -86,15 +89,17 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
               value={trinket.icon ?? 'Sparkles'}
               onChange={(icon) => patch({ icon })}
             />
-            <button
-              type="button"
-              data-icon-id="studio_retire"
-              onClick={() => onRetire(trinket.id)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
-            >
-              <Archive size={11} />
-              <span>Retire</span>
-            </button>
+            {variant !== 'center' && (
+              <button
+                type="button"
+                data-icon-id="studio_retire"
+                onClick={() => onRetire(trinket.id)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
+              >
+                <Archive size={11} />
+                <span>Retire</span>
+              </button>
+            )}
           </div>
         }
         onClose={onClose}
@@ -115,7 +120,27 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
             <select
               aria-label="Move to jar"
               value={trinket.jarId}
-              onChange={(e) => patch({ jarId: e.target.value })}
+              onChange={(e) => {
+                const nextJarId = e.target.value
+                const targetJar = jars.find((j) => j.id === nextJarId)
+                if (targetJar?.layout === 'form') {
+                  if (trinket.pinToCapture) {
+                    setMoveNotice(
+                      `Quick-capture pin cleared because "${targetJar.title}" is a Check-in jar.`
+                    )
+                  } else {
+                    setMoveNotice(null)
+                  }
+                  patch({
+                    jarId: nextJarId,
+                    pinToCapture: false,
+                    children: trinket.children.filter((cid) => !checkInJarIds.has(cid)),
+                  })
+                } else {
+                  setMoveNotice(null)
+                  patch({ jarId: nextJarId })
+                }
+              }}
               className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] max-w-[44%]"
             >
               {jars.map((j) => (
@@ -127,26 +152,26 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           )}
         </div>
 
-        {/* Compact Behavior Toggles */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
-          <label className="inline-flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={trinket.repeats}
-              onChange={(e) => patch({ repeats: e.target.checked })}
-            />
-            <span>Repeats</span>
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              disabled={pinDisabled}
-              checked={Boolean(trinket.pinToCapture)}
-              onChange={(e) => patch({ pinToCapture: e.target.checked })}
-            />
-            <span>Pin to capture {pinDisabled ? '(max 3)' : ''}</span>
-          </label>
-        </div>
+        {moveNotice && (
+          <p className="rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-ink)]">
+            {moveNotice}
+          </p>
+        )}
+
+        {/* Compact Pin Toggle (only for Moments jars; Check-in trinkets cannot be pinned) */}
+        {!isInCheckInJar && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                disabled={pinDisabled}
+                checked={Boolean(trinket.pinToCapture)}
+                onChange={(e) => patch({ pinToCapture: e.target.checked })}
+              />
+              <span>Pin to capture {pinDisabled ? '(max 3)' : ''}</span>
+            </label>
+          </div>
+        )}
 
         {/* Entry Label (None / Text / Library or Auto) & Rating (5-option dropdown) */}
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2 text-xs">
@@ -279,6 +304,14 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
             </button>
             {showAdvanced && (
               <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2 text-xs">
+                <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
+                  <input
+                    type="checkbox"
+                    checked={trinket.repeats}
+                    onChange={(e) => patch({ repeats: e.target.checked })}
+                  />
+                  <span>Repeats (allow multiple entries per day)</span>
+                </label>
                 <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
                   <input
                     type="checkbox"

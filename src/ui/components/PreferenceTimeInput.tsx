@@ -12,6 +12,7 @@ interface PreferenceTimeInputProps {
   placeholder?: string
   defaultDraft?: string
   disabled?: boolean
+  dayBoundaryMode?: boolean
   className?: string
 }
 
@@ -37,6 +38,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
   placeholder,
   defaultDraft = '20:00',
   disabled = false,
+  dayBoundaryMode = false,
   className = '',
 }) => {
   const [open, setOpen] = useState(false)
@@ -84,6 +86,20 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
     await onChange(draftHHmm)
   }
 
+  const boundaryHours = [0, 1, 2, 3, 4, 5] as const
+  const boundaryRangeLabel = `${formatTimeByPreference('00:00', timeFormat)} – ${formatTimeByPreference('05:00', timeFormat)}`
+  const isStoredOutOfBoundaryRange =
+    dayBoundaryMode && (draftHour24 > 5 || (draftHour24 === 5 && draftMinute !== 0))
+
+  const handleSelectBoundaryHour = (h24: number) => {
+    setDraftHour24(h24)
+    if (h24 === 5) {
+      setDraftMinute(0)
+    } else if (draftHour24 > 5 && draftMinute % 5 !== 0) {
+      setDraftMinute(Math.floor(draftMinute / 5) * 5)
+    }
+  }
+
   return (
     <>
       <button
@@ -125,7 +141,36 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
               </button>
             </div>
 
-            {is12h ? (
+            {dayBoundaryMode ? (
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-[var(--color-ink-soft)] block">
+                  Hour ({boundaryRangeLabel})
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {boundaryHours.map((h24) => {
+                    const selected = draftHour24 === h24
+                    const label =
+                      timeFormat === '24h'
+                        ? String(h24).padStart(2, '0')
+                        : `${h24 === 0 ? 12 : h24} AM`
+                    return (
+                      <button
+                        key={h24}
+                        type="button"
+                        onClick={() => handleSelectBoundaryHour(h24)}
+                        className={`py-1.5 rounded-lg text-xs font-bold border ${
+                          selected
+                            ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                            : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : is12h ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-[var(--color-ink-soft)]">Hour</span>
@@ -202,28 +247,32 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[var(--color-ink-soft)]">Minute</span>
-                <select
-                  aria-label="Exact minute"
-                  value={draftMinute}
-                  onChange={(e) => setDraftMinute(Number(e.target.value))}
-                  className="border border-[var(--color-line)] rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[var(--color-bg)] text-[var(--color-ink)]"
-                >
-                  {Array.from({ length: 60 }, (_, m) => (
-                    <option key={m} value={m}>
-                      :{String(m).padStart(2, '0')}
-                    </option>
-                  ))}
-                </select>
+                {!dayBoundaryMode && (
+                  <select
+                    aria-label="Exact minute"
+                    value={draftMinute}
+                    onChange={(e) => setDraftMinute(Number(e.target.value))}
+                    className="border border-[var(--color-line)] rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[var(--color-bg)] text-[var(--color-ink)]"
+                  >
+                    {Array.from({ length: 60 }, (_, m) => (
+                      <option key={m} value={m}>
+                        :{String(m).padStart(2, '0')}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="grid grid-cols-6 gap-1">
                 {MINUTE_QUICK_STEPS.map((m) => {
                   const selected = draftMinute === m
+                  const minuteDisabled = dayBoundaryMode && draftHour24 === 5 && m !== 0
                   return (
                     <button
                       key={m}
                       type="button"
+                      disabled={minuteDisabled}
                       onClick={() => setDraftMinute(m)}
-                      className={`py-1 rounded-lg text-[11px] font-bold border ${
+                      className={`py-1 rounded-lg text-[11px] font-bold border disabled:opacity-35 ${
                         selected
                           ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
                           : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
@@ -234,6 +283,11 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                   )
                 })}
               </div>
+              {isStoredOutOfBoundaryRange && (
+                <p className="text-[10px] text-[var(--color-ink-soft)]">
+                  Current selection ({formattedDraft}) is outside {boundaryRangeLabel}. Pick an hour above to change it.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-2 pt-1">

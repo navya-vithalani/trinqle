@@ -139,11 +139,8 @@ describe('Profile Appearance & Settings Controls', () => {
       })
       await flushUi()
 
-      const amBtn = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
-        (b) => b.textContent?.trim() === 'AM'
-      ) as HTMLButtonElement
       const h12Btn = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
-        (b) => b.textContent?.trim() === '12'
+        (b) => b.textContent?.trim() === '12 AM'
       ) as HTMLButtonElement
       const m00Btn = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
         (b) => b.textContent?.trim() === ':00'
@@ -153,7 +150,6 @@ describe('Profile Appearance & Settings Controls', () => {
       ) as HTMLButtonElement
 
       await act(async () => {
-        amBtn.click()
         h12Btn.click()
         m00Btn.click()
       })
@@ -190,11 +186,8 @@ describe('Profile Appearance & Settings Controls', () => {
         ;(container.querySelector('button[aria-label="Day starts at"]') as HTMLButtonElement).click()
       })
       await flushUi()
-      const amBtn2 = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
-        (b) => b.textContent?.trim() === 'AM'
-      ) as HTMLButtonElement
       const h1Btn2 = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
-        (b) => b.textContent?.trim() === '1'
+        (b) => b.textContent?.trim() === '1 AM'
       ) as HTMLButtonElement
       const m00Btn2 = Array.from(container.querySelectorAll('[role="dialog"] button')).find(
         (b) => b.textContent?.trim() === ':00'
@@ -203,7 +196,6 @@ describe('Profile Appearance & Settings Controls', () => {
         (b) => b.textContent?.trim() === 'Set time'
       ) as HTMLButtonElement
       await act(async () => {
-        amBtn2.click()
         h1Btn2.click()
         m00Btn2.click()
       })
