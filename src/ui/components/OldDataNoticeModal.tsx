@@ -79,7 +79,7 @@ export const OldDataNoticeModal: React.FC<OldDataNoticeModalProps> = ({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
             >
               <Trash2 size={13} />
               <span>Delete old data</span>
@@ -103,7 +103,7 @@ export const OldDataNoticeModal: React.FC<OldDataNoticeModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDeleteOld()}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-bold"
               >
                 {busy ? 'Deleting...' : 'Confirm delete'}
               </button>

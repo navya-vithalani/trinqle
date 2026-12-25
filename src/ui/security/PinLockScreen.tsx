@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Delete, Eye, EyeOff, LockKeyhole, RotateCcw } from 'lucide-react'
 import type { AppSettings } from '../../core/settings'
 import { triggerHapticIfEnabled, updateAppSettings } from '../../core/settings'
@@ -168,9 +168,22 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     }
   }
 
+  const submitHandlersRef = useRef<{ pin: () => void; resetPin: () => void }>({
+    pin: () => {},
+    resetPin: () => {},
+  })
+  submitHandlersRef.current = {
+    pin: () => {
+      void handlePinSubmit()
+    },
+    resetPin: () => {
+      void handleSetNewPin()
+    },
+  }
+
   // Hardware keyboard convenience for numeric keypad modes
   useEffect(() => {
-    if (mode === 'recovery') return
+    if (mode === 'recovery' || resetModalOpen || busy || remainingMs > 0) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return
@@ -189,13 +202,13 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
         if (mode === 'pin') setPin((prev) => prev.slice(0, -1))
         else setNewPin((prev) => prev.slice(0, -1))
       } else if (e.key === 'Enter') {
-        if (mode === 'pin' && pin.length >= 4) void handlePinSubmit()
-        if (mode === 'reset-pin' && newPin.length >= 4) void handleSetNewPin()
+        if (mode === 'pin' && pin.length >= 4) submitHandlersRef.current.pin()
+        if (mode === 'reset-pin' && newPin.length >= 4) submitHandlersRef.current.resetPin()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  })
+  }, [mode, resetModalOpen, busy, remainingMs, pin.length, newPin.length])
 
   const renderKeypad = (
     activeValue: string,
@@ -432,7 +445,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
                 type="button"
                 disabled={resetConfirmText.trim() !== 'RESET' || resetBusy}
                 onClick={() => void handleConfirmResetApp()}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-40"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-bold disabled:opacity-40"
               >
                 {resetBusy ? 'Resetting...' : 'Reset app'}
               </button>

@@ -95,7 +95,7 @@ export function resolveEffectiveAnswersForEntry(params: {
       continue
     }
 
-    if (!qubit.inherit || ancestors.length === 0) {
+    if (qubit.inherit === false || ancestors.length === 0) {
       result.set(qubit.id, { value: undefined })
       continue
     }

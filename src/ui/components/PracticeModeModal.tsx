@@ -37,7 +37,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
   const [userName] = useSetting('userName')
   const [title, setTitle] = useState('')
   const [startDate, setStartDate] = useState('')
-  const [lengthDays, setLengthDays] = useState(DEFAULT_CHAPTER_DAYS)
+  const [lengthInput, setLengthInput] = useState(String(DEFAULT_CHAPTER_DAYS))
   const [openingQuoteText, setOpeningQuoteText] = useState('')
   const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState('')
   const [practiceCount, setPracticeCount] = useState(0)
@@ -47,7 +47,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
     if (!isOpen) return
     setTitle(scheduledChapterStart?.title ?? '')
     setStartDate(scheduledChapterStart?.startDate ?? addDays(todayLogicalDate, 1))
-    setLengthDays(scheduledChapterStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS)
+    setLengthInput(String(scheduledChapterStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS))
     setOpeningQuoteText(scheduledChapterStart?.openingQuoteText ?? '')
     setOpeningQuoteAuthor(scheduledChapterStart?.openingQuoteAuthor ?? userName ?? '')
     void getPracticeDataSummary()
@@ -57,12 +57,20 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
 
   if (!isOpen) return null
 
+  const getClampedLength = (): number => {
+    const parsed = Number.parseInt(lengthInput, 10)
+    if (!Number.isFinite(parsed)) return DEFAULT_CHAPTER_DAYS
+    return Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, parsed))
+  }
+
   const handleStartToday = async () => {
+    const clampedLen = getClampedLength()
+    setLengthInput(String(clampedLen))
     setBusy(true)
     try {
       await startChapterAndClearPractice({
         startDate: todayLogicalDate,
-        lengthDays,
+        lengthDays: clampedLen,
         title: title.trim() || undefined,
         openingQuoteText: openingQuoteText.trim() || undefined,
         openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
@@ -76,12 +84,14 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
 
   const handleSaveSchedule = async () => {
     if (!startDate) return
+    const clampedLen = getClampedLength()
+    setLengthInput(String(clampedLen))
     setBusy(true)
     try {
       if (startDate <= todayLogicalDate) {
         await startChapterAndClearPractice({
           startDate: todayLogicalDate,
-          lengthDays,
+          lengthDays: clampedLen,
           title: title.trim() || undefined,
           openingQuoteText: openingQuoteText.trim() || undefined,
           openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
@@ -90,7 +100,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
       } else {
         await scheduleChapterStart({
           startDate,
-          lengthDays,
+          lengthDays: clampedLen,
           title: title.trim() || undefined,
           openingQuoteText: openingQuoteText.trim() || undefined,
           openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
@@ -187,15 +197,9 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
                 type="number"
                 min={MIN_CHAPTER_DAYS}
                 max={MAX_CHAPTER_DAYS}
-                value={lengthDays}
-                onChange={(e) =>
-                  setLengthDays(
-                    Math.max(
-                      MIN_CHAPTER_DAYS,
-                      Math.min(MAX_CHAPTER_DAYS, Number(e.target.value || DEFAULT_CHAPTER_DAYS))
-                    )
-                  )
-                }
+                value={lengthInput}
+                onChange={(e) => setLengthInput(e.target.value)}
+                onBlur={() => setLengthInput(String(getClampedLength()))}
                 className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
               />
             </div>

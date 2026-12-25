@@ -265,4 +265,65 @@ describe('B5: Unicode search index, incremental maintenance, and Day page bundle
     expect(res).toHaveLength(1)
     expect(elapsed).toBeLessThan(100)
   })
+
+  it('matches cross-field multi-word queries, media captions, and NFD accents cleanly', async () => {
+    const ch = await new ChapterRepository(db).createChapter({
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-30',
+    })
+    expect(ch.id).toBeTruthy()
+    const studio = new StudioRepository(db)
+    const jar = await studio.createJar({ title: 'Moments', validFrom: '2026-10-01' })
+    const tr = await studio.createTrinket({
+      jarId: jar.id,
+      title: 'Sketchbook',
+      label: { mode: 'text' },
+      validFrom: '2026-10-01',
+    })
+    const qNote = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'text',
+      title: 'Note',
+      validFrom: '2026-10-01',
+    })
+    const e = await new EntryRepository(db).createEntry({
+      date: '2026-10-12',
+      trinketId: tr.id,
+      label: { text: 'Cafe\u0301 Espresso' },
+    })
+    await new AnswerRepository(db).setAnswer(e.id, qNote.id, 'Met friend at station')
+    await db.media.put({
+      id: 'm_cap_1',
+      kind: 'photo',
+      mime: 'image/jpeg',
+      path: 'media/m_cap_1.jpg',
+      source: 'camera',
+      bytes: 100,
+      takenAt: 1000,
+      caption: 'Sunset harbor lantern',
+      createdAt: 1000,
+      updatedAt: 1000,
+    })
+    await new CaptureRepository(db).createCapture({
+      date: '2026-10-12',
+      type: 'photo',
+      mediaId: 'm_cap_1',
+      status: 'inbox',
+    })
+    await flushPendingSearchIndexRebuilds(db)
+
+    // Cross-field multi-word query: "espresso" (label) + "station" (body)
+    const crossField = await searchJournalWithIndex({ query: 'espresso station' }, db)
+    expect(crossField).toHaveLength(1)
+    expect(crossField[0].date).toBe('2026-10-12')
+
+    // NFD diacritic normalization finds snippet properly
+    const cafeHits = await searchJournalWithIndex({ query: 'cafe' }, db)
+    expect(cafeHits.length).toBeGreaterThanOrEqual(1)
+
+    // Media caption searchable on unfiled capture
+    const capHits = await searchJournalWithIndex({ query: 'lantern' }, db)
+    expect(capHits).toHaveLength(1)
+    expect(capHits[0].hits[0].snippet.toLowerCase()).toContain('lantern')
+  })
 })

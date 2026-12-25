@@ -110,5 +110,34 @@ describe('Entry Inheritance (read-time only)', () => {
     expect(eff?.value).toEqual(['item_alex'])
     expect(eff?.inheritedFrom).toEqual({ entryId: 'e_trip', label: 'Kyoto' })
     expect(getEntryDisplayLabel(childEntry, mealTrinket, new Map())).toBe('Ramen')
+
+    // Omitted inherit (legacy/unsupplied) defaults to true (inherits), while explicit false blocks inheritance
+    const qInheritOmitted: Qubit = { ...qPeople, id: 'q_omitted' }
+    delete (qInheritOmitted as { inherit?: boolean }).inherit
+    const qInheritDisabled: Qubit = { ...qPeople, id: 'q_disabled', inherit: false }
+    const effDefault = resolveEffectiveAnswersForEntry({
+      entry: childEntry,
+      qubits: [qInheritOmitted, qInheritDisabled],
+      entriesById: new Map([
+        ['e_trip', parentEntry],
+        ['e_meal', childEntry],
+      ]),
+      answersByEntryId: new Map([
+        ['e_trip', [parentAns]],
+        ['e_meal', []],
+      ]),
+      qubitsById: new Map([
+        ['q_omitted', qInheritOmitted],
+        ['q_disabled', qInheritDisabled],
+        ['q_trip_people', qParentPeople],
+      ]),
+      trinketsById: new Map([
+        ['tr_trip', tripTrinket],
+        ['tr_meal', mealTrinket],
+      ]),
+      itemsById: new Map(),
+    })
+    expect(effDefault.get('q_omitted')?.value).toEqual(['item_alex'])
+    expect(effDefault.get('q_disabled')?.value).toBeUndefined()
   })
 })

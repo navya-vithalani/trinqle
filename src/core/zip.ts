@@ -98,6 +98,9 @@ export function createZipArchive(files: ZipFileInput[]): Uint8Array {
   }
 
   // 3. End of Central Directory Record (22 bytes)
+  if (files.length > 65535) {
+    throw new Error('ZIP archive exceeds 65535 entries (Zip64 not supported)')
+  }
   const cdOffset = offset
   let cdSize = 0
   for (const cd of centralDirChunks) {
@@ -163,8 +166,8 @@ export function readZipArchive(data: Uint8Array): ExtractedZipFile[] {
   const totalEntries = view.getUint16(eocdOffset + 10, true)
   const cdOffset = view.getUint32(eocdOffset + 16, true)
 
-  if (totalEntries > 5000) {
-    throw new Error('ZIP archive exceeds maximum allowed entry count')
+  if (totalEntries > MAX_ZIP_ENTRIES) {
+    throw new Error(`ZIP archive exceeds maximum allowed entry count (${MAX_ZIP_ENTRIES})`)
   }
 
   let cursor = cdOffset
@@ -226,7 +229,7 @@ export function readZipArchive(data: Uint8Array): ExtractedZipFile[] {
   return files
 }
 
-export const MAX_ZIP_ENTRIES = 10000
+export const MAX_ZIP_ENTRIES = 50000
 export const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 export const MAX_ZIP_MEDIA_ENTRY_BYTES = 250 * 1024 * 1024
 export const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
@@ -350,7 +353,10 @@ export async function iterateZipArchiveAsync(
       throw new Error(`Unsafe ZIP entry path rejected: ${filename}`)
     }
 
-    const isMediaEntry = filename.startsWith('media/')
+    const isMediaEntry =
+      filename.startsWith('media/') ||
+      filename.startsWith('chapterPhotos/') ||
+      filename.startsWith('stickers/')
     const entryCap = isMediaEntry ? maxMediaBytes : maxEntryBytes
 
     if (cdUncompSize > entryCap) {

@@ -7,7 +7,7 @@ import {
   recordAudio,
   type AudioRecordingSession,
 } from '../../core/capture'
-import { deleteMedia, getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
+import { getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
 import { VoiceAudioPlayer, VoiceLevelBars } from '../components/VoiceWaveform'
 
 interface VoiceWidgetProps {
@@ -166,7 +166,6 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
     if (disabled) return
     const next = mediaIds.filter((x) => x !== id)
     onChange?.(next.length > 0 ? { mediaIds: next } : undefined)
-    void deleteMedia(id).catch(() => {})
   }
 
   const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${

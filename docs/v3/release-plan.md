@@ -410,10 +410,10 @@ Port `src/core/cycle.ts` and the Cycle screen's trend sections to the new model:
 
 1. Pull `main`; confirm CI is green and `progress.md` lists no unresolved gaps you care about.
 2. Tag `v3.0.0`.
-3. Build the Android release: `npm run android:build`, then build the signed release in Android Studio or Gradle with `-PtrinqleVersionName=3.0.0 -PtrinqleVersionCode=300000` (the current defaults are the v2.2.0 values in `android/app/build.gradle`).
+3. Build the Android release: `npm run android:build`, then build the signed release in Android Studio or Gradle (`android/app/build.gradle` now defaults to `versionName = "3.0.0"`, `versionCode = 300000`, SDK 35, and `allowBackup="false"`).
 4. Install the APK on the phone. Take a Full Backup right away and copy it off the phone.
 5. Run the restore drill once on the phone: Full Backup, delete all data, restore, confirm photos and voice notes return.
-6. Check the Day Review reminder fires (battery optimisation, exact-alarm permission).
+6. Check the Day Review reminder fires (inexact local scheduling; check battery optimisation / notifications permission if delayed).
 7. **Start Chapter 1 before any real journaling.** With no open chapter, entries are stamped as practice and are cleared when the first chapter starts.
 8. Set Chapter 1's planned length on the long side so you are not forced to close it before you want to.
 

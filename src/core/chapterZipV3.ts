@@ -46,7 +46,7 @@ export async function exportChapterZipV3(
   const photos = await chRepo.getChapterPhotos(chapterId)
   const endDate = chapter.endDate || chapter.plannedEndDate
   const days = await db.days
-    .filter((d) => !d.deletedAt && d.date >= chapter.startDate && d.date <= endDate)
+    .filter((d) => !d.deletedAt && !d.practice && d.date >= chapter.startDate && d.date <= endDate)
     .toArray()
 
   const manifest = {
@@ -92,18 +92,18 @@ export async function exportChapterZipV3(
       }
       if (photoBytes && photoBytes.byteLength > 0) {
         files.push({ name: path, content: photoBytes })
+        metaList.push({
+          id: p.id,
+          chapterId: p.chapterId,
+          path,
+          mime: p.blob.type || 'image/jpeg',
+          order: p.order,
+          caption: p.caption,
+          isCover: p.isCover,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        })
       }
-      metaList.push({
-        id: p.id,
-        chapterId: p.chapterId,
-        path,
-        mime: p.blob.type || 'image/jpeg',
-        order: p.order,
-        caption: p.caption,
-        isCover: p.isCover,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-      })
     }
     files.push({ name: 'chapterPhotos.json', content: JSON.stringify(metaList) })
   }

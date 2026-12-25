@@ -4,6 +4,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import type { Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface SearchableLibrarySelectProps {
   libraryId: string
@@ -48,6 +49,11 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
   const triggerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const libRepo = useRef(new LibraryRepository()).current
+
+  useBackLayer(isOpen && !disabled, () => {
+    setIsOpen(false)
+    setSearch('')
+  })
 
   const updateMenuPosition = useCallback(() => {
     const el = triggerRef.current

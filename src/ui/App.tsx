@@ -182,9 +182,12 @@ export const App: React.FC = () => {
     getInitialPeriodActionFromUrl
   )
   const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [settingsLoadFailed, setSettingsLoadFailed] = useState(false)
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false)
   const [isTermsOpen, setIsTermsOpen] = useState(false)
   const [isLocked, setIsLocked] = useState(false)
+  const isLockedRef = useRef(false)
+  isLockedRef.current = isLocked
   const [storageWarningDismissed, setStorageWarningDismissed] = useState(false)
   const [storageNotPersisted, setStorageNotPersisted] = useState(false)
   const [todayLogicalStr, setTodayLogicalStr] = useState(() =>
@@ -226,6 +229,7 @@ export const App: React.FC = () => {
   const refreshSettings = useCallback(async () => {
     try {
       const loaded = await loadAppSettings()
+      setSettingsLoadFailed(false)
       setAppSettings(loaded)
       if (!bootLockResolved.current) {
         setIsLocked(Boolean(loaded.pinHash))
@@ -233,20 +237,22 @@ export const App: React.FC = () => {
       }
       applyThemeById(loaded.themeId)
     } catch {
-      // Ignore DB read errors during early boot/SSR
+      if (!bootLockResolved.current) {
+        setSettingsLoadFailed(true)
+      }
     } finally {
       setSettingsLoaded(true)
     }
   }, [])
 
   useEffect(() => {
-    if (!settingsLoaded || !pendingPeriodAction) return
+    if (!settingsLoaded || !pendingPeriodAction || isLocked || settingsLoadFailed) return
     setPendingPeriodAction(false)
     clearActionUrlParam()
     if (appSettings.modules.cycle) {
       setIsCyclePopupOpen(true)
     }
-  }, [settingsLoaded, pendingPeriodAction, appSettings.modules.cycle])
+  }, [settingsLoaded, pendingPeriodAction, isLocked, settingsLoadFailed, appSettings.modules.cycle])
 
   useEffect(() => {
     applyThemeById(DEFAULT_APP_SETTINGS.themeId)
@@ -267,23 +273,49 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!settingsLoaded || !appSettings.pinHash) return
     let hiddenAt: number | null = null
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now()
+    const lockImmediately = appSettings.pinLockMinutes === 0
+    const onHide = () => {
+      if (lockImmediately) {
+        setIsLocked(true)
+        hiddenAt = null
+        return
+      }
+      if (hiddenAt === null) hiddenAt = Date.now()
+    }
+    const onShow = () => {
+      if (lockImmediately) {
+        setIsLocked(true)
+        hiddenAt = null
         return
       }
       if (hiddenAt === null) return
       const lockAfterMs = appSettings.pinLockMinutes * 60_000
-      if (appSettings.pinLockMinutes === 0 || Date.now() - hiddenAt >= lockAfterMs) {
+      if (Date.now() - hiddenAt >= lockAfterMs) {
         setIsLocked(true)
       }
       hiddenAt = null
     }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        onHide()
+      } else {
+        onShow()
+      }
+    }
     document.addEventListener('visibilitychange', handleVisibility)
-    window.addEventListener('pagehide', handleVisibility)
+    window.addEventListener('pagehide', onHide)
+    const capPromise = isNativePlatform()
+      ? CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+          if (!isActive) onHide()
+          else onShow()
+        })
+      : null
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility)
-      window.removeEventListener('pagehide', handleVisibility)
+      window.removeEventListener('pagehide', onHide)
+      if (capPromise) {
+        void capPromise.then((h) => h.remove()).catch(() => {})
+      }
     }
   }, [settingsLoaded, appSettings.pinHash, appSettings.pinLockMinutes])
 
@@ -340,16 +372,16 @@ export const App: React.FC = () => {
         .catch(() => {})
     }
     if (!isNativePlatform()) return
-    void runNativeAutoBackup({ trigger: 'app_open' })
+    void runNativeAutoBackup({ trigger: 'app_open', logicalDateStr: todayLogicalStr })
     const listenerPromise = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) {
-        void runNativeAutoBackup({ trigger: 'app_open' })
+      if (isActive && !isLockedRef.current) {
+        void runNativeAutoBackup({ trigger: 'app_open', logicalDateStr: todayLogicalStr })
       }
     })
     return () => {
       void listenerPromise.then((h) => h.remove()).catch(() => {})
     }
-  }, [settingsLoaded, isLocked])
+  }, [settingsLoaded, isLocked, todayLogicalStr])
 
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
@@ -448,6 +480,7 @@ export const App: React.FC = () => {
     const listenerPromise = LocalNotifications.addListener(
       'localNotificationActionPerformed',
       (action) => {
+        if (isLockedRef.current) return
         const rawUrl = (action.notification.extra as { url?: string } | undefined)?.url
         if (!rawUrl || typeof rawUrl !== 'string') return
         try {
@@ -626,6 +659,31 @@ export const App: React.FC = () => {
     )
   }
 
+  if (settingsLoadFailed) {
+    return (
+      <div
+        role="alert"
+        className="min-h-screen flex items-center justify-center p-6 theme-canvas-bg"
+      >
+        <div className="w-full max-w-xs sticker-card p-5 space-y-3 text-center">
+          <h2 className="text-sm font-bold text-[var(--color-ink)]">
+            Unable to load local settings
+          </h2>
+          <p className="text-xs text-[var(--color-ink-soft)]">
+            For privacy, Trinqle stays locked until your device preferences and PIN lock status can be read safely.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshSettings()}
+            className="w-full py-2.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   if (isLocked && appSettings.pinHash) {
     return <PinLockScreen settings={appSettings} onUnlock={() => setIsLocked(false)} />
   }
@@ -636,7 +694,7 @@ export const App: React.FC = () => {
         {demoSandboxSession && (
           <div
             role="status"
-            className="sticky top-0 z-50 px-3 py-2 bg-[var(--color-warn)] text-[var(--color-on-accent,var(--color-surface))] flex items-center justify-between gap-2 text-xs font-bold shadow"
+            className="sticky top-0 z-50 px-3 py-2 bg-[var(--color-warn)] text-[var(--color-on-warn,var(--color-on-accent,var(--color-surface)))] flex items-center justify-between gap-2 text-xs font-bold shadow"
           >
             <span className="break-words whitespace-normal">
               3-Month Demo Sandbox (live data untouched)

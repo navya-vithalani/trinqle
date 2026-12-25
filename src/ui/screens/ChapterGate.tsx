@@ -420,7 +420,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                             {d.title ? ` · ${d.title}` : ''}
                           </span>
                           {d.dayRating && (
-                            <span className="text-[var(--color-ok)]">
+                            <span className="text-[var(--color-success)]">
                               {DAY_RATING_LABELS[d.dayRating]}
                             </span>
                           )}
@@ -527,8 +527,8 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-[var(--color-ok)]/40 bg-[var(--color-ok)]/10 p-4 text-center space-y-1.5">
-                <CheckCircle2 size={28} className="mx-auto text-[var(--color-ok)]" />
+              <div className="rounded-2xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 p-4 text-center space-y-1.5">
+                <CheckCircle2 size={28} className="mx-auto text-[var(--color-success)]" />
                 <h3 className="text-sm font-extrabold text-[var(--color-ink)]">
                   {closedChapter?.title || 'Chapter'} frozen!
                 </h3>

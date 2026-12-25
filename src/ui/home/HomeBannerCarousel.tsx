@@ -92,7 +92,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   if (isFinalTwoDays && !isPreCloseDismissed) {
     return (
       <div className="space-y-2">
-        <div className="p-4 bg-[var(--color-warn)] text-[var(--color-on-accent,var(--color-surface))] rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
+        <div className="p-4 bg-[var(--color-warn)] text-[var(--color-on-warn,var(--color-surface))] rounded-[var(--radius-m)] shadow-md border-2 border-[var(--color-warn)] space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center space-x-2.5 min-w-0">
               <ShieldAlert size={20} className="shrink-0" />

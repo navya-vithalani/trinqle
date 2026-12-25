@@ -129,7 +129,12 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
 
       {/* Theme Picker Modal with Save CTA */}
       {themeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose visual theme"
+        >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[82vh] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Visual Theme</h3>
@@ -216,7 +221,12 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
 
       {/* Character Persona Picker Modal with Save CTA */}
       {charModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose companion"
+        >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[82vh] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Choose Companion</h3>
@@ -248,7 +258,7 @@ export const AppearanceCard: React.FC<AppearanceCardProps> = ({
                     }`}
                   >
                     {isFeatured && (
-                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--color-warn)] text-[var(--color-on-accent,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
+                      <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-[var(--color-warn)] text-[var(--color-on-warn,white)] text-[8px] font-extrabold uppercase tracking-tight shadow-xs">
                         Featured
                       </span>
                     )}

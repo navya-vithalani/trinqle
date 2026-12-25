@@ -32,7 +32,7 @@ import { getEntryDisplayLabel } from './inheritance'
 import { listDaysBetween, logicalDateFromBoundary } from './logicalDay'
 import { getStickerById, RATING_FACE_STICKERS } from './stickers'
 import { formatDateForUser, formatTimeByPreference, loadAppSettings, type DateFormatPreset } from './settings'
-import { formatTimeValueDisplay, type TimeValue } from './timeValue'
+import { formatTimeValueDisplay, normalizeDayClockSegments, type TimeValue } from './timeValue'
 import { buildFrozenSnapshotV4, collectChapterMediaRefsV4, DEFAULT_V4_BOOK_SECTIONS } from './freezeV4'
 import type { AssembledBook, BookRenderedPage, BookTocEntry } from './bookPagination'
 import type { ChapterDailyEntry } from './bookChapterData'
@@ -215,10 +215,36 @@ function compileChartsFromFrozenFacts(frozen: ChapterFrozenV4): CompiledV4BookCh
             spec: { metricKey: `qubit:${q.id}` },
           }))
 
+  const normalizeDashboardChartMetricKey = (rawKey: string): string => {
+    if (rawKey === 'v3:day_rating') return 'dayRating'
+    if (rawKey.startsWith('v3:trinket:') && rawKey.endsWith(':rating')) {
+      return rawKey.slice(3)
+    }
+    if (rawKey.startsWith('v3:qubit:')) {
+      const rest = rawKey.slice('v3:qubit:'.length)
+      if (rest.endsWith(':start')) return `qubit:${rest.slice(0, -':start'.length)}:startOffsetMin`
+      if (rest.endsWith(':duration')) return `qubit:${rest.slice(0, -':duration'.length)}`
+      return `qubit:${rest}`
+    }
+    return rawKey
+  }
+
   for (const ch of chartSpecs) {
-    const spec = ch.spec as { metricKey?: unknown; mode?: unknown; chartMode?: unknown }
-    const metricKey = typeof spec.metricKey === 'string' ? spec.metricKey : undefined
-    const qId = metricKey?.startsWith('qubit:') ? metricKey.slice(6) : undefined
+    const spec = ch.spec as {
+      metricKey?: unknown
+      chartKey?: unknown
+      mode?: unknown
+      chartMode?: unknown
+      displayMode?: unknown
+    }
+    const rawSpecKey =
+      typeof spec.metricKey === 'string'
+        ? spec.metricKey
+        : typeof spec.chartKey === 'string'
+          ? spec.chartKey
+          : undefined
+    const metricKey = rawSpecKey ? normalizeDashboardChartMetricKey(rawSpecKey) : undefined
+    const qId = metricKey?.startsWith('qubit:') ? metricKey.slice(6).split(':')[0] : undefined
     const q = qId ? qubitsById.get(qId) : undefined
 
     const resolvedKey = metricKey || (ch.id.startsWith('qubit:') ? ch.id : 'dayRating')
@@ -246,10 +272,13 @@ function compileChartsFromFrozenFacts(frozen: ChapterFrozenV4): CompiledV4BookCh
       continue
     }
 
+    const modeHint = spec.chartMode ?? spec.mode ?? spec.displayMode
     const kind: 'line' | 'bar' =
-      spec.mode === 'bar' || spec.chartMode === 'bar' || q?.kind === 'number' || q?.kind === 'yesno'
-        ? 'bar'
-        : 'line'
+      modeHint === 'line'
+        ? 'line'
+        : modeHint === 'bar' || q?.kind === 'number' || q?.kind === 'yesno'
+          ? 'bar'
+          : 'line'
 
     const mean =
       finite.length > 0
@@ -904,18 +933,21 @@ export function buildV4DailyEntriesForPrint(params: {
       }
 
       const dl = dayLineByDate.get(day.date)
-      const dayLines = (dl?.sessions ?? []).map((s) => ({
-        partId: s.key,
-        label: s.label,
-        questionLabel: `${s.trinketTitle}: ${s.label}`,
-        colorIndex: s.colorIndex,
-        startMinutes: Math.max(0, Math.min(1440, s.startOffsetMin)),
-        endMinutes: Math.max(0, Math.min(1440, s.endOffsetMin ?? s.startOffsetMin)),
-        rangeLabel: formatTimeByPreference(
+      const dayLines = (dl?.sessions ?? []).flatMap((s) => {
+        const rangeLabel = formatTimeByPreference(
           `${String(Math.floor(((s.startOffsetMin % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((s.startOffsetMin % 60) + 60) % 60).padStart(2, '0')}`,
           timeFormat
-        ),
-      }))
+        )
+        return normalizeDayClockSegments(s.startOffsetMin, s.endOffsetMin).map((seg) => ({
+          partId: s.key,
+          label: s.label,
+          questionLabel: `${s.trinketTitle}: ${s.label}`,
+          colorIndex: s.colorIndex,
+          startMinutes: seg.startMin,
+          endMinutes: seg.endMin,
+          rangeLabel,
+        }))
+      })
 
       return {
         date: day.date,

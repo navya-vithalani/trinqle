@@ -29,6 +29,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
   const [question, setQuestion] = useState(pinRecoveryQuestion || '')
   const [answer, setAnswer] = useState('')
+  const [recoveryCurrentPin, setRecoveryCurrentPin] = useState('')
   const [showAnswer, setShowAnswer] = useState(false)
   const [recoveryError, setRecoveryError] = useState('')
 
@@ -91,6 +92,10 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
   const saveRecovery = async () => {
     setRecoveryError('')
+    if (hasPin && !(await verifySecretCredential(recoveryCurrentPin, pinHash, pinSalt))) {
+      setRecoveryError('Enter your current PIN before changing recovery settings.')
+      return
+    }
     const normalized = normalizeRecoveryAnswer(answer)
     if (!question.trim()) {
       setRecoveryError('Please enter a security question.')
@@ -107,6 +112,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       pinRecoverySalt: credential.salt,
     })
     setAnswer('')
+    setRecoveryCurrentPin('')
     setRecoveryError('')
     showToast('Recovery question saved')
   }
@@ -181,6 +187,21 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
                 </span>
               )}
             </div>
+            {hasPin && (
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                aria-label="Current PIN to update recovery"
+                value={recoveryCurrentPin}
+                onChange={(event) => {
+                  setRecoveryCurrentPin(event.target.value.replace(/\D/g, ''))
+                  setRecoveryError('')
+                }}
+                placeholder="Current PIN (required to save)"
+                className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
+              />
+            )}
             <input
               aria-label="Recovery question"
               value={question}

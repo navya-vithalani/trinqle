@@ -8,6 +8,7 @@ import type {
   Item,
   Jar,
   LinkAnswerValue,
+  MediaAnswerValue,
   Qubit,
   SearchIndexDoc,
   Span,
@@ -134,53 +135,159 @@ export function scoreTokenMatch(docToken: string, queryToken: string): number {
   return 0
 }
 
-function scoreFieldText(
+function scoreSingleFieldTokens(
   fieldText: string,
   queryRaw: string,
   queryTokens: string[],
   exactPhrase: boolean,
   weight: number
-): number {
-  if (!fieldText.trim()) return 0
+): {
+  fullScore: number
+  perTokenScores: number[]
+} {
+  const empty = { fullScore: 0, perTokenScores: queryTokens.map(() => 0) }
+  if (!fieldText.trim()) return empty
   const normField = normalizeUnicodeForSearch(fieldText)
   const normQuery = normalizeUnicodeForSearch(queryRaw)
-  if (!normQuery) return 0
+  if (!normQuery) return empty
 
   if (exactPhrase) {
     const idx = normField.indexOf(normQuery)
-    if (idx < 0) return 0
-    return (idx === 0 ? 110 : 85) * weight
+    if (idx < 0) return empty
+    return {
+      fullScore: (idx === 0 ? 110 : 85) * weight,
+      perTokenScores: queryTokens.map(() => 85 * weight),
+    }
   }
 
-  if (normField === normQuery) return 120 * weight
-  if (normField.includes(normQuery)) {
-    return (normField.startsWith(normQuery) ? 105 : 92) * weight
+  if (normField === normQuery) {
+    return {
+      fullScore: 120 * weight,
+      perTokenScores: queryTokens.map(() => 120 * weight),
+    }
+  }
+  if (normQuery.includes(' ') && normField.includes(normQuery)) {
+    return {
+      fullScore: (normField.startsWith(normQuery) ? 105 : 92) * weight,
+      perTokenScores: queryTokens.map(() => 92 * weight),
+    }
   }
 
-  if (queryTokens.length === 0) return 0
+  if (queryTokens.length === 0) return empty
   const fieldTokens = tokenizeUnicodeText(fieldText)
-  if (fieldTokens.length === 0) return 0
+  if (fieldTokens.length === 0) return empty
 
   let sum = 0
-  for (const qt of queryTokens) {
+  let allMatched = true
+  const perTokenScores = queryTokens.map((qt) => {
     let bestTokScore = 0
     for (const ft of fieldTokens) {
       const m = scoreTokenMatch(ft, qt)
       if (m > bestTokScore) bestTokScore = m
       if (bestTokScore === 1) break
     }
-    if (bestTokScore === 0) return 0
-    sum += bestTokScore * 60
+    if (bestTokScore === 0) {
+      allMatched = false
+      return 0
+    }
+    const weighted = bestTokScore * 60
+    sum += weighted
+    return weighted * weight
+  })
+
+  return {
+    fullScore: allMatched ? (sum / queryTokens.length) * weight : 0,
+    perTokenScores,
   }
-  return (sum / queryTokens.length) * weight
+}
+
+interface WeightedSearchField {
+  text: string
+  weight: number
+  snippetText?: string
+}
+
+function scoreFieldsAcrossDocument(
+  fields: WeightedSearchField[],
+  queryRaw: string,
+  queryTokens: string[],
+  exactPhrase: boolean
+): { score: number; bestSnippet?: string } {
+  let maxSingleScore = 0
+  let bestSingleSnippet: string | undefined
+  const bestPerToken = new Array<number>(queryTokens.length).fill(0)
+  const bestFieldForToken = new Array<WeightedSearchField | null>(queryTokens.length).fill(null)
+
+  for (const field of fields) {
+    if (!field.text.trim()) continue
+    const res = scoreSingleFieldTokens(field.text, queryRaw, queryTokens, exactPhrase, field.weight)
+    if (res.fullScore > maxSingleScore) {
+      maxSingleScore = res.fullScore
+      bestSingleSnippet = field.snippetText ?? field.text
+    }
+    for (let i = 0; i < queryTokens.length; i++) {
+      if (res.perTokenScores[i] > bestPerToken[i]) {
+        bestPerToken[i] = res.perTokenScores[i]
+        bestFieldForToken[i] = field
+      }
+    }
+  }
+
+  if (maxSingleScore > 0) {
+    return { score: maxSingleScore, bestSnippet: bestSingleSnippet }
+  }
+  if (exactPhrase || queryTokens.length <= 1) {
+    return { score: 0 }
+  }
+
+  if (bestPerToken.some((s) => s <= 0)) {
+    return { score: 0 }
+  }
+  const combinedScore = bestPerToken.reduce((a, b) => a + b, 0) / queryTokens.length
+  let topTokIdx = 0
+  for (let i = 1; i < bestPerToken.length; i++) {
+    if (bestPerToken[i] > bestPerToken[topTokIdx]) topTokIdx = i
+  }
+  const chosenField = bestFieldForToken[topTokIdx]
+  return {
+    score: combinedScore,
+    bestSnippet: chosenField ? chosenField.snippetText ?? chosenField.text : undefined,
+  }
+}
+
+function findOrigSnippetRange(clean: string, query: string): { idx: number } {
+  const normChars: string[] = []
+  const origIndices: number[] = []
+  let origOffset = 0
+  for (const ch of clean) {
+    const folded = normalizeUnicodeForSearch(ch)
+    for (const fc of folded) {
+      normChars.push(fc)
+      origIndices.push(origOffset)
+    }
+    origOffset += ch.length
+  }
+  const normHay = normChars.join('')
+  const normQ = normalizeUnicodeForSearch(query)
+  if (normQ) {
+    const direct = normHay.indexOf(normQ)
+    if (direct >= 0 && direct < origIndices.length) {
+      return { idx: origIndices[direct] }
+    }
+  }
+  for (const qt of tokenizeUnicodeText(query)) {
+    const tokIdx = normHay.indexOf(qt)
+    if (tokIdx >= 0 && tokIdx < origIndices.length) {
+      return { idx: origIndices[tokIdx] }
+    }
+  }
+  return { idx: -1 }
 }
 
 function makeSnippet(text: string, query: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (clean.length <= 140) return clean
-  const normHay = normalizeUnicodeForSearch(clean)
-  const normQ = normalizeUnicodeForSearch(query)
-  const idx = normQ ? normHay.indexOf(normQ) : -1
+  const { idx } = findOrigSnippetRange(clean, query)
   if (idx < 0) return `${clean.slice(0, 137)}…`
   const start = Math.max(0, idx - 36)
   const end = Math.min(clean.length, start + 140)
@@ -192,20 +299,27 @@ export interface SearchBuildContext {
   trinketsById: Map<string, Trinket>
   qubitsById: Map<string, Qubit>
   itemsById: Map<string, Item>
+  mediaCaptionsById?: Map<string, string>
 }
 
 export async function loadSearchBuildContext(db: TrinqleDB): Promise<SearchBuildContext> {
-  const [jars, trinkets, qubits, items] = await Promise.all([
+  const [jars, trinkets, qubits, items, media] = await Promise.all([
     db.jars.filter((j) => !j.deletedAt).toArray(),
     db.trinkets.filter((t) => !t.deletedAt).toArray(),
     db.qubits.filter((q) => !q.deletedAt).toArray(),
     db.items.filter((i) => !i.deletedAt).toArray(),
+    db.media.filter((m) => !m.deletedAt && Boolean(m.caption)).toArray(),
   ])
+  const mediaCaptionsById = new Map<string, string>()
+  for (const m of media) {
+    if (m.caption?.trim()) mediaCaptionsById.set(m.id, m.caption.trim())
+  }
   return {
     jarsById: new Map(jars.map((j) => [j.id, j])),
     trinketsById: new Map(trinkets.map((t) => [t.id, t])),
     qubitsById: new Map(qubits.map((q) => [q.id, q])),
     itemsById: new Map(items.map((i) => [i.id, i])),
+    mediaCaptionsById,
   }
 }
 
@@ -313,6 +427,17 @@ export function buildSearchIndexDocsForDate(params: {
       } else if (q?.kind === 'link' && typeof ans.value === 'object' && ans.value && 'url' in ans.value) {
         const link = ans.value as LinkAnswerValue
         tokenizeUnicodeText(`${link.title || ''} ${link.url}`).forEach((t) => tokens.add(t))
+      } else if (
+        (q?.kind === 'media' || q?.kind === 'voice') &&
+        ans.value &&
+        typeof ans.value === 'object' &&
+        'mediaIds' in ans.value
+      ) {
+        const mIds = (ans.value as MediaAnswerValue).mediaIds ?? []
+        for (const mId of mIds) {
+          const capText = ctx.mediaCaptionsById?.get(mId)
+          if (capText) tokenizeUnicodeText(capText).forEach((t) => tokens.add(t))
+        }
       }
       for (const sp of spansBySource.get(`answer:${ans.id}`) ?? []) {
         tokenizeUnicodeText(sp.quote).forEach((t) => tokens.add(t))
@@ -337,6 +462,10 @@ export function buildSearchIndexDocsForDate(params: {
     tokenizeUnicodeText(cap.label).forEach((t) => tokens.add(t))
     if (cap.text) tokenizeUnicodeText(cap.text).forEach((t) => tokens.add(t))
     if (cap.transcript) tokenizeUnicodeText(cap.transcript).forEach((t) => tokens.add(t))
+    if (cap.mediaId) {
+      const capCaption = ctx.mediaCaptionsById?.get(cap.mediaId)
+      if (capCaption) tokenizeUnicodeText(capCaption).forEach((t) => tokens.add(t))
+    }
     for (const sp of [
       ...(spansBySource.get(`capture:${cap.id}`) ?? []),
       ...(spansBySource.get(`captureTranscript:${cap.id}`) ?? []),
@@ -404,17 +533,28 @@ export async function searchJournalWithIndex(
 
   const ctx = await loadSearchBuildContext(db)
   const candidateDates = Array.from(new Set(candidateDocs.map((d) => d.date)))
-  const [daysList, entriesList, capturesList, answersList, spansList] = await Promise.all([
+  const [daysList, entriesList, capturesList, answersList, spansList, legacyChapters] = await Promise.all([
     db.days.where('date').anyOf(candidateDates).toArray(),
     db.entries.where('date').anyOf(candidateDates).toArray(),
     db.captures.where('date').anyOf(candidateDates).toArray(),
     db.answers.where('date').anyOf(candidateDates).toArray(),
     db.spans.where('date').anyOf(candidateDates).toArray(),
+    db.chapters.filter((c) => !c.deletedAt && Boolean(c.legacy)).toArray(),
   ])
 
   const includePractice = Boolean(options.includePractice)
+  const legacyRanges = legacyChapters.map((c) => ({
+    start: c.startDate,
+    end: c.endDate || c.plannedEndDate,
+  }))
+  const legacyChapterIds = new Set(legacyChapters.map((c) => c.id))
+  const isLegacyDate = (dateStr: string, day?: Day) =>
+    (day?.chapterId ? legacyChapterIds.has(day.chapterId) : false) ||
+    legacyRanges.some((r) => dateStr >= r.start && dateStr <= r.end)
   const dayByDate = new Map(
-    daysList.filter((d) => !d.deletedAt && Boolean(d.practice) === includePractice).map((d) => [d.date, d])
+    daysList
+      .filter((d) => !d.deletedAt && !isLegacyDate(d.date, d) && Boolean(d.practice) === includePractice)
+      .map((d) => [d.date, d])
   )
   const entriesById = new Map(
     entriesList.filter((e) => !e.deletedAt && Boolean(e.practice) === includePractice).map((e) => [e.id, e])
@@ -461,7 +601,9 @@ export async function searchJournalWithIndex(
     ? resolveCanonicalItemId(options.tagOrItemId, ctx.itemsById)
     : undefined
 
+  const rawDayByDate = new Map(daysList.filter((d) => !d.deletedAt).map((d) => [d.date, d]))
   for (const doc of candidateDocs) {
+    if (isLegacyDate(doc.date, rawDayByDate.get(doc.date))) continue
     const day = dayByDate.get(doc.date)
 
     if (doc.kind === 'day') {
@@ -475,20 +617,21 @@ export async function searchJournalWithIndex(
       let bestScore = query ? 0 : 50
       let bestSnippet = day.highlight || day.title || wordText
       if (query) {
-        const sTitle = day.title
-          ? scoreFieldText(day.title, query, queryTokens, Boolean(options.exactPhrase), 3.0)
-          : 0
-        const sWord = wordText
-          ? scoreFieldText(wordText, query, queryTokens, Boolean(options.exactPhrase), 2.8)
-          : 0
-        const sHigh = day.highlight
-          ? scoreFieldText(day.highlight, query, queryTokens, Boolean(options.exactPhrase), 2.0)
-          : 0
-        bestScore = Math.max(sTitle, sWord, sHigh)
-        if (bestScore <= 0) continue
-        if (sHigh >= bestScore && day.highlight) bestSnippet = makeSnippet(day.highlight, query)
-        else if (sTitle >= bestScore && day.title) bestSnippet = day.title
-        else if (wordText) bestSnippet = wordText
+        const res = scoreFieldsAcrossDocument(
+          [
+            ...(day.title ? [{ text: day.title, weight: 3.0 }] : []),
+            ...(wordText ? [{ text: wordText, weight: 2.8 }] : []),
+            ...(day.highlight
+              ? [{ text: day.highlight, weight: 2.0, snippetText: makeSnippet(day.highlight, query) }]
+              : []),
+          ],
+          query,
+          queryTokens,
+          Boolean(options.exactPhrase)
+        )
+        if (res.score <= 0) continue
+        bestScore = res.score
+        bestSnippet = res.bestSnippet || bestSnippet
       }
       addHit({
         id: doc.id,
@@ -539,6 +682,7 @@ export async function searchJournalWithIndex(
       }
 
       const labelText = getEntryDisplayLabel(entry, tr, ctx.itemsById)
+      const mediaCaptionTexts: string[] = []
       const answerTexts = entryAnswers
         .map((a) => {
           const q = ctx.qubitsById.get(a.qubitId)
@@ -547,35 +691,51 @@ export async function searchJournalWithIndex(
             const lk = a.value as LinkAnswerValue
             return `${lk.title || ''} ${lk.url}`.trim()
           }
+          if (
+            (q?.kind === 'media' || q?.kind === 'voice') &&
+            a.value &&
+            typeof a.value === 'object' &&
+            'mediaIds' in a.value
+          ) {
+            const mIds = (a.value as MediaAnswerValue).mediaIds ?? []
+            for (const mId of mIds) {
+              const cTxt = ctx.mediaCaptionsById?.get(mId)
+              if (cTxt) mediaCaptionTexts.push(cTxt)
+            }
+          }
           return ''
         })
         .filter(Boolean)
 
       let bestScore = query ? 0 : 60
-      let snippet = answerTexts[0] || labelText
+      let snippet = answerTexts[0] || mediaCaptionTexts[0] || labelText
 
       if (query) {
-        const sLabel = scoreFieldText(labelText, query, queryTokens, Boolean(options.exactPhrase), 3.0)
-        const sTags = scoreFieldText(entryTagNames.join(' '), query, queryTokens, Boolean(options.exactPhrase), 2.8)
-        let sBody = 0
-        for (const txt of answerTexts) {
-          const s = scoreFieldText(txt, query, queryTokens, Boolean(options.exactPhrase), 2.0)
-          if (s > sBody) {
-            sBody = s
-            snippet = makeSnippet(txt, query)
-          }
-        }
-        const sMeta = scoreFieldText(
-          `${jar?.title ?? ''} ${tr?.title ?? ''}`,
+        const res = scoreFieldsAcrossDocument(
+          [
+            { text: labelText, weight: 3.0 },
+            ...(entryTagNames.length > 0
+              ? [{ text: entryTagNames.join(' '), weight: 2.8, snippetText: entryTagNames.join(', ') }]
+              : []),
+            ...answerTexts.map((txt) => ({
+              text: txt,
+              weight: 2.0,
+              snippetText: makeSnippet(txt, query),
+            })),
+            ...mediaCaptionTexts.map((capTxt) => ({
+              text: capTxt,
+              weight: 1.8,
+              snippetText: makeSnippet(capTxt, query),
+            })),
+            { text: `${jar?.title ?? ''} ${tr?.title ?? ''}`.trim(), weight: 1.2 },
+          ],
           query,
           queryTokens,
-          Boolean(options.exactPhrase),
-          1.2
+          Boolean(options.exactPhrase)
         )
-        bestScore = Math.max(sLabel, sTags, sBody, sMeta)
-        if (bestScore <= 0) continue
-        if (sLabel >= bestScore) snippet = labelText
-        else if (sTags >= bestScore && entryTagNames[0]) snippet = entryTagNames.join(', ')
+        if (res.score <= 0) continue
+        bestScore = res.score
+        snippet = res.bestSnippet || snippet
       }
 
       addHit({
@@ -609,21 +769,30 @@ export async function searchJournalWithIndex(
       }
       if (targetTagId && !capItemSet.has(targetTagId)) continue
 
+      const capMediaCaption = cap.mediaId ? ctx.mediaCaptionsById?.get(cap.mediaId) : undefined
       let bestScore = query ? 0 : 55
-      let snippet = cap.text || cap.transcript || cap.label
+      let snippet = cap.text || cap.transcript || capMediaCaption || cap.label
       if (query) {
-        const sLabel = scoreFieldText(cap.label, query, queryTokens, Boolean(options.exactPhrase), 2.6)
-        const sText = cap.text
-          ? scoreFieldText(cap.text, query, queryTokens, Boolean(options.exactPhrase), 1.9)
-          : 0
-        const sTrans = cap.transcript
-          ? scoreFieldText(cap.transcript, query, queryTokens, Boolean(options.exactPhrase), 1.4)
-          : 0
-        bestScore = Math.max(sLabel, sText, sTrans)
-        if (bestScore <= 0) continue
-        if (sText >= bestScore && cap.text) snippet = makeSnippet(cap.text, query)
-        else if (sTrans >= bestScore && cap.transcript) snippet = makeSnippet(cap.transcript, query)
-        else snippet = cap.label
+        const res = scoreFieldsAcrossDocument(
+          [
+            { text: cap.label, weight: 2.6 },
+            ...(cap.text
+              ? [{ text: cap.text, weight: 1.9, snippetText: makeSnippet(cap.text, query) }]
+              : []),
+            ...(cap.transcript
+              ? [{ text: cap.transcript, weight: 1.4, snippetText: makeSnippet(cap.transcript, query) }]
+              : []),
+            ...(capMediaCaption
+              ? [{ text: capMediaCaption, weight: 1.7, snippetText: makeSnippet(capMediaCaption, query) }]
+              : []),
+          ],
+          query,
+          queryTokens,
+          Boolean(options.exactPhrase)
+        )
+        if (res.score <= 0) continue
+        bestScore = res.score
+        snippet = res.bestSnippet || snippet
       }
 
       addHit({

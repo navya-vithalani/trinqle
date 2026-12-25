@@ -34,7 +34,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
   const [practiceTotal, setPracticeTotal] = useState(0)
   const [startDateInput, setStartDateInput] = useState('')
-  const [lengthDays, setLengthDays] = useState(DEFAULT_CHAPTER_DAYS)
+  const [lengthInput, setLengthInput] = useState(String(DEFAULT_CHAPTER_DAYS))
   const [openingQuoteText, setOpeningQuoteText] = useState('')
   const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,10 +56,16 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
 
   useEffect(() => {
     setStartDateInput(scheduledStart?.startDate ?? addDays(todayDate, 1))
-    setLengthDays(scheduledStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS)
+    setLengthInput(String(scheduledStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS))
     setOpeningQuoteText(scheduledStart?.openingQuoteText ?? '')
     setOpeningQuoteAuthor(scheduledStart?.openingQuoteAuthor ?? userName ?? '')
   }, [scheduledStart, todayDate, userName])
+
+  const getClampedLength = () => {
+    const parsed = Number.parseInt(lengthInput, 10)
+    if (!Number.isFinite(parsed)) return DEFAULT_CHAPTER_DAYS
+    return Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, parsed))
+  }
 
   const progress = openChapter ? getChapterProgress(openChapter, todayDate) : null
 
@@ -129,15 +135,9 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                 type="number"
                 min={MIN_CHAPTER_DAYS}
                 max={MAX_CHAPTER_DAYS}
-                value={lengthDays}
-                onChange={(e) =>
-                  setLengthDays(
-                    Math.max(
-                      MIN_CHAPTER_DAYS,
-                      Math.min(MAX_CHAPTER_DAYS, Number(e.target.value || DEFAULT_CHAPTER_DAYS))
-                    )
-                  )
-                }
+                value={lengthInput}
+                onChange={(e) => setLengthInput(e.target.value)}
+                onBlur={() => setLengthInput(String(getClampedLength()))}
                 className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
               />
             </div>
@@ -170,6 +170,8 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               type="button"
               disabled={busy}
               onClick={async () => {
+                const lengthDays = getClampedLength()
+                setLengthInput(String(lengthDays))
                 setBusy(true)
                 try {
                   await startChapterAndClearPractice({
@@ -195,6 +197,8 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               type="button"
               disabled={busy || !startDateInput}
               onClick={async () => {
+                const lengthDays = getClampedLength()
+                setLengthInput(String(lengthDays))
                 setBusy(true)
                 try {
                   if (startDateInput <= todayDate) {

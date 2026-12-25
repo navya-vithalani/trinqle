@@ -19,6 +19,7 @@ import type { StudioDiffResult } from './studioDraftEngine'
 interface StudioImportExportModalProps {
   isOpen: boolean
   initialSample?: 'starter'
+  applySettingsByDefault?: boolean
   onClose: () => void
   onImported: (message: string) => void
 }
@@ -26,6 +27,7 @@ interface StudioImportExportModalProps {
 export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = ({
   isOpen,
   initialSample,
+  applySettingsByDefault = false,
   onClose,
   onImported,
 }) => {
@@ -33,6 +35,7 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
   const [rawPack, setRawPack] = useState<unknown>(null)
   const [sourceLabel, setSourceLabel] = useState<string>('')
   const [mode, setMode] = useState<StudioImportMode>('add')
+  const [applyScheduleSettings, setApplyScheduleSettings] = useState(applySettingsByDefault)
   const [preview, setPreview] = useState<StudioImportPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -115,7 +118,10 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
     if (!rawPack || !preview?.valid) return
     setBusy(true)
     try {
-      const result = await importStudioFile(rawPack, { mode })
+      const result = await importStudioFile(rawPack, {
+        mode,
+        applySettings: applyScheduleSettings,
+      })
       if (!result.success) {
         setStatusMessage(
           result.errors[0]?.message || 'Import could not be applied cleanly.'
@@ -311,6 +317,23 @@ export const StudioImportExportModal: React.FC<StudioImportExportModalProps> = (
                 Note ({issue.path}): {issue.message}
               </p>
             ))}
+
+            {Boolean(
+              rawPack &&
+                typeof rawPack === 'object' &&
+                'settings' in rawPack &&
+                (rawPack as { settings?: unknown }).settings
+            ) && (
+              <label className="flex items-start gap-2 pt-1 text-[11px] text-[var(--color-ink)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={applyScheduleSettings}
+                  onChange={(e) => setApplyScheduleSettings(e.target.checked)}
+                  className="mt-0.5 rounded border-[var(--color-line)] accent-[var(--color-accent)]"
+                />
+                <span>Also apply day &amp; review schedule settings from file</span>
+              </label>
+            )}
 
             <div className="pt-2 flex justify-end gap-2">
               <button

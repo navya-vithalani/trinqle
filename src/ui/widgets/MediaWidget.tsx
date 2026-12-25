@@ -6,7 +6,7 @@ import {
   pickGalleryMedia,
   type GalleryPickResult,
 } from '../../core/capture'
-import { deleteMedia, getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
+import { getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { CameraCaptureModal } from '../capture/CameraCaptureModal'
@@ -160,7 +160,6 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
     if (disabled) return
     const nextIds = mediaIds.filter((x) => x !== id)
     onChange?.(nextIds.length > 0 ? { mediaIds: nextIds } : undefined)
-    void deleteMedia(id).catch(() => {})
   }
 
   const badgeText =

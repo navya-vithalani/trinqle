@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
+import { Blob as NodeBlob } from 'node:buffer'
 import { describe, it, expect, beforeEach } from 'vitest'
 import Dexie from 'dexie'
 import { db, TrinqleDB } from '../data/db'
@@ -856,5 +857,94 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     expect((await db.entries.get('v5-e2'))?.at).toBe('2026-11-05T23:00')
 
     await snapDb.delete()
+  })
+
+  it('Backup v7 preserves ChapterPhoto and custom Sticker blobs across Full/Data backups & snapshots and aborts safely on corrupted archives', async () => {
+    const PrevBlob = globalThis.Blob
+    globalThis.Blob = NodeBlob as unknown as typeof Blob
+    try {
+      const adapter = new InMemoryMediaFileAdapter()
+      const snapDb = new SnapshotsDB(`snaps-v7-${Date.now()}`)
+      await snapDb.delete()
+      await snapDb.open()
+      const now = Date.now()
+
+      const photoBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 99])
+      const stickerBytes = new Uint8Array([71, 73, 70, 56, 57, 97, 42])
+
+      await db.chapters.put({
+        id: 'ch-v7',
+        title: 'April',
+        startDate: '2026-04-01',
+        plannedEndDate: '2026-04-28',
+        status: 'open',
+        themeId: DEFAULT_APP_SETTINGS.themeId,
+        characterId: DEFAULT_APP_SETTINGS.characterId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      await db.chapterPhotos.put({
+        id: 'cp-v7',
+        chapterId: 'ch-v7',
+        blob: new Blob([photoBytes], { type: 'image/png' }),
+        order: 1,
+        caption: 'Book cover',
+        isCover: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      await db.stickers.put({
+        id: 'st-v7',
+        name: 'Custom Seal',
+        mime: 'image/gif',
+        blob: new Blob([stickerBytes], { type: 'image/gif' }),
+        builtin: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+
+      // Add media file to confirm failed restore never wipes existing media or DB
+      await adapter.writeFile('media/keep.jpg', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }))
+
+      const dataZip = await buildBackupV5ZipBytes({ includeMedia: false, db, fileAdapter: adapter })
+      expect(dataZip.manifest.formatVersion).toBe(BACKUP_FORMAT_VERSION)
+
+      const snap = await createSafetySnapshot('manual', 'With ChapterPhoto blob', { db, snapshotsDb: snapDb })
+
+      // Corrupted/unsupported ZIP rejects cleanly without erasing media/keep.jpg or chapters
+      const badZip = createZipArchive([{ name: 'data/entries.json', content: '[]' }])
+      await expect(restoreBackupV5Zip(badZip, { db, fileAdapter: adapter, snapshotsDb: snapDb })).rejects.toThrow(
+        /missing manifest/i
+      )
+      expect(await adapter.exists('media/keep.jpg')).toBe(true)
+      expect(await db.chapters.get('ch-v7')).toBeDefined()
+
+      // Wipe and restore Data ZIP -> ChapterPhoto and Sticker blobs come back as real Blobs
+      await db.chapterPhotos.clear()
+      await db.stickers.clear()
+      await restoreBackupV5Zip(dataZip.bytes, { db, fileAdapter: adapter, snapshotsDb: snapDb, skipSnapshot: true })
+
+      const restoredPhoto = await db.chapterPhotos.get('cp-v7')
+      expect(restoredPhoto).toBeDefined()
+      expect(restoredPhoto?.blob.type).toBe('image/png')
+      expect(new Uint8Array(await restoredPhoto!.blob.arrayBuffer())).toEqual(photoBytes)
+
+      const restoredSticker = await db.stickers.get('st-v7')
+      expect(restoredSticker).toBeDefined()
+      expect(typeof (restoredSticker?.blob as Blob)?.arrayBuffer).toBe('function')
+      expect((restoredSticker?.blob as Blob).type).toBe('image/gif')
+      expect(new Uint8Array(await (restoredSticker!.blob as Blob).arrayBuffer())).toEqual(stickerBytes)
+
+      // Restore via SafetySnapshot also preserves blobs
+      await db.chapterPhotos.clear()
+      await restoreSafetySnapshot(snap.id, { db, snapshotsDb: snapDb })
+      const snapPhoto = await db.chapterPhotos.get('cp-v7')
+      expect(snapPhoto).toBeDefined()
+      expect(new Uint8Array(await snapPhoto!.blob.arrayBuffer())).toEqual(photoBytes)
+
+      await snapDb.delete()
+    } finally {
+      globalThis.Blob = PrevBlob
+    }
   })
 })

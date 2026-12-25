@@ -9,6 +9,9 @@ const cyberpunkTokens: ThemeTokens = {
     muted: '#8b9bb4',
     onAccent: '#07080d',
     onInk: '#07080d',
+    onSuccess: '#07080d',
+    onWarn: '#07080d',
+    onDanger: '#07080d',
     line: '#1e2638', // Neon circuit grid
     accent: '#00f0ff', // Electric cyan
     accent2: '#ff0055', // Hot neon magenta
@@ -16,7 +19,7 @@ const cyberpunkTokens: ThemeTokens = {
     accent4: '#a855f7', // Cyber violet
     success: '#00ff9d', // Matrix green
     warn: '#ffaa00', // Cyber amber
-    danger: '#ff003c', // Red alert
+    danger: '#ff476c', // High-contrast neon red alert
     star: '#ffe600',
     chart1: '#00f0ff',
     chart2: '#ff0055',

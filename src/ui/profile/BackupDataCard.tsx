@@ -47,10 +47,16 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
   const [recoveryOpen, setRecoveryOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteText, setDeleteText] = useState('')
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  useBackLayer(
+    pendingRestoreFile !== null,
+    () => setPendingRestoreFile(null),
+    { scrollLock: true }
+  )
   useBackLayer(
     deleteOpen,
     () => {
@@ -220,9 +226,49 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) void handleRestoreFile(f)
+          if (f) setPendingRestoreFile(f)
         }}
       />
+
+      {pendingRestoreFile && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm backup restore"
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Restore backup ZIP?</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              This will replace your current local Studio, entries, and settings with{' '}
+              <strong className="break-all text-[var(--color-ink)]">{pendingRestoreFile.name}</strong>.
+              A safety snapshot is saved automatically first.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyAction === 'restore'}
+                onClick={() => setPendingRestoreFile(null)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyAction === 'restore'}
+                onClick={async () => {
+                  const fileToRestore = pendingRestoreFile
+                  setPendingRestoreFile(null)
+                  await handleRestoreFile(fileToRestore)
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+              >
+                Restore &amp; Replace
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Danger Zone */}
       <div className="mt-2 rounded-2xl border-2 border-[var(--color-danger)]/60 bg-[var(--color-danger)]/10 p-3.5 space-y-2.5">
@@ -233,7 +279,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         <button
           type="button"
           onClick={() => setDeleteOpen(true)}
-          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
+          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-danger,var(--color-on-accent,white))] text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.99]"
         >
           <Trash2 size={14} />
           <span>Delete all data</span>
@@ -275,7 +321,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
                 type="button"
                 disabled={deleteText !== 'DELETE' || busyAction === 'delete'}
                 onClick={() => void handleDeleteAll()}
-                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold disabled:opacity-40"
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-danger,var(--color-on-accent,white))] text-xs font-bold disabled:opacity-40"
               >
                 {busyAction === 'delete' ? 'Erasing...' : 'Erase everything'}
               </button>

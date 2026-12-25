@@ -1,7 +1,7 @@
 import type { Theme, ThemeTokens } from './types'
 
 const PAPER_GRAIN_SVG_DATA_URI =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.42 0 0 0 0 0.31 0 0 0 0 0.18 0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E\")"
+  "url(data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='180'%20height='180'%20viewBox='0%200%20180%20180'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.82'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%200.42%200%200%200%200%200.31%200%200%200%200%200.18%200%200%200%200.08%200'/%3E%3C/filter%3E%3Crect%20width='180'%20height='180'%20filter='url(%23n)'/%3E%3C/svg%3E)"
 
 const paperJournalTokens: ThemeTokens = {
   color: {
@@ -12,6 +12,9 @@ const paperJournalTokens: ThemeTokens = {
     muted: '#6c6257',
     onAccent: '#ffffff',
     onInk: '#faf5eb',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#ddd3c0',
     accent: '#9a3412',
     accent2: '#2f5d50',

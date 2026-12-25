@@ -397,4 +397,37 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     expect(summary.entriesCount).toBeGreaterThan(20)
     expect(summary.answersCount).toBeGreaterThan(30)
   }, 15_000)
+
+  it('ignores schedule settings on import by default and sanitizes invalid legacy dotted importKeys on export', async () => {
+    const fileWithSettings = structuredClone(WORKED_EXAMPLE)
+    fileWithSettings.settings = {
+      dayStartsAt: '04:30',
+      dayReview: { from: '20:00', to: '04:00', alwaysOpen: false },
+    }
+    await db.settings.put({ key: 'day_starts_at', value: '02:00' })
+
+    const resSkipSettings = await importStudioFile(
+      fileWithSettings,
+      { mode: 'add', effectiveDate: '2026-12-01' },
+      db
+    )
+    expect(resSkipSettings.success).toBe(true)
+    expect((await db.settings.get('day_starts_at'))?.value).toBe('02:00')
+
+    const resApplySettings = await importStudioFile(
+      fileWithSettings,
+      { mode: 'update', effectiveDate: '2026-12-01', applySettings: true },
+      db
+    )
+    expect(resApplySettings.success).toBe(true)
+    expect((await db.settings.get('day_starts_at'))?.value).toBe('04:30')
+
+    // Dotted legacy importKey in DB gets sanitized on export so re-validation passes cleanly
+    const repo = new StudioRepository(db)
+    const moments = await repo.getJarByImportKey('moments')
+    await db.jars.update(moments!.id, { importKey: 'moments.v1' })
+    const exported = await exportStudioFile(db)
+    expect(exported.jars![0].key).toMatch(/^[A-Za-z0-9_-]{1,40}$/)
+    expect(validateStudioImportFile(exported).valid).toBe(true)
+  })
 })

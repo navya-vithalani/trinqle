@@ -122,7 +122,7 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
                 }}
                 className={`min-h-[40px] px-1.5 py-1.5 rounded-[var(--radius-m)] border text-[11px] font-bold transition-colors ${
                   active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-ink)]'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
                     : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                 }`}
               >
@@ -157,7 +157,7 @@ export const PreferencesCard: React.FC<PreferencesCardProps> = ({
                 }}
                 className={`min-h-[40px] px-1.5 py-1.5 rounded-[var(--radius-m)] border text-[11px] font-bold transition-colors ${
                   active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-ink)]'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
                     : 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
                 }`}
               >

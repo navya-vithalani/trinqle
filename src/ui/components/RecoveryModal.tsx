@@ -29,9 +29,11 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
 }) => {
   const [snapshots, setSnapshots] = useState<SafetySnapshotSummary[]>([])
   const [busy, setBusy] = useState(false)
+  const [pendingSnap, setPendingSnap] = useState<SafetySnapshotSummary | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
-  useBackLayer(isOpen, onClose, { scrollLock: true })
+  useBackLayer(isOpen && !pendingSnap, onClose, { scrollLock: true })
+  useBackLayer(pendingSnap !== null, () => setPendingSnap(null), { scrollLock: true })
 
   const loadSnaps = useCallback(async () => {
     const list = await listSafetySnapshots()
@@ -123,7 +125,45 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                   <button
                     type="button"
                     disabled={busy}
+                    onClick={() => setPendingSnap(snap)}
+                    className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Restore</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {pendingSnap && (
+            <div
+              className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirm snapshot restore"
+            >
+              <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">Restore this snapshot?</h3>
+                <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+                  Replaces current data with{' '}
+                  <strong className="text-[var(--color-ink)]">{pendingSnap.label}</strong> ({pendingSnap.entriesCount ?? 0} entries, {pendingSnap.daysCount} days). Another safety snapshot will be created first.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPendingSnap(null)}
+                    className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
                     onClick={async () => {
+                      const snap = pendingSnap
+                      setPendingSnap(null)
                       setBusy(true)
                       try {
                         await restoreSafetySnapshot(snap.id)
@@ -135,13 +175,12 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                         setBusy(false)
                       }
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
                   >
-                    <RotateCcw size={11} />
-                    <span>Restore</span>
+                    Restore
                   </button>
                 </div>
-              ))}
+              </div>
             </div>
           )}
         </div>

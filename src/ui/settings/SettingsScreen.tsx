@@ -120,11 +120,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             showToast={showToast}
           />
           <PrivacySettingsCard showToast={showToast} />
-          <DevSandboxCard
-            appSettings={appSettings}
-            onLaunchDemoSandbox={(session) => onLaunchDemoSandbox?.(session)}
-            showToast={showToast}
-          />
           <AboutPrivacyCard
             onOpenIconGuide={() => setIsIconGuideOpen(true)}
             onOpenInsightsGuide={() => setIsInsightsGuideOpen(true)}
@@ -136,10 +131,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }}
           />
           {devMode && (
-            <DevToolsCard
-              onDataReloaded={() => onSettingsChanged?.()}
-              showToast={showToast}
-            />
+            <>
+              <DevSandboxCard
+                appSettings={appSettings}
+                onLaunchDemoSandbox={(session) => onLaunchDemoSandbox?.(session)}
+                showToast={showToast}
+              />
+              <DevToolsCard
+                onDataReloaded={() => onSettingsChanged?.()}
+                showToast={showToast}
+              />
+            </>
           )}
         </div>
       </main>

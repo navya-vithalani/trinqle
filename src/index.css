@@ -510,6 +510,18 @@ html[data-theme="paper-journal"] body,
   .book-page-leaf {
     animation: book-crossfade 220ms ease-out both !important;
   }
+  .animate-spin,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-bounce-in {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* One sheet turns at the spine; the underlying spread remains stationary. */

@@ -78,9 +78,17 @@ export function applyThemeTokens(tokens: ThemeTokens, isDark: boolean = false): 
   root.style.setProperty('--color-accent3', tokens.color.accent3)
   root.style.setProperty('--color-accent4', tokens.color.accent4)
   root.style.setProperty('--color-success', tokens.color.success)
+  root.style.setProperty('--color-ok', tokens.color.success)
   root.style.setProperty('--color-warn', tokens.color.warn)
   root.style.setProperty('--color-danger', tokens.color.danger)
+  root.style.setProperty('--color-on-success', tokens.color.onSuccess)
+  root.style.setProperty('--color-on-warn', tokens.color.onWarn)
+  root.style.setProperty('--color-on-danger', tokens.color.onDanger)
   root.style.setProperty('--color-on-accent', tokens.color.onAccent)
+  root.style.setProperty(
+    '--color-accent-soft',
+    `color-mix(in srgb, ${tokens.color.accent} 16%, transparent)`
+  )
   root.style.setProperty('--color-on-ink', tokens.color.onInk)
   root.style.setProperty('--color-muted', tokens.color.muted)
   root.style.setProperty('--color-star', tokens.color.star)

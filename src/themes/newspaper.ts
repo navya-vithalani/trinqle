@@ -9,6 +9,9 @@ const newspaperTokens: ThemeTokens = {
     muted: '#5c5750',
     onAccent: '#ffffff',
     onInk: '#faf7f0',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#2b2926', // crisp broadsheet rule lines
     accent: '#8b1e0f', // editorial red headline stamp
     accent2: '#1f4863', // daily press blue

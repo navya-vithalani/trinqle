@@ -188,10 +188,10 @@ export function buildFactRowForDate(
   now = Date.now()
 ): FactRow | null {
   const day = inputs.day && !inputs.day.deletedAt ? inputs.day : undefined
-  const entries = inputs.entries.filter((e) => !e.deletedAt)
-  const captures = inputs.captures.filter((c) => !c.deletedAt)
+  const rawEntries = inputs.entries.filter((e) => !e.deletedAt)
+  const rawCaptures = inputs.captures.filter((c) => !c.deletedAt)
 
-  if (!day && entries.length === 0 && captures.length === 0) {
+  if (!day && rawEntries.length === 0 && rawCaptures.length === 0) {
     return null
   }
 
@@ -200,11 +200,13 @@ export function buildFactRowForDate(
   const legacy = Boolean(chapter?.legacy)
   const hasAnyNonPractice =
     (day && !day.practice) ||
-    entries.some((e) => !e.practice) ||
-    captures.some((c) => !c.practice)
+    rawEntries.some((e) => !e.practice) ||
+    rawCaptures.some((c) => !c.practice)
   const practice = day
     ? Boolean(day.practice)
-    : !hasAnyNonPractice && (entries.some((e) => e.practice) || captures.some((c) => c.practice))
+    : !hasAnyNonPractice && (rawEntries.some((e) => e.practice) || rawCaptures.some((c) => c.practice))
+  const entries = practice ? rawEntries : rawEntries.filter((e) => !e.practice)
+  const captures = practice ? rawCaptures : rawCaptures.filter((c) => !c.practice)
 
   const dayRatingScore =
     typeof day?.dayRating === 'number' && Number.isFinite(day.dayRating)

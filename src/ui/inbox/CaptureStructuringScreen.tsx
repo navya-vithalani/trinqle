@@ -150,18 +150,41 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
   const [attachCandidates, setAttachCandidates] = useState<Entry[]>([])
 
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [unsavedExitOpen, setUnsavedExitOpen] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const transcriptAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const currentUrlRef = useRef<string | null>(null)
 
+  const savedLabelValue = capture ? (capture.labelAuto ? '' : capture.label) : ''
+  const isLabelDirty = capture ? labelInput !== savedLabelValue : false
+  const isTranscriptDirty = capture
+    ? capture.type !== 'text' && transcriptInput !== (capture.transcript ?? '')
+    : false
+  const hasUnsavedTextEdits = isLabelDirty || isTranscriptDirty
+
+  const handleBackRequest = useCallback(() => {
+    if (hasUnsavedTextEdits && !isCaptureClosed) {
+      setUnsavedExitOpen(true)
+      return
+    }
+    onBack()
+  }, [hasUnsavedTextEdits, isCaptureClosed, onBack])
+
   useBackLayer(photoViewerOpen, () => setPhotoViewerOpen(false), { scrollLock: true })
   useBackLayer(fileModalMode !== null, () => setFileModalMode(null), { scrollLock: true })
   useBackLayer(attachModalOpen, () => setAttachModalOpen(false), { scrollLock: true })
   useBackLayer(confirmDeleteOpen, () => setConfirmDeleteOpen(false), { scrollLock: true })
+  useBackLayer(unsavedExitOpen, () => setUnsavedExitOpen(false), { scrollLock: true })
   useBackLayer(
-    !photoViewerOpen && fileModalMode === null && !attachModalOpen && !confirmDeleteOpen,
-    onBack
+    !photoViewerOpen &&
+      fileModalMode === null &&
+      !attachModalOpen &&
+      !confirmDeleteOpen &&
+      !tagPickerState.open &&
+      !spanLinkModalOpen &&
+      !unsavedExitOpen,
+    handleBackRequest
   )
 
   const cleanupMediaUrl = useCallback(() => {
@@ -349,7 +372,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     isMediaQubitCompatible(q, capture.type)
   )
 
-  const saveLabel = async () => {
+  const saveLabel = async (): Promise<Capture> => {
     const updated = await new CaptureRepository().updateCapture(capture.id, {
       label: labelInput,
       labelAuto: !labelInput.trim(),
@@ -357,6 +380,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     setCapture(updated)
     setStatusMsg('Label saved')
     onChanged?.()
+    return updated
   }
 
   const saveTranscript = async () => {
@@ -408,21 +432,25 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
     setFileModalMode(mode)
   }
 
-  const handleProceedToEntry = () => {
+  const handleProceedToEntry = async () => {
     if (!selectedTrinket || !fileModalMode) return
+    let effectiveCapture = capture
+    if (isLabelDirty && !isCaptureClosed) {
+      effectiveCapture = await saveLabel()
+    }
     const initialAnswers: Record<string, unknown> = {}
     const sourceText =
       fileModalMode === 'make' && selectedRange ? selectedRange.quote : workingText.trim()
     if (useTextQubitId && sourceText) {
       initialAnswers[useTextQubitId] = sourceText
     }
-    if (useMediaQubitId && capture.mediaId) {
-      initialAnswers[useMediaQubitId] = { mediaIds: [capture.mediaId] }
+    if (useMediaQubitId && effectiveCapture.mediaId) {
+      initialAnswers[useMediaQubitId] = { mediaIds: [effectiveCapture.mediaId] }
     }
 
     const initialLabelText =
-      fileModalMode === 'file' && !capture.labelAuto && selectedTrinket.label.mode === 'text'
-        ? capture.label
+      fileModalMode === 'file' && !effectiveCapture.labelAuto && selectedTrinket.label.mode === 'text'
+        ? effectiveCapture.label
         : fileModalMode === 'make' && selectedRange && selectedTrinket.label.mode === 'text'
           ? selectedRange.quote.slice(0, LIMITS.SHORT_TEXT)
           : undefined
@@ -439,14 +467,14 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       : undefined
 
     onOpenEntry({
-      date: capture.date,
+      date: effectiveCapture.date,
       trinketId: selectedTrinket.id,
       entryId: existingNonRepeating?.id,
       parentEntryId: existingNonRepeating ? existingNonRepeating.parentEntryId : (pickedParentId || undefined),
       initialLabelText,
       initialAnswers: Object.keys(initialAnswers).length > 0 ? initialAnswers : undefined,
       captureAttachContext: {
-        captureId: capture.id,
+        captureId: effectiveCapture.id,
         mode,
         range,
         usedTextQubitId: useTextQubitId || undefined,
@@ -521,7 +549,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       <div className="px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-surface)] flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
-          onClick={onBack}
+          onClick={handleBackRequest}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)] hover:text-[var(--color-accent)]"
         >
           <ArrowLeft size={16} />
@@ -1221,7 +1249,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                   onChanged?.()
                   onBack()
                 }}
-                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-danger,var(--color-on-accent,white))] text-xs font-bold"
               >
                 Move to Trash
               </button>
@@ -1292,6 +1320,53 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
         }}
         onClose={() => setSpanLinkModalOpen(false)}
       />
+
+      {unsavedExitOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved capture edits"
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved edits</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              Save your changes to this capture before going back to Inbox?
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (isLabelDirty) await saveLabel()
+                  if (isTranscriptDirty) await saveTranscript()
+                  setUnsavedExitOpen(false)
+                  onBack()
+                }}
+                className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                Save &amp; Go Back
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnsavedExitOpen(false)
+                  onBack()
+                }}
+                className="w-full py-2 rounded-xl border border-[var(--color-danger)]/50 text-[var(--color-danger)] text-xs font-bold"
+              >
+                Discard edits
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnsavedExitOpen(false)}
+                className="w-full py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+              >
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

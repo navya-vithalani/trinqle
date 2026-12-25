@@ -317,7 +317,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               className={
                 earlyStartCheck.early
                   ? 'px-2.5 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] text-xs font-medium transition-colors'
-                  : 'px-3 py-1.5 rounded-lg bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-accent,white)] text-xs font-bold transition-opacity'
+                  : 'px-3 py-1.5 rounded-lg bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-danger,white)] text-xs font-bold transition-opacity'
               }
             >
               Start period
@@ -368,7 +368,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               <button
                 type="button"
                 onClick={() => void handleQuickEnd(true)}
-                className="px-2.5 py-1 rounded bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
+                className="px-2.5 py-1 rounded bg-[var(--color-danger)] text-[var(--color-on-danger,white)] font-semibold"
               >
                 End today
               </button>
@@ -633,7 +633,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
               <button
                 type="button"
                 onClick={() => void handleQuickStart(true)}
-                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                className="flex-1 py-2 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-bold"
               >
                 Start period
               </button>

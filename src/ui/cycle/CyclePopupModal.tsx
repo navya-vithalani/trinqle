@@ -232,7 +232,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                 className={
                   earlyStartCheck.early
                     ? 'w-full py-1.5 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] text-xs font-medium transition-colors hover:border-[var(--color-line)] disabled:opacity-60'
-                    : 'w-full py-2.5 px-4 rounded-xl bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-accent,white)] text-sm font-bold shadow-xs transition-opacity disabled:opacity-60'
+                    : 'w-full py-2.5 px-4 rounded-xl bg-[var(--color-danger)] hover:opacity-90 text-[var(--color-on-danger,white)] text-sm font-bold shadow-xs transition-opacity disabled:opacity-60'
                 }
               >
                 Start period
@@ -261,7 +261,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleStartToday(true)}
-                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
+                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-danger,white)] font-semibold"
                     >
                       Start period
                     </button>
@@ -295,7 +295,7 @@ export const CyclePopupModal: React.FC<CyclePopupModalProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleEndPeriod(todayLogicalDate, true)}
-                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-accent,white)] font-semibold"
+                      className="px-2.5 py-1 rounded-md bg-[var(--color-danger)] text-[var(--color-on-danger,white)] font-semibold"
                     >
                       Yes, end today
                     </button>

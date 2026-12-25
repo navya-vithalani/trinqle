@@ -20,7 +20,8 @@ import {
   type YesNoQubitConfig,
 } from '../../data/types'
 import { generateUUIDv7 } from '../ids'
-import { formatDate } from '../logicalDay'
+import { logicalDateFromBoundary } from '../logicalDay'
+import { loadAppSettings } from '../settings'
 import { LIMITS, clampText } from '../limits'
 import { normalizeScaleDisplay } from '../triangles'
 import { FactsRepository } from '../../data/repositories/FactsRepository'
@@ -158,7 +159,7 @@ function mapQubitConfig(
   }
   if (kind === 'time') {
     const out: Record<string, unknown> = {
-      anchor: cfg.anchor === 'startsOnDay' || cfg.anchor === 'endsOnDay' ? cfg.anchor : 'endsOnDay',
+      anchor: cfg.anchor === 'startsOnDay' || cfg.anchor === 'endsOnDay' ? cfg.anchor : 'startsOnDay',
     }
     if (cfg.tracking !== undefined) out.tracking = cfg.tracking
     return out
@@ -400,7 +401,7 @@ export async function previewStudioImport(
 
 export async function importStudioFile(
   raw: unknown,
-  options: { mode: StudioImportMode; effectiveDate?: string },
+  options: { mode: StudioImportMode; effectiveDate?: string; applySettings?: boolean },
   db: TrinqleDB = defaultDb
 ): Promise<StudioImportResult> {
   const preview = await previewStudioImport(raw, options.mode, db)
@@ -415,7 +416,11 @@ export async function importStudioFile(
 
   const file = raw as StudioImportFile
   const mode = options.mode
-  const effectiveDate = options.effectiveDate || formatDate(new Date())
+  let effectiveDate = options.effectiveDate
+  if (!effectiveDate) {
+    const curSettings = await loadAppSettings(db).catch(() => null)
+    effectiveDate = logicalDateFromBoundary(new Date(), curSettings?.dayStartsAt ?? '03:00')
+  }
   const now = Date.now()
 
   await db.transaction(
@@ -816,22 +821,24 @@ export async function importStudioFile(
         await db.settings.put({ key: 'studio_aliases', value: nextAliases })
       }
 
-      // 4. Settings if provided
-      if (file.settings?.dayStartsAt) {
-        await db.settings.put({ key: 'day_starts_at', value: file.settings.dayStartsAt })
-      }
-      if (file.settings?.dayReview) {
-        if (file.settings.dayReview.from) {
-          await db.settings.put({ key: 'day_review_start', value: file.settings.dayReview.from })
+      // 4. Settings only when explicitly opted-in via applySettings: true
+      if (options.applySettings === true) {
+        if (file.settings?.dayStartsAt) {
+          await db.settings.put({ key: 'day_starts_at', value: file.settings.dayStartsAt })
         }
-        if (file.settings.dayReview.to) {
-          await db.settings.put({ key: 'day_review_end', value: file.settings.dayReview.to })
-        }
-        if (file.settings.dayReview.alwaysOpen !== undefined) {
-          await db.settings.put({
-            key: 'day_review_always_open',
-            value: file.settings.dayReview.alwaysOpen,
-          })
+        if (file.settings?.dayReview) {
+          if (file.settings.dayReview.from) {
+            await db.settings.put({ key: 'day_review_start', value: file.settings.dayReview.from })
+          }
+          if (file.settings.dayReview.to) {
+            await db.settings.put({ key: 'day_review_end', value: file.settings.dayReview.to })
+          }
+          if (file.settings.dayReview.alwaysOpen !== undefined) {
+            await db.settings.put({
+              key: 'day_review_always_open',
+              value: file.settings.dayReview.alwaysOpen,
+            })
+          }
         }
       }
 

@@ -10,6 +10,26 @@ function extractMediaIds(val: AnswerValue | undefined): string[] {
   return []
 }
 
+function collectDraftNodeMediaIds(node: unknown, refs: Set<string>): void {
+  if (!node || typeof node !== 'object') return
+  const candidate = node as {
+    deleted?: unknown
+    answers?: Record<string, AnswerValue>
+    children?: unknown[]
+  }
+  if (candidate.deleted === true) return
+  if (candidate.answers && typeof candidate.answers === 'object') {
+    for (const ansVal of Object.values(candidate.answers)) {
+      for (const mId of extractMediaIds(ansVal)) refs.add(mId)
+    }
+  }
+  if (Array.isArray(candidate.children)) {
+    for (const child of candidate.children) {
+      collectDraftNodeMediaIds(child, refs)
+    }
+  }
+}
+
 export class MediaRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
 
@@ -58,12 +78,14 @@ export class MediaRepository {
   }
 
   /**
-   * Collects every MediaRecord ID still referenced by live captures or answers.
+   * Collects every MediaRecord ID still referenced by live captures, answers, drafts, or frozen storybooks.
    */
   async getReferencedMediaIds(): Promise<Set<string>> {
-    const [captures, answers] = await Promise.all([
+    const [captures, answers, drafts, frozenChapters] = await Promise.all([
       this.db.captures.filter((c) => !c.deletedAt && Boolean(c.mediaId)).toArray(),
       this.db.answers.filter((a) => !a.deletedAt).toArray(),
+      this.db.drafts.toArray(),
+      this.db.chapterFrozen.toArray(),
     ])
     const refs = new Set<string>()
     for (const c of captures) {
@@ -71,6 +93,43 @@ export class MediaRepository {
     }
     for (const a of answers) {
       for (const mId of extractMediaIds(a.value)) refs.add(mId)
+    }
+    for (const d of drafts) {
+      for (const ent of d.entries ?? []) {
+        if (ent.deleted || !ent.answers) continue
+        for (const ansVal of Object.values(ent.answers)) {
+          for (const mId of extractMediaIds(ansVal)) refs.add(mId)
+        }
+      }
+      if (d.entryDraft?.node) {
+        collectDraftNodeMediaIds(d.entryDraft.node, refs)
+      }
+    }
+    for (const frozen of frozenChapters) {
+      const rec = frozen as unknown as {
+        mediaRefs?: Array<{ id?: unknown }>
+        captures?: Array<{ mediaId?: unknown; deletedAt?: unknown }>
+        answers?: Array<{ value?: AnswerValue; deletedAt?: unknown }>
+      }
+      if (Array.isArray(rec.mediaRefs)) {
+        for (const mr of rec.mediaRefs) {
+          if (typeof mr?.id === 'string' && mr.id.length > 0) refs.add(mr.id)
+        }
+      }
+      if (Array.isArray(rec.captures)) {
+        for (const cap of rec.captures) {
+          if (!cap?.deletedAt && typeof cap?.mediaId === 'string' && cap.mediaId.length > 0) {
+            refs.add(cap.mediaId)
+          }
+        }
+      }
+      if (Array.isArray(rec.answers)) {
+        for (const ans of rec.answers) {
+          if (!ans?.deletedAt) {
+            for (const mId of extractMediaIds(ans?.value)) refs.add(mId)
+          }
+        }
+      }
     }
     return refs
   }

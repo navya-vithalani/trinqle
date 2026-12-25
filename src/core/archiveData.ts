@@ -12,6 +12,7 @@ import type {
 import { buildDayHighlightSentence } from './highlights'
 import { logicalDateFromBoundary } from './logicalDay'
 import { getDefaultMediaFileAdapter } from './media'
+import { loadAppSettings } from './settings'
 
 export interface ArchivePhotoRecord {
   id: string
@@ -47,17 +48,38 @@ export async function loadFrozenChapterForViewer(
 }
 
 export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<ArchiveBundleData> {
-  const [allChapters, allDays, allEntries, allCaptures, allTrinkets, allItems, allMedia, allChapterPhotos] =
-    await Promise.all([
-      db.chapters.orderBy('startDate').toArray(),
-      db.days.filter((d) => !d.deletedAt).toArray(),
-      db.entries.filter((e) => !e.deletedAt).toArray(),
-      db.captures.filter((c) => !c.deletedAt).toArray(),
-      db.trinkets.filter((t) => !t.deletedAt).toArray(),
-      db.items.filter((i) => !i.deletedAt).toArray(),
-      db.media.filter((m) => !m.deletedAt && m.kind === 'photo').toArray(),
-      db.chapterPhotos.filter((p) => !p.deletedAt).toArray(),
-    ])
+  const [
+    appSettings,
+    allChapters,
+    rawDays,
+    allEntries,
+    allCaptures,
+    allTrinkets,
+    allItems,
+    allMedia,
+    allChapterPhotos,
+  ] = await Promise.all([
+    loadAppSettings(db),
+    db.chapters.orderBy('startDate').toArray(),
+    db.days.filter((d) => !d.deletedAt && !d.practice).toArray(),
+    db.entries.filter((e) => !e.deletedAt && !e.practice).toArray(),
+    db.captures.filter((c) => !c.deletedAt && !c.practice).toArray(),
+    db.trinkets.filter((t) => !t.deletedAt).toArray(),
+    db.items.filter((i) => !i.deletedAt).toArray(),
+    db.media.filter((m) => !m.deletedAt && !m.practice && m.kind === 'photo').toArray(),
+    db.chapterPhotos.filter((p) => !p.deletedAt).toArray(),
+  ])
+  const legacyChapters = allChapters.filter((c) => !c.deletedAt && Boolean(c.legacy))
+  const legacyChapterIds = new Set(legacyChapters.map((c) => c.id))
+  const legacyRanges = legacyChapters.map((c) => ({
+    start: c.startDate,
+    end: c.endDate || c.plannedEndDate,
+  }))
+  const isLegacyDay = (d: Day) =>
+    (d.chapterId ? legacyChapterIds.has(d.chapterId) : false) ||
+    legacyRanges.some((r) => d.date >= r.start && d.date <= r.end)
+  const allDays = rawDays.filter((d) => !isLegacyDay(d))
+  const boundary = appSettings.dayStartsAt || '03:00'
 
   const closedChapters = allChapters
     .filter((c) => !c.deletedAt && c.status === 'closed')
@@ -117,7 +139,7 @@ export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<Arch
       photos.push({
         id: rec.id,
         url: URL.createObjectURL(blob),
-        date: logicalDateFromBoundary(new Date(rec.takenAt || rec.createdAt), '03:00'),
+        date: logicalDateFromBoundary(new Date(rec.takenAt || rec.createdAt), boundary),
         caption: rec.caption,
         createdAt: rec.createdAt,
       })

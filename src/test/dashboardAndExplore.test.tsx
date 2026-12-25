@@ -289,4 +289,39 @@ describe('B3: Dashboard compiler, chart visual components, and Explore', () => {
     expect(scatter.scatterPoints).toHaveLength(5) // 6 days with lag +1 -> 5 paired points
     expect(scatter.statSummary).toContain('Spearman rho')
   })
+
+  it('resets yes/no streaks across empty/unsaved days rather than bridging gaps', async () => {
+    await new ChapterRepository(db).createChapter({
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-28',
+    })
+    const studio = new StudioRepository(db)
+    const entries = new EntryRepository(db)
+    const answers = new AnswerRepository(db)
+
+    const jar = await studio.createJar({ title: 'Habits', validFrom: '2026-10-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Daily', validFrom: '2026-10-01' })
+    const q = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Stretch',
+      validFrom: '2026-10-01',
+    })
+
+    // Yes on Oct 1 & Oct 2, Oct 3 skipped (empty), Yes on Oct 4 -> longestStreak must be 2, not 3!
+    for (const d of ['2026-10-01', '2026-10-02', '2026-10-04']) {
+      const e = await entries.createEntry({ date: d, trinketId: tr.id })
+      await answers.setAnswer(e.id, q.id, true)
+    }
+    await db.settings.put({
+      key: 'modules',
+      value: { cycle: false, trackingExtras: { streaks: true, targets: false } },
+    })
+    await flushPendingFactsRebuilds(db)
+
+    const snap = await loadDashboardSnapshot('2026-10-04', db)
+    const card = snap.cards.find((c) => c.qubitId === q.id)!
+    expect(card.visual.kind === 'yesno' && card.visual.longestStreak).toBe(2)
+    expect(card.visual.kind === 'yesno' && card.visual.currentStreak).toBe(1)
+  })
 })

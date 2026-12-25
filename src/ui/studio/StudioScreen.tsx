@@ -181,6 +181,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   useBackLayer(
     Boolean(onBack) &&
       !importModalOpen &&
+      !galleryModalOpen &&
       !summaryModalOpen &&
       !discardConfirmOpen &&
       !unsavedExitOpen,
@@ -1017,7 +1018,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               <button
                 type="button"
                 onClick={handleDiscardEdits}
-                className="flex-1 py-2 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                className="flex-1 py-2 rounded-xl bg-[var(--color-danger)] text-[var(--color-on-danger,var(--color-on-accent,var(--color-surface)))] text-xs font-bold"
               >
                 Discard
               </button>

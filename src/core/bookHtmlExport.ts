@@ -3,6 +3,7 @@ import { compileChartSpec, type ChartDatasetInput, type CompiledChartModel } fro
 import { loadChapterExportPayload, type ChapterExportPayload } from './bookChapterData'
 import { buildEmbeddedThemeFontCss } from './exportFonts'
 import { formatDateForUser } from './settings'
+import { normalizeDayClockSegments } from './timeValue'
 import type {
   ChapterFrozen,
   ChapterPhoto,
@@ -323,12 +324,12 @@ function renderBookPageInner(
     : accent
   const coverStyle = `background-color:${escapeHtml(
     skin?.coverGradients?.[0] || accent
-  )};color:${escapeHtml(skin?.coverInk || '#ffffff')};background-image:${
-    skin?.coverPatternCss ? `${skin.coverPatternCss}, ` : ''
-  }${coverGrad};`
+  )};color:${escapeHtml(skin?.coverInk || '#ffffff')};background-image:${escapeHtml(
+    skin?.coverPatternCss ? `${skin.coverPatternCss}, ${coverGrad}` : coverGrad
+  )};`
   const pageStyle = `background:${escapeHtml(skin?.pageBg || theme.tokens.color.surface)};color:${escapeHtml(
     theme.tokens.color.ink
-  )};${skin?.pagePatternCss ? `background-image:${skin.pagePatternCss};` : ''}`
+  )};${skin?.pagePatternCss ? `background-image:${escapeHtml(skin.pagePatternCss)};` : ''}`
 
   if (page.section === 'cover') {
     const data = page.data as {
@@ -353,7 +354,7 @@ function renderBookPageInner(
       formatDateForUser(data.endDate)
     )}</p>
       </div>
-      ${coverUrl ? `<div class="cover-photo"><img src="${coverUrl}" alt="Chapter cover photo" /></div>` : ''}
+      ${coverUrl ? `<div class="cover-photo"><img src="${escapeHtml(coverUrl)}" alt="Chapter cover photo" /></div>` : ''}
       ${data.summary ? `<p class="cover-summary">${escapeHtml(data.summary)}</p>` : ''}
       ${mascotHtml}
     </article>`
@@ -461,7 +462,7 @@ function renderBookPageInner(
           .map((ph) => {
             const src = payload.photoDataUrls[ph.id]
             return `<figure class="photo-card">${
-              src ? `<img src="${src}" alt="${escapeHtml(ph.caption || 'Chapter memory')}" />` : ''
+              src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(ph.caption || 'Chapter memory')}" />` : ''
             }${ph.caption ? `<figcaption>${escapeHtml(ph.caption)}</figcaption>` : ''}</figure>`
           })
           .join('')}</div>`
@@ -676,12 +677,33 @@ function renderBookPageInner(
               .map((node) => {
                 const ansHtml = node.answers
                   .map((a) => {
-                    const styleAttr = a.spans[0]
-                      ? ` style="text-decoration:underline ${a.spans[0].underline} ${escapeHtml(
-                          getColorSwatch(a.spans[0].color)?.hex ?? accent
-                        )} 2px;"`
-                      : ''
-                    return `<p class="tiny"><span class="muted">${escapeHtml(a.label)}:</span> <span${styleAttr}>${escapeHtml(a.valueText)}</span></p>`
+                    if (!a.spans || a.spans.length === 0) {
+                      return `<p class="tiny"><span class="muted">${escapeHtml(a.label)}:</span> <span>${escapeHtml(a.valueText)}</span></p>`
+                    }
+                    const text = a.valueText
+                    const sortedSpans = [...a.spans]
+                      .filter((sp) => sp.start >= 0 && sp.end > sp.start && sp.end <= text.length)
+                      .sort((x, y) => x.start - y.start || x.end - y.end)
+                    let cursor = 0
+                    const partsHtml: string[] = []
+                    for (const sp of sortedSpans) {
+                      if (sp.start < cursor) continue
+                      if (sp.start > cursor) {
+                        partsHtml.push(escapeHtml(text.slice(cursor, sp.start)))
+                      }
+                      const swatchHex = escapeHtml(getColorSwatch(sp.color)?.hex ?? accent)
+                      partsHtml.push(
+                        `<span title="${escapeHtml(sp.tagName)}" style="text-decoration:underline ${escapeHtml(
+                          sp.underline
+                        )} ${swatchHex} 2px;">${escapeHtml(text.slice(sp.start, sp.end))}</span>`
+                      )
+                      cursor = sp.end
+                    }
+                    if (cursor < text.length) {
+                      partsHtml.push(escapeHtml(text.slice(cursor)))
+                    }
+                    const renderedValue = partsHtml.length > 0 ? partsHtml.join('') : escapeHtml(text)
+                    return `<p class="tiny"><span class="muted">${escapeHtml(a.label)}:</span> <span>${renderedValue}</span></p>`
                   })
                   .join('')
                 return `<div style="padding-left:${node.depth * 10}px;margin-top:4px;">
@@ -705,12 +727,21 @@ function renderBookPageInner(
     bodyHtml = dayLines
       .map((row) => {
         const bars = row.sessions
-          .map((s, idx) => {
-            const cs = Math.max(0, Math.min(1430, s.startOffsetMin))
-            const ce = Math.max(cs + 25, Math.min(1440, s.endOffsetMin ?? cs))
-            const lp = (cs / 1440) * 100
-            const wp = s.isPoint ? 2.5 : Math.max(3, Math.min(100 - lp, ((ce - cs) / 1440) * 100))
-            return `<span style="position:absolute;top:2px;bottom:2px;left:${lp.toFixed(1)}%;width:${wp.toFixed(1)}%;border-radius:999px;background:${escapeHtml(palette[(s.colorIndex ?? idx) % palette.length])};"></span>`
+          .flatMap((s, idx) => {
+            const bg = escapeHtml(palette[(s.colorIndex ?? idx) % palette.length])
+            const titleAttr = escapeHtml(`${s.trinketTitle}: ${s.label}`)
+            if (s.isPoint) {
+              const normMin = ((s.startOffsetMin % 1440) + 1440) % 1440
+              const lp = Math.max(0, Math.min(97.5, (normMin / 1440) * 100))
+              return [
+                `<span title="${titleAttr}" style="position:absolute;top:2px;bottom:2px;left:${lp.toFixed(1)}%;width:2.5%;border-radius:999px;background:${bg};"></span>`,
+              ]
+            }
+            return normalizeDayClockSegments(s.startOffsetMin, s.endOffsetMin).map((seg) => {
+              const lp = (seg.startMin / 1440) * 100
+              const wp = Math.max(3, Math.min(100 - lp, ((seg.endMin - seg.startMin) / 1440) * 100))
+              return `<span title="${titleAttr}" style="position:absolute;top:2px;bottom:2px;left:${lp.toFixed(1)}%;width:${wp.toFixed(1)}%;border-radius:999px;background:${bg};"></span>`
+            })
           })
           .join('')
         return `<div class="bar-row"><span class="bar-label">${escapeHtml(formatDateForUser(row.date, { includeYear: false }))}</span><span class="bar-track" style="position:relative;height:12px;">${bars}</span></div>`
@@ -747,7 +778,7 @@ function renderBookPageInner(
     bodyHtml = `<div class="photo-grid">${media
       .map((m) => {
         const src = m.dataUrl || m.thumbDataUrl || payload.photoDataUrls[m.id]
-        return `<figure class="photo-card">${src ? `<img src="${src}" alt="${escapeHtml(m.caption || 'Memory')}" />` : ''}${m.caption ? `<figcaption>${escapeHtml(m.caption)}</figcaption>` : ''}</figure>`
+        return `<figure class="photo-card">${src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(m.caption || 'Memory')}" />` : ''}${m.caption ? `<figcaption>${escapeHtml(m.caption)}</figcaption>` : ''}</figure>`
       })
       .join('')}</div>`
   }

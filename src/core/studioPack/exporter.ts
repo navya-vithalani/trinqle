@@ -15,6 +15,12 @@ import {
 } from '../../data/types'
 import { buildDisplayQubitItems, getChoiceMeta } from '../choiceGroup'
 
+const KEY_RE = /^[A-Za-z0-9_-]{1,40}$/
+
+function isValidStudioKey(k: string | undefined): k is string {
+  return typeof k === 'string' && KEY_RE.test(k)
+}
+
 function slugifyKey(raw: string, fallbackPrefix: string, used: Set<string>, stripDoubleUnderscore = false): string {
   const cleaned = raw
     .toLowerCase()
@@ -127,17 +133,17 @@ export async function exportStudioFile(
 
   for (const tr of trinkets) {
     const key =
-      tr.importKey && !usedTrinketKeys.has(tr.importKey)
+      isValidStudioKey(tr.importKey) && !usedTrinketKeys.has(tr.importKey)
         ? (usedTrinketKeys.add(tr.importKey), tr.importKey)
-        : slugifyKey(tr.title, 'trinket', usedTrinketKeys)
+        : slugifyKey(tr.importKey || tr.title, 'trinket', usedTrinketKeys)
     trinketKeyById.set(tr.id, key)
   }
   for (const q of qubits) {
     if (getChoiceMeta(q)) continue
     const key =
-      q.importKey && !usedQubitKeys.has(q.importKey)
+      isValidStudioKey(q.importKey) && !usedQubitKeys.has(q.importKey)
         ? (usedQubitKeys.add(q.importKey), q.importKey)
-        : slugifyKey(q.title, 'qubit', usedQubitKeys)
+        : slugifyKey(q.importKey || q.title, 'qubit', usedQubitKeys)
     qubitKeyById.set(q.id, key)
   }
 
@@ -156,8 +162,8 @@ export async function exportStudioFile(
     const firstMeta = getChoiceMeta(members[0])!
     const knownPrefix = inferKnownGroupPrefix(members)
     const groupKey =
-      knownPrefix && !usedQubitKeys.has(knownPrefix) && !knownPrefix.includes('__')
-        ? (usedQubitKeys.add(knownPrefix), knownPrefix)
+      isValidStudioKey(knownPrefix ?? undefined) && !usedQubitKeys.has(knownPrefix!) && !knownPrefix!.includes('__')
+        ? (usedQubitKeys.add(knownPrefix!), knownPrefix!)
         : slugifyKey(firstMeta.groupTitle, 'choice', usedQubitKeys, true)
     choiceGroupKeyById.set(groupId, groupKey)
 
@@ -168,7 +174,8 @@ export async function exportStudioFile(
       if (
         member.importKey &&
         member.importKey.startsWith(knownPrefixWithSep) &&
-        !member.importKey.slice(knownPrefixWithSep.length).includes('__')
+        !member.importKey.slice(knownPrefixWithSep.length).includes('__') &&
+        isValidStudioKey(member.importKey.slice(knownPrefixWithSep.length))
       ) {
         const candidate = member.importKey.slice(knownPrefixWithSep.length)
         if (!usedOptionKeys.has(candidate)) {
@@ -189,9 +196,9 @@ export async function exportStudioFile(
 
   const exportedJars: StudioImportJar[] = jars.map((jar) => {
     const jarKey =
-      jar.importKey && !usedJarKeys.has(jar.importKey)
+      isValidStudioKey(jar.importKey) && !usedJarKeys.has(jar.importKey)
         ? (usedJarKeys.add(jar.importKey), jar.importKey)
-        : slugifyKey(jar.title, 'jar', usedJarKeys)
+        : slugifyKey(jar.importKey || jar.title, 'jar', usedJarKeys)
     const jarTrinkets = trinkets.filter((t) => t.jarId === jar.id)
 
     const exportedTrinkets: StudioImportTrinket[] = jarTrinkets

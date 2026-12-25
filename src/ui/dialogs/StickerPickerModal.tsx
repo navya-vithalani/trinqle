@@ -51,7 +51,12 @@ export const StickerPickerModal: React.FC<StickerPickerModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose a sticker"
+    >
       <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-[var(--color-ink)]">Choose a sticker</h3>

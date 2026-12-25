@@ -44,9 +44,9 @@ const cutesyBaseColors = {
   accent2: '#48a885', // mint
   accent3: '#906fc9', // lavender
   accent4: '#e0833a', // peach
-  success: '#3b9e78',
-  warn: '#d48d28',
-  danger: '#d6475b',
+  success: '#237556', // mint leaf (>= 4.5:1 on light rose/white)
+  warn: '#9c5800', // warm marigold (>= 4.5:1 on light rose/white)
+  danger: '#b8253c', // berry coral (>= 4.5:1 on light rose/white)
   star: '#e09a24',
   chart1: '#e0678f',
   chart2: '#48a885',
@@ -69,6 +69,9 @@ const cutesyLightTokens: ThemeTokens = {
     muted: '#7a5d6f',
     onAccent: '#ffffff',
     onInk: '#ffffff',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#f6dfe7',
   },
   depth: {
@@ -89,11 +92,17 @@ const cutesyDarkTokens: ThemeTokens = {
     muted: '#c6a8ba',
     onAccent: '#1e1422',
     onInk: '#1e1422',
+    onSuccess: '#1e1422',
+    onWarn: '#1e1422',
+    onDanger: '#1e1422',
     line: '#432f4e',
     accent: '#ff8fb1',
     accent2: '#9fe3c8',
     accent3: '#c9b3f5',
     accent4: '#ffd2b0',
+    success: '#5cd1a3',
+    warn: '#f2b149',
+    danger: '#ff7084',
     star: '#ffc166',
   },
   depth: {

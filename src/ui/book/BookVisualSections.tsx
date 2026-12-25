@@ -119,9 +119,7 @@ export const ChartsBody: React.FC<{
               )}
             </div>
             {entry.model ? (
-              <p className="text-[11px]" style={{ color: inkSoft }}>
-                Chart ({entry.model.title}) — full interactive chart renderer placeholder until phase 5
-              </p>
+              <CompiledBookChartVisual model={entry.model} accent={accent} inkSoft={inkSoft} />
             ) : entry.snapshot ? (
               <LegacyFrozenChart model={entry.snapshot} inkSoft={inkSoft} />
             ) : (
@@ -151,10 +149,195 @@ function isCompiledChartModel(value: unknown): value is CompiledChartModel {
       'library_item',
       'polar_clock',
       'day_lines',
+      'timerange_part',
       'timerange_summary',
+      'custom_xy',
       'line',
       'scatter',
     ].includes(String(candidate.kind))
+  )
+}
+
+const CompiledBookChartVisual: React.FC<{
+  model: CompiledChartModel
+  accent: string
+  inkSoft: string
+}> = ({ model, accent, inkSoft }) => {
+  const fallbackTitle = model.title
+  if (model.kind === 'scale_number_series') {
+    const finite = model.points.filter((p) => typeof p.value === 'number' && !p.isMissing && !p.isUnreachable)
+    if (finite.length === 0) {
+      return (
+        <p className="text-[10px]" style={{ color: inkSoft }}>
+          No numeric readings in this chapter window.
+        </p>
+      )
+    }
+    const vals = finite.map((p) => p.value as number)
+    const min = Math.min(...vals)
+    const max = Math.max(...vals)
+    const span = max - min || 1
+    const coords = finite.map((p, idx) => {
+      const val = p.value as number
+      const x = Math.round(16 + (idx / Math.max(1, finite.length - 1)) * 268)
+      const y = Math.round(74 - ((val - min) / span) * 58)
+      return { date: p.date, val, x, y }
+    })
+    return (
+      <svg viewBox="0 0 300 90" role="img" aria-label={model.title} className="w-full h-20">
+        <line x1="16" y1="74" x2="284" y2="74" stroke="currentColor" strokeOpacity="0.18" />
+        <polyline
+          points={coords.map((c) => `${c.x},${c.y}`).join(' ')}
+          fill="none"
+          stroke={accent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {coords.map((c) => (
+          <circle key={c.date} cx={c.x} cy={c.y} r="3" fill={accent}>
+            <title>{`${formatDateForUser(c.date, { includeYear: false })}: ${Math.round(c.val * 100) / 100}`}</title>
+          </circle>
+        ))}
+      </svg>
+    )
+  }
+
+  if (model.kind === 'yesno_heatmap') {
+    return (
+      <div className="space-y-1">
+        <div className="flex flex-wrap gap-1">
+          {model.cells.map((cell) => (
+            <span
+              key={cell.date}
+              title={`${formatDateForUser(cell.date, { includeYear: false })}: ${cell.status}`}
+              className="w-3.5 h-3.5 rounded-[3px] text-[8px] font-bold flex items-center justify-center border border-black/15"
+              style={
+                cell.status === 'yes'
+                  ? { backgroundColor: accent, color: 'var(--color-on-accent, var(--color-surface))' }
+                  : undefined
+              }
+            >
+              {cell.status === 'yes' ? 'Y' : cell.status === 'no' ? 'N' : ''}
+            </span>
+          ))}
+        </div>
+        <p className="text-[9px]" style={{ color: inkSoft }}>
+          Yes: {model.yesCount} · No: {model.noCount}
+        </p>
+      </div>
+    )
+  }
+
+  if (model.kind === 'text_heatmap') {
+    return (
+      <p className="text-[10px]" style={{ color: inkSoft }}>
+        {model.filledDays} written days · {model.totalWords} words
+      </p>
+    )
+  }
+
+  if (model.kind === 'library_part') {
+    const bars = model.items.slice(0, 6)
+    const maxCount = Math.max(1, ...bars.map((b) => b.count))
+    return (
+      <div className="space-y-1">
+        {bars.map((b) => (
+          <div key={b.itemId} className="grid grid-cols-[72px_1fr_24px] items-center gap-1.5 text-[10px]">
+            <span className="truncate">{b.name}</span>
+            <span className="h-2 rounded-full bg-black/10 overflow-hidden">
+              <span
+                className="block h-full rounded-full"
+                style={{ width: `${Math.round((b.count / maxCount) * 100)}%`, backgroundColor: accent }}
+              />
+            </span>
+            <span className="text-right font-semibold">{b.count}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (model.kind === 'library_item') {
+    return (
+      <p className="text-[10px]" style={{ color: inkSoft }}>
+        {model.itemName} · {model.totalUses} uses across {model.dates.length} days
+      </p>
+    )
+  }
+
+  if (model.kind === 'polar_clock' || model.kind === 'day_lines') {
+    const hourBins = new Array<number>(24).fill(0)
+    for (const b of model.blocks) {
+      const hr = Math.floor(((b.meanStartMinutes % 1440) + 1440) % 1440 / 60)
+      hourBins[hr] += b.sessionCount
+    }
+    const maxBin = Math.max(1, ...hourBins)
+    return (
+      <svg viewBox="0 0 300 72" role="img" aria-label={model.title} className="w-full h-16">
+        {hourBins.map((val, hr) => {
+          const h = Math.max(3, Math.round((val / maxBin) * 56))
+          return (
+            <rect
+              key={hr}
+              x={10 + hr * 11.8}
+              y={66 - h}
+              width="9"
+              height={h}
+              rx="2"
+              fill={accent}
+              fillOpacity="0.82"
+            >
+              <title>{`${hr}:00 · ${val} blocks`}</title>
+            </rect>
+          )
+        })}
+      </svg>
+    )
+  }
+
+  if (model.kind === 'timerange_part') {
+    return (
+      <p className="text-[10px]" style={{ color: inkSoft }}>
+        {model.sessionCount} sessions ({model.activeDays}d) · Avg {Math.round(model.avgSessionMinutes)}m
+      </p>
+    )
+  }
+
+  if (model.kind === 'custom_xy') {
+    const valid = model.points.filter((p) => typeof p.x === 'number' && typeof p.y === 'number')
+    if (valid.length === 0) {
+      return (
+        <p className="text-[10px]" style={{ color: inkSoft }}>
+          Not enough paired points.
+        </p>
+      )
+    }
+    const xs = valid.map((p) => p.x)
+    const ys = valid.map((p) => p.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    return (
+      <svg viewBox="0 0 300 84" role="img" aria-label={model.title} className="w-full h-20">
+        {valid.map((p, idx) => {
+          const cx = Math.round(18 + ((p.x - minX) / (maxX - minX || 1)) * 264)
+          const cy = Math.round(70 - ((p.y - minY) / (maxY - minY || 1)) * 54)
+          return (
+            <circle key={`${p.date}-${idx}`} cx={cx} cy={cy} r="3.5" fill={accent} fillOpacity="0.85">
+              <title>{`${formatDateForUser(p.date, { includeYear: false })}: (${p.x}, ${p.y})`}</title>
+            </circle>
+          )
+        })}
+      </svg>
+    )
+  }
+
+  return (
+    <p className="text-[10px]" style={{ color: inkSoft }}>
+      {fallbackTitle}
+    </p>
   )
 }
 

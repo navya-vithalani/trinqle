@@ -44,9 +44,9 @@ const clayBaseColors = {
   accent2: '#dba874', // toasted almond
   accent3: '#bf8152', // warm caramel
   accent4: '#e8c497', // golden biscuit
-  success: '#6d9761', // soft matcha
-  warn: '#d48d28', // warm honey
-  danger: '#bf4740', // baked berry
+  success: '#2d6a3e', // matcha (>= 4.5:1 on ivory)
+  warn: '#9c5c00', // warm toasted honey (>= 4.5:1 on ivory)
+  danger: '#b32d27', // baked berry (>= 4.5:1 on ivory)
   star: '#d48d28',
   chart1: '#c95e2d',
   chart2: '#dba874',
@@ -69,6 +69,9 @@ const clayLightTokens: ThemeTokens = {
     muted: '#785f4e',
     onAccent: '#ffffff',
     onInk: '#fffefc',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#e6d6c4',
   },
   depth: {
@@ -89,8 +92,14 @@ const clayDarkTokens: ThemeTokens = {
     muted: '#c4aea0',
     onAccent: '#241a15',
     onInk: '#241a15',
+    onSuccess: '#241a15',
+    onWarn: '#241a15',
+    onDanger: '#241a15',
     line: '#4a372c',
     accent: '#e67d47',
+    success: '#7bc47f',
+    warn: '#f0b254',
+    danger: '#f27972',
     star: '#e8a642',
   },
   depth: {

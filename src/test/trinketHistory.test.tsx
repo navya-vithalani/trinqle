@@ -282,4 +282,41 @@ describe('B4: Trinket history loader, AND-combined filters, UI, and performance'
     expect(filtered.length).toBeGreaterThan(0)
     expect(elapsed).toBeLessThan(50)
   })
+
+  it('does not count a future yes/no qubit as No on historical saved entries', async () => {
+    const ch = await new ChapterRepository(db).createChapter({
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-30',
+    })
+    const studio = new StudioRepository(db)
+    const days = new DayRepository(db)
+    const entries = new EntryRepository(db)
+    const jar = await studio.createJar({ title: 'Daily', validFrom: '2026-10-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Walk', validFrom: '2026-10-01' })
+    const qOld = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Outdoor',
+      validFrom: '2026-10-01',
+    })
+    const qLater = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Weighted vest',
+      validFrom: '2026-10-10',
+    })
+    await days.saveDay({
+      date: '2026-10-02',
+      chapterId: ch.id,
+      savedAt: Date.now(),
+      updatedAt: Date.now(),
+      tz: 'UTC',
+    })
+    await entries.createEntry({ date: '2026-10-02', trinketId: tr.id })
+
+    const data = await loadTrinketHistoryData(tr.id, db)
+    expect(data.records).toHaveLength(1)
+    expect(data.records[0].effectiveValues[qOld.id]).toBe(false)
+    expect(data.records[0].effectiveValues[qLater.id]).toBeUndefined()
+  })
 })

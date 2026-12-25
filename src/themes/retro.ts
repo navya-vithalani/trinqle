@@ -9,14 +9,17 @@ const retroTokens: ThemeTokens = {
     muted: '#5a5750',
     onAccent: '#ffffff',
     onInk: '#f4f0e6',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#c5c0b4',
-    accent: '#008080', // classic Windows 95 teal
+    accent: '#006e6e', // classic Windows 95 teal (AA on cream)
     accent2: '#800080', // retro vapor purple
     accent3: '#d96b00', // phosphor amber
     accent4: '#8b4513', // cassette brown
-    success: '#008000',
-    warn: '#b86200',
-    danger: '#c00000',
+    success: '#006e00',
+    warn: '#8c4700',
+    danger: '#b30000',
     star: '#d98b00',
     chart1: '#008080',
     chart2: '#800080',

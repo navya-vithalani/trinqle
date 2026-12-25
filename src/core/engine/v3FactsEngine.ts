@@ -10,9 +10,9 @@ import type {
   Trinket,
   YesNoQubitConfig,
 } from '../../data/types'
-import { calculateAdaptiveBaseline, calculateCycleStats } from '../cycle'
+import { calculateAdaptiveBaseline, calculateCycleStats, daysBetween } from '../cycle'
 import { formatChoiceOptionLabel } from '../choiceGroup'
-import { resolveCanonicalItemId } from '../effectiveDating'
+import { resolveCanonicalItemId, isActiveOnDate } from '../effectiveDating'
 import { addDays } from '../logicalDay'
 import {
   composeAnomalyOutlierPhrasing,
@@ -284,6 +284,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       }
     } else if (q.kind === 'text') {
       const vals = facts.map((f) => {
+        if (!isActiveOnDate(q, f.date)) return null
         const v = f.metrics[mKey]
         return v === true ? true : v === false ? false : f.saved ? false : null
       })
@@ -334,7 +335,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       key: `item:${itemId}`,
       label: itemName,
       kind: 'item',
-      values: facts.map((f) => dSet.has(f.date)),
+      values: facts.map((f) => (dSet.has(f.date) ? true : f.saved ? false : null)),
     })
   }
 
@@ -794,7 +795,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
           }
         }
 
-        // Consecutive rough or peak stretch >= 3 days
+        // Consecutive rough or peak stretch >= 3 calendar days
         for (const isLow of [true, false]) {
           let curRun: typeof validPairs = []
           let bestRun: typeof validPairs = []
@@ -802,7 +803,12 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
             const z = zRes.zScores[i]
             const hit = isLow ? z <= -1.2 : z >= 1.2
             if (hit) {
-              curRun.push(validPairs[i])
+              const prev = curRun[curRun.length - 1]
+              if (prev && daysBetween(prev.date, validPairs[i].date) !== 1) {
+                curRun = [validPairs[i]]
+              } else {
+                curRun.push(validPairs[i])
+              }
               if (curRun.length > bestRun.length) bestRun = [...curRun]
             } else {
               curRun = []
@@ -1037,12 +1043,17 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       if (driver.kind !== 'yesno') continue
       let longest = 0
       let cur = 0
-      for (const val of driver.values) {
-        if (val) {
-          cur++
+      let prevHitDate: string | null = null
+      for (let i = 0; i < driver.values.length; i++) {
+        const val = driver.values[i]
+        const curDate = facts[i]?.date
+        if (val === true && curDate) {
+          cur = prevHitDate && daysBetween(prevHitDate, curDate) === 1 ? cur + 1 : 1
+          prevHitDate = curDate
           if (cur > longest) longest = cur
         } else {
           cur = 0
+          prevHitDate = null
         }
       }
       if (longest >= 7) {
@@ -1302,14 +1313,15 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
     }
     for (const [sKey, list] of bySource.entries()) {
       if (list.length < 4) continue
+      const recent = list.slice(-40)
       let bestPair: { a: WrittenPiece; b: WrittenPiece; sim: number } | null = null
-      for (let i = 0; i < Math.min(list.length, 40); i++) {
-        for (let j = i + 1; j < Math.min(list.length, 40); j++) {
-          if (list[i].date === list[j].date) continue
-          if (list[i].tokenSet.size < 4 || list[j].tokenSet.size < 4) continue
-          const sim = jaccardSimilarity(list[i].tokenSet, list[j].tokenSet)
+      for (let i = 0; i < recent.length; i++) {
+        for (let j = i + 1; j < recent.length; j++) {
+          if (recent[i].date === recent[j].date) continue
+          if (recent[i].tokenSet.size < 4 || recent[j].tokenSet.size < 4) continue
+          const sim = jaccardSimilarity(recent[i].tokenSet, recent[j].tokenSet)
           if (sim >= 0.45 && (!bestPair || sim > bestPair.sim)) {
-            bestPair = { a: list[i], b: list[j], sim }
+            bestPair = { a: recent[i], b: recent[j], sim }
           }
         }
       }

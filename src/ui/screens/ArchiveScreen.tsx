@@ -384,7 +384,11 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
             </div>
           ) : searchResults.length === 0 ? (
             <div className="sticker-card p-6 text-center text-xs text-[var(--color-ink-soft)]">
-              No matches found for &ldquo;{searchQuery.trim()}&rdquo;.
+              {searchQuery.trim() ? (
+                <>No matches found for &ldquo;{searchQuery.trim()}&rdquo;.</>
+              ) : (
+                'No matches found for the selected filters.'
+              )}
             </div>
           ) : (
             <div className="space-y-3">

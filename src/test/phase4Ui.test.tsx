@@ -370,13 +370,27 @@ describe('Phase 4 UI Flows: TaggedText, Layer Cycling, Tag Picker, Aliases, Entr
       await act(async () => {
         makeEntryBtn.click()
       })
-      const createAndLinkBtn = await waitFor(
-        () => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.includes('Create & link entry'))
+      const openStackedBtn = await waitFor(
+        () => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Open '))
       )
       await act(async () => {
-        createAndLinkBtn.click()
+        openStackedBtn.click()
       })
-      await flushUi(60)
+      await flushUi(80)
+
+      // Opening the stacked EntryModal must NOT auto-create any entry before clicking Save
+      expect(await db.entries.count()).toBe(0)
+
+      const nestedSaveBtn = await waitFor(() => {
+        const btns = Array.from(entryBox.querySelectorAll('button')).filter(
+          (b) => b.textContent?.trim() === 'Save'
+        )
+        return btns.length >= 2 ? btns[btns.length - 1] : null
+      })
+      await act(async () => {
+        nestedSaveBtn.click()
+      })
+      await flushUi(100)
 
       const saveBtn = Array.from(entryBox.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Save'

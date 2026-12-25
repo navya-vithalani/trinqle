@@ -620,7 +620,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-extrabold tabular-nums"
+                  className="absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-extrabold tabular-nums"
                 >
                   <Video size={12} />
                   <span className={reducedMotion ? '' : 'animate-pulse'}>
@@ -757,7 +757,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
               <button
                 type="button"
                 onClick={handleDiscardTestCapture}
-                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                className="min-h-[48px] w-full rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-xs font-bold inline-flex items-center justify-center gap-1.5"
               >
                 <Trash2 size={14} />
                 <span>Discard test capture</span>

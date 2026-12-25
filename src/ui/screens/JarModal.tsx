@@ -151,7 +151,7 @@ export const JarModal: React.FC<JarModalProps> = ({
                   </h2>
                   {isPracticeMode && (
                     <span
-                      title="No active chapter yet — saved as Practice until Phase 3"
+                      title="No active chapter yet — saved as Practice"
                       className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)] shrink-0"
                     >
                       Practice

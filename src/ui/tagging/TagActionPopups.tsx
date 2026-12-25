@@ -28,6 +28,7 @@ import type {
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getEntryDisplayLabel } from '../../core/inheritance'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { formatDateForUser } from '../../core/settings'
 import {
   getAddToQubitOptions,
@@ -156,6 +157,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
   onConfirm,
   onClose,
 }) => {
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [selectedLibId, setSelectedLibId] = useState('')
   const [search, setSearch] = useState('')
   const [pickedItemId, setPickedItemId] = useState<string>('')
@@ -794,6 +796,7 @@ export const LinkExistingEntryModal: React.FC<LinkExistingEntryModalProps> = ({
   onPickEntry,
   onClose,
 }) => {
+  useBackLayer(isOpen, onClose, { scrollLock: true })
   const [pickDate, setPickDate] = useState(defaultDate)
   const [candidates, setCandidates] = useState<Entry[]>([])
   const [loading, setLoading] = useState(false)

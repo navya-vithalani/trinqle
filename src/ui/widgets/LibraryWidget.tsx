@@ -4,6 +4,7 @@ import { Plus, X, ChevronDown, Check } from 'lucide-react'
 import type { LibraryQubitConfig, Item } from '../../data/types'
 import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 interface LibraryWidgetProps {
   label: string
@@ -42,6 +43,8 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   const triggerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const libRepo = useRef(new LibraryRepository()).current
+
+  useBackLayer(isOpen && !disabled, () => setIsOpen(false))
 
   const updateMenuPosition = useCallback(() => {
     const el = triggerRef.current

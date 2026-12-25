@@ -3,12 +3,14 @@ import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import { SettingsRepository } from '../../data/repositories'
 import { buildBackupV5ZipBytes, restoreBackupV5Zip } from '../backupV5'
-import { formatDate } from '../logicalDay'
+import { daysBetween } from '../cycle'
+import { logicalDateFromBoundary } from '../logicalDay'
 import { base64ToUint8Array } from '../media/mediaFileStore'
 import { loadAppSettings } from '../settings'
 import { isNativePlatform } from './platform'
 
 export const NATIVE_AUTO_BACKUP_DIR = 'Trinqle'
+export const NATIVE_AUTO_BACKUP_RETENTION = 5
 export const SETTING_AUTO_BACKUP_ENABLED = 'native_auto_backup_enabled'
 export const SETTING_AUTO_BACKUP_LAST_AT = 'native_auto_backup_last_at'
 export const SETTING_AUTO_BACKUP_LAST_DATE = 'native_auto_backup_last_date'
@@ -29,12 +31,22 @@ export interface NativeAutoBackupStatus {
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    const slice = bytes.subarray(i, i + chunk)
-    binary += String.fromCharCode(...slice)
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i])
   }
   return btoa(binary)
+}
+
+async function pruneOldAutoBackups(keepLatest = NATIVE_AUTO_BACKUP_RETENTION): Promise<void> {
+  const existing = await listNativeAutoBackups()
+  const stale = existing.slice(keepLatest)
+  for (const item of stale) {
+    if (!item.name.startsWith('trinqle-auto-')) continue
+    await Filesystem.deleteFile({
+      directory: Directory.Documents,
+      path: `${NATIVE_AUTO_BACKUP_DIR}/${item.name}`,
+    }).catch(() => {})
+  }
 }
 
 export async function getNativeAutoBackupStatus(
@@ -131,10 +143,20 @@ export async function runNativeAutoBackup(
     return { backedUp: false, skippedReason: 'Automatic backup disabled' }
   }
 
-  const dateSlug = options.logicalDateStr || formatDate(new Date())
+  const dateSlug =
+    options.logicalDateStr || logicalDateFromBoundary(new Date(), appSettings.dayStartsAt)
   const lastDate = await settingsRepo.getSetting<string | null>(SETTING_AUTO_BACKUP_LAST_DATE, null)
-  if (!options.force && options.trigger !== 'manual' && lastDate === dateSlug) {
-    return { backedUp: false, skippedReason: 'Already backed up today' }
+  if (!options.force && options.trigger !== 'manual' && lastDate) {
+    const daysElapsed = daysBetween(lastDate, dateSlug)
+    if (daysElapsed === 0) {
+      return { backedUp: false, skippedReason: 'Already backed up today' }
+    }
+    if (appSettings.backupSchedule === 'weekly' && daysElapsed < 7) {
+      return { backedUp: false, skippedReason: 'Weekly auto-backup not due yet' }
+    }
+    if (appSettings.backupSchedule === 'monthly' && daysElapsed < 30) {
+      return { backedUp: false, skippedReason: 'Monthly auto-backup not due yet' }
+    }
   }
 
   const filename = `trinqle-auto-${dateSlug}.zip`
@@ -161,6 +183,8 @@ export async function runNativeAutoBackup(
       })
     })
     void Encoding
+
+    await pruneOldAutoBackups(NATIVE_AUTO_BACKUP_RETENTION)
 
     const now = Date.now()
     await Promise.all([

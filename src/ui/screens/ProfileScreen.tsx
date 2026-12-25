@@ -8,7 +8,6 @@ import { isStoragePersisted } from '../../core/export'
 import { LIMITS } from '../../core/limits'
 import {
   LibraryRepository,
-  SettingsRepository,
   StudioRepository,
 } from '../../data/repositories'
 import { AppearanceCard } from '../profile/AppearanceCard'
@@ -81,8 +80,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const persistUserName = async (val: string) => {
     const trimmed = val.trim().slice(0, LIMITS.USER_NAME)
     await saveAppSetting('userName', trimmed)
-    const repo = new SettingsRepository()
-    await repo.setSetting('userName', trimmed)
     onSettingsChanged?.()
   }
 

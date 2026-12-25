@@ -495,7 +495,7 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
                 <button
                   type="button"
                   onClick={() => void handleStopVoiceTest()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-[11px] font-bold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-[11px] font-bold"
                 >
                   <Square size={10} fill="currentColor" />
                   <span>Stop &amp; transcribe</span>
@@ -592,7 +592,7 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
                 <button
                   type="button"
                   onClick={() => void handleStopVideoTest()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-[11px] font-bold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-[11px] font-bold"
                 >
                   <Square size={10} fill="currentColor" />
                   <span>Stop video</span>

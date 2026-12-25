@@ -395,13 +395,25 @@ export class CaptureRepository {
 
     await this.db.transaction(
       'rw',
-      [this.db.captures, this.db.captureLinks, this.db.chapters],
+      [this.db.captures, this.db.captureLinks, this.db.spans, this.db.chapters],
       async () => {
         await this.db.captures.update(captureId, { deletedAt: now, updatedAt: now })
         const links = await this.db.captureLinks.where('captureId').equals(captureId).toArray()
         for (const l of links) {
           if (!l.deletedAt) {
             await this.db.captureLinks.update(l.id, { deletedAt: now, updatedAt: now })
+          }
+        }
+        const capSpans = await this.db.spans
+          .where('[sourceType+sourceId]')
+          .anyOf([
+            ['capture', captureId],
+            ['captureTranscript', captureId],
+          ])
+          .toArray()
+        for (const sp of capSpans) {
+          if (!sp.deletedAt) {
+            await this.db.spans.update(sp.id, { deletedAt: now, updatedAt: now })
           }
         }
       }

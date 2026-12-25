@@ -234,6 +234,7 @@ export class EntryRepository {
         this.db.captures,
         this.db.spans,
         this.db.chapters,
+        this.db.drafts,
       ],
       fn
     )

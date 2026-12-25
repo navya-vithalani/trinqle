@@ -776,3 +776,50 @@ export function migrateLegacyTimeValue(
 
   return { value: null, rule: 'unconvertible', unconvertible: true }
 }
+
+/**
+ * Splits a `[startOffsetMin, endOffsetMin]` interval (minutes relative to `dayStartsAt`)
+ * onto the 24-hour `[0, 1440]` logical-day bar/dial without discarding pre-boundary (< 0) hours
+ * (e.g. `22:00-06:00` around a `03:00` boundary = `[-300, +180]` -> `[1140..1440]` + `[0..180]`).
+ */
+export function normalizeDayClockSegments(
+  startOffsetMin: number,
+  endOffsetMin?: number
+): Array<{ startMin: number; endMin: number }> {
+  if (!Number.isFinite(startOffsetMin)) return []
+  const rawEnd = typeof endOffsetMin === 'number' && Number.isFinite(endOffsetMin) ? endOffsetMin : startOffsetMin
+  if (rawEnd <= startOffsetMin) {
+    const wrapped = ((startOffsetMin % 1440) + 1440) % 1440
+    return [{ startMin: wrapped, endMin: Math.min(1440, wrapped + 15) }]
+  }
+
+  const cappedEnd = Math.min(rawEnd, startOffsetMin + 1440)
+  const out: Array<{ startMin: number; endMin: number }> = []
+
+  if (startOffsetMin < 0 && cappedEnd > 0) {
+    const preStart = Math.max(0, 1440 + Math.max(-1440, startOffsetMin))
+    if (preStart < 1440) out.push({ startMin: preStart, endMin: 1440 })
+    const postEnd = Math.min(1440, cappedEnd)
+    if (postEnd > 0) out.push({ startMin: 0, endMin: postEnd })
+    return out
+  }
+
+  if (cappedEnd <= 0) {
+    const ws = ((startOffsetMin % 1440) + 1440) % 1440
+    const rawWe = ((cappedEnd % 1440) + 1440) % 1440
+    const we = rawWe === 0 ? 1440 : rawWe
+    if (we > ws) return [{ startMin: ws, endMin: we }]
+    if (ws < 1440) out.push({ startMin: ws, endMin: 1440 })
+    if (we > 0) out.push({ startMin: 0, endMin: we })
+    return out
+  }
+
+  const s = Math.max(0, Math.min(1440, startOffsetMin))
+  const e = Math.min(1440, cappedEnd)
+  if (e > s) out.push({ startMin: s, endMin: e })
+  if (cappedEnd > 1440) {
+    const overflow = Math.min(s, cappedEnd - 1440)
+    if (overflow > 0) out.push({ startMin: 0, endMin: overflow })
+  }
+  return out
+}

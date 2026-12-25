@@ -145,7 +145,7 @@ export const TrashStorageCard: React.FC<TrashStorageCardProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleEmptyTrash()}
-                className="px-2.5 py-1 rounded-lg bg-[var(--color-danger)] text-[var(--color-on-accent,white)] text-[11px] font-bold disabled:opacity-50"
+                className="px-2.5 py-1 rounded-lg bg-[var(--color-danger)] text-[var(--color-on-danger,white)] text-[11px] font-bold disabled:opacity-50"
               >
                 {busy ? 'Purging...' : 'Confirm'}
               </button>

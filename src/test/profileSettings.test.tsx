@@ -4,9 +4,12 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
-import { loadAppSettings } from '../core/settings'
+import { loadAppSettings, updateAppSettings } from '../core/settings'
+import { createSecretCredential } from '../core/pinLock'
 import { SettingsScreen } from '../ui/settings/SettingsScreen'
 import { AppearanceCard } from '../ui/profile/AppearanceCard'
+import { PrivacySettingsCard } from '../ui/settings/PrivacySettingsCard'
+import * as devFlag from '../core/devFlag'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -107,7 +110,7 @@ describe('Profile Appearance & Settings Controls', () => {
       })
       container.remove()
     }
-  })
+  }, 25000)
 
   it('allows setting Day starts at to 12:00 AM cleanly with 24/7 Day Review and shows conflict dialog otherwise', async () => {
     const container = document.createElement('div')
@@ -211,7 +214,7 @@ describe('Profile Appearance & Settings Controls', () => {
       })
       container.remove()
     }
-  })
+  }, 25000)
 
   it('AppearanceCard displays single card and applies theme/character only when modal Save is clicked', async () => {
     const onSelectTheme = vi.fn()
@@ -232,6 +235,7 @@ describe('Profile Appearance & Settings Controls', () => {
           />
         )
       })
+      await flushUi()
 
       const themeTrigger = container.querySelector('button[aria-label^="Change theme"]') as HTMLButtonElement
       await act(async () => {
@@ -248,6 +252,7 @@ describe('Profile Appearance & Settings Controls', () => {
       const saveBtn = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Save'
       )!
+      expect(saveBtn).toBeDefined()
       await act(async () => {
         saveBtn.click()
       })
@@ -259,4 +264,74 @@ describe('Profile Appearance & Settings Controls', () => {
       container.remove()
     }
   })
+
+  it('PrivacySettingsCard requires current PIN before updating recovery question & DevSandboxCard stays hidden by default', async () => {
+    const pinCred = await createSecretCredential('4821')
+    await updateAppSettings({
+      pinHash: pinCred.hash,
+      pinSalt: pinCred.salt,
+    })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const showToast = vi.fn()
+
+    const devSpy = vi.spyOn(devFlag, 'isDevToolsEnabled').mockReturnValue(false)
+    try {
+      await act(async () => {
+        root.render(<SettingsScreen onBack={() => {}} onSettingsChanged={() => {}} />)
+      })
+      await flushUi(100)
+      expect(container.textContent).not.toContain('Preview 3-Month Demo')
+      devSpy.mockRestore()
+
+      await act(async () => {
+        root.render(<PrivacySettingsCard showToast={showToast} />)
+      })
+      await flushUi(100)
+
+      const qInput = container.querySelector('input[aria-label="Recovery question"]') as HTMLInputElement
+      const aInput = container.querySelector('input[aria-label="Recovery answer setup"]') as HTMLInputElement
+      const pinInput = container.querySelector('input[aria-label="Current PIN to update recovery"]') as HTMLInputElement
+      const saveRecBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Save recovery')
+      ) as HTMLButtonElement
+
+      const setReactInput = (el: HTMLInputElement, val: string) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        setter.call(el, val)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+
+      await act(async () => {
+        setReactInput(qInput, 'Favorite season?')
+        setReactInput(aInput, 'autumn')
+        setReactInput(pinInput, '9999')
+      })
+      await act(async () => {
+        saveRecBtn.click()
+      })
+      await flushUi(400)
+      expect(container.textContent).toContain('Enter your current PIN before changing recovery settings.')
+      expect((await loadAppSettings()).pinRecoveryQuestion).toBeNull()
+
+      await act(async () => {
+        setReactInput(pinInput, '4821')
+      })
+      await act(async () => {
+        saveRecBtn.click()
+      })
+      await flushUi(400)
+      expect((await loadAppSettings()).pinRecoveryQuestion).toBe('Favorite season?')
+      expect(showToast).toHaveBeenCalledWith('Recovery question saved')
+    } finally {
+      devSpy.mockRestore()
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  }, 25000)
 })

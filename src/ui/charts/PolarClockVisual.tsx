@@ -6,6 +6,7 @@ import {
   formatClockByPreference,
   formatDialHourLabel,
   formatMinutesToHHMM,
+  normalizeDayClockSegments,
 } from '../../core/timeValue'
 import { useBackLayer } from '../hooks/useBackLayer'
 import {
@@ -41,16 +42,8 @@ function clipSegmentsToDay(
   startOffsetMin: number,
   endOffsetMin: number
 ): Array<{ startMin: number; endMin: number }> {
-  const s = Math.max(0, startOffsetMin)
-  const e = Math.min(1440, endOffsetMin)
-  if (e > s) return [{ startMin: s, endMin: e }]
-  if (endOffsetMin <= 0) {
-    // Entirely before boundary inside logical clock -> wrap positively cleanly
-    const ws = ((startOffsetMin % 1440) + 1440) % 1440
-    const we = ((endOffsetMin % 1440) + 1440) % 1440
-    if (we > ws) return [{ startMin: ws, endMin: we }]
-  }
-  return []
+  if (endOffsetMin <= startOffsetMin) return []
+  return normalizeDayClockSegments(startOffsetMin, endOffsetMin)
 }
 
 const DayLinesRows: React.FC<{

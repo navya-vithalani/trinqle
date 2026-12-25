@@ -18,6 +18,7 @@ import type {
 import { DAY_RATING_LABELS, getColorSwatch, type ColorKey } from '../../core/colors'
 import { formatDateForUser } from '../../core/settings'
 import { getStickerById } from '../../core/stickers'
+import { normalizeDayClockSegments } from '../../core/timeValue'
 import type { Theme } from '../../themes/types'
 
 function buildUnderlineStyle(color: ColorKey, underline: UnderlineStyle): React.CSSProperties {
@@ -341,9 +342,7 @@ export const V4ReadingViewBody: React.FC<{
                     <div key={`${node.entryId}-a-${aIdx}`} className="text-[10px] leading-snug pl-1">
                       <span style={{ color: inkSoft }}>{ans.label}: </span>
                       {ans.spans.length > 0 ? (
-                        <span style={buildUnderlineStyle(ans.spans[0].color, ans.spans[0].underline)}>
-                          {ans.valueText}
-                        </span>
+                        <span>{renderTaggedTextSlices(ans.valueText, ans.spans)}</span>
                       ) : (
                         <span>{ans.valueText}</span>
                       )}
@@ -357,6 +356,36 @@ export const V4ReadingViewBody: React.FC<{
       ))}
     </div>
   )
+}
+
+function renderTaggedTextSlices(
+  valueText: string,
+  spans: Array<{ start: number; end: number; tagName: string; color: ColorKey; underline: UnderlineStyle }>
+): React.ReactNode {
+  const sorted = [...spans]
+    .filter((sp) => sp.start >= 0 && sp.end > sp.start && sp.end <= valueText.length)
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+  if (sorted.length === 0) return valueText
+
+  const parts: React.ReactNode[] = []
+  let cursor = 0
+  for (let i = 0; i < sorted.length; i++) {
+    const sp = sorted[i]
+    if (sp.start < cursor) continue
+    if (sp.start > cursor) {
+      parts.push(<React.Fragment key={`t-${i}-${cursor}`}>{valueText.slice(cursor, sp.start)}</React.Fragment>)
+    }
+    parts.push(
+      <span key={`s-${i}-${sp.start}`} title={sp.tagName} style={buildUnderlineStyle(sp.color, sp.underline)}>
+        {valueText.slice(sp.start, sp.end)}
+      </span>
+    )
+    cursor = sp.end
+  }
+  if (cursor < valueText.length) {
+    parts.push(<React.Fragment key={`tail-${cursor}`}>{valueText.slice(cursor)}</React.Fragment>)
+  }
+  return parts
 }
 
 export const V4DayLinesBody: React.FC<{
@@ -381,23 +410,36 @@ export const V4DayLinesBody: React.FC<{
             {formatDateForUser(row.date, { includeYear: false })}
           </span>
           <div className="relative flex-1 h-3 rounded-full bg-black/10 overflow-hidden">
-            {row.sessions.map((s, idx) => {
-              const clampedStart = Math.max(0, Math.min(1430, s.startOffsetMin))
-              const clampedEnd = Math.max(clampedStart + 25, Math.min(1440, s.endOffsetMin ?? clampedStart))
-              const leftPct = (clampedStart / 1440) * 100
-              const widthPct = Math.max(3.5, ((clampedEnd - clampedStart) / 1440) * 100)
-              return (
-                <div
-                  key={`${row.date}-${s.key}-${idx}`}
-                  title={`${s.trinketTitle}: ${s.label}`}
-                  className="absolute top-0.5 bottom-0.5 rounded-full"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: s.isPoint ? '6px' : `${Math.min(100 - leftPct, widthPct)}%`,
-                    backgroundColor: palette[(s.colorIndex ?? idx) % palette.length],
-                  }}
-                />
-              )
+            {row.sessions.flatMap((s, idx) => {
+              const fill = palette[(s.colorIndex ?? idx) % palette.length]
+              if (s.isPoint) {
+                const normMin = ((s.startOffsetMin % 1440) + 1440) % 1440
+                const leftPct = Math.max(0, Math.min(97.5, (normMin / 1440) * 100))
+                return (
+                  <div
+                    key={`${row.date}-${s.key}-${idx}-pt`}
+                    title={`${s.trinketTitle}: ${s.label}`}
+                    className="absolute top-0.5 bottom-0.5 rounded-full"
+                    style={{ left: `${leftPct}%`, width: '6px', backgroundColor: fill }}
+                  />
+                )
+              }
+              return normalizeDayClockSegments(s.startOffsetMin, s.endOffsetMin).map((seg, sIdx) => {
+                const leftPct = (seg.startMin / 1440) * 100
+                const widthPct = Math.max(3.5, ((seg.endMin - seg.startMin) / 1440) * 100)
+                return (
+                  <div
+                    key={`${row.date}-${s.key}-${idx}-${sIdx}`}
+                    title={`${s.trinketTitle}: ${s.label}`}
+                    className="absolute top-0.5 bottom-0.5 rounded-full"
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${Math.min(100 - leftPct, widthPct)}%`,
+                      backgroundColor: fill,
+                    }}
+                  />
+                )
+              })
             })}
           </div>
         </div>

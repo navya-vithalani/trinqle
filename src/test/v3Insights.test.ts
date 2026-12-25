@@ -331,5 +331,94 @@ describe('B2: Basic v3 Insights engine fed from B1 FactRows', () => {
       const afterRestore = await loadAllV3Insights(db)
       expect(afterRestore.find((i) => i.insight.id === target!.insight.id)?.insight.status).toBe('active')
     })
+
+    it('breaks streak calculations across calendar gaps and keeps item: missing on unsaved days', () => {
+      const qStretch: Qubit = {
+        id: 'q_stretch',
+        trinketId: 'tr_daily',
+        kind: 'yesno',
+        title: 'Stretch',
+        order: 1,
+        level: 'extra',
+        config: {},
+        inherit: false,
+        validFrom: '2026-08-01',
+        validTo: null,
+        createdAt: 1,
+        updatedAt: 1,
+      }
+      const qFocus: Qubit = {
+        id: 'q_focus',
+        trinketId: 'tr_daily',
+        kind: 'scale',
+        title: 'Focus',
+        order: 2,
+        level: 'extra',
+        config: { display: 'slider', divisions: 10 },
+        inherit: false,
+        validFrom: '2026-08-01',
+        validTo: null,
+        createdAt: 1,
+        updatedAt: 1,
+      }
+      const trDaily: Trinket = {
+        id: 'tr_daily',
+        jarId: 'j_daily',
+        title: 'Daily',
+        order: 1,
+        repeats: false,
+        label: { mode: 'none' },
+        rating: { mode: 'none' },
+        children: [],
+        suggestOnTag: false,
+        validFrom: '2026-08-01',
+        validTo: null,
+        createdAt: 1,
+        updatedAt: 1,
+      }
+
+      // 8 Yes rows with a 5-day calendar gap in the middle -> max consecutive calendar streak is 4 (< 7),
+      // so streak tracking must NOT claim an 8-day streak across missing dates.
+      const gappedFacts: FactRow[] = []
+      const dates = [
+        '2026-08-01',
+        '2026-08-02',
+        '2026-08-03',
+        '2026-08-04',
+        '2026-08-10',
+        '2026-08-11',
+        '2026-08-12',
+        '2026-08-13',
+      ]
+      for (const date of dates) {
+        gappedFacts.push({
+          date,
+          saved: true,
+          metrics: { [`qubit:${qStretch.id}`]: true, [`qubit:${qFocus.id}`]: 7 },
+          itemIds: [],
+          entryRows: [],
+          updatedAt: 1,
+          builderVersion: 1,
+        })
+      }
+      gappedFacts.push({
+        date: '2026-08-14',
+        saved: false,
+        metrics: { [`qubit:${qFocus.id}`]: 2 },
+        itemIds: [],
+        entryRows: [],
+        updatedAt: 1,
+        builderVersion: 1,
+      })
+      const resGap = generateV3InsightsFromFacts({
+        facts: gappedFacts,
+        days: [],
+        trinkets: [trDaily],
+        qubits: [qStretch, qFocus],
+        items: [],
+        options: { trackingExtras: { streaks: true, targets: false } },
+      })
+      expect(resGap.insights.some((i) => i.signature.startsWith('streak|'))).toBe(false)
+    })
   })
 })

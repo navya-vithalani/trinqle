@@ -1,6 +1,13 @@
 import { db as defaultDb, type TrinqleDB } from '../data/db'
 import { migrateV1ToV2Records, type DataV2MigrationSummary } from '../data/migrateV1ToV2'
-import { CURRENT_SCHEMA_VERSION, WORDS_LIBRARY_ID, type MediaRecord, type Setting } from '../data/types'
+import {
+  CURRENT_SCHEMA_VERSION,
+  WORDS_LIBRARY_ID,
+  type ChapterPhoto,
+  type MediaRecord,
+  type Setting,
+  type Sticker,
+} from '../data/types'
 import { createZipArchive, iterateZipArchiveAsync, type ZipFileInput } from './zip'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
@@ -11,8 +18,9 @@ import { SearchIndexRepository } from '../data/repositories/SearchIndexRepositor
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
 export const BACKUP_V5_VERSION = 5
-export const BACKUP_FORMAT_VERSION = 6
-export const SUPPORTED_BACKUP_VERSIONS = [5, 6] as const
+export const BACKUP_V6_VERSION = 6
+export const BACKUP_FORMAT_VERSION = 7
+export const SUPPORTED_BACKUP_VERSIONS = [5, 6, 7] as const
 export type SupportedBackupVersion = (typeof SUPPORTED_BACKUP_VERSIONS)[number]
 export const BACKUP_DATA_OVERDUE_DAYS = 30
 export const BACKUP_FULL_OVERDUE_CHAPTERS = 3
@@ -102,6 +110,8 @@ function mimeForMediaPath(path: string, fallback = 'application/octet-stream'): 
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
   if (lower.endsWith('.png')) return 'image/png'
   if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.gif')) return 'image/gif'
+  if (lower.endsWith('.svg')) return 'image/svg+xml'
   if (lower.endsWith('.mp4')) return 'video/mp4'
   if (lower.endsWith('.webm')) return 'video/webm'
   if (lower.endsWith('.ogg') || lower.endsWith('.opus')) return 'audio/ogg'
@@ -109,14 +119,52 @@ function mimeForMediaPath(path: string, fallback = 'application/octet-stream'): 
   return fallback
 }
 
+function extForMime(mime: string | undefined, fallback = '.bin'): string {
+  const clean = (mime || '').toLowerCase().split(';')[0].trim()
+  if (clean === 'image/jpeg' || clean === 'image/jpg') return '.jpg'
+  if (clean === 'image/png') return '.png'
+  if (clean === 'image/webp') return '.webp'
+  if (clean === 'image/gif') return '.gif'
+  if (clean === 'image/svg+xml') return '.svg'
+  if (clean === 'video/mp4') return '.mp4'
+  if (clean === 'video/webm') return '.webm'
+  if (clean === 'audio/ogg') return '.ogg'
+  if (clean === 'audio/mp4') return '.m4a'
+  return fallback
+}
+
+function isBlobLike(val: unknown): val is Blob {
+  if (!val || typeof val !== 'object') return false
+  if (typeof Blob !== 'undefined' && val instanceof Blob) return true
+  const tag = Object.prototype.toString.call(val)
+  if (tag === '[object Blob]' || tag === '[object File]') return true
+  const candidate = val as { size?: unknown; type?: unknown; arrayBuffer?: unknown; slice?: unknown }
+  return (
+    typeof candidate.size === 'number' &&
+    typeof candidate.type === 'string' &&
+    (typeof candidate.arrayBuffer === 'function' || typeof candidate.slice === 'function')
+  )
+}
+
 async function blobToUint8Array(blob: Blob): Promise<Uint8Array> {
-  const ab = await blob.arrayBuffer()
-  return new Uint8Array(ab)
+  if (typeof blob.arrayBuffer === 'function') {
+    const ab = await blob.arrayBuffer()
+    return new Uint8Array(ab)
+  }
+  if (typeof FileReader !== 'undefined') {
+    return await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
+      reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob bytes'))
+      reader.readAsArrayBuffer(blob)
+    })
+  }
+  return new Uint8Array(await new Response(blob).arrayBuffer())
 }
 
 /**
  * Exports all primary v3 tables (never `drafts`, `facts`, `searchIndex`, `baselines`, or device-local settings)
- * as a Backup v5 ZIP (`data/*.json` + `manifest.json` + optional `media/*` when `includeMedia: true`).
+ * as a Backup ZIP (`data/*.json` + `manifest.json` + embedded `chapterPhotos/*`/`stickers/*` blobs + optional `media/*` when `includeMedia: true`).
  */
 export async function buildBackupV5ZipBytes(options: {
   includeMedia: boolean
@@ -183,6 +231,33 @@ export async function buildBackupV5ZipBytes(options: {
 
   const settings = allSettings.filter((s) => !isDeviceLocalSettingKey(s.key))
 
+  const serializedChapterPhotos: Array<Record<string, unknown>> = []
+  const embeddedBlobs: Array<{ path: string; content: Uint8Array }> = []
+  for (const cp of chapterPhotos) {
+    if (isBlobLike(cp.blob)) {
+      const mime = cp.blob.type || 'image/jpeg'
+      const entryPath = `chapterPhotos/${cp.id}${extForMime(mime, '.jpg')}`
+      embeddedBlobs.push({ path: entryPath, content: await blobToUint8Array(cp.blob) })
+      const { blob: _omitBlob, ...rest } = cp
+      serializedChapterPhotos.push({ ...rest, __blobPath: entryPath, __blobMime: mime })
+    } else {
+      serializedChapterPhotos.push(cp as unknown as Record<string, unknown>)
+    }
+  }
+
+  const serializedStickers: Array<Record<string, unknown>> = []
+  for (const st of stickers) {
+    if (isBlobLike(st.blob)) {
+      const mime = st.blob.type || st.mime || 'image/png'
+      const entryPath = `stickers/${st.id}${extForMime(mime, '.png')}`
+      embeddedBlobs.push({ path: entryPath, content: await blobToUint8Array(st.blob) })
+      const { blob: _omitBlob, ...rest } = st
+      serializedStickers.push({ ...rest, __blobPath: entryPath, __blobMime: mime })
+    } else {
+      serializedStickers.push(st as unknown as Record<string, unknown>)
+    }
+  }
+
   const tableData: Record<BackupTableName, unknown[]> = {
     jars,
     trinkets,
@@ -200,10 +275,10 @@ export async function buildBackupV5ZipBytes(options: {
     days,
     chapters,
     chapterFrozen,
-    chapterPhotos,
+    chapterPhotos: serializedChapterPhotos,
     bookPicks,
     cycles,
-    stickers,
+    stickers: serializedStickers,
     insights,
     runs,
     savedCharts,
@@ -258,6 +333,13 @@ export async function buildBackupV5ZipBytes(options: {
     zipFiles.push({
       name: `data/${table}.json`,
       content: encoder.encode(JSON.stringify(tableData[table])),
+    })
+  }
+
+  for (const item of embeddedBlobs) {
+    zipFiles.push({
+      name: item.path,
+      content: item.content,
     })
   }
 
@@ -353,6 +435,7 @@ export async function restoreBackupV5Zip(
   let isLegacyV2 = false
   const parsedTables = new Map<BackupTableName, unknown[]>()
   const pendingMediaWrites = new Map<string, Blob>()
+  const pendingEmbeddedBlobs = new Map<string, Blob>()
 
   await iterateZipArchiveAsync(zipBytes, async (entry) => {
     if (entry.name === 'manifest.json') {
@@ -396,6 +479,16 @@ export async function restoreBackupV5Zip(
         entry.name,
         new Blob([copy.buffer], { type: mimeForMediaPath(entry.name) })
       )
+      return
+    }
+
+    if (entry.name.startsWith('chapterPhotos/') || entry.name.startsWith('stickers/')) {
+      const copy = new Uint8Array(entry.content.byteLength)
+      copy.set(entry.content)
+      pendingEmbeddedBlobs.set(
+        entry.name,
+        new Blob([copy.buffer], { type: mimeForMediaPath(entry.name) })
+      )
     }
   })
 
@@ -425,8 +518,58 @@ export async function restoreBackupV5Zip(
   const missingMediaPaths: string[] = []
   let restoredMediaCount = 0
 
+  // Rehydrate embedded chapterPhotos / stickers blobs prior to transactional write
+  const rawChapterPhotos = (parsedTables.get('chapterPhotos') ?? []) as Array<Record<string, unknown>>
+  const hydratedChapterPhotos: ChapterPhoto[] = []
+  for (const row of rawChapterPhotos) {
+    const blobPath = typeof row.__blobPath === 'string' ? row.__blobPath : undefined
+    const blobMime = typeof row.__blobMime === 'string' ? row.__blobMime : undefined
+    const { __blobPath: _p, __blobMime: _m, ...rest } = row
+    if (blobPath) {
+      const rawBlob = pendingEmbeddedBlobs.get(blobPath)
+      if (rawBlob) {
+        const typedBlob =
+          blobMime && rawBlob.type !== blobMime
+            ? new Blob([rawBlob], { type: blobMime })
+            : rawBlob
+        hydratedChapterPhotos.push({ ...(rest as unknown as ChapterPhoto), blob: typedBlob })
+      } else {
+        missingMediaPaths.push(blobPath)
+      }
+    } else if (isBlobLike(row.blob)) {
+      hydratedChapterPhotos.push(row as unknown as ChapterPhoto)
+    }
+  }
+  parsedTables.set('chapterPhotos', hydratedChapterPhotos)
+
+  const rawStickers = (parsedTables.get('stickers') ?? []) as Array<Record<string, unknown>>
+  const hydratedStickers: Sticker[] = rawStickers.map((row) => {
+    const blobPath = typeof row.__blobPath === 'string' ? row.__blobPath : undefined
+    const blobMime = typeof row.__blobMime === 'string' ? row.__blobMime : undefined
+    const { __blobPath: _p, __blobMime: _m, ...rest } = row
+    if (blobPath) {
+      const rawBlob = pendingEmbeddedBlobs.get(blobPath)
+      if (rawBlob) {
+        const typedBlob =
+          blobMime && rawBlob.type !== blobMime
+            ? new Blob([rawBlob], { type: blobMime })
+            : rawBlob
+        return { ...(rest as unknown as Sticker), blob: typedBlob }
+      }
+      missingMediaPaths.push(blobPath)
+      return rest as unknown as Sticker
+    }
+    if (typeof row.blob === 'string' || isBlobLike(row.blob)) {
+      return row as unknown as Sticker
+    }
+    const { blob: _emptyObj, ...cleanSticker } = row
+    return cleanSticker as unknown as Sticker
+  })
+  parsedTables.set('stickers', hydratedStickers)
+
+  let existingMediaPaths: string[] = []
   if ((manifest as BackupV5Manifest).kind === 'full') {
-    await fileAdapter.clearAll?.()
+    existingMediaPaths = await fileAdapter.listPaths().catch(() => [])
     for (const [path, blob] of pendingMediaWrites.entries()) {
       await fileAdapter.writeFile(path, blob)
       if (!path.startsWith('media/thumbs/')) {
@@ -462,14 +605,12 @@ export async function restoreBackupV5Zip(
     parsedTables.set('entries', migrated.entries)
     parsedTables.set('answers', migrated.answers)
     migrationSummary = migrated.summary
-    console.info('[Trinqle backup v5->v6 migration]', migrationSummary)
+    console.info('[Trinqle backup v5->v7 migration]', migrationSummary)
   }
 
-  // Write restored tables inside bypass so closed-chapter records restore intact,
-  // then refreshChapterGuardCache() re-arms write protection immediately on exit.
+  // Restore all primary tables atomically inside a single Dexie rw transaction and bypass guard,
+  // then prune stale pre-restore media paths only after commit succeeds.
   await db.runBypassingClosedGuard(async () => {
-    await db.deleteAllData()
-
     const importedSettings = ((parsedTables.get('settings') ?? []) as Setting[]).filter(
       (s) => !isDeviceLocalSettingKey(s.key)
     )
@@ -552,35 +693,49 @@ export async function restoreBackupV5Zip(
       }
     }
 
-    await putTable('chapters')
-    for (const table of BACKUP_TABLES) {
-      if (table !== 'chapters' && table !== 'settings') {
-        await putTable(table)
+    await db.transaction('rw', db.tables, async () => {
+      for (const table of db.tables) {
+        await table.clear()
+      }
+
+      await putTable('chapters')
+      for (const table of BACKUP_TABLES) {
+        if (table !== 'chapters' && table !== 'settings') {
+          await putTable(table)
+        }
+      }
+
+      const libs = await db.libraries.get(WORDS_LIBRARY_ID)
+      if (!libs) {
+        const now = Date.now()
+        await db.libraries.put({
+          id: WORDS_LIBRARY_ID,
+          name: 'Words',
+          color: 'slate',
+          underline: 'solid',
+          autoTag: false,
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+
+      const mergedSettings = new Map<string, unknown>()
+      for (const s of importedSettings) mergedSettings.set(s.key, s.value)
+      for (const s of localSettings) mergedSettings.set(s.key, s.value)
+      mergedSettings.set(SETTING_DB_KEYS.schemaVersion, CURRENT_SCHEMA_VERSION)
+      await db.settings.bulkPut(
+        Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
+      )
+    })
+  })
+
+  if ((manifest as BackupV5Manifest).kind === 'full' && existingMediaPaths.length > 0) {
+    for (const oldPath of existingMediaPaths) {
+      if (!pendingMediaWrites.has(oldPath)) {
+        await fileAdapter.deleteFile(oldPath).catch(() => {})
       }
     }
-
-    const libs = await db.libraries.get(WORDS_LIBRARY_ID)
-    if (!libs) {
-      const now = Date.now()
-      await db.libraries.put({
-        id: WORDS_LIBRARY_ID,
-        name: 'Words',
-        color: 'slate',
-        underline: 'solid',
-        autoTag: false,
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
-
-    const mergedSettings = new Map<string, unknown>()
-    for (const s of importedSettings) mergedSettings.set(s.key, s.value)
-    for (const s of localSettings) mergedSettings.set(s.key, s.value)
-    mergedSettings.set(SETTING_DB_KEYS.schemaVersion, CURRENT_SCHEMA_VERSION)
-    await db.settings.bulkPut(
-      Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
-    )
-  })
+  }
 
   await new FactsRepository(db).rebuildAllFacts()
   await new SearchIndexRepository(db).rebuildAll()
@@ -602,7 +757,7 @@ export async function getBackupStatus(db: TrinqleDB = defaultDb): Promise<Backup
     capturesCount,
     daysCount,
     allChapters,
-    allEntries,
+    earliestEntriesSample,
     firstCapture,
     firstDay,
   ] = await Promise.all([
@@ -613,7 +768,7 @@ export async function getBackupStatus(db: TrinqleDB = defaultDb): Promise<Backup
     db.captures.count(),
     db.days.count(),
     db.chapters.toArray(),
-    db.entries.toArray(),
+    db.entries.orderBy('date').limit(25).toArray(),
     db.captures.orderBy('at').first(),
     db.days.orderBy('savedAt').first(),
   ])
@@ -639,7 +794,7 @@ export async function getBackupStatus(db: TrinqleDB = defaultDb): Promise<Backup
   const daysSinceBackup =
     lastBackupAt !== null ? Math.max(0, Math.floor((now - lastBackupAt) / DAY_MS)) : null
 
-  const earliestEntryAt = allEntries.reduce<number | null>((min, row) => {
+  const earliestEntryAt = earliestEntriesSample.reduce<number | null>((min, row) => {
     if (typeof row.createdAt !== 'number' || !Number.isFinite(row.createdAt)) return min
     return min === null ? row.createdAt : Math.min(min, row.createdAt)
   }, null)

@@ -310,7 +310,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       <span className="font-bold text-[var(--color-ink)]">{card.summaryText}</span>
                     </p>
                     {card.trackingBadge && (
-                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-ok)]/15 text-[var(--color-ok)]">
+                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-success)]/15 text-[var(--color-success)]">
                         {card.trackingBadge}
                       </span>
                     )}

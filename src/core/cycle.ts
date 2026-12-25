@@ -1263,6 +1263,7 @@ export function buildV3PeriodConditionalTrends(params: {
     const tr = trinketsById.get(q.trinketId)
     const trLabel = tr?.title ?? 'Cycle'
     const dayBuckets = new Map<number, number[]>()
+    const allNormVals: number[] = []
     const cycleSet = new Set<string>()
     let sampleDays = 0
 
@@ -1274,10 +1275,13 @@ export function buildV3PeriodConditionalTrends(params: {
       sampleDays++
       cycleSet.add(info.cycleId)
       const norm = normalizeQubitFactValueForCycle(q, val)
-      if (norm !== null && info.dayInCycle <= 10) {
-        const arr = dayBuckets.get(info.dayInCycle) ?? []
-        arr.push(norm)
-        dayBuckets.set(info.dayInCycle, arr)
+      if (norm !== null) {
+        allNormVals.push(norm)
+        if (info.dayInCycle <= 10) {
+          const arr = dayBuckets.get(info.dayInCycle) ?? []
+          arr.push(norm)
+          dayBuckets.set(info.dayInCycle, arr)
+        }
       }
     }
 
@@ -1339,11 +1343,17 @@ export function buildV3PeriodConditionalTrends(params: {
         topItems,
       })
     } else {
-      const allNums = byPeriodDay.map((d) => d.avgValue)
+      const rawNums = allNormVals
       const avg =
-        allNums.length > 0
-          ? Math.round((allNums.reduce((a, b) => a + b, 0) / allNums.length) * 10) / 10
+        rawNums.length > 0
+          ? Math.round((rawNums.reduce((a, b) => a + b, 0) / rawNums.length) * 10) / 10
           : 0
+      const unitSuffix =
+        q.kind === 'scale'
+          ? '/10'
+          : (q.config as { unit?: string }).unit
+            ? ` ${(q.config as { unit?: string }).unit}`
+            : ''
       out.push({
         partId: q.id,
         questionLabel: trLabel,
@@ -1351,7 +1361,7 @@ export function buildV3PeriodConditionalTrends(params: {
         kind: q.kind === 'scale' ? 'scale' : 'number',
         sampleDays,
         cycleCount: cycleSet.size,
-        summaryLabel: `Avg ${avg}/10 across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`,
+        summaryLabel: `Avg ${avg}${unitSuffix} across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`,
         byPeriodDay,
       })
     }

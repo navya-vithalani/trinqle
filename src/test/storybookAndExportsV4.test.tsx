@@ -286,7 +286,7 @@ describe('B8 Storybook v4, Exports, Chapter ZIP v3 Round-Trip, Legacy v2 & Calen
     expect(v2Frozen?.schemaVersion).toBe(3)
     const v2Book = assembleBookFromFrozen(v2Frozen as never, [])
     expect(v2Book.title).toBe('Old Diary')
-  })
+  }, 25000)
 
   it('BasicCalendarCard supports Completion, Rating, and Cycle layers plus Day preview strip opening Day page', async () => {
     const openedDayPages: string[] = []

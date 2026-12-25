@@ -179,9 +179,9 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       | undefined
     const frozenV4 = isChapterFrozenV4(frozen) ? frozen : undefined
     const days: Day[] = Array.isArray(rawDays)
-      ? rawDays.map((d) => ({ ...d, chapterId }))
+      ? rawDays.filter((d) => !d.practice).map((d) => ({ ...d, chapterId }))
       : frozenV4
-        ? frozenV4.days.map((d) => ({ ...d, chapterId }))
+        ? frozenV4.days.filter((d) => !d.practice).map((d) => ({ ...d, chapterId }))
         : []
 
     const rawPhotos = (jsonByName.get('chapterPhotos.json') ??
@@ -357,6 +357,9 @@ export async function importLegacyChapterZip(
     importedPhotos: 0,
   }
 
+  const preservedFactDates = new Set<string>()
+  const datesToRebuild = new Set<string>()
+
   await db.runBypassingClosedGuard(async () => {
     await db.transaction(
       'rw',
@@ -439,6 +442,7 @@ export async function importLegacyChapterZip(
 
           if (conflictMode !== 'copy') {
             for (const d of bundle.days) {
+              if (d.practice) continue
               await db.days.put({ ...d, chapterId: targetChapterId })
               result.importedDays++
             }
@@ -449,18 +453,25 @@ export async function importLegacyChapterZip(
               if (bundle.spans?.length) await db.spans.bulkPut(bundle.spans)
               if (bundle.captures?.length) await db.captures.bulkPut(bundle.captures)
               if (bundle.facts?.length) {
-                await db.facts.bulkPut(
-                  bundle.facts.map((f) => ({ ...f, chapterId: targetChapterId }))
-                )
+                const factRows = bundle.facts.map((f) => ({ ...f, chapterId: targetChapterId }))
+                await db.facts.bulkPut(factRows)
+                for (const f of factRows) preservedFactDates.add(f.date)
+              }
+            }
+            for (const d of bundle.days) {
+              if (!d.practice && !preservedFactDates.has(d.date)) {
+                datesToRebuild.add(d.date)
               }
             }
           } else {
             // In 'copy' mode preserve days referenced only if missing so we don't clobber existing
             for (const d of bundle.days) {
+              if (d.practice) continue
               const exDay = await db.days.get(d.date)
               if (!exDay) {
                 await db.days.put({ ...d, chapterId: targetChapterId })
                 result.importedDays++
+                datesToRebuild.add(d.date)
               }
             }
           }
@@ -480,7 +491,9 @@ export async function importLegacyChapterZip(
     )
   })
 
-  await new FactsRepository(db).rebuildAllFacts()
+  if (datesToRebuild.size > 0) {
+    await new FactsRepository(db).rebuildFactsForDates(Array.from(datesToRebuild))
+  }
   await new SearchIndexRepository(db).rebuildAll()
 
   return result

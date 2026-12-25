@@ -28,7 +28,11 @@ import {
   type AppSettings,
 } from '../../core/settings'
 import { importStudioFile } from '../../core/studioPack/importer'
+import { StudioRepository } from '../../data/repositories'
+import type { Jar, Trinket } from '../../data/types'
 import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
+import { StudioGalleryModal } from '../studio/StudioGalleryModal'
+import { StudioImportExportModal } from '../studio/StudioImportExportModal'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface OnboardingModalProps {
@@ -48,8 +52,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onSandboxClose,
   onComplete,
 }) => {
+  const [studioImportOpen, setStudioImportOpen] = useState(false)
+  const [studioGalleryOpen, setStudioGalleryOpen] = useState(false)
+  const [galleryJars, setGalleryJars] = useState<Jar[]>([])
+  const [galleryTrinkets, setGalleryTrinkets] = useState<Trinket[]>([])
+
   useBackLayer(
-    isOpen,
+    isOpen && !studioImportOpen && !studioGalleryOpen,
     () => {
       if (sandboxMode) {
         applyThemeById(appSettings.themeId)
@@ -77,7 +86,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
   const [chapterChoice, setChapterChoice] = useState<'today' | 'schedule'>('today')
   const [scheduleDate, setScheduleDate] = useState(() => addDays(todayDate, 1))
-  const [chapterLength, setChapterLength] = useState(DEFAULT_CHAPTER_DAYS)
+  const [chapterLengthInput, setChapterLengthInput] = useState(String(DEFAULT_CHAPTER_DAYS))
   const [chapterTitle, setChapterTitle] = useState('')
   const [openingQuoteText, setOpeningQuoteText] = useState('')
   const [openingQuoteAuthor, setOpeningQuoteAuthor] = useState(appSettings.userName || '')
@@ -129,13 +138,32 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setStudioBusy(true)
     setStudioStatus(null)
     try {
-      await importStudioFile(starterStudioRaw, { mode: 'add', effectiveDate: todayDate })
+      await importStudioFile(starterStudioRaw, {
+        mode: 'add',
+        effectiveDate: todayDate,
+        applySettings: true,
+      })
       setStudioStatus('Starter Studio loaded! You can customize anything later in Studio.')
     } catch (err) {
       setStudioStatus(err instanceof Error ? err.message : 'Unable to import Starter Studio')
     } finally {
       setStudioBusy(false)
     }
+  }
+
+  const handleOpenGalleryInStep = async () => {
+    if (sandboxMode) {
+      setStudioStatus('Sandbox preview: Preset Gallery disabled while previewing safely.')
+      return
+    }
+    const repo = new StudioRepository()
+    const [jars, trinkets] = await Promise.all([
+      repo.getJars({ includeRetired: false }),
+      repo.getTrinkets(undefined, { includeRetired: false }),
+    ])
+    setGalleryJars(jars)
+    setGalleryTrinkets(trinkets)
+    setStudioGalleryOpen(true)
   }
 
   const handleRestoreBackup = async (file: File) => {
@@ -192,10 +220,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const cleanQuoteText = openingQuoteText.trim() || undefined
       const cleanQuoteAuthor = (openingQuoteAuthor.trim() || userName.trim()) || undefined
 
+      const parsedLen = Number.parseInt(chapterLengthInput, 10)
+      const clampedLength = Number.isFinite(parsedLen)
+        ? Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, parsedLen))
+        : DEFAULT_CHAPTER_DAYS
+      setChapterLengthInput(String(clampedLength))
+
       if (chapterChoice === 'today') {
         await startChapterAndClearPractice({
           startDate: todayDate,
-          lengthDays: chapterLength,
+          lengthDays: clampedLength,
           title: chapterTitle.trim() || undefined,
           openingQuoteText: cleanQuoteText,
           openingQuoteAuthor: cleanQuoteAuthor,
@@ -205,7 +239,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         if (chosenDate <= todayDate) {
           await startChapterAndClearPractice({
             startDate: todayDate,
-            lengthDays: chapterLength,
+            lengthDays: clampedLength,
             title: chapterTitle.trim() || undefined,
             openingQuoteText: cleanQuoteText,
             openingQuoteAuthor: cleanQuoteAuthor,
@@ -213,7 +247,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         } else {
           await scheduleChapterStart({
             startDate: chosenDate,
-            lengthDays: chapterLength,
+            lengthDays: clampedLength,
             title: chapterTitle.trim() || undefined,
             openingQuoteText: cleanQuoteText,
             openingQuoteAuthor: cleanQuoteAuthor,
@@ -549,7 +583,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     disabled={studioBusy}
-                    onClick={() => void finishOnboarding({ openStudio: { openImport: true } })}
+                    onClick={() => {
+                      if (sandboxMode) {
+                        setStudioStatus('Sandbox preview: JSON import disabled while previewing safely.')
+                        return
+                      }
+                      setStudioImportOpen(true)
+                    }}
                     className="py-2 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] flex items-center justify-center gap-1.5"
                   >
                     <Upload size={13} />
@@ -559,7 +599,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     disabled={studioBusy}
-                    onClick={() => void finishOnboarding({ openGallery: true })}
+                    onClick={() => void handleOpenGalleryInStep()}
                     className="py-2 px-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] flex items-center justify-center gap-1.5"
                   >
                     <LayoutGrid size={13} />
@@ -673,18 +713,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       type="number"
                       min={MIN_CHAPTER_DAYS}
                       max={MAX_CHAPTER_DAYS}
-                      value={chapterLength}
-                      onChange={(e) =>
-                        setChapterLength(
-                          Math.max(
-                            MIN_CHAPTER_DAYS,
-                            Math.min(
-                              MAX_CHAPTER_DAYS,
-                              Number(e.target.value || DEFAULT_CHAPTER_DAYS)
-                            )
-                          )
-                        )
-                      }
+                      value={chapterLengthInput}
+                      onChange={(e) => setChapterLengthInput(e.target.value)}
+                      onBlur={() => {
+                        const parsed = Number.parseInt(chapterLengthInput, 10)
+                        const clamped = Number.isFinite(parsed)
+                          ? Math.max(MIN_CHAPTER_DAYS, Math.min(MAX_CHAPTER_DAYS, parsed))
+                          : DEFAULT_CHAPTER_DAYS
+                        setChapterLengthInput(String(clamped))
+                      }}
                       className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
                     />
                   </div>
@@ -761,6 +798,34 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </button>
         </footer>
       </div>
+
+      <StudioImportExportModal
+        isOpen={studioImportOpen}
+        applySettingsByDefault
+        onClose={() => setStudioImportOpen(false)}
+        onImported={(msg) => {
+          setStudioStatus(msg)
+        }}
+      />
+
+      <StudioGalleryModal
+        isOpen={studioGalleryOpen}
+        activeJars={galleryJars}
+        activeTrinkets={galleryTrinkets}
+        selectedJarId={galleryJars[0]?.id ?? null}
+        effectiveDate={todayDate}
+        onClose={() => setStudioGalleryOpen(false)}
+        onImported={async (msg) => {
+          setStudioStatus(msg)
+          const repo = new StudioRepository()
+          const [jars, trinkets] = await Promise.all([
+            repo.getJars({ includeRetired: false }),
+            repo.getTrinkets(undefined, { includeRetired: false }),
+          ])
+          setGalleryJars(jars)
+          setGalleryTrinkets(trinkets)
+        }}
+      />
     </div>
   )
 }

@@ -138,7 +138,18 @@ export const DaySetupCard: React.FC<DaySetupCardProps> = ({
 
       {/* Preview Popup for Stickers / Words / Colours */}
       {previewKind && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            previewKind === 'sticker'
+              ? 'Available Day Stickers'
+              : previewKind === 'word'
+                ? 'Words Library'
+                : 'Day Colours'
+          }
+        >
           <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[78vh] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
               <h3 className="text-sm font-bold text-[var(--color-ink)]">

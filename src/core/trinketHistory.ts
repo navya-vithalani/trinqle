@@ -17,7 +17,7 @@ import type {
   Trinket,
   YesNoQubitConfig,
 } from '../data/types'
-import { resolveCanonicalItemId } from './effectiveDating'
+import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from './inheritance'
 import { deriveTimeValue, parseLocalDateTime, type TimeValue } from './timeValue'
 
@@ -143,6 +143,7 @@ export function buildTrinketHistoryRecords(params: {
         val === undefined &&
         q.kind === 'yesno' &&
         daySaved &&
+        isActiveOnDate(q, entry.date) &&
         (q.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false
       ) {
         val = false

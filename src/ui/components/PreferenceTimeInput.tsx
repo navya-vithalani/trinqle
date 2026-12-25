@@ -160,7 +160,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                         onClick={() => handleSelectBoundaryHour(h24)}
                         className={`py-1.5 rounded-lg text-xs font-bold border ${
                           selected
-                            ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                             : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                         }`}
                       >
@@ -180,7 +180,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                       onClick={() => handleSelectPeriod(false)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                         !isPm
-                          ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                           : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                       }`}
                     >
@@ -191,7 +191,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                       onClick={() => handleSelectPeriod(true)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                         isPm
-                          ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                           : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                       }`}
                     >
@@ -209,7 +209,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                         onClick={() => handleSelectHour12(h12)}
                         className={`py-1.5 rounded-lg text-xs font-bold border ${
                           selected
-                            ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                             : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                         }`}
                       >
@@ -232,7 +232,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                         onClick={() => setDraftHour24(h24)}
                         className={`py-1 rounded-lg text-[11px] font-bold border ${
                           selected
-                            ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                             : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                         }`}
                       >
@@ -274,7 +274,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
                       onClick={() => setDraftMinute(m)}
                       className={`py-1 rounded-lg text-[11px] font-bold border disabled:opacity-35 ${
                         selected
-                          ? 'bg-[var(--color-accent)] text-[var(--color-surface)] border-[var(--color-accent)]'
+                          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-[var(--color-accent)]'
                           : 'bg-[var(--color-bg)] text-[var(--color-ink)] border-[var(--color-line)]'
                       }`}
                     >
@@ -301,7 +301,7 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
               <button
                 type="button"
                 onClick={() => void handleConfirm()}
-                className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-surface)] text-xs font-bold"
+                className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 Set time
               </button>

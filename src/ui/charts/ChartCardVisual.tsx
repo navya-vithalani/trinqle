@@ -455,7 +455,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
                       pt.value === null
                         ? 'bg-[var(--color-line)]/40'
                         : hitTarget
-                          ? 'bg-[var(--color-ok)]'
+                          ? 'bg-[var(--color-success)]'
                           : 'bg-[var(--color-accent)]'
                     } ${selectedIdx === idx ? 'ring-1 ring-[var(--color-ink)]' : ''}`}
                   />

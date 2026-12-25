@@ -274,7 +274,7 @@ function computeStreaksFromDots(dots: Array<{ state: 'yes' | 'no' | 'empty' }>):
     if (d.state === 'yes') {
       cur++
       if (cur > longest) longest = cur
-    } else if (d.state === 'no') {
+    } else {
       cur = 0
     }
   }
@@ -1260,7 +1260,8 @@ function readMetricNumericValue(fact: FactRow | undefined, metricKey: string): n
   if (!fact) return null
   if (metricKey.startsWith('item:')) {
     const targetId = metricKey.slice('item:'.length)
-    return fact.itemIds.includes(targetId) ? 1 : 0
+    if (fact.itemIds.includes(targetId)) return 1
+    return fact.saved ? 0 : null
   }
   const v = fact.metrics[metricKey]
   if (typeof v === 'boolean') return v ? 1 : 0

@@ -7,10 +7,13 @@ const royalTokens: ThemeTokens = {
     ink: '#29153b', // deep imperial amethyst (> 11:1)
     inkSoft: '#684e7a', // readable soft violet (> 5:1)
     muted: '#684e7a',
-    onAccent: '#29153b',
+    onAccent: '#ffffff',
     onInk: '#faf6ee',
+    onSuccess: '#ffffff',
+    onWarn: '#ffffff',
+    onDanger: '#ffffff',
     line: '#eadfcb', // gold leaf border tone
-    accent: '#b8860b', // burnished antique gold (> 4.6:1 on white)
+    accent: '#8a6200', // burnished antique gold (>= 4.5:1 on white)
     accent2: '#5b1b5e', // royal velvet purple
     accent3: '#8b0000', // imperial ruby red
     accent4: '#0e3d59', // sapphire navy

@@ -190,12 +190,32 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const [colourModalOpen, setColourModalOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
   const [saving, setSaving] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+
+  const isHeaderDirty =
+    !readOnly &&
+    (dayTitle !== (existingDay?.title ?? '') ||
+      dayRating !== existingDay?.dayRating ||
+      stickerId !== existingDay?.stickerId ||
+      wordItemId !== (existingDay?.wordItemId ?? '') ||
+      colorKey !== existingDay?.colorKey)
+  const isHighlightDirty =
+    !readOnly && customHighlight !== undefined && customHighlight !== (existingDay?.highlight ?? undefined)
+
+  const handleAttemptClose = useCallback(() => {
+    if (isHeaderDirty || isHighlightDirty) {
+      setDiscardConfirmOpen(true)
+      return
+    }
+    onClose()
+  }, [isHeaderDirty, isHighlightDirty, onClose])
 
   useBackLayer(
-    isOpen && !stickerPickerOpen && !wordModalOpen && !colourModalOpen,
-    onClose,
+    isOpen && !stickerPickerOpen && !wordModalOpen && !colourModalOpen && !discardConfirmOpen,
+    handleAttemptClose,
     { scrollLock: true }
   )
+  useBackLayer(discardConfirmOpen, () => setDiscardConfirmOpen(false), { scrollLock: true })
   useBackLayer(wordModalOpen, () => setWordModalOpen(false), { scrollLock: true })
   useBackLayer(colourModalOpen, () => setColourModalOpen(false), { scrollLock: true })
 
@@ -644,7 +664,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                 type="button"
                 data-icon-id="modal_close"
                 aria-label="Close Day Review"
-                onClick={onClose}
+                onClick={handleAttemptClose}
                 className="p-1.5 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-line)]/40"
               >
                 <X size={17} />
@@ -1387,11 +1407,20 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
               {step < 4 ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (step === 0) void persistHeaderDraft()
+                  disabled={saving}
+                  onClick={async () => {
+                    if (step === 0) {
+                      setSaving(true)
+                      try {
+                        await persistHeaderDraft()
+                        await loadDayData()
+                      } finally {
+                        setSaving(false)
+                      }
+                    }
                     setStep((s) => Math.min(4, s + 1))
                   }}
-                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
                 >
                   <span>Continue</span>
                   <ArrowRight size={13} />
@@ -1599,6 +1628,73 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {discardConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved day review edits"
+        >
+          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved Day Review edits</h3>
+            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
+              You have unsaved changes to today&apos;s header or highlight. Save as draft before closing?
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  setSaving(true)
+                  try {
+                    const now = Date.now()
+                    await new DayRepository().saveDay({
+                      ...(existingDay ?? {
+                        date,
+                        updatedAt: now,
+                        tz: getLocalTimeZone(),
+                      }),
+                      chapterId: chapterId ?? existingDay?.chapterId,
+                      title: dayTitle.trim() || undefined,
+                      dayRating,
+                      stickerId,
+                      wordItemId: wordItemId || undefined,
+                      colorKey,
+                      ...(customHighlight !== undefined ? { highlight: customHighlight.trim() || undefined } : {}),
+                      updatedAt: now,
+                    })
+                    onSaved?.('Draft header saved')
+                    setDiscardConfirmOpen(false)
+                    onClose()
+                  } finally {
+                    setSaving(false)
+                  }
+                }}
+                className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
+              >
+                Save draft &amp; close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscardConfirmOpen(false)
+                  onClose()
+                }}
+                className="w-full py-2 rounded-xl border border-[var(--color-danger)]/50 text-[var(--color-danger)] text-xs font-bold"
+              >
+                Discard changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setDiscardConfirmOpen(false)}
+                className="w-full py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+              >
+                Keep editing
+              </button>
+            </div>
           </div>
         </div>
       )}

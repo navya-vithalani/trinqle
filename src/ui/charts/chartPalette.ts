@@ -5,13 +5,13 @@
 
 export const SERIES_CSS_COLORS: readonly string[] = [
   'var(--color-accent)',
-  'var(--color-ok)',
+  'var(--color-success)',
   'var(--color-warn)',
   'var(--color-danger)',
-  'color-mix(in srgb, var(--color-accent) 60%, var(--color-ok))',
+  'color-mix(in srgb, var(--color-accent) 60%, var(--color-success))',
   'color-mix(in srgb, var(--color-warn) 65%, var(--color-danger))',
   'color-mix(in srgb, var(--color-accent) 55%, var(--color-ink))',
-  'color-mix(in srgb, var(--color-ok) 65%, var(--color-warn))',
+  'color-mix(in srgb, var(--color-success) 65%, var(--color-warn))',
 ]
 
 export function getSeriesCssColor(colorIndex: number): string {

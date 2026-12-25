@@ -16,6 +16,7 @@ import {
   EntryLinkRepository,
   EntryRepository,
   LibraryRepository,
+  MediaRepository,
   SpanRepository,
   StudioRepository,
   type RelatedEntrySummary,
@@ -51,6 +52,7 @@ import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { applyTagToEntryQubit, executeTagToEntryShortcut } from '../../core/tagActions'
+import { deleteMedia } from '../../core/media'
 import { reanchorRangesOnTextEdit } from '../../core/spanReanchor'
 import { formatDateForUser } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -88,6 +90,7 @@ interface EntryModalProps {
   showWhenCtx: ShowWhenContext
   onClose: () => void
   onSaved?: (msg: string) => void
+  onSavedEntry?: (entryId: string) => void
   onOpenLinkedEntry?: (req: OpenEntryRequest) => void
   onOpenCapture?: (captureId: string) => void
 }
@@ -128,6 +131,25 @@ function collectDraftTrinketIds(node: EntryDraftNode, acc: Set<string>): void {
   }
 }
 
+function collectDraftNodeMediaIds(node: EntryDraftNode, acc = new Set<string>()): Set<string> {
+  if (!node.deleted) {
+    for (const val of Object.values(node.answers)) {
+      if (val && typeof val === 'object' && !Array.isArray(val) && 'mediaIds' in val) {
+        const ids = (val as { mediaIds?: unknown }).mediaIds
+        if (Array.isArray(ids)) {
+          for (const id of ids) {
+            if (typeof id === 'string' && id.length > 0) acc.add(id)
+          }
+        }
+      }
+    }
+    for (const child of node.children) {
+      collectDraftNodeMediaIds(child, acc)
+    }
+  }
+  return acc
+}
+
 export const EntryModal: React.FC<EntryModalProps> = ({
   isOpen,
   date,
@@ -142,6 +164,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   showWhenCtx,
   onClose,
   onSaved,
+  onSavedEntry,
   onOpenLinkedEntry,
   onOpenCapture,
 }) => {
@@ -166,7 +189,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   } | null>(null)
   const [makeSpanTrinketId, setMakeSpanTrinketId] = useState('')
   const [makeSpanLabelText, setMakeSpanLabelText] = useState('')
-  const [makeSpanLabelItemId, setMakeSpanLabelItemId] = useState('')
+  const [makeSpanTextQubitId, setMakeSpanTextQubitId] = useState('')
+  const [nestedMakeEntryReq, setNestedMakeEntryReq] = useState<{
+    sourcePath: number[]
+    sourceType: 'answer' | 'entryLabel'
+    sourceKey: string
+    range: RangeSelection
+    trinketId: string
+    initialLabelText?: string
+    initialAnswers?: Record<string, AnswerValue>
+  } | null>(null)
   const [captureAttachments, setCaptureAttachments] = useState<
     Array<{ link: CaptureLink; capture: Capture }>
   >([])
@@ -192,6 +224,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [pulsingKey, setPulsingKey] = useState<string | null>(null)
   const pulseTimerRef = useRef<number | null>(null)
+  const initialMediaIdsRef = useRef<Set<string>>(new Set())
 
   const clearPulse = useCallback(() => {
     setPulsingKey(null)
@@ -500,6 +533,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setAnswersByEntryId(aMap)
     setRelatedByEntryId(relMap)
     setRootDraft(nextRoot)
+    initialMediaIdsRef.current = collectDraftNodeMediaIds(nextRoot)
     setInitialSnapshot(resumeDraft ? '' : JSON.stringify(nextRoot))
     setAddInsidePath(null)
     setLinkPickerPath(null)
@@ -590,8 +624,20 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     onClose()
   }, [addInsidePath, linkPickerPath, readOnly, isDirty, onClose])
 
-  useBackLayer(isOpen, handleCloseAttempt, { scrollLock: true })
+  useBackLayer(
+    isOpen &&
+      !discardPromptOpen &&
+      !confirmDeleteOpen &&
+      makeEntrySpanReq === null &&
+      nestedMakeEntryReq === null,
+    handleCloseAttempt,
+    { scrollLock: true }
+  )
   useBackLayer(discardPromptOpen, () => setDiscardPromptOpen(false), { scrollLock: true })
+  useBackLayer(confirmDeleteOpen, () => setConfirmDeleteOpen(false), { scrollLock: true })
+  useBackLayer(makeEntrySpanReq !== null && !nestedMakeEntryReq, () => setMakeEntrySpanReq(null), {
+    scrollLock: true,
+  })
 
   const rootInheritedMap = useMemo(() => {
     if (!rootDraft) return new Map()
@@ -968,33 +1014,44 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           libraries,
           itemsList
         )
+        if (savedRootId && activeAttachCtx) {
+          const capRepo = new CaptureRepository()
+          const usedQId = activeAttachCtx.usedMediaQubitId || activeAttachCtx.usedTextQubitId
+          let usedAnswerId: string | undefined
+          if (usedQId) {
+            const ansList = await answerRepo.getAnswersForEntry(savedRootId)
+            usedAnswerId = ansList.find((a) => a.qubitId === usedQId)?.id
+          }
+          await capRepo.attachToEntry({
+            captureId: activeAttachCtx.captureId,
+            entryId: savedRootId,
+            usedAnswerId,
+            range: activeAttachCtx.range,
+            markFiled: activeAttachCtx.mode === 'file',
+          })
+          if (activeAttachCtx.mode === 'file' && activeAttachCtx.moveExistingChildren) {
+            await capRepo.moveUnfiledCaptureEntriesUnderParent(
+              activeAttachCtx.captureId,
+              savedRootId
+            )
+          }
+        }
+        if (activeDraftId) {
+          await new DraftRepository().deleteEntryDraft(activeDraftId)
+        }
       })
-      if (savedRootId && activeAttachCtx) {
-        const capRepo = new CaptureRepository()
-        const usedQId = activeAttachCtx.usedMediaQubitId || activeAttachCtx.usedTextQubitId
-        let usedAnswerId: string | undefined
-        if (usedQId) {
-          const ansList = await answerRepo.getAnswersForEntry(savedRootId)
-          usedAnswerId = ansList.find((a) => a.qubitId === usedQId)?.id
+      const savedMediaIds = collectDraftNodeMediaIds(rootDraft)
+      const mediaRepo = new MediaRepository()
+      for (const removedId of initialMediaIdsRef.current) {
+        if (!savedMediaIds.has(removedId)) {
+          const stillReferenced = await mediaRepo.isMediaReferenced(removedId).catch(() => true)
+          if (!stillReferenced) {
+            void deleteMedia(removedId).catch(() => {})
+          }
         }
-        await capRepo.attachToEntry({
-          captureId: activeAttachCtx.captureId,
-          entryId: savedRootId,
-          usedAnswerId,
-          range: activeAttachCtx.range,
-          markFiled: activeAttachCtx.mode === 'file',
-        })
-        if (activeAttachCtx.mode === 'file' && activeAttachCtx.moveExistingChildren) {
-          await capRepo.moveUnfiledCaptureEntriesUnderParent(
-            activeAttachCtx.captureId,
-            savedRootId
-          )
-        }
-      }
-      if (activeDraftId) {
-        await new DraftRepository().deleteEntryDraft(activeDraftId)
       }
       setDiscardPromptOpen(false)
+      if (savedRootId) onSavedEntry?.(savedRootId)
       onSaved?.('Entry saved')
       onClose()
     } catch (err) {
@@ -1229,7 +1286,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         const firstTr = eligible[0]
         setMakeSpanTrinketId(firstTr?.id ?? '')
         setMakeSpanLabelText(range.quote.slice(0, 80))
-        setMakeSpanLabelItemId('')
         setMakeEntrySpanReq({ path, sourceType, sourceKey, range })
       },
       onLinkExistingEntry: (range, target) => {
@@ -1443,6 +1499,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   }
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
       role="dialog"
@@ -1477,7 +1534,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               )}
               {isPracticeMode && (
                 <span
-                  title="No active chapter yet — saved as Practice until Phase 3"
+                  title="No active chapter yet — saved as Practice"
                   className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/50 text-[var(--color-warn)] shrink-0"
                 >
                   Practice
@@ -1669,7 +1726,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDeleteRootEntry()}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--color-danger)] text-[var(--color-on-accent,var(--color-surface))] text-[11px] font-bold"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--color-danger)] text-[var(--color-on-danger,var(--color-on-accent,var(--color-surface)))] text-[11px] font-bold"
                 >
                   Trash
                 </button>
@@ -2121,6 +2178,22 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  const discardedDraft = rootDraft
+                  const initialIds = initialMediaIdsRef.current
+                  if (discardedDraft) {
+                    const currentIds = collectDraftNodeMediaIds(discardedDraft)
+                    const mediaRepo = new MediaRepository()
+                    for (const addedId of currentIds) {
+                      if (!initialIds.has(addedId)) {
+                        void mediaRepo
+                          .isMediaReferenced(addedId)
+                          .then((ref) => {
+                            if (!ref) return deleteMedia(addedId)
+                          })
+                          .catch(() => {})
+                      }
+                    }
+                  }
                   setDiscardPromptOpen(false)
                   onClose()
                 }}
@@ -2161,16 +2234,15 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             )
             const chosenTr =
               eligibleTrinkets.find((t) => t.id === makeSpanTrinketId) ?? eligibleTrinkets[0]
-            const chosenLibItems =
-              chosenTr?.label.mode === 'library'
-                ? Array.from(itemsById.values()).filter(
-                    (it) =>
-                      it.libraryId ===
-                        (chosenTr.label as { mode: 'library'; libraryId: string }).libraryId &&
-                      !it.retired &&
-                      !it.deletedAt
-                  )
-                : []
+            const chosenTextQubits = chosenTr
+              ? (qubitsByTrinket.get(chosenTr.id) ?? []).filter(
+                  (q) => !q.deletedAt && q.kind === 'text' && isActiveOnDate(q, date)
+                )
+              : []
+            const resolvedTextQubitId =
+              chosenTextQubits.some((q) => q.id === makeSpanTextQubitId)
+                ? makeSpanTextQubitId
+                : chosenTextQubits[0]?.id ?? ''
             return (
               <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
@@ -2203,7 +2275,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       Choose trinket
                       <select
                         value={chosenTr?.id ?? ''}
-                        onChange={(e) => setMakeSpanTrinketId(e.target.value)}
+                        onChange={(e) => {
+                          setMakeSpanTrinketId(e.target.value)
+                          setMakeSpanTextQubitId('')
+                        }}
                         className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
                       >
                         {eligibleTrinkets.map((t) => (
@@ -2216,7 +2291,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
                     {chosenTr?.label.mode === 'text' && (
                       <label className="block font-semibold text-[var(--color-ink-soft)]">
-                        Entry label
+                        Prefill entry label
                         <input
                           type="text"
                           value={makeSpanLabelText}
@@ -2226,22 +2301,27 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       </label>
                     )}
 
-                    {chosenTr?.label.mode === 'library' && (
+                    {chosenTextQubits.length > 0 && (
                       <label className="block font-semibold text-[var(--color-ink-soft)]">
-                        Label item
+                        Attach quote to field
                         <select
-                          value={makeSpanLabelItemId || chosenLibItems[0]?.id || ''}
-                          onChange={(e) => setMakeSpanLabelItemId(e.target.value)}
+                          value={resolvedTextQubitId}
+                          onChange={(e) => setMakeSpanTextQubitId(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                         >
-                          {chosenLibItems.map((it) => (
-                            <option key={it.id} value={it.id}>
-                              {it.name}
+                          {chosenTextQubits.map((q) => (
+                            <option key={q.id} value={q.id}>
+                              {q.title}
                             </option>
                           ))}
+                          <option value="">Don&apos;t prefill field</option>
                         </select>
                       </label>
                     )}
+
+                    <p className="text-[11px] text-[var(--color-ink-soft)] leading-snug">
+                      Opens {chosenTr?.title} so you can complete required fields or save as draft before linking.
+                    </p>
 
                     <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-line)]">
                       <button
@@ -2254,46 +2334,34 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       <button
                         type="button"
                         disabled={!chosenTr}
-                        onClick={async () => {
+                        onClick={() => {
                           if (!chosenTr) return
-                          const resolvedLabel: EntryLabelValue | undefined =
-                            chosenTr.label.mode === 'text' && makeSpanLabelText.trim()
-                              ? { text: makeSpanLabelText.trim() }
-                              : chosenTr.label.mode === 'library'
-                                ? {
-                                    itemId:
-                                      makeSpanLabelItemId || chosenLibItems[0]?.id || '',
-                                  }
-                                : undefined
-                          const created = await new EntryRepository().createEntry({
-                            date,
+                          const nextInitialAnswers: Record<string, AnswerValue> = {}
+                          if (resolvedTextQubitId && makeEntrySpanReq.range.quote) {
+                            nextInitialAnswers[resolvedTextQubitId] = makeEntrySpanReq.range.quote
+                          }
+                          const prefillLabel =
+                            chosenTr.label.mode === 'text'
+                              ? (makeSpanLabelText.trim() ||
+                                  makeEntrySpanReq.range.quote.slice(0, 80))
+                              : undefined
+                          setNestedMakeEntryReq({
+                            sourcePath: makeEntrySpanReq.path,
+                            sourceType: makeEntrySpanReq.sourceType,
+                            sourceKey: makeEntrySpanReq.sourceKey,
+                            range: makeEntrySpanReq.range,
                             trinketId: chosenTr.id,
-                            label: resolvedLabel,
+                            initialLabelText: prefillLabel,
+                            initialAnswers:
+                              Object.keys(nextInitialAnswers).length > 0
+                                ? nextInitialAnswers
+                                : undefined,
                           })
-                          setEntriesById((prev) => new Map(prev).set(created.id, created))
-                          setEntriesOnDate((prev) => [...prev, created])
-                          patchNode(makeEntrySpanReq.path, (n) => ({
-                            ...n,
-                            linksToAdd: [
-                              ...n.linksToAdd,
-                              {
-                                targetEntryId: created.id,
-                                sourceType: makeEntrySpanReq.sourceType,
-                                sourceId: makeEntrySpanReq.sourceKey,
-                                range: {
-                                  start: makeEntrySpanReq.range.start,
-                                  end: makeEntrySpanReq.range.end,
-                                },
-                                quote: makeEntrySpanReq.range.quote,
-                              },
-                            ],
-                          }))
                           setMakeEntrySpanReq(null)
-                          onSaved?.(`Created & linked ${chosenTr.title}`)
                         }}
-                        className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
+                        className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                       >
-                        Create &amp; link entry
+                        Open {chosenTr?.title}
                       </button>
                     </div>
                   </div>
@@ -2304,5 +2372,47 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         </div>
       )}
     </div>
+
+    {nestedMakeEntryReq && !readOnly && (
+      <div className="relative z-[95]">
+        <EntryModal
+          isOpen
+          date={date}
+          trinketId={nestedMakeEntryReq.trinketId}
+          initialLabelText={nestedMakeEntryReq.initialLabelText}
+          initialAnswers={nestedMakeEntryReq.initialAnswers}
+          showWhenCtx={showWhenCtx}
+          onClose={() => setNestedMakeEntryReq(null)}
+          onSavedEntry={(createdId) => {
+            void new EntryRepository().getEntryById(createdId).then((ent) => {
+              if (ent) {
+                setEntriesById((prev) => new Map(prev).set(ent.id, ent))
+                setEntriesOnDate((prev) => [...prev, ent])
+              }
+            })
+            patchNode(nestedMakeEntryReq.sourcePath, (n) => ({
+              ...n,
+              linksToAdd: [
+                ...n.linksToAdd,
+                {
+                  targetEntryId: createdId,
+                  sourceType: nestedMakeEntryReq.sourceType,
+                  sourceId: nestedMakeEntryReq.sourceKey,
+                  range: {
+                    start: nestedMakeEntryReq.range.start,
+                    end: nestedMakeEntryReq.range.end,
+                  },
+                  quote: nestedMakeEntryReq.range.quote,
+                },
+              ],
+            }))
+          }}
+          onSaved={(msg) => onSaved?.(msg)}
+          onOpenLinkedEntry={onOpenLinkedEntry}
+          onOpenCapture={onOpenCapture}
+        />
+      </div>
+    )}
+    </>
   )
 }

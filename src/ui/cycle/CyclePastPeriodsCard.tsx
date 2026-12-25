@@ -73,7 +73,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
             onClick={() => setPeriodViewMode('period')}
             className={`px-2.5 py-1 rounded-md transition-colors ${
               periodViewMode === 'period'
-                ? 'bg-[var(--color-danger)] text-[var(--color-on-accent,white)] shadow-xs'
+                ? 'bg-[var(--color-danger)] text-[var(--color-on-danger,white)] shadow-xs'
                 : 'text-[var(--color-muted)]'
             }`}
           >

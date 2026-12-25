@@ -9,6 +9,7 @@ import {
   getDateTimeLogicalOffsetMinutes,
   isValidTimeValue,
   migrateLegacyTimeValue,
+  normalizeDayClockSegments,
   parseDuration,
   resolvePicks,
   updateRangeEnd,
@@ -301,5 +302,17 @@ describe('A1 TimeValue, resolvePicks, parseDuration, and migration', () => {
     expect(res.rule).toBe(expectedRule)
     expect(res.value).toEqual(expectedValue)
     expect(res.lossy).toBe(lossy)
+  })
+
+  it('normalizes cross-midnight and >24h intervals onto [0, 1440] without clamping', () => {
+    expect(normalizeDayClockSegments(-120, 360)).toEqual([
+      { startMin: 1320, endMin: 1440 },
+      { startMin: 0, endMin: 360 },
+    ])
+    expect(normalizeDayClockSegments(1380, 1500)).toEqual([
+      { startMin: 1380, endMin: 1440 },
+      { startMin: 0, endMin: 60 },
+    ])
+    expect(normalizeDayClockSegments(540)).toEqual([{ startMin: 540, endMin: 555 }])
   })
 })
