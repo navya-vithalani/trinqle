@@ -31,7 +31,7 @@ import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
 import { QuickCaptureSheet } from './capture/QuickCaptureSheet'
 import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScreen'
 import type { AnswerValue, Chapter, ChapterFrozen, Cycle, EntryDraftPayload } from '../data/types'
-import { isCeremonyDue } from '../core/chapters'
+import { isCeremonyDue, isRealChapter } from '../core/chapters'
 import type { ShowWhenContext } from '../core/showWhen'
 
 const DashboardScreen = lazy(() =>
@@ -81,6 +81,9 @@ const ChapterGate = lazy(() =>
 )
 const BookViewer = lazy(() =>
   import('./book/BookViewer').then((m) => ({ default: m.BookViewer }))
+)
+const StorybookBuilderModal = lazy(() =>
+  import('./book/StorybookBuilderModal').then((m) => ({ default: m.StorybookBuilderModal }))
 )
 
 import { applyThemeById } from '../themes/registry'
@@ -180,6 +183,8 @@ export const App: React.FC = () => {
   const [historyTrinketId, setHistoryTrinketId] = useState<string | null>(null)
   const [dayPageDate, setDayPageDate] = useState<string | null>(null)
   const [ceremonyChapter, setCeremonyChapter] = useState<Chapter | null>(null)
+  const [ceremonyForced, setCeremonyForced] = useState(false)
+  const [ceremonyBuilderChapter, setCeremonyBuilderChapter] = useState<Chapter | null>(null)
   const [ceremonyRefreshTick, setCeremonyRefreshTick] = useState(0)
   const [frozenViewerReq, setFrozenViewerReq] = useState<{
     chapterId: string
@@ -406,11 +411,20 @@ export const App: React.FC = () => {
         if (
           activeOpen &&
           appSettings.onboardingDone &&
-          !autoCeremonyPromptedRef.current.has(activeOpen.id) &&
           isCeremonyDue(activeOpen, new Date(), appSettings.ceremonyTime, appSettings.dayStartsAt)
         ) {
           autoCeremonyPromptedRef.current.add(activeOpen.id)
+          setCeremonyForced(true)
           setCeremonyChapter(activeOpen)
+        } else if (!activeOpen && appSettings.onboardingDone) {
+          const closedReal = chaptersList
+            .filter((c) => isRealChapter(c) && c.status === 'closed')
+            .sort((a, b) => (a.endDate || a.plannedEndDate).localeCompare(b.endDate || b.plannedEndDate))
+          const latestClosedReal = closedReal[closedReal.length - 1]
+          if (latestClosedReal) {
+            setCeremonyForced(true)
+            setCeremonyChapter(latestClosedReal)
+          }
         }
       })
       .catch(() => {})
@@ -876,7 +890,17 @@ export const App: React.FC = () => {
                       onOpenDayPage={(d) => setDayPageDate(d)}
                       onOpenSettings={() => setIsSettingsOpen(true)}
                       onOpenDashboard={() => setActiveTab('dashboard')}
-                      onOpenClosingCeremony={(ch) => setCeremonyChapter(ch)}
+                      onOpenClosingCeremony={(ch) => {
+                        setCeremonyForced(
+                          isCeremonyDue(
+                            ch,
+                            new Date(),
+                            appSettings.ceremonyTime,
+                            appSettings.dayStartsAt
+                          )
+                        )
+                        setCeremonyChapter(ch)
+                      }}
                     />
                   )}
 
@@ -972,6 +996,8 @@ export const App: React.FC = () => {
               standaloneEntryReq ||
               standaloneJarReq ||
               dayReviewReq ||
+              ceremonyChapter ||
+              ceremonyBuilderChapter ||
               oldDataNoticeOpen ||
               !appSettings.onboardingDone ||
               isCyclePopupOpen ||
@@ -1173,13 +1199,47 @@ export const App: React.FC = () => {
                   isOpen
                   chapter={ceremonyChapter}
                   todayLogicalDate={todayLogicalStr}
+                  forced={ceremonyForced}
                   refreshToken={ceremonyRefreshTick}
-                  onClose={() => setCeremonyChapter(null)}
+                  onClose={() => {
+                    setCeremonyChapter(null)
+                    setCeremonyForced(false)
+                  }}
                   onReviewUnsavedDate={(date) => setDayReviewReq({ date })}
+                  onOpenBuilder={() => setCeremonyBuilderChapter(ceremonyChapter)}
                   onOpenFrozenStorybook={(closedCh, frozen) =>
                     setFrozenViewerReq({ chapterId: closedCh.id, frozen })
                   }
-                  onChapterClosed={() => {
+                  onChapterClosed={(next) => {
+                    if (next) {
+                      setCeremonyChapter(null)
+                      setCeremonyForced(false)
+                    }
+                    setCeremonyRefreshTick((t) => t + 1)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
+        {ceremonyBuilderChapter && (
+          <div className="relative z-50">
+            <ErrorBoundary compact fallbackLabel="Unable to open Storybook Builder">
+              <Suspense fallback={null}>
+                <StorybookBuilderModal
+                  isOpen
+                  chapter={ceremonyBuilderChapter}
+                  onClose={() => {
+                    setCeremonyBuilderChapter(null)
+                    setCeremonyRefreshTick((t) => t + 1)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onSaved={(saved) => {
+                    setCeremonyChapter((prev) =>
+                      prev && prev.id === saved.id ? saved : prev
+                    )
                     setCeremonyRefreshTick((t) => t + 1)
                     setRefreshTick((t) => t + 1)
                   }}

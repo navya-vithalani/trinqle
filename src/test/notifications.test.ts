@@ -1,4 +1,6 @@
+import 'fake-indexeddb/auto'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { db } from '../data/db'
 import { DEFAULT_NOTIFICATION_PREFS } from '../core/notifications/types'
 import {
   disableDeviceReminders,
@@ -41,8 +43,10 @@ function createMemoryStorage(): Storage {
 describe('Local Notification Preferences & Client Guards', () => {
   const prevStorage = (globalThis as { localStorage?: Storage }).localStorage
 
-  beforeEach(() => {
+  beforeEach(async () => {
     ;(globalThis as { localStorage: Storage }).localStorage = createMemoryStorage()
+    await db.delete()
+    await db.open()
   })
 
   afterEach(() => {
@@ -76,16 +80,17 @@ describe('Local Notification Preferences & Client Guards', () => {
     expect(testSend.success).toBe(false)
   })
 
-  it('persists local notification preferences and ceremony target updates locally', async () => {
-    saveNotificationPrefs({ ...DEFAULT_NOTIFICATION_PREFS, dailyReminderTime: '22:15' })
-    expect(loadNotificationPrefs().dailyReminderTime).toBe('22:15')
+  it('persists notification preferences in db.settings and updates ceremony targets', async () => {
+    await saveNotificationPrefs({ ...DEFAULT_NOTIFICATION_PREFS, dailyReminderTime: '22:15' })
+    expect((await loadNotificationPrefs()).dailyReminderTime).toBe('22:15')
 
     await syncDevicePrefs({ ...DEFAULT_NOTIFICATION_PREFS, qotdReminder: true, qotdReminderTime: '19:45' })
-    expect(loadNotificationPrefs().qotdReminder).toBe(true)
-    expect(loadNotificationPrefs().qotdReminderTime).toBe('19:45')
+    const afterSync = await loadNotificationPrefs()
+    expect(afterSync.qotdReminder).toBe(true)
+    expect(afterSync.qotdReminderTime).toBe('19:45')
 
     await syncChapterPlannedEndDate('2026-12-30')
-    expect(loadNotificationPrefs().chapterPlannedEndDate).toBe('2026-12-30')
+    expect((await loadNotificationPrefs()).chapterPlannedEndDate).toBe('2026-12-30')
 
     await syncChapterCeremonySchedule({
       plannedEndDate: '2026-12-30',
@@ -94,7 +99,7 @@ describe('Local Notification Preferences & Client Guards', () => {
       ceremonyReminder: true,
       isClosed: false,
     })
-    const afterSchedule = loadNotificationPrefs()
+    const afterSchedule = await loadNotificationPrefs()
     expect(afterSchedule.ceremonyTime).toBe('09:30')
     expect(afterSchedule.ceremonyTargetDate).toBe('2026-12-31')
 
@@ -105,6 +110,18 @@ describe('Local Notification Preferences & Client Guards', () => {
       ceremonyReminder: true,
       isClosed: true,
     })
-    expect(loadNotificationPrefs().ceremonyTargetDate).toBe('')
+    expect((await loadNotificationPrefs()).ceremonyTargetDate).toBe('')
+
+    // Legacy localStorage prefs migrate once into db.settings and clean up localStorage
+    await db.settings.delete('notifications')
+    localStorage.setItem(
+      'trinqle_notification_prefs',
+      JSON.stringify({ ...DEFAULT_NOTIFICATION_PREFS, mondayInsights: false, qotdReminderTime: '18:30' })
+    )
+    const migrated = await loadNotificationPrefs()
+    expect(migrated.mondayInsights).toBe(false)
+    expect(migrated.qotdReminderTime).toBe('18:30')
+    expect(localStorage.getItem('trinqle_notification_prefs')).toBeNull()
+    expect((await db.settings.get('notifications'))?.value).toBeTruthy()
   })
 })

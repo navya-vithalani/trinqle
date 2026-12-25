@@ -284,7 +284,10 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   )
 
   const sheetOpen = Boolean(selectedQubit || selectedTrinket || editingJar)
-  const changeCount = draft.diff.summaryLines.length + draft.diff.meaningChangeWarnings.length
+  const changeCount =
+    draft.diff.summaryLines.length +
+    draft.diff.meaningChangeWarnings.length +
+    (draft.diff.jarLayoutWarnings?.length ?? 0)
 
   return (
     <div className={`space-y-3 ${sheetOpen ? 'pb-80' : 'pb-6'}`}>
@@ -982,6 +985,9 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       <JarEditorModal
         isOpen={isEditMode && Boolean(editingJar)}
         jar={editingJar}
+        originalJar={
+          editingJar ? draft.original.jars.find((j) => j.id === editingJar.id) ?? null : null
+        }
         showCycleOption={draft.cycleEnabled}
         isNewJar={Boolean(editingJar && !draft.original.jars.some((j) => j.id === editingJar.id))}
         variant={

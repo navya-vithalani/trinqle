@@ -26,6 +26,7 @@ export interface StudioDiffResult {
   hasChanges: boolean
   summaryLines: string[]
   meaningChangeWarnings: string[]
+  jarLayoutWarnings?: string[]
   meaningConflicts: Array<{ oldQubitId: string; oldTitle: string; reason: string }>
 }
 
@@ -72,6 +73,7 @@ export function computeStudioDiff(
 ): StudioDiffResult {
   const summaryLines: string[] = []
   const meaningChangeWarnings: string[] = []
+  const jarLayoutWarnings: string[] = []
   const meaningConflicts: Array<{ oldQubitId: string; oldTitle: string; reason: string }> = []
 
   const origJars = new Map(original.jars.map((j) => [j.id, j]))
@@ -107,6 +109,11 @@ export function computeStudioDiff(
     if (prev.color !== j.color) details.push(`color ${prev.color} -> ${j.color}`)
     if (prev.layout !== j.layout) {
       details.push(`type ${prev.layout === 'form' ? 'Check-in' : 'Moments'} -> ${j.layout === 'form' ? 'Check-in' : 'Moments'}`)
+      jarLayoutWarnings.push(
+        j.layout === 'form'
+          ? `Jar "${j.title}": Switching Moments -> Check-in clears quick-capture pins, removes trinkets from Add inside, and discards unsaved form drafts (saved entries stay untouched).`
+          : `Jar "${j.title}": Switching Check-in -> Moments discards unsaved form drafts for this jar (saved entries stay untouched).`
+      )
     }
     if (prev.order !== j.order) details.push(`position #${prev.order} -> #${j.order}`)
     if (stableJson(prev.showWhen) !== stableJson(j.showWhen)) {
@@ -330,9 +337,10 @@ export function computeStudioDiff(
 
   return {
     effectiveDate,
-    hasChanges: summaryLines.length > 0 || meaningConflicts.length > 0,
+    hasChanges: summaryLines.length > 0 || meaningConflicts.length > 0 || jarLayoutWarnings.length > 0,
     summaryLines,
     meaningChangeWarnings,
+    jarLayoutWarnings,
     meaningConflicts,
   }
 }

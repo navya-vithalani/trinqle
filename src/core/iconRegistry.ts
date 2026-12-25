@@ -297,6 +297,15 @@ export const ICON_REGISTRY = {
     where: 'Part configuration sheet in the Form Editor',
     details: 'Add, rename, or retire reusable tags across multiple questions.',
   },
+  studio_jar_type_info: {
+    id: 'studio_jar_type_info',
+    area: 'journaling',
+    iconName: 'Info',
+    label: 'Explain Moments vs Check-in jars',
+    meaning: 'Toggles a compact explanation comparing Moments tile jars and Check-in stacked form jars.',
+    where: 'Studio Jar editor header controls',
+    details: 'Clarifies when to use repeating tile jars versus once-a-day check-in forms.',
+  },
   form_import_pack: {
     id: 'form_import_pack',
     area: 'journaling',

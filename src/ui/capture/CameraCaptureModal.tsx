@@ -168,9 +168,34 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 
     const bootStream = async () => {
       try {
+        const previousStream = streamRef.current
+        if (isMidRecordingSwap && previousStream) {
+          // Stop only the previous camera video track BEFORE requesting the opposite lens
+          // so Android Camera2 HAL releases hardware access cleanly while audio keeps recording.
+          const prevVideoTracks =
+            typeof previousStream.getVideoTracks === 'function'
+              ? previousStream.getVideoTracks()
+              : previousStream.getTracks()
+          for (const vt of prevVideoTracks) {
+            try {
+              vt.stop()
+            } catch {
+              // Ignore track stop errors
+            }
+          }
+          if (!audioStreamRef.current) {
+            const prevAudioTracks =
+              typeof previousStream.getAudioTracks === 'function'
+                ? previousStream.getAudioTracks()
+                : []
+            if (prevAudioTracks.length > 0) {
+              audioStreamRef.current = previousStream
+            }
+          }
+        }
+
         let stream: MediaStream
         if (isMidRecordingSwap) {
-          // Keep existing microphone track on audioStreamRef/compositor; swap only the video feed
           stream = await openStreamImpl({ facingMode, audio: false })
         } else {
           try {
@@ -183,36 +208,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
           stopMediaStream(stream)
           return
         }
-        const previousStream = streamRef.current
         streamRef.current = stream
-        if (isMidRecordingSwap && previousStream) {
-          const prevVideoTracks =
-            typeof previousStream.getVideoTracks === 'function'
-              ? previousStream.getVideoTracks()
-              : previousStream.getTracks()
-          const prevAudioTracks =
-            typeof previousStream.getAudioTracks === 'function'
-              ? previousStream.getAudioTracks()
-              : []
-          for (const vt of prevVideoTracks) {
-            try {
-              vt.stop()
-            } catch {
-              // Ignore track stop errors
-            }
-          }
-          if (!audioStreamRef.current && prevAudioTracks.length > 0) {
-            audioStreamRef.current = previousStream
-          } else {
-            for (const at of prevAudioTracks) {
-              try {
-                at.stop()
-              } catch {
-                // Ignore track stop errors
-              }
-            }
-          }
-        } else if (previousStream) {
+        if (!isMidRecordingSwap && previousStream && previousStream !== audioStreamRef.current) {
           stopMediaStream(previousStream)
         }
         if (videoRef.current) {

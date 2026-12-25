@@ -84,6 +84,7 @@ export class TrinqleDB extends Dexie {
 
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
   private openChapterIds = new Set<string>()
+  private realChapterIds = new Set<string>()
   private bypassClosedGuardDepth = 0
   lastV2MigrationSummary?: DataV2MigrationSummary
 
@@ -91,8 +92,8 @@ export class TrinqleDB extends Dexie {
     return this.bypassClosedGuardDepth > 0
   }
 
-  private get hasOpenChapterCache(): boolean {
-    return this.openChapterIds.size > 0
+  private get isPreFirstChapterPractice(): boolean {
+    return this.openChapterIds.size === 0 && this.realChapterIds.size === 0
   }
 
   constructor(dbName = V3_DB_NAME) {
@@ -215,7 +216,7 @@ export class TrinqleDB extends Dexie {
 
     const stampPractice = <T extends { practice?: boolean }>(obj: T) => {
       if (this.isBypassingClosedGuard) return
-      if (!this.hasOpenChapterCache && obj.practice === undefined) {
+      if (this.isPreFirstChapterPractice && obj.practice === undefined) {
         obj.practice = true
       }
     }
@@ -224,6 +225,9 @@ export class TrinqleDB extends Dexie {
     this.chapters.hook('creating', (_pk, obj) => {
       if (!this.isBypassingClosedGuard && this.closedChaptersCache.has(obj.id)) {
         throw new Error('Chapter is closed and write-protected')
+      }
+      if (!obj.deletedAt && !obj.legacy) {
+        this.realChapterIds.add(obj.id)
       }
       if (obj.status === 'closed' && !obj.deletedAt) {
         this.closedChaptersCache.set(obj.id, {
@@ -243,6 +247,11 @@ export class TrinqleDB extends Dexie {
       }
       const id = String(primKey)
       const next = { ...obj, ...mods } as Chapter
+      if (!next.deletedAt && !next.legacy) {
+        this.realChapterIds.add(id)
+      } else {
+        this.realChapterIds.delete(id)
+      }
       if (next.status === 'closed' && !next.deletedAt) {
         this.closedChaptersCache.set(id, {
           id,
@@ -267,6 +276,7 @@ export class TrinqleDB extends Dexie {
       const id = String(primKey)
       this.closedChaptersCache.delete(id)
       this.openChapterIds.delete(id)
+      this.realChapterIds.delete(id)
     })
 
     // Closed-chapter date protection + practice-mode stamping
@@ -433,8 +443,12 @@ export class TrinqleDB extends Dexie {
     const allChapters = await this.chapters.toArray()
     this.closedChaptersCache.clear()
     this.openChapterIds.clear()
+    this.realChapterIds.clear()
     for (const ch of allChapters) {
       if (ch.deletedAt) continue
+      if (!ch.legacy) {
+        this.realChapterIds.add(ch.id)
+      }
       if (ch.status === 'closed') {
         this.closedChaptersCache.set(ch.id, {
           id: ch.id,

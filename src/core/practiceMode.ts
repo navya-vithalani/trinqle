@@ -3,7 +3,12 @@ import { ChapterRepository, MediaRepository } from '../data/repositories'
 import { FactsRepository } from '../data/repositories/FactsRepository'
 import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
 import type { Chapter, ChapterQuote } from '../data/types'
-import { DEFAULT_CHAPTER_DAYS, MAX_CHAPTER_DAYS, MIN_CHAPTER_DAYS } from './chapters'
+import {
+  DEFAULT_CHAPTER_DAYS,
+  MAX_CHAPTER_DAYS,
+  MIN_CHAPTER_DAYS,
+  hasHadRealChapter,
+} from './chapters'
 import { clampText, LIMITS } from './limits'
 import { addDays } from './logicalDay'
 import { getDefaultMediaFileAdapter, hardDeleteMedia, type MediaFileAdapter } from './media'
@@ -185,7 +190,7 @@ function buildOpeningQuote(
 }
 
 /**
- * Schedules a future (or today) Chapter 1 start in settings.
+ * Schedules a future (or today) first chapter start in settings.
  */
 export async function scheduleChapterStart(
   schedule: ScheduledChapterStart | null,
@@ -238,13 +243,16 @@ export async function startChapterAndClearPractice(
   return chapter
 }
 
+export async function isPreFirstChapterPracticeMode(db: TrinqleDB = defaultDb): Promise<boolean> {
+  const chapters = await new ChapterRepository(db).getAllChapters()
+  return !hasHadRealChapter(chapters)
+}
+
 /**
  * Runs on app open and logical day rollover:
- * - If an open chapter exists: no-op.
- * - If no open chapter exists and a scheduled start date has arrived: clears all practice data,
- *   creates the new open chapter, and exits practice mode.
- * - Otherwise (still in Practice Mode, Option B): wipes past practice records (`date < todayLogicalDate`)
- *   so practice data never persists across days.
+ * - If an open chapter exists OR the user has already started/closed a real chapter: never wipes data.
+ * - Pre-first-chapter Practice Mode: if a scheduled start date arrived, starts first chapter and wipes practice;
+ *   otherwise wipes past practice records (`date < todayLogicalDate`) cleanly.
  */
 export async function syncPracticeAndScheduledChapter(
   todayLogicalDate: string,
@@ -255,8 +263,9 @@ export async function syncPracticeAndScheduledChapter(
 }> {
   const db = options.db ?? defaultDb
   const chapterRepo = new ChapterRepository(db)
-  const openChapter = await chapterRepo.getOpenChapter()
-  if (openChapter) {
+  const allChapters = await chapterRepo.getAllChapters()
+  const openChapter = allChapters.find((c) => c.status === 'open')
+  if (openChapter || hasHadRealChapter(allChapters)) {
     return { activatedChapter: null, wipedPastPractice: null }
   }
 

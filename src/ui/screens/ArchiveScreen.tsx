@@ -505,7 +505,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                           {ch.legacy ? ' · Legacy' : ''}
                         </span>
                         <h3 className="text-sm font-extrabold leading-snug break-words">
-                          {ch.title || 'Untitled Chapter'}
+                          {ch.title || 'New Chapter'}
                         </h3>
                       </div>
                       <span className="text-[9px] font-semibold opacity-80 block">

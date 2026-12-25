@@ -210,7 +210,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
               <span className="text-xs font-bold text-[var(--color-accent)] shrink-0">
                 {scheduledChapterStart
                   ? `Starts ${formatDateForUser(scheduledChapterStart.startDate)}`
-                  : 'Schedule Chapter 1'}
+                  : 'Schedule chapter'}
               </span>
             </div>
           </div>

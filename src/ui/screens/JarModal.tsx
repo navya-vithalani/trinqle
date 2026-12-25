@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ChapterRepository, EntryRepository, StudioRepository } from '../../data/repositories'
-import type { Entry, Jar, Trinket } from '../../data/types'
+import { ChapterRepository, DraftRepository, EntryRepository, StudioRepository } from '../../data/repositories'
+import type { Entry, EntryDraftPayload, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
@@ -39,6 +39,7 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
+  const [entryDraftsOnDate, setEntryDraftsOnDate] = useState<EntryDraftPayload[]>([])
   const [formDirty, setFormDirty] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
@@ -54,15 +55,18 @@ export const JarModal: React.FC<JarModalProps> = ({
     const studioRepo = new StudioRepository()
     const entryRepo = new EntryRepository()
     const chapterRepo = new ChapterRepository()
-    const [allJars, jarTrinkets, dayEntries, openChapter] = await Promise.all([
+    const draftRepo = new DraftRepository()
+    const [allJars, jarTrinkets, dayEntries, openChapter, allEntryDrafts] = await Promise.all([
       studioRepo.getJars(),
       studioRepo.getTrinkets(jarId),
       entryRepo.getEntriesForDate(date),
       chapterRepo.getOpenChapter(),
+      draftRepo.listEntryDrafts().catch(() => []),
     ])
     setJars(allJars)
     setTrinkets(jarTrinkets)
     setEntriesOnDate(dayEntries)
+    setEntryDraftsOnDate(allEntryDrafts.filter((d) => d.date === date && !d.parentEntryId))
     setIsPracticeMode(!openChapter)
   }, [isOpen, jarId, date])
 
@@ -207,12 +211,22 @@ export const JarModal: React.FC<JarModalProps> = ({
                       (e) => !e.deletedAt && e.trinketId === t.id && !e.parentEntryId
                     )
                     const count = tEntries.length
+                    const nonRepeatDraft = !t.repeats
+                      ? entryDraftsOnDate.find((d) => d.trinketId === t.id)
+                      : undefined
                     return (
                       <div key={t.id} className="flex flex-col items-center gap-1 text-center">
                         <button
                           type="button"
                           onClick={() => {
-                            if (!t.repeats && count === 1) {
+                            if (!t.repeats && nonRepeatDraft) {
+                              setActiveEntryReq({
+                                date,
+                                trinketId: t.id,
+                                entryId: nonRepeatDraft.entryId ?? tEntries[0]?.id,
+                                resumeDraft: nonRepeatDraft,
+                              })
+                            } else if (!t.repeats && count === 1) {
                               setActiveEntryReq({ date, trinketId: t.id, entryId: tEntries[0].id })
                             } else if (count > 0) {
                               setActiveEntriesTrinketId(t.id)
@@ -232,11 +246,15 @@ export const JarModal: React.FC<JarModalProps> = ({
                                 size="lg"
                               />
                             </span>
-                            {count > 0 && (
+                            {count > 0 ? (
                               <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-[10px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
                                 {count}
                               </span>
-                            )}
+                            ) : nonRepeatDraft ? (
+                              <span className="absolute -top-1 -right-1 px-1.5 h-[18px] rounded-full bg-[var(--color-warn)] text-[var(--color-on-warn,white)] text-[9px] font-bold flex items-center justify-center border border-[var(--color-surface)] shadow-xs">
+                                Draft
+                              </span>
+                            ) : null}
                           </div>
                           <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
                             {t.title}
@@ -405,6 +423,7 @@ export const JarModal: React.FC<JarModalProps> = ({
         trinketId={activeEntryReq?.trinketId ?? ''}
         entryId={activeEntryReq?.entryId}
         parentEntryId={activeEntryReq?.parentEntryId}
+        resumeDraft={activeEntryReq?.resumeDraft}
         readOnly={readOnly}
         showWhenCtx={showWhenCtx}
         onClose={() => setActiveEntryReq(null)}

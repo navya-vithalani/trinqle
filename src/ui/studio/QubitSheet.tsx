@@ -28,28 +28,30 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
-import type {
-  ChoiceGroupMode,
-  Item,
-  Library,
-  LibraryQubitConfig,
-  MediaAllows,
-  MediaQubitConfig,
-  NumberAggregate,
-  NumberQubitConfig,
-  Qubit,
-  QubitConfig,
-  QubitKind,
-  QubitLevel,
-  QubitTracking,
-  ScaleDisplayType,
-  ScaleQubitConfig,
-  ShowWhenRule,
-  TextQubitConfig,
-  TimeQubitConfig,
-  Trinket,
-  VoiceQubitConfig,
-  YesNoQubitConfig,
+import {
+  getYesNoUnansweredMode,
+  type ChoiceGroupMode,
+  type Item,
+  type Library,
+  type LibraryQubitConfig,
+  type MediaAllows,
+  type MediaQubitConfig,
+  type NumberAggregate,
+  type NumberQubitConfig,
+  type Qubit,
+  type QubitConfig,
+  type QubitKind,
+  type QubitLevel,
+  type QubitTracking,
+  type ScaleDisplayType,
+  type ScaleQubitConfig,
+  type ShowWhenRule,
+  type TextQubitConfig,
+  type TimeQubitConfig,
+  type Trinket,
+  type VoiceQubitConfig,
+  type YesNoQubitConfig,
+  type YesNoUnansweredMode,
 } from '../../data/types'
 import {
   findChoiceTitleValidationError,
@@ -98,6 +100,7 @@ interface QubitSheetProps {
       inherit?: boolean
       showOnCycle?: boolean
       showWhen?: ShowWhenRule
+      unansweredOnSavedDay?: YesNoUnansweredMode
     }
   ) => void
   onUpdateChoiceOptionTitle?: (optionId: string, title: string) => void
@@ -288,7 +291,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
     }
     if (choiceMeta) return
     let nextCfg: QubitConfig = {}
-    if (nextKind === 'yesno') nextCfg = { noOnSavedDay: true }
+    if (nextKind === 'yesno') nextCfg = { noOnSavedDay: true, unansweredOnSavedDay: 'no' }
     else if (nextKind === 'scale') nextCfg = { display: 'triangles' }
     else if (nextKind === 'time') nextCfg = { anchor: 'endsOnDay' }
     else if (nextKind === 'media') nextCfg = { allows: 'both', maxSeconds: 30 }
@@ -741,15 +744,65 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
         {showAdvanced && (
           <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2.5 text-xs">
-            {!choiceMeta && qubit.kind === 'yesno' && (
-              <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
-                <input
-                  type="checkbox"
-                  checked={yesNoCfg.noOnSavedDay !== false}
-                  onChange={(e) => patchConfig({ noOnSavedDay: e.target.checked })}
-                />
-                <span>Unanswered becomes No on saved day</span>
-              </label>
+            {qubit.kind === 'yesno' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--color-ink-soft)]">
+                    Unanswered on saved day
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Unanswered on saved day"
+                    className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5 shrink-0"
+                  >
+                    {(
+                      choiceMeta && choiceMeta.mode === 'single'
+                        ? ([
+                            { id: 'null', label: 'Unanswered' },
+                            { id: 'no', label: 'No' },
+                          ] as const)
+                        : ([
+                            { id: 'null', label: 'Unanswered' },
+                            { id: 'no', label: 'No' },
+                            { id: 'yes', label: 'Yes' },
+                          ] as const)
+                    ).map((opt) => {
+                      const active = getYesNoUnansweredMode(yesNoCfg) === opt.id
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (choiceMeta && onUpdateChoiceGroup) {
+                              onUpdateChoiceGroup(choiceMeta.groupId, {
+                                unansweredOnSavedDay: opt.id,
+                              })
+                            } else {
+                              patchConfig({
+                                unansweredOnSavedDay: opt.id,
+                                noOnSavedDay: opt.id !== 'null',
+                              })
+                            }
+                          }}
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
+                            active
+                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                              : 'text-[var(--color-ink-soft)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                {choiceMeta && choiceMeta.mode === 'single' && (
+                  <p className="text-[10px] text-[var(--color-ink-soft)]">
+                    Pick-one choices allow Unanswered or No so every option cannot default to Yes at once.
+                  </p>
+                )}
+              </div>
             )}
 
             {!choiceMeta && qubit.kind === 'text' && (

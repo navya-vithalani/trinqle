@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react'
 import { X, Calendar, BookMarked, Save, Lock } from 'lucide-react'
 import type { Chapter } from '../../data/types'
 import {
+  DEFAULT_CHAPTER_TITLE,
+  MAX_CHAPTER_DAYS,
+  MIN_CHAPTER_DAYS,
+  MIN_END_DAYS_FROM_TODAY,
   calculateChapterDuration,
+  canAdjustChapterEndDate,
   getPlannedEndBounds,
   isPlannedEndDateValid,
-  MIN_CHAPTER_DAYS,
-  MAX_CHAPTER_DAYS,
 } from '../../core/chapters'
 import { LIMITS } from '../../core/limits'
 import { formatDateForUser } from '../../core/settings'
@@ -62,7 +65,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
 
   if (!isOpen || !chapter) return null
 
-  const canAdjustDate = daysRemaining > 2
+  const canAdjustDate = canAdjustChapterEndDate(daysRemaining)
   const bounds = getPlannedEndBounds(chapter.startDate, todayLogicalDate)
   const duration = calculateChapterDuration(chapter.startDate, selectedDate || chapter.plannedEndDate)
 
@@ -72,7 +75,9 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
       return
     }
     if (canAdjustDate && !isPlannedEndDateValid(chapter.startDate, selectedDate, todayLogicalDate)) {
-      setError(`End date must keep chapter ${MIN_CHAPTER_DAYS}–${MAX_CHAPTER_DAYS} days long and at least 3 days away.`)
+      setError(
+        `End date must keep chapter ${MIN_CHAPTER_DAYS}–${MAX_CHAPTER_DAYS} days long and at least ${MIN_END_DAYS_FROM_TODAY} days away.`
+      )
       return
     }
 
@@ -117,7 +122,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
 
         {isPreviewOnly && (
           <div className="rounded-xl border border-dashed border-[var(--color-accent)]/50 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] font-semibold text-[var(--color-accent)]">
-            Practice mode preview — start Chapter 1 from Practice Mode when you are ready to keep lasting chapters.
+            Practice mode preview — start your chapter from Practice Mode when you are ready to keep lasting chapters.
           </div>
         )}
 
@@ -129,7 +134,7 @@ export const ChapterDetailsModal: React.FC<ChapterDetailsModalProps> = ({
               maxLength={LIMITS.CHAPTER_NAME}
               value={workingTitle}
               onChange={(e) => setWorkingTitle(e.target.value)}
-              placeholder="e.g. Health & Habits Reset"
+              placeholder={DEFAULT_CHAPTER_TITLE}
               className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
             />
           </div>

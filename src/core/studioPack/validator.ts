@@ -630,6 +630,17 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     message: 'noOnSavedDay must be a boolean',
                   })
                 }
+                if (
+                  cfg.unansweredOnSavedDay !== undefined &&
+                  cfg.unansweredOnSavedDay !== 'null' &&
+                  cfg.unansweredOnSavedDay !== 'no' &&
+                  cfg.unansweredOnSavedDay !== 'yes'
+                ) {
+                  errors.push({
+                    path: `${qp}.config.unansweredOnSavedDay`,
+                    message: 'unansweredOnSavedDay must be null, no, or yes',
+                  })
+                }
               } else if (qKindStr === 'scale') {
                 if (typeof cfg.display !== 'string' || !VALID_SCALE_DISPLAYS.has(cfg.display)) {
                   errors.push({

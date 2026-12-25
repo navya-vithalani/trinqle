@@ -1,77 +1,89 @@
 # Trinqle (v3.0.0)
 
-**Trinqle** is a local-first, offline-capable mobile PWA and Capacitor Android personal journal built for effortless two-tap capture and calm structured reflection. Organize your day with customizable **Jars -> Trinkets -> Qubits** and tag libraries, capture freely in Text/Voice/Photo/Video through **Piqsie**, wrap up cleanly in **Day Review**, inspect every day on **Day Page**, explore chapter charts and all-history statistical insights on-device, and seal each 20–45 day chapter into a lasting Storybook — all strictly on-device with zero AI or cloud accounts.
+**Calm, two-tap journaling & self-reflection — completely offline, local-first, and zero-AI.**
+
+Trinqle is a personal mobile-first PWA and Capacitor Android journal designed around a simple rhythm: capture a thought, voice note, photo, or short video in two taps whenever life happens, reflect calmly in **Day Review**, discover patterns on-device, and seal each **20–45 day Chapter** into an interactive, printable **Storybook**.
+
+- **Zero accounts, zero cloud, zero AI:** Everything lives on your device (`IndexedDB` on web/PWA; local app storage + `Directory.Data/media/` + optional `Documents/Trinqle/` auto-backups on Android). Nothing leaves your phone unless you explicitly export a file.
+- **No tracking pressure:** Missing answers stay empty (`null`, never silently treated as `0`), with configurable defaults for Yes/No & Choice fields when a day is saved.
+- **Yours forever:** Completed chapters freeze permanently (`schemaVersion: 4`) into self-contained Storybooks exportable as interactive **Offline HTML**, **Print/PDF**, or **Chapter ZIP**.
 
 ---
 
-## Capabilities (v3.0.0)
+## At a Glance (For Readers & Everyday Users)
 
-- **Inline Text Tagging, Libraries & Span-Linked Entries:** Punctuation-aware word/phrase tagging across captures, text qubits, and text entry labels; library-colored underline styles (`solid | dotted | dashed | wavy | double`), configurable Tag Rating Display (`triangles | stars | blocks | slider`), shortest/longest alias matching without minimum-length or English-word blocks, optional **"Add as alias"** creation on mismatches, auto-tag rejection memory, `Make entry` / `Link entry` text-span `EntryLink`s with trinket-colored background tints and overlapping layer cycling, **"Add to [qubit]"** / **"Replace [current] with [tag]"** and **Tag-to-entry shortcuts**, and open-chapter item merging with preserved canonical frozen closed-chapter mappings.
-
-- **Studio, Preset Gallery & Question of the Day:** Flexible **Jars -> Trinkets -> Qubits** with effective-dated changes (`validFrom`/`validTo`), conditional `showWhen` rules, Yes/No defaults (`noOnSavedDay`), depth-3 nested entries with read-time inheritance, non-nesting `entryLinks`, shared Libraries + protected `Words`, **Gallery** presets (including auto-prompt **Question of the Day** with chapter-unique re-rolls and `QOTD themes` autofill, plus 5 editable templates), and Starter Studio JSON import/export.
-- **Quick Capture, Out-of-DB Media & Inbox:** Companion radial Quick Capture (`Type`, `Voice` 5m Opus cap, `Photo`, `Video` 30s cap, plus up to 3 pinned trinkets), media stored cleanly outside Dexie (`trinqle_media_blobs` / Android `Directory.Data/media/`), cursorless two-tap `WordRangeSelector` capture structuring, **File as** / **Make entry** / **Attach**, and **Save draft** resumption.
-- **Onboarding, Practice Mode & Multi-Step Day Review:** 6-step onboarding (`Welcome`, `Theme & Companion`, `Day boundary & Day Review`, `Cycle module`, `Starter Studio / JSON / Gallery / Backup Restore`, `Start or Schedule Chapter 1 with Opening line`); auto-wiping daily Practice Mode whenever Chapter 1 starts in the future; and **Day Review** featuring a separate Intro (Day Header, 1–5 face ratings, v2 Sticker/Word/Colour identifier tiles) followed by the 4-step progress bar (`Inbox & Drafts`, `Saved Entries & Captures`, `Unlogged Trinkets`, and `Reading Overview` with editable highlight sentence).
-- **Home Heatmap, Layered Calendar, Voice Decibel Wave, Pinned Charts, Day Page & Archive:** Quantile entry-count Chapter Heatmap alongside a swipeable Week-Start-aware **Basic Calendar** with `Completion`, `Rating`, and `Cycle` layers + Day preview strip; Home **Pinned Charts & Time-Use Carousel** (`HomeChartCarousel`, up to 5 charts from Dashboard/Explore plus Polar Clock & Day Lines); live & playback decibel waveform animation for voice notes; full-history **Facts Engine Insights** (`v3FactsEngine`), current-chapter **Dashboard** (`Overview`, `Time Use`, `Ratings`, `Numbers`, `Habits`, `Libraries` + **Trinket History** with AND-combined filters), and standalone **Explore** sandbox; instant `SearchIndex`-backed Archive search + **Day Page** chronological viewer; Great/Tough Day & Photo carousels; v2 & v3 Chapter ZIP import (`skip` / `overwrite` / `copy`); **Backup v7** Data + Full archives (restoring v5/v6); 7-tap developer-gated 90-day isolated **Dev Sandbox Previews**; and Android notifications & 2x2 Home Widget.
-
-- **Single-Look Themes & Companion Stage:** Thirteen distinct themes (`cutesy-light`, `cutesy-dark`, `clay-light`, `clay-dark`, `retro`, `royal`, `newspaper`, `cyberpunk`, `minimal-pro`, `comic`, `pixel`, `paper-journal`, `midnight`) with bundled `@fontsource/*` fonts, matching Storybook cover/page skins, and SVG companion sprites (`Piqsie`) rendered with themed stage patterns.
-- **Calm Bento Nightly Form:** Segmented form sections (`0..10` scales with `stars`, `slider`, `blocks`, or `faces`; yes/no gates & toggles; numbers with units/targets; midnight-crossing circular dial time ranges; shared libraries + reserved `Words` library), optional **Day Identifiers** (`Sticker`, `Word`, `Colour`), and **1–5 Day Rating faces** (`Awful`–`Great`). No Quick/Full split; drafts autosave seamlessly and `Day.highlights` spans up to 5,000 characters.
-- **20–45 Day Chapters, Builder & Timed Closing Ceremony:**
-  - Every chapter opens with a one-line immutable **Opening Quote** (`openingQuote`) and ends at a configurable daily **Closing ceremony time** (`ceremonyTime`, default `09:00`).
-  - Tap the Home chapter banner anytime for Chapter Overview + **Storybook Builder** (drag-and-drop **Table of Contents** reorder/delete/restore, section pickers with live previews, Web/Print live previews up to 3 in the final 2 days, **Targets** page, single-line question-colored **Day Lines**, **Best & Worst days** curved timeline with click-to-expand highlights in Web view and top/bottom highlight blocks in Print PDF, **Form Then vs Now**, and dated **Reflections**).
-  - Hard-lock **Closing Ceremony** (`ChapterGate`) guides you through empty-slot choices, Web/Print Storybook read-through with per-page jumps, **Closing Quote**, exports (standalone offline HTML Storybook with ambient drifting orbs + endless Daily Forms carousel, PDF print booklets, Chapter Archive ZIP), and starting the next chapter.
-- **Archive & Instant Cross-Field Search:** Tabless Archive displaying instant cross-field fuzzy/exact search plus four horizontal carousels (**Storybooks**, **Great Days**, **Tough Days**, and newest-first **Photos** opening the swipeable **PhotoViewer**) with "See all" sheets and click-to-open readers.
-- **Question of the Day (QOTD) & Narrative Cycle Tracking:** Optional **424-prompt / 12-theme** QOTD bank (compact Home launcher opening a dialog popup with re-roll, Add-to-Book, and **Done** completion state rotating at the logical day boundary) and optional irregular-safe Cycle screen (`15–90` day outlier tolerance, <20d start confirmation safeguard, continuous `Day 1..N` curves, `Period days` vs `Whole cycle` filter, period-only trends, and `k-of-n` cycle observations).
-- **Dashboard, Tracking Extras, Insights & Explore:** Current-chapter Dashboard with Chart & Library tabs and interactive hover tooltips; optional **Tracking Extras** (`Streaks and counts`, `Targets`, `Added-later split`); all-data deterministic Web Worker **Insights Engine** (`Numbers`, `Writing` n-grams, `Targets`); and standalone **Explore** builder (`Line` / `Scatter`, factor/outcome lag `0..3`, home pin up to 5).
-- **Onboarding, Live Header Date & Privacy Keypad:** 6-card intro walkthrough + 5-step setup (with Backup Restore shortcut at every step), automatic logical day rollover in the top header (`formatHeaderLogicalDate`), numeric 3x4 keypad PIN Lock screen with working security recovery question, Interactive Icon Guide, Terms & Privacy sheet, and developer-gated **Dev Sandbox Previews** in Settings (unlocked via 7 taps on the version footer).
-- **Backups, Rolling Weekly Snapshots & Markdown Export:** Full Backup ZIP (`BACKUP_FORMAT_VERSION: 7`, storing binary `chapterPhotos/*` and custom `stickers/*`, restoring v5 and v6 backups cleanly, and preserving device-local PIN/recovery credentials) across all 28 `trinqle-v3` IndexedDB stores + non-device-local settings, configurable `backupSchedule` (`daily` | `weekly` | `monthly` | `off`), Android `Documents/Trinqle/` auto-backups retaining the latest 5 ZIPs, rolling weekly + pre-destructive snapshots in `trinqle_snapshots_db`, Data Health Check, and one-tap **Export my writing (Markdown ZIP)**.
+| Part of the App | What It Does |
+| --- | --- |
+| **Quick Capture (`Piqsie`)** | Roaming companion launcher for instant **Type**, **Voice** (up to 5m, live decibel waveform, on-device speech dictation), **Photo**, **Video** (30s cap), or up to 3 **Pinned Moments**, saved immediately to **Inbox**. |
+| **Your Studio** | Customizable **Jars** (`Moments` tiles or `Check-in` stacked forms) → **Trinkets** (16 shapes, optional labels/ratings, depth-3 nesting) → **Qubits** (`yesno`, `choice`, `scale`, `number`, `time`, `library`, `media`, `voice`, `link`) with conditional `showWhen` rules and **Retire** support that keeps all past history intact. |
+| **Libraries & Inline Tagging** | Shared reusable tag lists + reserved `Words` library (`lib_words`), optional item **Since** dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`), 5 underline styles, cursorless two-tap text tagging, inline `Make entry` / `Link entry` text spans, and non-destructive item merging. |
+| **Day Review & Day Page** | Configurable logical day start (**Day starts at**, `12 AM–5 AM`, default `03:00`) and **Day Review window** (plus 24/7 mode). Five-step Day Review covers Inbox & Drafts, saved entries, unlogged trinkets, and editable auto-highlights; **Day Page** lets you read any past date cleanly. |
+| **Dashboard, Insights & Explore** | **Dashboard** charts your active chapter (*Overview Polar Clock & Day Lines, Time Use, Ratings, Numbers, Habits, Libraries* + *Trinket History*). **Insights** runs offline statistics across your whole non-legacy history, scoring each finding on **Sureness**, **Surprise**, and overall **Score** with inspectable **Evidence** days. **Explore** lets you test custom `Line`/`Scatter` factor relationships and pin up to 5 charts to Home. |
+| **Storybook & Archive** | Build each chapter's book with custom drag-and-drop **Table of Contents**, cover theme, opening/closing lines, photos, and highlights. Freeze completed chapters read-only, export to **HTML / PDF / ZIP**, and search all history via instant cross-field **Archive** search. |
+| **13 Themes & Privacy Lock** | Thirteen single-look accessible themes (`>= 4.5:1` contrast, WCAG AA checked, zero emojis), optional **PIN Lock** (PBKDF2-salted on-device PIN + security question + immediate lock on background), **Data Health**, and rolling **Safety Snapshots**. |
 
 ---
 
-## Database Schema (IndexedDB via Dexie v2)
+## How the Lifecycle Works
 
-All mutable entities carry UUIDv7 IDs, timestamps (`createdAt`, `updatedAt`), and soft-delete flags (`deletedAt?`).
-
-### Main Database: `trinqle-v3`
-
-| Store | Purpose |
-|---|---|
-| `jars`, `trinkets`, `qubits` | Effective-dated (`validFrom`/`validTo`) Studio structure, conditional `showWhen` rules, `inherit` flags, `tracking`, `showOnCycle`, and `showInCalendar` |
-| `libraries`, `items` | Shared reusable tag lists (with aliases and item merge) plus reserved `Words` library (`lib_words`) |
-| `entries`, `entryLinks`, `answers`, `answerLinks`, `drafts` | Calm nested entries (depth <= 3), non-nesting cross-references (`entryLinks`), typed `AnswerValue`s, `lib_words`/tag links, and auto-saved jar Form drafts |
-| `cycles`, `chapters`, `days`, `stickers`, `settings` | Optional period spans, 20–45 day chapter records, day ratings/identifiers, stickers, and typed `AppSettings` (`dayStartsAt`, `dayReview*`) |
-| `captures`, `captureLinks`, `media`, `spans`, `chapterPhotos`, `chapterFrozen`, `bookPicks`, `savedCharts`, `baselines`, `runs`, `insights`, `searchIndex`, `facts` | Supporting capture, media, archive, insight, search, and storybook tables populated across phases |
-
-### Safety Snapshot Database: `trinqle_snapshots_db`
-
-Isolated Dexie database storing rolling weekly automatic snapshots (`MAX_WEEKLY_SNAPSHOTS = 3`) alongside pre-destructive snapshots (`before_delete_all`, `before_import_replace`, `before_chapter_close`, `before_health_fix`, `before_schema_upgrade`, `manual`, up to `MAX_SAFETY_SNAPSHOTS = 5`).
+1. **Onboarding & Pre-Chapter Practice Mode:** A 6-step walkthrough configures your name, theme & companion, logical day boundary & Day Review window, optional Cycle module, Starter Studio / JSON import / Gallery presets / Backup restore (including Android device auto-backups), and your first chapter start date. Scheduling a start date in the future runs earlier days in **Practice Mode** (auto-wiping practice data on day rollover and when the chapter begins).
+2. **Active Chapter (`20–45` days):** Journal freely across Jars, Quick Capture, Inbox, Day Review, Dashboard, and Storybook Builder. In the final 2 days (`T-2`), the planned end date locks while you polish your Storybook.
+3. **Closing Ceremony & Next Chapter:** When a chapter wraps up, Closing Ceremony checks unsaved days, lets you open Storybook Builder or write an optional **Closing Thought**, takes an automatic pre-close safety snapshot, freezes the chapter (`schemaVersion: 4`), offers direct **Open Storybook**, **HTML**, **PDF**, and **ZIP** exports, and steps right into starting your **Next Chapter** (default name `"New Chapter"`, never numbered in the UI).
 
 ---
 
-## Local Development
+## Architecture & Tech Stack (For Developers & Reviewers)
+
+- **Frontend:** TypeScript (strict), React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*`, `@fontsource/*` bundled fonts, `lucide-react` governed by [`src/core/iconRegistry.ts`](src/core/iconRegistry.ts), and `DOMPurify` SVG sanitization.
+- **PWA & Native Android:** `vite-plugin-pwa` (Workbox in `src/sw/`) + Capacitor 9 Android (`com.sqeptix.trinqle`, `compileSdk`/`targetSdk 35`, `Java 21`, Kotlin `RemoteViews` 2×2 home widget via [`WidgetBridgePlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/widget/WidgetBridgePlugin.kt), on-device Android `SpeechRecognizer` via [`DeviceSpeechPlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/speech/DeviceSpeechPlugin.kt), offline `@capacitor/local-notifications`, `android:allowBackup="false"`, and WebView PDF print bridge).
+- **Strict Layering (`eslint.config.js`):** UI files under `src/ui/**` are barred via `no-restricted-imports` from importing `dexie` or `src/data/db`. All persistence goes through repository classes in [`src/data/repositories/`](src/data/repositories/) and domain modules in [`src/core/`](src/core/).
+- **Effective-Dated Schema & Freeze Guards ([`src/data/db.ts`](src/data/db.ts)):**
+  - `trinqle-v3` (Dexie `version(2)`, `CURRENT_SCHEMA_VERSION = 4`, `28` stores): structure rows keep permanent UUIDv7 IDs with `validFrom`/`validTo` bounds and meaning locks (`kind`/`libraryId`/`unit`).
+  - Dexie hooks enforce closed-chapter immutability across chapter-scoped tables and stamp `practice: true` only before the first real chapter begins.
+  - Media binaries live out-of-DB (`trinqle_media_blobs` on web, `Directory.Data/media/` on Android).
+  - Derived stores (`facts`, `searchIndex`, `baselines`, `runs`, `insights`) are deterministically rebuildable from primary data.
+- **Backups & Safety Snapshots ([`src/core/backupV5.ts`](src/core/backupV5.ts), [`src/core/snapshots.ts`](src/core/snapshots.ts), [`src/core/zip.ts`](src/core/zip.ts)):**
+  - **Backup v7** (`formatVersion: 7`, backwards-restoring v5/v6) creates raw-Deflate compressed PKZIP archives for Data-only or Full (with media) backups; full restore commits the IndexedDB transaction *before* writing or pruning device media, while keeping device-local `pin*` & auto-backup metadata separate.
+  - **Safety Snapshots (`trinqle_snapshots_db`)** store up to `3` rolling weekly snapshots and `5` pre-destructive snapshots (`before_delete_all`, `before_import_replace`, `before_chapter_close`, `before_health_fix`, `before_schema_upgrade`, `manual`) with per-snapshot ZIP export.
+  - Exported ZIPs are unencrypted (`pinHash`/`pinSalt` only protect app unlock and never export); optional backup encryption is tracked in [`docs/parked.md`](docs/parked.md).
+- **Analytics Worker ([`src/core/engine/v3FactsEngine.ts`](src/core/engine/v3FactsEngine.ts)):** Off-thread Web Worker evaluates weekday-detrended Mann-Whitney U, Spearman correlation, weekday effects, item lag sequences, CUSUM changepoints, robust-z outliers/stretches, Cycle phases, optional targets/streaks, and language-agnostic n-gram/Jaccard writing patterns—applying Benjamini-Hochberg FDR across inferential hypothesis tests separately from descriptive detectors.
+
+---
+
+## Project Layout
+
+```text
+src/
+  core/        Domain logic (chapters, logicalDay, timeValue, choiceGroup, factsBuilder,
+               engine/, dashboardCharts, freezeV4, bookV4, bookHtmlExport, backupV5, zip,
+               snapshots, healthCheck, searchIndex, pinLock, native/, notifications/, media/)
+  data/        Dexie v2 schema (trinqle-v3), types.ts, migrateV1ToV2.ts, reset.ts, repositories/
+  ui/          Mobile-first screens, Studio editor, Inbox/tagging, 24h dial, Charts, Book viewer
+  themes/      13 single-look WCAG AA themes + Storybook skins
+  characters/  7 SVG companion sprites + themed stages
+  tools/       90-day Demo Data & isolated Dev Sandbox Proxy (gated behind 7-tap dev mode)
+android/       Capacitor Android project, native Kotlin bridges & release Gradle setup
+e2e/           Playwright mobile viewport (390x844) end-to-end tests
+docs/          PRD.md, TRD.md, design.md, code-map.md, parked.md
+```
+
+---
+
+## Local Development & Quality Gates
 
 ```bash
 npm install
 npm run dev
 ```
 
-Use **Dev Sandbox** in **Profile → Settings** (`Preview 3-Month Demo` or `Preview Onboarding`) to explore closed Storybooks, 90 days of synthetic open/closed chapter history, Cycle spans, Dashboard charts, Insights, and Onboarding in an isolated sandbox database without affecting real entries.
+To explore with realistic 90-day history (closed Storybooks, cycles, charts, insights, and onboarding preview) without touching live data: open **Profile → Settings → About & Privacy**, tap the version footer **7 times**, and open **Dev Sandbox Previews**.
 
----
-
-## Scripts
-
-| Command | Description |
-|---|---|
-| `npm run dev` | Start Vite dev server (regenerates PWA icons first) |
-| `npm run build` | Run TypeScript check (`tsc`) + production PWA build |
-| `npm run lint` | Run ESLint across all `.ts` / `.tsx` files (enforces zero UI->DB leaks, 0 errors & 0 warnings) |
-| `npm test` | Run Vitest unit & integration suite (`vitest run`) |
-| `npm run test:e2e` | Run Playwright mobile viewport (`390x844`) end-to-end suite |
-| `npm run preview` | Preview production `dist/` bundle |
-| `npm run cap:sync` | Build production bundle, regenerate PWA/Android assets, and sync `android/` |
-
----
-
-## Zero-Server Local Architecture
-
-Core journaling, dashboards, insights, backups, offline PWA mode, and native Android reminder notifications require **zero environment variables**, zero databases, and zero external APIs. On Android, reminders are scheduled completely locally via `@capacitor/local-notifications`.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Regenerate PWA/Android icons and start Vite dev server |
+| `npm run lint` | Run ESLint across all `.ts` / `.tsx` files (`0` errors & `0` warnings, UI→DB isolation) |
+| `npx tsc --noEmit` | Run strict TypeScript typecheck |
+| `npm test` | Run Vitest unit & integration suites |
+| `npm run test:e2e` | Run Playwright mobile viewport (`390x844`) end-to-end tests |
+| `npm run build` | Typecheck and build production PWA bundle (`dist/`) |
+| `npm run cap:sync` | Build bundle, regenerate Android assets, and sync `android/` |

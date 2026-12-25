@@ -27,113 +27,187 @@ export interface ZipFileInput {
   content: Uint8Array | string
 }
 
+const INCOMPRESSIBLE_MEDIA_EXT = /\.(?:jpg|jpeg|png|webp|gif|mp4|webm|m4a|mp3|ogg|opus|zip)$/i
+
+async function deflateRawBytes(data: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof CompressionStream === 'undefined') return null
+  try {
+    const cs = new CompressionStream('deflate-raw')
+    const writer = cs.writable.getWriter()
+    const writePromise = (async () => {
+      await writer.write(new Uint8Array(data))
+      await writer.close()
+    })()
+
+    const reader = cs.readable.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value) {
+        total += value.byteLength
+        chunks.push(value)
+      }
+    }
+    await writePromise
+    const out = new Uint8Array(total)
+    let offset = 0
+    for (const c of chunks) {
+      out.set(c, offset)
+      offset += c.byteLength
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+function assembleZipFromEntries(
+  prepared: Array<{
+    nameBytes: Uint8Array
+    payload: Uint8Array
+    crc: number
+    uncompressedSize: number
+    method: number
+  }>
+): Uint8Array {
+  if (prepared.length > 65535) {
+    throw new Error('ZIP archive exceeds 65535 entries (Zip64 not supported)')
+  }
+  const localHeaderChunks: Uint8Array[] = []
+  const centralDirChunks: Uint8Array[] = []
+
+  let offset = 0
+  const dosTime = (12 << 11) | (0 << 5) | (0 >> 1)
+  const dosDate = ((2026 - 1980) << 9) | (1 << 5) | 1
+
+  for (const item of prepared) {
+    const compressedSize = item.payload.length
+    const localHeader = new Uint8Array(30 + item.nameBytes.length + compressedSize)
+    const lView = new DataView(localHeader.buffer)
+
+    lView.setUint32(0, 0x04034b50, true)
+    lView.setUint16(4, 20, true)
+    lView.setUint16(6, 0x0800, true)
+    lView.setUint16(8, item.method, true)
+    lView.setUint16(10, dosTime, true)
+    lView.setUint16(12, dosDate, true)
+    lView.setUint32(14, item.crc, true)
+    lView.setUint32(18, compressedSize, true)
+    lView.setUint32(22, item.uncompressedSize, true)
+    lView.setUint16(26, item.nameBytes.length, true)
+    lView.setUint16(28, 0, true)
+
+    localHeader.set(item.nameBytes, 30)
+    localHeader.set(item.payload, 30 + item.nameBytes.length)
+    localHeaderChunks.push(localHeader)
+
+    const cdHeader = new Uint8Array(46 + item.nameBytes.length)
+    const cdView = new DataView(cdHeader.buffer)
+
+    cdView.setUint32(0, 0x02014b50, true)
+    cdView.setUint16(4, 20, true)
+    cdView.setUint16(6, 20, true)
+    cdView.setUint16(8, 0x0800, true)
+    cdView.setUint16(10, item.method, true)
+    cdView.setUint16(12, dosTime, true)
+    cdView.setUint16(14, dosDate, true)
+    cdView.setUint32(16, item.crc, true)
+    cdView.setUint32(20, compressedSize, true)
+    cdView.setUint32(24, item.uncompressedSize, true)
+    cdView.setUint16(28, item.nameBytes.length, true)
+    cdView.setUint16(30, 0, true)
+    cdView.setUint16(32, 0, true)
+    cdView.setUint16(34, 0, true)
+    cdView.setUint16(36, 0, true)
+    cdView.setUint32(38, 0, true)
+    cdView.setUint32(42, offset, true)
+
+    cdHeader.set(item.nameBytes, 46)
+    centralDirChunks.push(cdHeader)
+    offset += localHeader.length
+  }
+
+  let cdSize = 0
+  for (const c of centralDirChunks) cdSize += c.length
+
+  const eocd = new Uint8Array(22)
+  const eView = new DataView(eocd.buffer)
+  eView.setUint32(0, 0x06054b50, true)
+  eView.setUint16(4, 0, true)
+  eView.setUint16(6, 0, true)
+  eView.setUint16(8, prepared.length, true)
+  eView.setUint16(10, prepared.length, true)
+  eView.setUint32(12, cdSize, true)
+  eView.setUint32(16, offset, true)
+  eView.setUint16(20, 0, true)
+
+  const totalSize = offset + cdSize + 22
+  const result = new Uint8Array(totalSize)
+  let ptr = 0
+  for (const chunk of localHeaderChunks) {
+    result.set(chunk, ptr)
+    ptr += chunk.length
+  }
+  for (const chunk of centralDirChunks) {
+    result.set(chunk, ptr)
+    ptr += chunk.length
+  }
+  result.set(eocd, ptr)
+  return result
+}
+
 /**
  * Creates a standard uncompressed PKZIP file from an array of files.
  */
 export function createZipArchive(files: ZipFileInput[]): Uint8Array {
   const encoder = new TextEncoder()
-  const localHeaderChunks: Uint8Array[] = []
-  const centralDirChunks: Uint8Array[] = []
+  return assembleZipFromEntries(
+    files.map((file) => {
+      const contentBytes =
+        typeof file.content === 'string' ? encoder.encode(file.content) : file.content
+      return {
+        nameBytes: encoder.encode(file.name),
+        payload: contentBytes,
+        crc: computeCRC32(contentBytes),
+        uncompressedSize: contentBytes.length,
+        method: 0,
+      }
+    })
+  )
+}
 
-  let offset = 0
-
-  for (const file of files) {
-    const filenameBytes = encoder.encode(file.name)
-    const contentBytes =
-      typeof file.content === 'string' ? encoder.encode(file.content) : file.content
-    const crc = computeCRC32(contentBytes)
-    const size = contentBytes.length
-
-    // DOS Time / Date (defaults to constant for deterministic export)
-    const dosTime = (12 << 11) | (0 << 5) | (0 >> 1)
-    const dosDate = ((2026 - 1980) << 9) | (1 << 5) | 1
-
-    // 1. Local File Header (30 bytes + name + content)
-    const localHeader = new Uint8Array(30 + filenameBytes.length + size)
-    const lView = new DataView(localHeader.buffer)
-
-    lView.setUint32(0, 0x04034b50, true) // Signature
-    lView.setUint16(4, 20, true) // Version needed
-    lView.setUint16(6, 0x0800, true) // UTF-8 filename flag
-    lView.setUint16(8, 0, true) // Store method (0)
-    lView.setUint16(10, dosTime, true)
-    lView.setUint16(12, dosDate, true)
-    lView.setUint32(14, crc, true)
-    lView.setUint32(18, size, true) // Compressed size
-    lView.setUint32(22, size, true) // Uncompressed size
-    lView.setUint16(26, filenameBytes.length, true)
-    lView.setUint16(28, 0, true) // Extra field length
-
-    localHeader.set(filenameBytes, 30)
-    localHeader.set(contentBytes, 30 + filenameBytes.length)
-
-    localHeaderChunks.push(localHeader)
-
-    // 2. Central Directory Header (46 bytes + name)
-    const cdHeader = new Uint8Array(46 + filenameBytes.length)
-    const cdView = new DataView(cdHeader.buffer)
-
-    cdView.setUint32(0, 0x02014b50, true) // Central dir signature
-    cdView.setUint16(4, 20, true) // Version made by
-    cdView.setUint16(6, 20, true) // Version needed
-    cdView.setUint16(8, 0x0800, true) // UTF-8 filename flag
-    cdView.setUint16(10, 0, true) // Store method
-    cdView.setUint16(12, dosTime, true)
-    cdView.setUint16(14, dosDate, true)
-    cdView.setUint32(16, crc, true)
-    cdView.setUint32(20, size, true)
-    cdView.setUint32(24, size, true)
-    cdView.setUint16(28, filenameBytes.length, true)
-    cdView.setUint16(30, 0, true) // Extra field length
-    cdView.setUint16(32, 0, true) // Comment length
-    cdView.setUint16(34, 0, true) // Disk number
-    cdView.setUint16(36, 0, true) // Internal attrs
-    cdView.setUint32(38, 0, true) // External attrs
-    cdView.setUint32(42, offset, true) // Relative offset of local header
-
-    cdHeader.set(filenameBytes, 46)
-    centralDirChunks.push(cdHeader)
-
-    offset += localHeader.length
-  }
-
-  // 3. End of Central Directory Record (22 bytes)
-  if (files.length > 65535) {
-    throw new Error('ZIP archive exceeds 65535 entries (Zip64 not supported)')
-  }
-  const cdOffset = offset
-  let cdSize = 0
-  for (const cd of centralDirChunks) {
-    cdSize += cd.length
-  }
-
-  const eocd = new Uint8Array(22)
-  const eocdView = new DataView(eocd.buffer)
-  eocdView.setUint32(0, 0x06054b50, true) // EOCD signature
-  eocdView.setUint16(4, 0, true)
-  eocdView.setUint16(6, 0, true)
-  eocdView.setUint16(8, files.length, true)
-  eocdView.setUint16(10, files.length, true)
-  eocdView.setUint32(12, cdSize, true)
-  eocdView.setUint32(16, cdOffset, true)
-  eocdView.setUint16(20, 0, true)
-
-  // Merge all chunks
-  const totalLength = cdOffset + cdSize + 22
-  const zip = new Uint8Array(totalLength)
-
-  let cursor = 0
-  for (const chunk of localHeaderChunks) {
-    zip.set(chunk, cursor)
-    cursor += chunk.length
-  }
-  for (const chunk of centralDirChunks) {
-    zip.set(chunk, cursor)
-    cursor += chunk.length
-  }
-  zip.set(eocd, cursor)
-
-  return zip
+/**
+ * Creates a PKZIP archive using raw Deflate (method 8) for compressible files
+ * and Store (method 0) for already-compressed media or tiny entries.
+ */
+export async function createCompressedZipArchiveAsync(files: ZipFileInput[]): Promise<Uint8Array> {
+  const encoder = new TextEncoder()
+  const prepared = await Promise.all(
+    files.map(async (file) => {
+      const contentBytes =
+        typeof file.content === 'string' ? encoder.encode(file.content) : file.content
+      const crc = computeCRC32(contentBytes)
+      let payload = contentBytes
+      let method = 0
+      if (contentBytes.length >= 256 && !INCOMPRESSIBLE_MEDIA_EXT.test(file.name)) {
+        const deflated = await deflateRawBytes(contentBytes)
+        if (deflated && deflated.length < contentBytes.length) {
+          payload = deflated
+          method = 8
+        }
+      }
+      return {
+        nameBytes: encoder.encode(file.name),
+        payload,
+        crc,
+        uncompressedSize: contentBytes.length,
+        method,
+      }
+    })
+  )
+  return assembleZipFromEntries(prepared)
 }
 
 export interface ExtractedZipFile {
@@ -284,9 +358,7 @@ async function inflateRawBytes(
     }
     return out
   }
-  // Node.js fallback
-  const zlib = await import('zlib')
-  return new Uint8Array(zlib.inflateRawSync(compressed, { maxOutputLength: maxBytes + 1 }))
+    throw new Error('Deflate decompression requires Web Compression Streams support in this runtime.')
 }
 
 /**

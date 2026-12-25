@@ -20,7 +20,7 @@ describe('Typed v3 Settings & Device-Local Exclusions', () => {
 
   it('returns documented v3 defaults including dayStartsAt and Day Review window', async () => {
     const fresh = await loadAppSettings(db)
-    expect(fresh.themeId).toBe('cutesy-light')
+    expect(fresh.themeId).toBe('paper-journal')
     expect(fresh.characterId).toBe('white-cat')
     expect(fresh.dayStartsAt).toBe('03:00')
     expect(fresh.dayReviewStart).toBe('21:00')

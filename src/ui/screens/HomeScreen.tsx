@@ -791,8 +791,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           if (!openChapter) return
           const updated = await new ChapterRepository().updateChapter({
             ...openChapter,
-            title: updates.title ?? openChapter.title,
-            summary: updates.summary ?? openChapter.summary,
+            title: 'title' in updates ? updates.title : openChapter.title,
+            summary: 'summary' in updates ? updates.summary : openChapter.summary,
             plannedEndDate: updates.plannedEndDate ?? openChapter.plannedEndDate,
           })
           setOpenChapter(updated)

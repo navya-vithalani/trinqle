@@ -15,10 +15,16 @@ import { ChapterRepository } from '../../data/repositories'
 import { getAllCharacters } from '../../characters/registry'
 import { getAllThemes } from '../../themes/registry'
 import {
+  DEFAULT_CHAPTER_TITLE,
+  MAX_CHAPTER_DAYS,
+  MIN_CHAPTER_DAYS,
+  MIN_END_DAYS_FROM_TODAY,
   calculateChapterDuration,
-  getPlannedEndBounds,
+  getChapterDisplayTitle,
+  getNextChapterStartBounds,
   isPlannedEndDateValid,
 } from '../../core/chapters'
+import { LIMITS } from '../../core/limits'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import type { ChapterClosingSummaryV4 } from '../../core/freezeV4'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -26,12 +32,14 @@ import { addDays } from '../../core/logicalDay'
 import { syncChapterCeremonySchedule } from '../../core/notifications/client'
 import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/settings'
 import { createSafetySnapshot } from '../../core/snapshots'
+import { BookExportActions } from '../book/BookExportActions'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ChapterGateProps {
   isOpen: boolean
   chapter: Chapter
   todayLogicalDate: string
+  forced?: boolean
   refreshToken?: number
   onClose: () => void
   onReviewUnsavedDate: (date: string) => void
@@ -46,6 +54,7 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   isOpen,
   chapter,
   todayLogicalDate,
+  forced = false,
   refreshToken = 0,
   onClose,
   onReviewUnsavedDate,
@@ -53,34 +62,35 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
   onOpenFrozenStorybook,
   onChapterClosed,
 }) => {
-  const [step, setStep] = useState<CeremonyStep>('summary')
-  const [loading, setLoading] = useState(true)
+  const isInitiallyClosed = chapter.status === 'closed'
+  const [step, setStep] = useState<CeremonyStep>(isInitiallyClosed ? 'complete' : 'summary')
+  const [loading, setLoading] = useState(!isInitiallyClosed)
   const [summary, setSummary] = useState<ChapterClosingSummaryV4 | null>(null)
   const [showAllUnsaved, setShowAllUnsaved] = useState(false)
 
   const [userName, setUserName] = useState('')
   const [closingQuoteDraft, setClosingQuoteDraft] = useState('')
   const [isFreezing, setIsFreezing] = useState(false)
-  const [closedChapter, setClosedChapter] = useState<Chapter | null>(null)
+  const [closedChapter, setClosedChapter] = useState<Chapter | null>(isInitiallyClosed ? chapter : null)
   const [frozenSnapshot, setFrozenSnapshot] = useState<ChapterFrozen | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const [nextFormOpen, setNextFormOpen] = useState(false)
+  const [nextFormOpen, setNextFormOpen] = useState(true)
   const [nextTitle, setNextTitle] = useState('')
   const [nextThemeId, setNextThemeId] = useState(chapter.bookThemeId || chapter.themeId)
   const [nextCharacterId, setNextCharacterId] = useState(chapter.characterId)
+  const [nextStartDate, setNextStartDate] = useState('')
   const [nextEndDate, setNextEndDate] = useState('')
   const [nextOpeningLine, setNextOpeningLine] = useState('')
   const [isStartingNext, setIsStartingNext] = useState(false)
+  const [exportStatus, setExportStatus] = useState<string | null>(null)
+
+  const isDismissBlocked = forced || step === 'complete' || isInitiallyClosed
 
   useBackLayer(
     isOpen,
     () => {
-      if (step === 'complete' && closedChapter) {
-        void onChapterClosed(undefined)
-        onClose()
-        return
-      }
+      if (isDismissBlocked) return
       onClose()
     },
     { scrollLock: true }
@@ -116,20 +126,66 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
     }
   }, [chapter.id, todayLogicalDate, resolvedEndDate])
 
+  const initNextChapterDefaults = useCallback(
+    (closed: Chapter) => {
+      const duration = calculateChapterDuration(
+        closed.startDate,
+        closed.endDate || closed.plannedEndDate
+      )
+      const { startDate: resolvedNextStart, bounds } = getNextChapterStartBounds(
+        closed,
+        todayLogicalDate
+      )
+      const idealEnd = addDays(
+        resolvedNextStart,
+        Math.max(MIN_CHAPTER_DAYS, duration) - 1
+      )
+      const resolvedNextEnd =
+        idealEnd < bounds.minDate
+          ? bounds.minDate
+          : idealEnd > bounds.maxDate
+            ? bounds.maxDate
+            : idealEnd
+
+      setNextTitle('')
+      setNextThemeId(closed.bookThemeId || closed.themeId)
+      setNextCharacterId(closed.characterId)
+      setNextStartDate(resolvedNextStart)
+      setNextEndDate(resolvedNextEnd)
+      setNextFormOpen(true)
+    },
+    [todayLogicalDate]
+  )
+
   useEffect(() => {
     if (!isOpen) return
+    if (chapter.status === 'closed') {
+      setStep('complete')
+      setClosedChapter(chapter)
+      setLoading(false)
+      initNextChapterDefaults(chapter)
+      void Promise.all([
+        loadAppSettings(),
+        new ChapterRepository().getFrozenChapter(chapter.id),
+      ]).then(([settings, frozen]) => {
+        setUserName(settings.userName || '')
+        setFrozenSnapshot(frozen ?? null)
+      })
+      return
+    }
     if (step === 'complete' && closedChapter) return
     void loadSummary()
-  }, [isOpen, refreshToken, loadSummary, step, closedChapter])
+  }, [isOpen, refreshToken, chapter, loadSummary, step, closedChapter, initNextChapterDefaults])
 
   useEffect(() => {
     if (!isOpen) {
       setStep('summary')
       setClosedChapter(null)
       setFrozenSnapshot(null)
-      setNextFormOpen(false)
+      setNextFormOpen(true)
       setShowAllUnsaved(false)
       setErrorMsg(null)
+      setExportStatus(null)
     }
   }, [isOpen])
 
@@ -171,26 +227,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
 
       setClosedChapter(closed)
       setFrozenSnapshot(frozen as unknown as ChapterFrozen)
-
-      const duration = calculateChapterDuration(
-        closed.startDate,
-        closed.endDate || closed.plannedEndDate
-      )
-      const nextStart = addDays(closed.endDate || closed.plannedEndDate, 1)
-      const bounds = getPlannedEndBounds(nextStart, todayLogicalDate)
-      const idealEnd = addDays(nextStart, duration - 1)
-      const resolvedNextEnd =
-        idealEnd < bounds.minDate
-          ? bounds.minDate
-          : idealEnd > bounds.maxDate
-            ? bounds.maxDate
-            : idealEnd
-
-      setNextTitle('')
-      setNextThemeId(closed.bookThemeId || closed.themeId)
-      setNextCharacterId(closed.characterId)
-      setNextEndDate(resolvedNextEnd)
+      initNextChapterDefaults(closed)
       setStep('complete')
+      await onChapterClosed(undefined)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to close and freeze chapter.')
     } finally {
@@ -198,11 +237,17 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
     }
   }
 
+  const nextStartInfo = closedChapter
+    ? getNextChapterStartBounds(closedChapter, todayLogicalDate)
+    : null
+
   const handleStartNextChapter = async () => {
-    if (!closedChapter) return
-    const nextStart = addDays(closedChapter.endDate || closedChapter.plannedEndDate, 1)
-    if (!isPlannedEndDateValid(nextStart, nextEndDate, todayLogicalDate)) {
-      setErrorMsg('Choose an end date 20–45 days after the chapter starts (at least 3 days from today).')
+    if (!closedChapter || !nextStartInfo) return
+    const effectiveStart = nextStartDate || nextStartInfo.startDate
+    if (!isPlannedEndDateValid(effectiveStart, nextEndDate, todayLogicalDate)) {
+      setErrorMsg(
+        `Choose an end date ${MIN_CHAPTER_DAYS}–${MAX_CHAPTER_DAYS} days after the chapter starts (at least ${MIN_END_DAYS_FROM_TODAY} days from today).`
+      )
       return
     }
     setIsStartingNext(true)
@@ -210,8 +255,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
     try {
       const settings = await loadAppSettings()
       const author = userName.trim() || settings.userName.trim() || 'Author'
-      const cleanOpening = nextOpeningLine.trim().slice(0, 200)
+      const cleanOpening = nextOpeningLine.trim().slice(0, LIMITS.BACK_COVER_TEXT)
       const next = await new ChapterRepository().createNextChapterFrom(closedChapter.id, {
+        startDate: effectiveStart,
         title: nextTitle.trim() || undefined,
         themeId: nextThemeId,
         characterId: nextCharacterId,
@@ -253,28 +299,29 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <BookMarked size={18} className="text-[var(--color-accent)] shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-sm font-extrabold text-[var(--color-ink)] truncate">
-                {chapter.title || 'Chapter'} — Closing Ceremony
+              <h2 className="text-sm font-extrabold text-[var(--color-ink)] break-words">
+                {step === 'complete'
+                  ? 'Start Next Chapter'
+                  : `${getChapterDisplayTitle(chapter.title)} — Closing Ceremony`}
               </h2>
-              <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
-                {formatDateForUser(chapter.startDate)} – {formatDateForUser(resolvedEndDate)}
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
+                {step === 'complete' && closedChapter
+                  ? `${getChapterDisplayTitle(closedChapter.title)} · ${formatDateForUser(closedChapter.startDate)} – ${formatDateForUser(closedChapter.endDate || closedChapter.plannedEndDate)}`
+                  : `${formatDateForUser(chapter.startDate)} – ${formatDateForUser(resolvedEndDate)}`}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            data-icon-id="modal_close"
-            aria-label={getIconAriaLabel('modal_close')}
-            onClick={() => {
-              if (step === 'complete') {
-                void onChapterClosed(undefined)
-              }
-              onClose()
-            }}
-            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] shrink-0"
-          >
-            <X size={15} />
-          </button>
+          {!isDismissBlocked && (
+            <button
+              type="button"
+              data-icon-id="modal_close"
+              aria-label={getIconAriaLabel('modal_close')}
+              onClick={onClose}
+              className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] shrink-0"
+            >
+              <X size={15} />
+            </button>
+          )}
         </header>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
@@ -472,11 +519,11 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                         className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-bold text-[var(--color-ink)] truncate inline-flex items-center gap-1">
+                          <p className="font-bold text-[var(--color-ink)] break-words inline-flex items-center gap-1">
                             <Star size={11} className="text-[var(--color-warn)] shrink-0" />
-                            <span className="truncate">{item.labelText || item.trinketTitle}</span>
+                            <span className="break-words">{item.labelText || item.trinketTitle}</span>
                           </p>
-                          <p className="text-[10px] text-[var(--color-ink-soft)] truncate">
+                          <p className="text-[10px] text-[var(--color-ink-soft)] break-words">
                             {formatDateForUser(item.date)} · {item.jarTitle}
                           </p>
                         </div>
@@ -529,27 +576,38 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
             <div className="space-y-4">
               <div className="rounded-2xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 p-4 text-center space-y-1.5">
                 <CheckCircle2 size={28} className="mx-auto text-[var(--color-success)]" />
-                <h3 className="text-sm font-extrabold text-[var(--color-ink)]">
-                  {closedChapter?.title || 'Chapter'} frozen!
+                <h3 className="text-sm font-extrabold text-[var(--color-ink)] break-words">
+                  {getChapterDisplayTitle(closedChapter?.title)} frozen!
                 </h3>
                 <p className="text-xs text-[var(--color-ink-soft)]">
                   Saved in Archive as an immutable Storybook (schema 4).
                 </p>
               </div>
 
-              {onOpenFrozenStorybook && closedChapter && frozenSnapshot && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenFrozenStorybook(closedChapter, frozenSnapshot)
-                    void onChapterClosed(undefined)
-                    onClose()
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold flex items-center justify-center gap-2"
-                >
-                  <BookMarked size={15} />
-                  <span>Open Storybook</span>
-                </button>
+              {closedChapter && (
+                <div className="space-y-2">
+                  {onOpenFrozenStorybook && frozenSnapshot && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFrozenStorybook(closedChapter, frozenSnapshot)}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold flex items-center justify-center gap-2"
+                    >
+                      <BookMarked size={15} />
+                      <span>Open Storybook</span>
+                    </button>
+                  )}
+
+                  <BookExportActions
+                    chapterId={closedChapter.id}
+                    compact
+                    onStatusMessage={setExportStatus}
+                  />
+                  {exportStatus && (
+                    <p className="text-[11px] font-semibold text-[var(--color-success)] text-center">
+                      {exportStatus}
+                    </p>
+                  )}
+                </div>
               )}
 
               {!nextFormOpen ? (
@@ -563,14 +621,28 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                 </button>
               ) : (
                 <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3.5 space-y-3">
-                  <h4 className="text-xs font-extrabold text-[var(--color-ink)]">
-                    Next Chapter
-                  </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold text-[var(--color-ink)] flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-[var(--color-accent)]" />
+                      <span>Start Next Chapter</span>
+                    </h4>
+                    {nextStartInfo?.startDate && (
+                      <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                        Starts {formatDateForUser(nextStartInfo.startDate)}
+                      </span>
+                    )}
+                  </div>
+                  {nextStartInfo?.fellBackToToday && (
+                    <p className="text-[11px] text-[var(--color-ink-soft)]">
+                      Previous chapter wrapped over a month ago, so your next chapter starts today.
+                    </p>
+                  )}
                   <input
                     type="text"
+                    maxLength={LIMITS.CHAPTER_NAME}
                     value={nextTitle}
                     onChange={(e) => setNextTitle(e.target.value)}
-                    placeholder="Chapter title (optional)"
+                    placeholder={DEFAULT_CHAPTER_TITLE}
                     className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]"
                   />
                   <div className="grid grid-cols-2 gap-2">
@@ -600,18 +672,28 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-bold text-[var(--color-ink-soft)]">
-                      Planned end date (20–45 days)
-                    </label>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <label className="font-bold text-[var(--color-ink-soft)]">
+                        Planned end date ({MIN_CHAPTER_DAYS}–{MAX_CHAPTER_DAYS} days)
+                      </label>
+                      {nextStartInfo?.startDate && nextEndDate && (
+                        <span className="font-bold text-[var(--color-ink)]">
+                          {calculateChapterDuration(nextStartInfo.startDate, nextEndDate)}d
+                        </span>
+                      )}
+                    </div>
                     <input
                       type="date"
                       value={nextEndDate}
+                      min={nextStartInfo?.bounds.minDate}
+                      max={nextStartInfo?.bounds.maxDate}
                       onChange={(e) => setNextEndDate(e.target.value)}
                       className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink)]"
                     />
                   </div>
                   <input
                     type="text"
+                    maxLength={LIMITS.BACK_COVER_TEXT}
                     value={nextOpeningLine}
                     onChange={(e) => setNextOpeningLine(e.target.value)}
                     placeholder="Opening thought (optional)"
@@ -621,9 +703,9 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                     type="button"
                     disabled={isStartingNext}
                     onClick={() => void handleStartNextChapter()}
-                    className="w-full py-2 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
+                    className="w-full py-2.5 px-4 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-50"
                   >
-                    {isStartingNext ? 'Starting...' : 'Begin Next Chapter'}
+                    {isStartingNext ? 'Starting...' : 'Start Next Chapter'}
                   </button>
                 </div>
               )}
@@ -631,70 +713,56 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
           )}
         </div>
 
-        <footer className="shrink-0 px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2">
-          {step === 'summary' && (
-            <>
-              {onOpenBuilder ? (
+        {step !== 'complete' && (
+          <footer className="shrink-0 px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2">
+            {step === 'summary' && (
+              <>
+                {onOpenBuilder ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBuilder()}
+                    className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)]"
+                  >
+                    Customize Storybook
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose()
-                    onOpenBuilder()
-                  }}
-                  className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)]"
+                  disabled={loading || !summary}
+                  onClick={() => setStep('closing_quote')}
+                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  Customize Storybook
+                  <span>{unsavedDates.length > 0 ? 'Close anyway' : 'Continue'}</span>
+                  <ArrowRight size={14} />
                 </button>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                disabled={loading || !summary}
-                onClick={() => setStep('closing_quote')}
-                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <span>{unsavedDates.length > 0 ? 'Close anyway' : 'Continue'}</span>
-                <ArrowRight size={14} />
-              </button>
-            </>
-          )}
+              </>
+            )}
 
-          {step === 'closing_quote' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setStep('summary')}
-                className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink-soft)] inline-flex items-center gap-1"
-              >
-                <ChevronLeft size={14} />
-                <span>Back</span>
-              </button>
-              <button
-                type="button"
-                disabled={isFreezing}
-                onClick={() => void handleFreezeChapter()}
-                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Lock size={13} />
-                <span>{isFreezing ? 'Freezing...' : 'Close & Freeze Chapter'}</span>
-              </button>
-            </>
-          )}
-
-          {step === 'complete' && (
-            <button
-              type="button"
-              onClick={() => {
-                void onChapterClosed(undefined)
-                onClose()
-              }}
-              className="ml-auto px-4 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)]"
-            >
-              Done
-            </button>
-          )}
-        </footer>
+            {step === 'closing_quote' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setStep('summary')}
+                  className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink-soft)] inline-flex items-center gap-1"
+                >
+                  <ChevronLeft size={14} />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isFreezing}
+                  onClick={() => void handleFreezeChapter()}
+                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Lock size={13} />
+                  <span>{isFreezing ? 'Freezing...' : 'Close & Freeze Chapter'}</span>
+                </button>
+              </>
+            )}
+          </footer>
+        )}
       </div>
     </div>
   )

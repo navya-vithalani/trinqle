@@ -6,7 +6,9 @@ import {
   DEFAULT_CHAPTER_DAYS,
   MAX_CHAPTER_DAYS,
   MIN_CHAPTER_DAYS,
+  getChapterDisplayTitle,
   getChapterProgress,
+  hasHadRealChapter,
 } from '../../core/chapters'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
 import { LIMITS } from '../../core/limits'
@@ -32,6 +34,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   const [userName] = useSetting('userName')
   const [scheduledStart] = useSetting('scheduledChapterStart')
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
+  const [hasRealChapter, setHasRealChapter] = useState(false)
   const [practiceTotal, setPracticeTotal] = useState(0)
   const [startDateInput, setStartDateInput] = useState('')
   const [lengthInput, setLengthInput] = useState(String(DEFAULT_CHAPTER_DAYS))
@@ -42,11 +45,13 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
 
   const refresh = async () => {
-    const [ch, pSummary] = await Promise.all([
-      new ChapterRepository().getOpenChapter(),
+    const [allChapters, pSummary] = await Promise.all([
+      new ChapterRepository().getAllChapters(),
       getPracticeDataSummary(),
     ])
+    const ch = allChapters.find((c) => c.status === 'open')
     setOpenChapter(ch ?? null)
+    setHasRealChapter(hasHadRealChapter(allChapters))
     setPracticeTotal(pSummary.total)
   }
 
@@ -83,19 +88,23 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               : 'bg-[var(--color-warn)]/15 text-[var(--color-warn)]'
           }`}
         >
-          {openChapter ? 'Active Chapter' : 'Practice Mode'}
+          {openChapter ? 'Active Chapter' : hasRealChapter ? 'Between Chapters' : 'Practice Mode'}
         </span>
       </div>
 
       {openChapter && progress ? (
         <div className="space-y-1 text-xs text-[var(--color-ink-soft)]">
           <p className="font-bold text-[var(--color-ink)]">
-            {openChapter.title || 'Current Chapter'} — Day {progress.currentDayNumber} of {progress.totalDays}
+            {getChapterDisplayTitle(openChapter.title)} — Day {progress.currentDayNumber} of {progress.totalDays}
           </p>
           <p>
             Started {formatDateForUser(openChapter.startDate)} · Planned end{' '}
             {formatDateForUser(openChapter.plannedEndDate)}
           </p>
+        </div>
+      ) : hasRealChapter ? (
+        <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3 text-xs text-[var(--color-ink-soft)]">
+          Finish starting your next chapter from the prompt to continue logging.
         </div>
       ) : (
         <div className="space-y-3">
@@ -105,7 +114,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               <span>Practice Mode is active</span>
             </div>
             <p className="text-[11px] text-[var(--color-ink-soft)]">
-              Past practice entries clear automatically on day rollover and when Chapter 1 starts.
+              Past practice entries clear automatically on day rollover and when your chapter starts.
             </p>
             {scheduledStart && (
               <p className="text-[11px] font-bold text-[var(--color-accent)]">
@@ -152,7 +161,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               maxLength={LIMITS.BACK_COVER_TEXT}
               value={openingQuoteText}
               onChange={(e) => setOpeningQuoteText(e.target.value)}
-              placeholder="A line or intention to open Chapter 1..."
+              placeholder="A line or intention to open your chapter..."
               className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
             />
             <input
@@ -182,7 +191,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                   })
                   await refresh()
                   onSettingsChanged?.()
-                  showToast('Chapter 1 started')
+                  showToast('Chapter started')
                 } finally {
                   setBusy(false)
                 }
@@ -208,7 +217,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                       openingQuoteText: openingQuoteText.trim() || undefined,
                       openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
                     })
-                    showToast('Chapter 1 started')
+                    showToast('Chapter started')
                   } else {
                     await scheduleChapterStart({
                       startDate: startDateInput,

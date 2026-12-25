@@ -6,16 +6,16 @@ import {
   LibraryRepository,
   StudioRepository,
 } from '../data/repositories'
-import type {
-  Answer,
-  AnswerValue,
-  Entry,
-  Item,
-  LinkAnswerValue,
-  Qubit,
-  Span,
-  Trinket,
-  YesNoQubitConfig,
+import {
+  resolveYesNoDefaultBoolean,
+  type Answer,
+  type AnswerValue,
+  type Entry,
+  type Item,
+  type LinkAnswerValue,
+  type Qubit,
+  type Span,
+  type Trinket,
 } from '../data/types'
 import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from './inheritance'
@@ -139,14 +139,11 @@ export function buildTrinketHistoryRecords(params: {
 
     for (const q of trinketQubits) {
       let val = resolved.get(q.id)?.value
-      if (
-        val === undefined &&
-        q.kind === 'yesno' &&
-        daySaved &&
-        isActiveOnDate(q, entry.date) &&
-        (q.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false
-      ) {
-        val = false
+      if (val === undefined && q.kind === 'yesno' && daySaved && isActiveOnDate(q, entry.date)) {
+        const defaultVal = resolveYesNoDefaultBoolean(q.config)
+        if (defaultVal !== null) {
+          val = defaultVal
+        }
       }
       effectiveValues[q.id] = val
 

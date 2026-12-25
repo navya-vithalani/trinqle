@@ -181,6 +181,18 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
 
   let testsEvaluated = 0
   let truncated = false
+  const lagMaxTests = Math.max(50, Math.floor(maxTests * 0.25))
+  const coreMaxTests = Math.max(50, Math.floor(maxTests * 0.55))
+  const descriptorMaxTests = Math.max(50, maxTests)
+
+  const DESCRIPTIVE_TEST_TYPES = new Set([
+    'anomaly_outlier',
+    'anomaly_stretch',
+    'changepoint',
+    'streak_record',
+    'phrase_frequency',
+    'days_alike',
+  ])
 
   // Build outcomes & drivers strictly from B1 FactRows
   const outcomes: OutcomeSeries[] = []
@@ -343,19 +355,19 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
 
   // 1. Binary driver vs Outcome (Mann-Whitney U, lags 0..3)
   for (const driver of binaryDrivers) {
-    if (testsEvaluated >= maxTests) {
+    if (testsEvaluated >= coreMaxTests) {
       truncated = true
       break
     }
     for (const outcome of outcomes) {
       if (driver.key === outcome.key) continue
-      if (testsEvaluated >= maxTests) {
+      if (testsEvaluated >= coreMaxTests) {
         truncated = true
         break
       }
 
       for (let lag = 0; lag <= 3; lag++) {
-        if (testsEvaluated >= maxTests) {
+        if (testsEvaluated >= coreMaxTests) {
           truncated = true
           break
         }
@@ -442,7 +454,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
 
   // 2. Continuous driver vs Outcome (Spearman, lags 0..3)
   for (const driver of continuousDrivers) {
-    if (testsEvaluated >= maxTests) {
+    if (testsEvaluated >= coreMaxTests) {
       truncated = true
       break
     }
@@ -452,13 +464,13 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
         // Avoid correlating same qubit's duration with its own startOffsetMin as trivial unless distinct qubits
         continue
       }
-      if (testsEvaluated >= maxTests) {
+      if (testsEvaluated >= coreMaxTests) {
         truncated = true
         break
       }
 
       for (let lag = 0; lag <= 3; lag++) {
-        if (testsEvaluated >= maxTests) {
+        if (testsEvaluated >= coreMaxTests) {
           truncated = true
           break
         }
@@ -601,17 +613,18 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
   }
 
   // 4. Library lag (Item A at day d -> Item B at day d+1..3)
+  let lagTestsEvaluated = 0
   const frequentItems = Array.from(itemDatesMap.entries())
     .filter(([, s]) => s.size >= 3)
     .map(([id, s]) => ({ id, name: itemsById.get(id)?.name || id, datesSet: s }))
 
-  for (let a = 0; a < frequentItems.length && testsEvaluated < maxTests; a++) {
-    for (let b = 0; b < frequentItems.length && testsEvaluated < maxTests; b++) {
+  for (let a = 0; a < frequentItems.length && lagTestsEvaluated < lagMaxTests && testsEvaluated < descriptorMaxTests; a++) {
+    for (let b = 0; b < frequentItems.length && lagTestsEvaluated < lagMaxTests && testsEvaluated < descriptorMaxTests; b++) {
       if (a === b) continue
       const itemA = frequentItems[a]
       const itemB = frequentItems[b]
       for (let lag = 1; lag <= 3; lag++) {
-        if (testsEvaluated >= maxTests) {
+        if (lagTestsEvaluated >= lagMaxTests || testsEvaluated >= descriptorMaxTests) {
           truncated = true
           break
         }
@@ -640,6 +653,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
 
         if (aPresent >= 3 && aAbsent >= 3 && abCount >= 2) {
           testsEvaluated++
+          lagTestsEvaluated++
           const propTest = twoProportionZTest(abCount, aPresent, notABCount, aAbsent)
           const pA = abCount / aPresent
           const pNotA = notABCount / aAbsent
@@ -1360,9 +1374,20 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
     }
   }
 
-  // BH FDR + sureness * surprise scoring (identical formula to v2 generator)
-  const pValues = rawCandidates.map((c) => c.pValue)
-  const qValues = benjaminiHochberg(pValues)
+  // BH FDR across inferential hypothesis tests only (avoid skewing q-values with heuristic counts/milestones)
+  const inferentialIndices: number[] = []
+  const inferentialPValues: number[] = []
+  rawCandidates.forEach((c, idx) => {
+    if (!DESCRIPTIVE_TEST_TYPES.has(c.test.testType)) {
+      inferentialIndices.push(idx)
+      inferentialPValues.push(c.pValue)
+    }
+  })
+  const inferentialQValues = benjaminiHochberg(inferentialPValues)
+  const qValues = rawCandidates.map((c) => c.pValue)
+  inferentialIndices.forEach((origIdx, k) => {
+    qValues[origIdx] = inferentialQValues[k]
+  })
 
   const scored: CandidateResult[] = rawCandidates.map((cand, idx) => {
     const qVal = qValues[idx]

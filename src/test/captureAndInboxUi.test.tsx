@@ -2,12 +2,13 @@
 import 'fake-indexeddb/auto'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
 import { CaptureRepository, DraftRepository, EntryRepository, StudioRepository } from '../data/repositories'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
 import { logicalDateFromBoundary } from '../core/logicalDay'
 import { computeQuickCaptureRadialLayout } from '../ui/capture/radialLayout'
+import { CameraCaptureModal } from '../ui/capture/CameraCaptureModal'
 import { QuickCaptureSheet } from '../ui/capture/QuickCaptureSheet'
 import { InboxScreen } from '../ui/inbox/InboxScreen'
 import { WordRangeSelector, type RangeSelection } from '../ui/components/WordRangeSelector'
@@ -418,6 +419,86 @@ describe('Quick Capture Radial Ring, Post-Save Label, WordRangeSelector, Inbox &
       expect(container.textContent).not.toContain('Placeholder until phase 2')
     } finally {
       act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('CameraCaptureModal mid-video flip stops old rear video track before opening selfie camera and keeps audio alive', async () => {
+    const events: string[] = []
+    const origPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined)
+
+    const rearVideoTrack = { kind: 'video', stop: vi.fn(() => events.push('stop:rear-video')) }
+    const rearAudioTrack = { kind: 'audio', stop: vi.fn(() => events.push('stop:rear-audio')) }
+    const rearStream = {
+      getTracks: () => [rearVideoTrack, rearAudioTrack],
+      getVideoTracks: () => [rearVideoTrack],
+      getAudioTracks: () => [rearAudioTrack],
+    } as unknown as MediaStream
+
+    const frontVideoTrack = { kind: 'video', stop: vi.fn(() => events.push('stop:front-video')) }
+    const frontStream = {
+      getTracks: () => [frontVideoTrack],
+      getVideoTracks: () => [frontVideoTrack],
+      getAudioTracks: () => [],
+    } as unknown as MediaStream
+
+    const openStreamImpl = vi.fn(async (opts: { facingMode?: 'environment' | 'user'; audio?: boolean }) => {
+      events.push(`open:${opts.facingMode}:${opts.audio ? 'audio' : 'noaudio'}`)
+      return opts.facingMode === 'user' ? frontStream : rearStream
+    })
+    const startVideoImpl = vi.fn(() => ({
+      stream: rearStream,
+      stop: vi.fn(async () => ({
+        blob: new Blob(['v'], { type: 'video/webm' }),
+        mimeType: 'video/webm',
+        durationMs: 1200,
+        sizeBytes: 1,
+        elapsedMs: 1200,
+      })),
+      cancel: vi.fn(),
+    }))
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <CameraCaptureModal
+            isOpen
+            allows="video"
+            onClose={() => {}}
+            openStreamImpl={openStreamImpl}
+            startVideoImpl={startVideoImpl}
+          />
+        )
+      })
+      await waitFor(() => {
+        const flipBtn = container.querySelector('button[data-icon-id="camera_flip"]') as HTMLButtonElement | null
+        return flipBtn && !flipBtn.disabled ? flipBtn : null
+      })
+
+      const shutterBtn = container.querySelector(
+        'button[aria-label="Capture photo or hold for video"]'
+      ) as HTMLButtonElement
+      await act(async () => {
+        shutterBtn.click()
+      })
+      await waitFor(() => (container.textContent?.includes('REC ') ? true : null))
+
+      const flipBtn = container.querySelector('button[data-icon-id="camera_flip"]') as HTMLButtonElement
+      await act(async () => {
+        flipBtn.click()
+      })
+      await waitFor(() => (events.includes('open:user:noaudio') ? true : null))
+
+      expect(events.indexOf('stop:rear-video')).toBeGreaterThan(-1)
+      expect(events.indexOf('stop:rear-video')).toBeLessThan(events.indexOf('open:user:noaudio'))
+      expect(rearAudioTrack.stop).not.toHaveBeenCalled()
+    } finally {
+      HTMLMediaElement.prototype.play = origPlay
+      await act(async () => root.unmount())
       container.remove()
     }
   })

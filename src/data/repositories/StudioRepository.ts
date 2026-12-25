@@ -497,7 +497,20 @@ export class StudioRepository {
     const baseCfg = (params.config ?? {}) as Record<string, unknown>
     const resolvedConfig: QubitConfig =
       params.kind === 'yesno'
-        ? { ...baseCfg, noOnSavedDay: baseCfg.noOnSavedDay !== false }
+        ? (() => {
+            const rawMode = baseCfg.unansweredOnSavedDay
+            const mode =
+              rawMode === 'null' || rawMode === 'no' || rawMode === 'yes'
+                ? rawMode
+                : baseCfg.noOnSavedDay === false
+                  ? 'null'
+                  : 'no'
+            return {
+              ...baseCfg,
+              unansweredOnSavedDay: mode,
+              noOnSavedDay: mode !== 'null',
+            }
+          })()
         : params.kind === 'text'
           ? {
               ...baseCfg,
@@ -728,6 +741,7 @@ export class StudioRepository {
         level,
         config: {
           noOnSavedDay: true,
+          unansweredOnSavedDay: 'no',
           choice: meta,
         } satisfies YesNoQubitConfig,
         inherit: false,
@@ -838,6 +852,7 @@ export class StudioRepository {
         level: ref.level,
         config: {
           noOnSavedDay: true,
+          unansweredOnSavedDay: 'no',
           choice: meta,
         } satisfies YesNoQubitConfig,
         inherit: false,

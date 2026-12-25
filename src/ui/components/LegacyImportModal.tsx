@@ -158,7 +158,7 @@ export const LegacyImportModal: React.FC<LegacyImportModalProps> = ({
               {inspection.bundles.map((b) => (
                 <div key={b.chapter.id} className="text-[11px] text-[var(--color-ink-soft)]">
                   <span className="font-bold text-[var(--color-ink)]">
-                    {b.chapter.title || 'Untitled Chapter'}
+                    {b.chapter.title || 'New Chapter'}
                   </span>{' '}
                   · {formatDateForUser(b.chapter.startDate)} –{' '}
                   {formatDateForUser(b.chapter.endDate || b.chapter.plannedEndDate)}

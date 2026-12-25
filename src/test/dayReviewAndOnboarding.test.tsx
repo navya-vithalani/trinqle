@@ -130,6 +130,22 @@ describe('Practice Mode, Highlights, Studio Gallery, Day Review, Heatmap & Onboa
     })
     expect(startedNow.startDate).toBe('2026-12-14')
     expect(await db.entries.count()).toBe(0)
+
+    // Once a real chapter has existed (and even if closed without an open chapter yet),
+    // Practice Mode must NEVER re-activate or auto-wipe entries created afterwards.
+    await db.chapters.update(startedNow.id, { status: 'closed', endDate: '2027-01-12' })
+    await db.refreshChapterGuardCache()
+
+    const postChapterEntry = await entryRepo.createEntry({
+      date: '2027-01-13',
+      trinketId: trinket.id,
+      label: { text: 'Real inter-chapter note' },
+    })
+    expect(postChapterEntry.practice).toBeUndefined()
+
+    const postSync = await syncPracticeAndScheduledChapter('2027-01-20')
+    expect(postSync.wipedPastPractice).toBeNull()
+    expect(await db.entries.get(postChapterEntry.id)).toBeDefined()
   })
 
   it('Highlights deduplicate user-labeled captures against starred entry labels and skip auto-labeled captures', () => {

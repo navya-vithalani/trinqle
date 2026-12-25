@@ -414,4 +414,56 @@ describe('Facts Layer Builder & Repository', () => {
     expect(repaired?.builderVersion).toBe(FACTS_BUILDER_VERSION)
     expect(repaired?.dayRatingScore).toBe(10)
   })
+
+  it('supports 3-way unansweredOnSavedDay (null, no, yes) on saved days for yesno and multi Choice qubits', async () => {
+    const ch = await chapters.createChapter({ startDate: '2026-11-01', plannedEndDate: '2026-11-28' })
+    const jar = await studio.createJar({ title: 'Checks', validFrom: '2026-11-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Daily', validFrom: '2026-11-01' })
+
+    const qUnanswered = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Stay Null',
+      config: { unansweredOnSavedDay: 'null' },
+      validFrom: '2026-11-01',
+    })
+    const qNo = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Default No',
+      config: { unansweredOnSavedDay: 'no' },
+      validFrom: '2026-11-01',
+    })
+    const qYes = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Default Yes',
+      config: { unansweredOnSavedDay: 'yes' },
+      validFrom: '2026-11-01',
+    })
+    const choiceYes = await studio.createChoiceGroup({
+      trinketId: tr.id,
+      groupTitle: 'Multi Defaults',
+      mode: 'multi',
+      options: [{ title: 'Alpha' }, { title: 'Beta' }],
+      validFrom: '2026-11-01',
+    })
+    for (const c of choiceYes) {
+      await studio.updateQubit(c.id, {
+        config: { ...c.config, unansweredOnSavedDay: 'yes', noOnSavedDay: true },
+      })
+    }
+
+    const dSaved = '2026-11-12'
+    await entries.createEntry({ date: dSaved, trinketId: tr.id })
+    await days.saveDay({ date: dSaved, chapterId: ch.id, savedAt: Date.now(), updatedAt: Date.now(), tz: 'UTC' })
+    await flushPendingFactsRebuilds(db)
+
+    const fact = await facts.getFactForDate(dSaved)
+    expect(fact?.metrics[`qubit:${qUnanswered.id}`]).toBeNull()
+    expect(fact?.metrics[`qubit:${qNo.id}`]).toBe(false)
+    expect(fact?.metrics[`qubit:${qYes.id}`]).toBe(true)
+    expect(fact?.metrics[`qubit:${choiceYes[0].id}`]).toBe(true)
+    expect(fact?.metrics[`qubit:${choiceYes[1].id}`]).toBe(true)
+  })
 })

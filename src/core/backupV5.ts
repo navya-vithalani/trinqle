@@ -8,7 +8,7 @@ import {
   type Setting,
   type Sticker,
 } from '../data/types'
-import { createZipArchive, iterateZipArchiveAsync, type ZipFileInput } from './zip'
+import { createCompressedZipArchiveAsync, iterateZipArchiveAsync, type ZipFileInput } from './zip'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
 import { formatDate } from './logicalDay'
@@ -365,7 +365,7 @@ export async function buildBackupV5ZipBytes(options: {
     }
   }
 
-  const bytes = createZipArchive(zipFiles)
+  const bytes = await createCompressedZipArchiveAsync(zipFiles)
   const dateSlug = formatDate(new Date(now))
   const filename = options.includeMedia
     ? `trinqle-v3-full-${dateSlug}.zip`
@@ -570,12 +570,6 @@ export async function restoreBackupV5Zip(
   let existingMediaPaths: string[] = []
   if ((manifest as BackupV5Manifest).kind === 'full') {
     existingMediaPaths = await fileAdapter.listPaths().catch(() => [])
-    for (const [path, blob] of pendingMediaWrites.entries()) {
-      await fileAdapter.writeFile(path, blob)
-      if (!path.startsWith('media/thumbs/')) {
-        restoredMediaCount += 1
-      }
-    }
     for (const rec of mediaRecords) {
       if (!rec.deletedAt && rec.path && !pendingMediaWrites.has(rec.path)) {
         missingMediaPaths.push(rec.path)
@@ -729,7 +723,13 @@ export async function restoreBackupV5Zip(
     })
   })
 
-  if ((manifest as BackupV5Manifest).kind === 'full' && existingMediaPaths.length > 0) {
+  if ((manifest as BackupV5Manifest).kind === 'full') {
+    for (const [path, blob] of pendingMediaWrites.entries()) {
+      await fileAdapter.writeFile(path, blob)
+      if (!path.startsWith('media/thumbs/')) {
+        restoredMediaCount += 1
+      }
+    }
     for (const oldPath of existingMediaPaths) {
       if (!pendingMediaWrites.has(oldPath)) {
         await fileAdapter.deleteFile(oldPath).catch(() => {})

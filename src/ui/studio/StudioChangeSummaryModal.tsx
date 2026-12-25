@@ -77,6 +77,26 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
           </div>
         )}
 
+        {/* Dedicated Orange Alert Banner for Jar layout switches (Moments <-> Check-in) */}
+        {(diff.jarLayoutWarnings?.length ?? 0) > 0 && (
+          <div
+            role="alert"
+            className="rounded-[var(--radius-m)] bg-[var(--color-warn)]/15 border-2 border-[var(--color-warn)] p-3 space-y-1.5"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-warn)]">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>Jar type change — saved entries stay untouched</span>
+            </div>
+            <ul className="space-y-1">
+              {diff.jarLayoutWarnings!.map((warning, i) => (
+                <li key={i} className="text-xs text-[var(--color-ink)] leading-snug">
+                  {warning}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Itemized General Changes */}
         {diff.summaryLines.length > 0 ? (
           <ul className="max-h-56 overflow-y-auto space-y-1.5 rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
@@ -90,7 +110,7 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
               </li>
             ))}
           </ul>
-        ) : diff.meaningChangeWarnings.length === 0 ? (
+        ) : diff.meaningChangeWarnings.length === 0 && (diff.jarLayoutWarnings?.length ?? 0) === 0 ? (
           <p className="text-xs text-[var(--color-ink-soft)] rounded-[var(--radius-m)] bg-[var(--color-bg)] border border-[var(--color-line)] p-3">
             No pending changes to save.
           </p>

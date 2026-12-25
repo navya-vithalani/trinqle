@@ -1,6 +1,7 @@
 import React from 'react'
-import { ShieldCheck, Lock, CloudOff, Bell, FileWarning, HeartHandshake, X, Compass } from 'lucide-react'
+import { ShieldCheck, Lock, CloudOff, Bell, HeartHandshake, X, Compass } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { isNativePlatform } from '../../core/native/platform'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface TermsPrivacyModalProps {
@@ -16,6 +17,8 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
 }) => {
   useBackLayer(isOpen, onClose, { scrollLock: true })
   if (!isOpen) return null
+
+  const isNative = isNativePlatform()
 
   return (
     <div
@@ -48,9 +51,10 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               <span>What is stored where</span>
             </h3>
             <p className="text-[var(--color-ink-soft)]">
-              Your journal entries, forms, tags, cycle logs, photos, and Storybooks stay strictly inside
-              your browser’s local database (IndexedDB) on this device. Trinqle creates no account, runs no
-              cloud sync, includes zero analytics trackers, and never sends your writing to AI models.
+              {isNative
+                ? 'Your journal entries, forms, tags, cycle logs, media files, and Storybooks stay strictly on this device (inside local app storage, Directory.Data/media/, and optional auto-backups in Documents/Trinqle/).'
+                : 'Your journal entries, forms, tags, cycle logs, photos, and Storybooks stay strictly inside your browser’s local database (IndexedDB) on this device.'}{' '}
+              Trinqle creates no account, runs no cloud sync, includes zero analytics trackers, and never sends your writing to AI models.
             </p>
           </section>
 
@@ -72,9 +76,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               <span>Backups are your responsibility</span>
             </h3>
             <p className="text-[var(--color-ink-soft)]">
-              Because there is no account or remote server copy, Trinqle cannot recover lost data if your
-              browser storage is cleared, your device is reset, or you forget your PIN lock recovery answer.
-              Save Full Backup ZIP files regularly in Profile &rarr; Backup &amp; Data Export.
+              Because there is no account or remote server copy, Trinqle cannot recover lost data if local storage is cleared, your device is reset, or you forget your PIN lock recovery answer. Exported backup ZIP files are unencrypted even when PIN lock is enabled—keep your backups in a trusted place.
             </p>
           </section>
 
@@ -89,14 +91,6 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               logged entries. Never rely on cycle estimates for contraception or medical decisions.
             </p>
           </section>
-
-          <div className="p-2.5 rounded-[var(--radius-m)] border border-dashed border-[var(--color-line)] text-[11px] text-[var(--color-ink-soft)] flex items-start gap-2">
-            <FileWarning size={14} className="text-[var(--color-accent)] shrink-0 mt-0.5" />
-            <span>
-              Plain-language draft for personal distribution. If hosting or distributing Trinqle publicly,
-              have these terms reviewed for your local legal requirements.
-            </span>
-          </div>
         </div>
 
         <footer className="px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2 shrink-0">

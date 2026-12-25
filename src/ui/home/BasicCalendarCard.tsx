@@ -289,16 +289,16 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
           className="pt-2.5 border-t border-[var(--color-line)] flex items-center justify-between gap-2"
         >
           <div className="min-w-0">
-            <p className="text-xs font-extrabold text-[var(--color-ink)] truncate">
+            <p className="text-xs font-extrabold text-[var(--color-ink)] break-words">
               {dayByDate.get(previewDate)?.title || formatDateForUser(previewDate, { preset: dateFormat })}
             </p>
-            <p className="text-[11px] text-[var(--color-ink-soft)] truncate">
+            <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
               {entryCountByDate.get(previewDate) ?? 0}{' '}
               {(entryCountByDate.get(previewDate) ?? 0) === 1 ? 'entry' : 'entries'}
               {dayByDate.get(previewDate)?.savedAt ? ' · Saved' : ''}
             </p>
             {dayByDate.get(previewDate)?.highlight && (
-              <p className="text-[11px] text-[var(--color-ink-soft)] line-clamp-2 mt-0.5">
+              <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal mt-0.5">
                 {dayByDate.get(previewDate)?.highlight}
               </p>
             )}

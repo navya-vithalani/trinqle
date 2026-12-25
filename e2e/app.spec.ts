@@ -143,6 +143,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
     const qubitDialog = page.getByRole('dialog', { name: /New Qubit/i })
     await expect(qubitDialog).toBeVisible()
+    await expect(qubitDialog.getByRole('button', { name: /^extra$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await qubitDialog.getByRole('button', { name: /^core$/i }).click()
     await assertNoHorizontalOverflow(page, 'Studio Qubit Dialog')
     await qubitDialog.getByRole('button', { name: /^Done$/i }).click()
     await expect(qubitDialog).toHaveCount(0)
@@ -263,7 +268,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /^Add jar$/i }).click()
     const newJarDialog = page.getByRole('dialog', { name: /New Jar/i })
     await newJarDialog.getByPlaceholder(/e\.g\. Health, Work, Home/i).fill('Evening')
-    await newJarDialog.getByRole('button', { name: /Check-in jar/i }).click()
+    await newJarDialog.getByRole('button', { name: /^Check-in$/i }).click()
     await newJarDialog.getByRole('button', { name: /^Done$/i }).click()
 
     await page.getByRole('button', { name: /Add first trinket/i }).click()

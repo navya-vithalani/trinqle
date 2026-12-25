@@ -27,8 +27,8 @@ export default defineConfig({
         name: 'Trinqle',
         short_name: 'Trinqle',
         description: 'A personal, phone-only journal with structured forms and statistical insights.',
-        theme_color: '#fff3f6',
-        background_color: '#fff3f6',
+        theme_color: '#faf5eb',
+        background_color: '#faf5eb',
         display: 'standalone',
         orientation: 'portrait',
         shortcuts: [

@@ -24,6 +24,7 @@ import {
   V4_BOOK_SECTION_LABELS,
   type StorybookBuilderContextData,
 } from '../../core/bookV4'
+import { DEFAULT_CHAPTER_TITLE } from '../../core/chapters'
 import { DEFAULT_V4_BOOK_SECTIONS } from '../../core/freezeV4'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { LIMITS } from '../../core/limits'
@@ -93,7 +94,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const [step, setStep] = useState<1 | 2>(1)
-  const [title, setTitle] = useState(chapter.title || 'Current Chapter')
+  const [title, setTitle] = useState(chapter.title || '')
   const [summary, setSummary] = useState(chapter.summary || '')
   const [bookThemeId, setBookThemeId] = useState(chapter.bookThemeId || chapter.themeId)
   const [characterId, setCharacterId] = useState(chapter.characterId)
@@ -141,7 +142,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return
-    setTitle(chapter.title || 'Current Chapter')
+    setTitle(chapter.title || '')
     setSummary(chapter.summary || '')
     setBookThemeId(chapter.bookThemeId || chapter.themeId)
     setCharacterId(chapter.characterId)
@@ -276,6 +277,7 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
                   type="text"
                   maxLength={LIMITS.CHAPTER_NAME}
                   value={title}
+                  placeholder={DEFAULT_CHAPTER_TITLE}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]"
                 />

@@ -1,4 +1,10 @@
-import type { AnswerValue, ChoiceGroupMeta, Qubit, YesNoQubitConfig } from '../data/types'
+import {
+  resolveYesNoDefaultBoolean,
+  type AnswerValue,
+  type ChoiceGroupMeta,
+  type Qubit,
+  type YesNoQubitConfig,
+} from '../data/types'
 
 export const MIN_CHOICE_OPTIONS = 2
 export const MAX_CHOICE_OPTIONS = 8
@@ -127,9 +133,17 @@ export function splitChoiceOptionRows(options: Qubit[]): Qubit[][] {
  */
 export function resolveChoiceGroupSelection(
   options: Qubit[],
-  getVal: (optId: string) => AnswerValue | undefined
+  getVal: (optId: string) => AnswerValue | undefined,
+  extra?: { isSaved?: boolean }
 ): { selectedOptions: Qubit[]; text: string } | null {
-  const selectedOptions = options.filter((opt) => getVal(opt.id) === true)
+  const selectedOptions = options.filter((opt) => {
+    const v = getVal(opt.id)
+    if (v === true) return true
+    if (v === undefined && extra?.isSaved) {
+      return resolveYesNoDefaultBoolean(opt.config) === true
+    }
+    return false
+  })
   if (selectedOptions.length === 0) return null
   return {
     selectedOptions,

@@ -20,6 +20,16 @@ export interface V3InsightItem {
   summary: string
   evidence: string
   facts: string[]
+  evidenceDays: Array<{
+    date: string
+    title?: string
+    highlights?: string
+    driverValue?: number | string | boolean
+    outcomeValue?: number
+  }>
+  sureness: number
+  surprise: number
+  score: number
   category: 'numeric' | 'text' | 'targets'
 }
 
@@ -43,6 +53,12 @@ export function describeV3InsightRecord(ins: Insight): V3InsightItem {
       : typeof p.n === 'number'
         ? `Based on ${p.n} logged days`
         : ''
+  const rawEvidenceDays = Array.isArray(p.evidenceDays)
+    ? p.evidenceDays.filter(
+        (d): d is V3InsightItem['evidenceDays'][number] =>
+          Boolean(d && typeof d === 'object' && typeof (d as { date?: unknown }).date === 'string')
+      )
+    : []
   const rawCat = p.category ?? ins.kind
   const category: 'numeric' | 'text' | 'targets' =
     rawCat === 'text'
@@ -57,6 +73,10 @@ export function describeV3InsightRecord(ins: Insight): V3InsightItem {
     summary,
     evidence,
     facts: rawFacts,
+    evidenceDays: rawEvidenceDays,
+    sureness: Number(ins.sureness ?? 0),
+    surprise: Number(ins.surprise ?? 0),
+    score: Number(ins.score ?? 0),
     category,
   }
 }

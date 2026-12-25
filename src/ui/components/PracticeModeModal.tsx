@@ -75,7 +75,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         openingQuoteText: openingQuoteText.trim() || undefined,
         openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
       })
-      onChanged('Chapter 1 started!')
+      onChanged('Chapter started!')
       onClose()
     } finally {
       setBusy(false)
@@ -96,7 +96,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           openingQuoteText: openingQuoteText.trim() || undefined,
           openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
         })
-        onChanged('Chapter 1 started!')
+        onChanged('Chapter started!')
       } else {
         await scheduleChapterStart({
           startDate,
@@ -105,7 +105,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           openingQuoteText: openingQuoteText.trim() || undefined,
           openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
         })
-        onChanged(`Chapter 1 scheduled for ${formatDateForUser(startDate)}`)
+        onChanged(`Chapter scheduled for ${formatDateForUser(startDate)}`)
       }
       onClose()
     } finally {
@@ -149,9 +149,9 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         </div>
 
         <div className="rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3 space-y-1 text-xs text-[var(--color-ink)]">
-          <p className="font-bold">Try everything before Chapter 1 begins.</p>
+          <p className="font-bold">Try everything before your chapter begins.</p>
           <p className="text-[11px] text-[var(--color-ink-soft)] leading-relaxed">
-            Your Studio, libraries, and settings stay permanent. Entries and captures created in Practice Mode clear automatically on each new day and when Chapter 1 starts.
+            Your Studio, libraries, and settings stay permanent. Entries and captures created in Practice Mode clear automatically on each new day and when your chapter starts.
           </p>
           {scheduledChapterStart && (
             <p className="text-[11px] font-bold text-[var(--color-accent)] pt-0.5">
@@ -163,14 +163,14 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
         <div className="space-y-2.5">
           <div className="space-y-1">
             <label className="text-xs font-bold text-[var(--color-ink)] block">
-              Chapter 1 title (optional)
+              Chapter title (optional)
             </label>
             <input
               type="text"
               maxLength={LIMITS.CHAPTER_NAME}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Fresh Start"
+              placeholder="New Chapter"
               className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
             />
           </div>
@@ -236,7 +236,7 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
             className="w-full py-2.5 px-4 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
             <Play size={13} />
-            <span>Start Chapter 1 today</span>
+            <span>Start chapter today</span>
           </button>
 
           <button

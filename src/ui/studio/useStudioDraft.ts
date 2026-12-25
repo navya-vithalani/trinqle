@@ -422,7 +422,7 @@ export function useStudioDraft() {
         kind,
         title: `Question ${siblings.length + 1}`,
         order: maxOrder + 1,
-        level: 'core',
+        level: 'extra',
         config:
           kind === 'scale'
             ? { display: 'triangles' }
@@ -433,7 +433,7 @@ export function useStudioDraft() {
                 : kind === 'text'
                   ? { multiline: true, tags: true }
                   : kind === 'yesno'
-                    ? { noOnSavedDay: true }
+                    ? { noOnSavedDay: true, unansweredOnSavedDay: 'no' }
                     : {},
         inherit: kind === 'time' || kind === 'library',
         showInCalendar: false,
@@ -509,7 +509,7 @@ export function useStudioDraft() {
           title: 'Option 1',
           order: target.order,
           level: target.level,
-          config: { noOnSavedDay: true, choice: baseMeta },
+          config: { noOnSavedDay: true, unansweredOnSavedDay: 'no', choice: baseMeta },
           inherit: target.inherit,
           showInCalendar: false,
           showOnCycle: target.showOnCycle,
@@ -556,14 +556,24 @@ export function useStudioDraft() {
         inherit?: boolean
         showOnCycle?: boolean
         showWhen?: Qubit['showWhen']
+        unansweredOnSavedDay?: 'null' | 'no' | 'yes'
       }
     ) => {
       const now = Date.now()
       commitChange((s) => ({
         ...s,
         qubits: s.qubits.map((q) => {
-          const cfg = q.config as { choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' } }
+          const cfg = q.config as {
+            noOnSavedDay?: boolean
+            unansweredOnSavedDay?: 'null' | 'no' | 'yes'
+            choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' }
+          }
           if (q.validTo || q.deletedAt || cfg?.choice?.groupId !== groupId) return q
+          const nextMode = patch.mode ?? cfg.choice.mode
+          let nextUnanswered = patch.unansweredOnSavedDay ?? cfg.unansweredOnSavedDay
+          if (nextMode === 'single' && nextUnanswered === 'yes') {
+            nextUnanswered = 'no'
+          }
           return {
             ...q,
             level: patch.level ?? q.level,
@@ -572,6 +582,12 @@ export function useStudioDraft() {
             ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
             config: {
               ...cfg,
+              ...(nextUnanswered !== undefined
+                ? {
+                    unansweredOnSavedDay: nextUnanswered,
+                    noOnSavedDay: nextUnanswered !== 'null',
+                  }
+                : {}),
               choice: {
                 ...cfg.choice,
                 ...(patch.groupTitle !== undefined ? { groupTitle: patch.groupTitle } : {}),

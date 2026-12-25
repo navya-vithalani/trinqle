@@ -169,7 +169,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         <div className="flex items-start justify-between gap-2 px-0.5">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-extrabold text-[var(--color-ink)] break-words leading-snug">
-              {openChapter?.title || (isPracticeMode ? 'Practice Dashboard' : 'Current Chapter')}
+              {openChapter?.title || (isPracticeMode ? 'Practice Dashboard' : 'New Chapter')}
             </h2>
             <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
               {formatDateForUser(startDate, { preset: dateFormat })} to{' '}

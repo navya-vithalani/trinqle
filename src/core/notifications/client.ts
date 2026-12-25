@@ -1,5 +1,7 @@
 import type { NotificationPrefs } from './types.js'
 import { DEFAULT_NOTIFICATION_PREFS } from './types.js'
+import { db as defaultDb, type TrinqleDB } from '../../data/db.js'
+import { loadAppSettings, saveAppSetting } from '../settings.js'
 import { getCeremonyMoment } from '../chapters.js'
 import { isNativeAndroid, isNativePlatform } from '../native/platform.js'
 import {
@@ -13,7 +15,7 @@ import {
   syncNativeLocalNotifications,
 } from '../native/notifications.js'
 
-const PREFS_STORAGE_KEY = 'trinqle_notification_prefs'
+const LEGACY_PREFS_STORAGE_KEY = 'trinqle_notification_prefs'
 
 export function isRemindersSupported(): boolean {
   return isNativePlatform()
@@ -47,28 +49,55 @@ export async function getRemindersStatus(): Promise<{
   }
 }
 
-export function loadNotificationPrefs(): NotificationPrefs {
+export async function loadNotificationPrefs(
+  db: TrinqleDB = defaultDb
+): Promise<NotificationPrefs> {
+  const existingRow = await db.settings.get('notifications').catch(() => undefined)
+  if (existingRow && existingRow.value && typeof existingRow.value === 'object') {
+    return {
+      ...DEFAULT_NOTIFICATION_PREFS,
+      ...(existingRow.value as Partial<NotificationPrefs>),
+    }
+  }
+
+  // One-time migration from legacy localStorage storage into db.settings.notifications
   try {
-    const raw = localStorage.getItem(PREFS_STORAGE_KEY)
+    const raw =
+      typeof localStorage !== 'undefined' ? localStorage.getItem(LEGACY_PREFS_STORAGE_KEY) : null
     if (raw) {
-      return { ...DEFAULT_NOTIFICATION_PREFS, ...JSON.parse(raw) }
+      const migrated: NotificationPrefs = {
+        ...DEFAULT_NOTIFICATION_PREFS,
+        ...(JSON.parse(raw) as Partial<NotificationPrefs>),
+      }
+      await saveAppSetting('notifications', migrated, db)
+      localStorage.removeItem(LEGACY_PREFS_STORAGE_KEY)
+      return migrated
     }
   } catch {
-    // Ignore storage parse errors
+    // Ignore storage parse/migration errors
   }
-  return { ...DEFAULT_NOTIFICATION_PREFS }
+
+  const settings = await loadAppSettings(db).catch(() => null)
+  return settings?.notifications ? { ...settings.notifications } : { ...DEFAULT_NOTIFICATION_PREFS }
 }
 
-export function saveNotificationPrefs(prefs: NotificationPrefs): void {
+export async function saveNotificationPrefs(
+  prefs: NotificationPrefs,
+  db: TrinqleDB = defaultDb
+): Promise<void> {
+  const normalized: NotificationPrefs = { ...DEFAULT_NOTIFICATION_PREFS, ...prefs }
+  await saveAppSetting('notifications', normalized, db)
   try {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs))
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(LEGACY_PREFS_STORAGE_KEY)
+    }
   } catch {
-    // Ignore storage write errors
+    // Ignore storage cleanup errors
   }
 }
 
 export async function enableDeviceReminders(
-  prefs: NotificationPrefs = loadNotificationPrefs(),
+  prefs?: NotificationPrefs,
   options?: {
     ceremonyTime?: string
     dayChangeTime?: string
@@ -76,6 +105,7 @@ export async function enableDeviceReminders(
     dayReviewAlwaysOpen?: boolean
   }
 ): Promise<{ success: boolean; permission: NotificationPermission; error?: string }> {
+  const resolvedPrefs = prefs ?? (await loadNotificationPrefs())
   if (!isNativePlatform()) {
     return {
       success: false,
@@ -95,9 +125,9 @@ export async function enableDeviceReminders(
   }
 
   saveNativeNotificationsEnabled(true)
-  saveNotificationPrefs(prefs)
-  const syncRes = await syncNativeLocalNotifications(prefs, {
-    ceremonyTime: options?.ceremonyTime || prefs.ceremonyTime,
+  await saveNotificationPrefs(resolvedPrefs)
+  const syncRes = await syncNativeLocalNotifications(resolvedPrefs, {
+    ceremonyTime: options?.ceremonyTime || resolvedPrefs.ceremonyTime,
     formWindowEnd: options?.dayChangeTime,
     dayReviewStart: options?.dayReviewStart,
     dayReviewAlwaysOpen: options?.dayReviewAlwaysOpen,
@@ -131,7 +161,7 @@ export async function syncDevicePrefs(
     dayReviewAlwaysOpen?: boolean
   }
 ): Promise<{ success: boolean; error?: string }> {
-  saveNotificationPrefs(prefs)
+  await saveNotificationPrefs(prefs)
 
   if (!isNativePlatform() || !loadNativeNotificationsEnabled()) {
     return { success: true }
@@ -155,7 +185,7 @@ export async function syncDayReviewReminderSetting(params: {
   ceremonyTime?: string
   dayChangeTime?: string
 }): Promise<void> {
-  const current = loadNotificationPrefs()
+  const current = await loadNotificationPrefs()
   const updated: NotificationPrefs = {
     ...current,
     dailyReminderTime: params.dayReviewStart || current.dailyReminderTime,
@@ -172,7 +202,7 @@ export async function syncDayReviewReminderSetting(params: {
  * Keeps the active chapter's plannedEndDate synced in reminder preferences so chapter_ending alerts fire on time.
  */
 export async function syncChapterPlannedEndDate(plannedEndDate?: string): Promise<void> {
-  const current = loadNotificationPrefs()
+  const current = await loadNotificationPrefs()
   const normalized =
     plannedEndDate && /^\d{4}-\d{2}-\d{2}$/.test(plannedEndDate) ? plannedEndDate : undefined
   if (current.chapterPlannedEndDate === normalized) return
@@ -181,7 +211,7 @@ export async function syncChapterPlannedEndDate(plannedEndDate?: string): Promis
     ...current,
     chapterPlannedEndDate: normalized,
   }
-  saveNotificationPrefs(updated)
+  await saveNotificationPrefs(updated)
 
   if (isNativePlatform() && loadNativeNotificationsEnabled()) {
     await syncNativeLocalNotifications(updated).catch(() => {})
@@ -199,7 +229,7 @@ export async function syncChapterCeremonySchedule(params: {
   ceremonyReminder: boolean
   isClosed?: boolean
 }): Promise<void> {
-  const current = loadNotificationPrefs()
+  const current = await loadNotificationPrefs()
   const validPlanned =
     !params.isClosed &&
     params.plannedEndDate &&
@@ -228,7 +258,7 @@ export async function syncChapterCeremonySchedule(params: {
     ceremonyTime: nextCeremonyTime,
     ceremonyTargetDate: nextTargetDate,
   }
-  saveNotificationPrefs(updated)
+  await saveNotificationPrefs(updated)
 
   if (isNativePlatform() && loadNativeNotificationsEnabled()) {
     await syncNativeLocalNotifications(updated, {
@@ -252,7 +282,7 @@ export async function syncNativeNotificationsOnBoot(options?: {
   if (!isNativeAndroid()) return
   await ensureNativeNotificationChannel()
   if (!loadNativeNotificationsEnabled()) return
-  const prefs = loadNotificationPrefs()
+  const prefs = await loadNotificationPrefs()
   await syncNativeLocalNotifications(prefs, options)
 }
 

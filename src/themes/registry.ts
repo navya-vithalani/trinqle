@@ -12,7 +12,7 @@ import { midnightTheme } from './midnight'
 import type { Theme, ThemeTokens } from './types'
 import { syncNativeChrome } from '../core/native/chrome'
 
-export const DEFAULT_THEME_ID = 'cutesy-light'
+export const DEFAULT_THEME_ID = 'paper-journal'
 
 export const themeRegistry: Record<string, Theme> = {
   'cutesy-light': cutesyLightTheme,
@@ -57,7 +57,7 @@ export function resolveThemeId(themeId?: string | null, legacyIsDark = false): s
 }
 
 export function getTheme(themeId: string = DEFAULT_THEME_ID): Theme {
-  return themeRegistry[resolveThemeId(themeId)] || cutesyLightTheme
+  return themeRegistry[resolveThemeId(themeId)] || paperJournalTheme
 }
 
 export function getAllThemes(): Theme[] {

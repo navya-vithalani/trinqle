@@ -140,9 +140,19 @@ function mapQubitConfig(
     }
   }
   if (kind === 'yesno') {
+    const rawUnanswered = cfg.unansweredOnSavedDay
+    if (rawUnanswered === 'null' || rawUnanswered === 'no' || rawUnanswered === 'yes') {
+      return {
+        ...cfg,
+        unansweredOnSavedDay: rawUnanswered,
+        noOnSavedDay: rawUnanswered !== 'null',
+      }
+    }
+    const noDefault = cfg.noOnSavedDay !== false
     return {
       ...cfg,
-      noOnSavedDay: cfg.noOnSavedDay !== false,
+      unansweredOnSavedDay: noDefault ? 'no' : 'null',
+      noOnSavedDay: noDefault,
     }
   }
   if (kind === 'scale') {
@@ -704,6 +714,7 @@ export async function importStudioFile(
                 const qubitId = qubitIdByKey.get(opt.expandedKey)!
                 const choiceConfig: YesNoQubitConfig = {
                   noOnSavedDay: true,
+                  unansweredOnSavedDay: 'no',
                   choice: choiceMeta,
                 }
                 if (existingQ) {

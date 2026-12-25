@@ -10,6 +10,7 @@ import {
   sendTestNotification,
 } from '../../core/notifications/client'
 import type { NotificationPrefs } from '../../core/notifications/types'
+import { DEFAULT_NOTIFICATION_PREFS } from '../../core/notifications/types'
 import { formatTimeByPreference } from '../../core/settings'
 import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { useSetting } from '../hooks/useSetting'
@@ -31,18 +32,22 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
   const [remindersSupported, setRemindersSupported] = useState(false)
   const [permission, setPermission] = useState<NotificationPermission>('default')
   const [remindersEnabled, setRemindersEnabled] = useState(false)
-  const [prefs, setPrefs] = useState<NotificationPrefs>(loadNotificationPrefs())
+  const [prefs, setPrefs] = useState<NotificationPrefs>({ ...DEFAULT_NOTIFICATION_PREFS })
   const [isLoading, setIsLoading] = useState(false)
   const [isTesting, setIsTesting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [chapterPlannedEndDate, setChapterPlannedEndDate] = useState<string | undefined>(undefined)
 
   useEffect(() => {
-    const chapterRepo = new ChapterRepository()
-    chapterRepo.getOpenChapter().then((ch) => {
+    void Promise.all([
+      loadNotificationPrefs(),
+      new ChapterRepository().getOpenChapter(),
+    ]).then(([loadedPrefs, ch]) => {
       if (ch?.plannedEndDate) {
         setChapterPlannedEndDate(ch.plannedEndDate)
-        setPrefs((prev) => ({ ...prev, chapterPlannedEndDate: ch.plannedEndDate }))
+        setPrefs({ ...loadedPrefs, chapterPlannedEndDate: ch.plannedEndDate })
+      } else {
+        setPrefs(loadedPrefs)
       }
     })
 
@@ -110,7 +115,7 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
       chapterPlannedEndDate: chapterPlannedEndDate ?? prefs.chapterPlannedEndDate,
     }
     setPrefs(updated)
-    saveNotificationPrefs(updated)
+    await saveNotificationPrefs(updated)
     if (remindersEnabled) {
       const syncRes = await syncDevicePrefs(updated, {
         ceremonyTime,

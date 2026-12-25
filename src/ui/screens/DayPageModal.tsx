@@ -10,7 +10,14 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import type { AnswerValue, DayRating, Entry, MediaAnswerValue, Qubit, YesNoQubitConfig } from '../../data/types'
+import {
+  resolveYesNoDefaultBoolean,
+  type AnswerValue,
+  type DayRating,
+  type Entry,
+  type MediaAnswerValue,
+  type Qubit,
+} from '../../data/types'
 import { getWeekStripDates, loadDayPageBundle, type DayPageBundle } from '../../core/dayPage'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
@@ -123,12 +130,14 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     inheritedLabel?: string
   ): React.ReactNode => {
     if (val === undefined || val === null) {
-      if (
-        bundle?.day?.savedAt &&
-        q.kind === 'yesno' &&
-        (q.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false
-      ) {
-        return <span className="italic text-[var(--color-ink-soft)]">No (unanswered)</span>
+      if (bundle?.day?.savedAt && q.kind === 'yesno') {
+        const defBool = resolveYesNoDefaultBoolean(q.config)
+        if (defBool === false) {
+          return <span className="italic text-[var(--color-ink-soft)]">No (unanswered)</span>
+        }
+        if (defBool === true) {
+          return <span className="italic text-[var(--color-ink-soft)]">Yes (unanswered)</span>
+        }
       }
       return null
     }
@@ -272,7 +281,8 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
             if (item.type === 'choiceGroup') {
               const sel = resolveChoiceGroupSelection(
                 item.options,
-                (id) => effective.get(id)?.value
+                (id) => effective.get(id)?.value,
+                { isSaved: Boolean(bundle?.day?.savedAt) }
               )
               if (!sel) return null
               const inheritedFrom = sel.selectedOptions

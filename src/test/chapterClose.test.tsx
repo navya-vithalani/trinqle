@@ -15,6 +15,13 @@ import {
   SpanRepository,
   StudioRepository,
 } from '../data/repositories'
+import {
+  DEFAULT_CHAPTER_TITLE,
+  MAX_CHAPTER_DAYS,
+  MIN_CHAPTER_DAYS,
+  getNextChapterStartBounds,
+  isPlannedEndDateValid,
+} from '../core/chapters'
 import { isChapterFrozenV4 } from '../core/freezeV4'
 import { readChapterFrozen } from '../core/freeze'
 import { InMemoryMediaFileAdapter } from '../core/media/mediaFileStore'
@@ -384,16 +391,39 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       expect(dbCh?.status).toBe('closed')
       expect(dbFrozen?.schemaVersion).toBe(4)
 
-      const doneBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.trim() === 'Done'
+      // Post-freeze is non-dismissable (no Done or close X), offers HTML/PDF/ZIP export, and starts Next Chapter
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Done')).toBe(false)
+      expect(container.querySelector('[data-icon-id="modal_close"]')).toBeNull()
+      expect(container.textContent).toContain('HTML')
+      expect(container.textContent).toContain('PDF')
+
+      const startNextBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.trim() === 'Start Next Chapter'
       )!
+      expect(startNextBtn).toBeDefined()
       await act(async () => {
-        doneBtn.click()
+        startNextBtn.click()
       })
+      await flushUi()
       expect(closedInvoked).toBe(true)
+      const nextCh = await chRepo.getOpenChapter()
+      expect(nextCh).toBeDefined()
+      expect(nextCh?.startDate).toBe('2026-10-13')
     } finally {
       act(() => root.unmount())
       container.remove()
     }
+  })
+
+  it('provides New Chapter default title fallback and safe next-chapter date bounds when previous chapter ended long ago', () => {
+    expect(DEFAULT_CHAPTER_TITLE).toBe('New Chapter')
+    const stalePrev = { endDate: '2026-09-01', plannedEndDate: '2026-09-01' }
+    const boundsInfo = getNextChapterStartBounds(stalePrev, '2026-12-25')
+    expect(boundsInfo.fellBackToToday).toBe(true)
+    expect(boundsInfo.startDate).toBe('2026-12-25')
+    expect(boundsInfo.bounds.canExtend).toBe(true)
+    expect(isPlannedEndDateValid(boundsInfo.startDate, boundsInfo.bounds.minDate, '2026-12-25')).toBe(true)
+    expect(MIN_CHAPTER_DAYS).toBe(20)
+    expect(MAX_CHAPTER_DAYS).toBe(45)
   })
 })

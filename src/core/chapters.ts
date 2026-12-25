@@ -4,7 +4,59 @@ import type { Chapter } from '../data/types'
 export const MIN_CHAPTER_DAYS = 20
 export const MAX_CHAPTER_DAYS = 45
 export const DEFAULT_CHAPTER_DAYS = 28
-export const MIN_END_DAYS_FROM_TODAY = 3
+export const FINAL_LOCK_DAYS = 2
+export const MIN_END_DAYS_FROM_TODAY = FINAL_LOCK_DAYS + 1
+export const DEFAULT_CHAPTER_TITLE = 'New Chapter'
+
+export function getChapterDisplayTitle(title?: string): string {
+  const clean = title?.trim()
+  return clean && clean.length > 0 ? clean : DEFAULT_CHAPTER_TITLE
+}
+
+export function isRealChapter(chapter: Chapter): boolean {
+  return !chapter.deletedAt && !chapter.legacy
+}
+
+export function hasHadRealChapter(chapters: Chapter[]): boolean {
+  return chapters.some((c) => isRealChapter(c))
+}
+
+export function canAdjustChapterEndDate(daysRemaining: number): boolean {
+  return daysRemaining > FINAL_LOCK_DAYS
+}
+
+/**
+ * Resolves the start date and valid planned end bounds when starting the next chapter
+ * immediately after a closed chapter. Falls back to `todayLogicalDate` if `prevEnd + 1`
+ * is old enough that `MAX_CHAPTER_DAYS` would already breach `MIN_END_DAYS_FROM_TODAY`.
+ */
+export function getNextChapterStartBounds(
+  prevChapter: Pick<Chapter, 'endDate' | 'plannedEndDate'>,
+  todayLogicalDate: string
+): {
+  adjacentStart: string
+  startDate: string
+  fellBackToToday: boolean
+  bounds: { minDate: string; maxDate: string; canExtend: boolean }
+} {
+  const adjacentStart = addDays(prevChapter.endDate || prevChapter.plannedEndDate, 1)
+  const adjacentBounds = getPlannedEndBounds(adjacentStart, todayLogicalDate)
+  if (adjacentBounds.canExtend) {
+    return {
+      adjacentStart,
+      startDate: adjacentStart,
+      fellBackToToday: false,
+      bounds: adjacentBounds,
+    }
+  }
+  const todayBounds = getPlannedEndBounds(todayLogicalDate, todayLogicalDate)
+  return {
+    adjacentStart,
+    startDate: todayLogicalDate,
+    fellBackToToday: true,
+    bounds: todayBounds,
+  }
+}
 
 /**
  * Calculates chapter day count between startDate and plannedEndDate (inclusive).

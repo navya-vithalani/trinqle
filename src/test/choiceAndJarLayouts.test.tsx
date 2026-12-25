@@ -4,8 +4,11 @@ import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
-import { AnswerRepository, EntryRepository, StudioRepository } from '../data/repositories'
+import { AnswerRepository, DraftRepository, EntryRepository, StudioRepository } from '../data/repositories'
 import { TRINKET_SHAPES, type Qubit, type Trinket } from '../data/types'
+import { DEFAULT_APP_SETTINGS } from '../core/settings'
+import { DEFAULT_THEME_ID } from '../themes/registry'
+import { useStudioDraft } from '../ui/studio/useStudioDraft'
 import { deriveDefaultTrinketShape } from '../core/appIconShape'
 import {
   buildChoiceInheritedValues,
@@ -19,8 +22,10 @@ import { commitStudioDraft, computeStudioDiff, type StudioSnapshot } from '../ui
 import { TrinketShapeTile } from '../ui/components/TrinketShapeTile'
 import { PreferenceTimeInput } from '../ui/components/PreferenceTimeInput'
 import { JarFormView, type JarFormViewHandle } from '../ui/screens/JarFormView'
+import { JarModal } from '../ui/screens/JarModal'
 import { EntriesModal } from '../ui/screens/EntriesModal'
 import { EntryModal } from '../ui/screens/EntryModal'
+import { JarEditorModal } from '../ui/studio/JarEditorModal'
 import { QubitSheet } from '../ui/studio/QubitSheet'
 import { ChoiceGroupWidget } from '../ui/widgets/ChoiceGroupWidget'
 import { TrinketSheet } from '../ui/studio/TrinketSheet'
@@ -815,6 +820,54 @@ describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Stu
       })
       expect(updatedPatches.some((p) => p.showOnCycle === true)).toBe(true)
 
+      // Single-select Choice exposes Unanswered & No (disallowing all-Yes); multi-select exposes all 3
+      const unansweredGroup = container.querySelector('[aria-label="Unanswered on saved day"]')!
+      expect(unansweredGroup.textContent).toContain('Unanswered')
+      expect(unansweredGroup.textContent).toContain('No')
+      expect(unansweredGroup.textContent).not.toContain('Yes')
+      const unansBtn = Array.from(unansweredGroup.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Unanswered'
+      )!
+      act(() => {
+        unansBtn.click()
+      })
+      expect(updatedPatches.some((p) => p.unansweredOnSavedDay === 'null')).toBe(true)
+
+      const multiQ1: Qubit = { ...q1, config: { ...q1.config, choice: { ...meta, mode: 'multi' } } }
+      act(() => {
+        root.render(
+          <QubitSheet
+            isOpen
+            variant="center"
+            qubit={multiQ1}
+            originalQubit={multiQ1}
+            meaningConflictReason={null}
+            trinket={tr}
+            sameTrinketQubits={[multiQ1, q2]}
+            libraries={[]}
+            itemsByLibrary={{}}
+            cycleModuleEnabled
+            onOpenLibraryManager={() => {}}
+            onCreateLibrary={async () => null}
+            onChange={() => {}}
+            onRetire={() => {}}
+            onUpdateChoiceGroup={(_gId, p) => updatedPatches.push(p as Record<string, unknown>)}
+            onUpdateChoiceOptionTitle={() => {}}
+            onDone={() => {}}
+            onClose={() => {}}
+          />
+        )
+      })
+      const multiGroup = container.querySelector('[aria-label="Unanswered on saved day"]')!
+      expect(multiGroup.textContent).toContain('Yes')
+      const yesDefaultBtn = Array.from(multiGroup.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Yes'
+      )!
+      act(() => {
+        yesDefaultBtn.click()
+      })
+      expect(updatedPatches.some((p) => p.unansweredOnSavedDay === 'yes')).toBe(true)
+
       // 3. ChoiceGroupWidget shows inherited hint and EntriesModal renders grouped "Beverage: Tea" without Coffee: No
       act(() => {
         root.render(
@@ -855,6 +908,274 @@ describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Stu
     } finally {
       await act(async () => root.unmount())
       container.remove()
+    }
+  })
+
+  it('reloads Check-in saved entries & Save draft on reopen, resumes non-repeatable draft in JarModal, and validates Studio defaults/JarEditorModal inline alerts', async () => {
+    const studioRepo = new StudioRepository()
+    const entryRepo = new EntryRepository()
+    const answerRepo = new AnswerRepository()
+    const draftRepo = new DraftRepository()
+
+    expect(DEFAULT_THEME_ID).toBe('paper-journal')
+    expect(DEFAULT_APP_SETTINGS.themeId).toBe('paper-journal')
+
+    // 1. Check-in Jar: save -> reopen loads the exact saved entries/answers (not blank); Save draft -> reopen restores draft
+    const checkInJar = await studioRepo.createJar({ title: 'Evening Check-in', layout: 'form', validFrom: '2026-12-01' })
+    const nonRepeatTr = await studioRepo.createTrinket({
+      jarId: checkInJar.id,
+      title: 'Sleep',
+      repeats: false,
+      label: { mode: 'none' },
+      rating: { mode: 'none' },
+      validFrom: '2026-12-01',
+    })
+    const notesQ = await studioRepo.createQubit({
+      trinketId: nonRepeatTr.id,
+      kind: 'text',
+      title: 'Sleep notes',
+      level: 'extra',
+      validFrom: '2026-12-01',
+    })
+    const repeatTr = await studioRepo.createTrinket({
+      jarId: checkInJar.id,
+      title: 'Water',
+      repeats: true,
+      label: { mode: 'none' },
+      rating: { mode: 'none' },
+      validFrom: '2026-12-01',
+    })
+    const cupsQ = await studioRepo.createQubit({
+      trinketId: repeatTr.id,
+      kind: 'number',
+      title: 'Cups',
+      level: 'extra',
+      validFrom: '2026-12-01',
+    })
+
+    const savedSleep = await entryRepo.createEntry({ date: '2026-12-20', trinketId: nonRepeatTr.id })
+    await answerRepo.setAnswer(savedSleep.id, notesQ.id, 'Slept well')
+    const savedWater = await entryRepo.createEntry({ date: '2026-12-20', trinketId: repeatTr.id })
+    await answerRepo.setAnswer(savedWater.id, cupsQ.id, 3)
+
+    const formContainer = document.createElement('div')
+    document.body.appendChild(formContainer)
+    const formRoot = createRoot(formContainer)
+    const handleRef = createRef<JarFormViewHandle | null>()
+    try {
+      await act(async () => {
+        formRoot.render(
+          <JarFormView
+            jar={checkInJar}
+            date="2026-12-20"
+            showWhenCtx={{ date: '2026-12-20', dayStartsAt: '03:00' }}
+            onDirtyChange={() => {}}
+            handleRef={handleRef}
+          />
+        )
+      })
+      const sleepTextarea = await waitFor(
+        () =>
+          Array.from(formContainer.querySelectorAll('textarea')).find(
+            (t) => t.value === 'Slept well'
+          ) ?? null
+      )
+      expect(sleepTextarea.value).toBe('Slept well')
+      const cupsInput = formContainer.querySelector('input[type="number"]') as HTMLInputElement
+      expect(cupsInput.value).toBe('3')
+
+      // Save as draft with edited answer, unmount, remount -> draft restores edited answer; Save clears draft and reloads saved entry
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        setter.call(sleepTextarea, 'Slept even deeper')
+        sleepTextarea.dispatchEvent(new Event('input', { bubbles: true }))
+        sleepTextarea.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await act(async () => {
+        await handleRef.current!.saveDraft()
+      })
+      const storedDraft = await draftRepo.getDraft(checkInJar.id, '2026-12-20')
+      expect(storedDraft?.savedAsDraft).toBe(true)
+
+      await act(async () => {
+        formRoot.unmount()
+      })
+      const formRoot2 = createRoot(formContainer)
+      try {
+        await act(async () => {
+          formRoot2.render(
+            <JarFormView
+              jar={checkInJar}
+              date="2026-12-20"
+              showWhenCtx={{ date: '2026-12-20', dayStartsAt: '03:00' }}
+              onDirtyChange={() => {}}
+              handleRef={handleRef}
+            />
+          )
+        })
+        await waitFor(
+          () =>
+            Array.from(formContainer.querySelectorAll('textarea')).find(
+              (t) => t.value === 'Slept even deeper'
+            ) ?? null
+        )
+        await act(async () => {
+          expect(await handleRef.current!.saveJar()).toBe(true)
+        })
+        expect(await draftRepo.getDraft(checkInJar.id, '2026-12-20')).toBeUndefined()
+        const afterSaveEntries = await entryRepo.getEntriesForDate('2026-12-20')
+        expect(afterSaveEntries.filter((e) => !e.deletedAt && e.trinketId === nonRepeatTr.id)).toHaveLength(1)
+        expect(afterSaveEntries[0]?.id).toBe(savedSleep.id)
+      } finally {
+        await act(async () => formRoot2.unmount())
+      }
+    } finally {
+      formContainer.remove()
+    }
+
+    // 2. Non-repeatable trinket with entry in Drafts opens that draft on tile click in JarModal
+    const momentsJar = await studioRepo.createJar({ title: 'Moments', layout: 'tiles', validFrom: '2026-12-01' })
+    const moodTr = await studioRepo.createTrinket({
+      jarId: momentsJar.id,
+      title: 'Evening Mood',
+      repeats: false,
+      label: { mode: 'none' },
+      rating: { mode: 'none' },
+      validFrom: '2026-12-01',
+    })
+    const moodQ = await studioRepo.createQubit({
+      trinketId: moodTr.id,
+      kind: 'text',
+      title: 'Thought',
+      level: 'extra',
+      validFrom: '2026-12-01',
+    })
+    await draftRepo.saveEntryDraft({
+      draftId: 'nr_draft_1',
+      date: '2026-12-20',
+      trinketId: moodTr.id,
+      node: {
+        localId: 'n_nr_1',
+        trinketId: moodTr.id,
+        starred: false,
+        labelText: '',
+        labelItemId: '',
+        answers: { [moodQ.id]: 'Resume me from draft' },
+        linksToAdd: [],
+        children: [],
+      },
+      updatedAt: Date.now(),
+    })
+
+    const jmContainer = document.createElement('div')
+    document.body.appendChild(jmContainer)
+    const jmRoot = createRoot(jmContainer)
+    try {
+      await act(async () => {
+        jmRoot.render(
+          <JarModal
+            isOpen
+            jarId={momentsJar.id}
+            date="2026-12-20"
+            dayBoundaryMinutes={180}
+            showWhenCtx={{ date: '2026-12-20', dayStartsAt: '03:00' }}
+            onClose={() => {}}
+          />
+        )
+      })
+      const tileBtn = await waitFor(
+        () =>
+          Array.from(jmContainer.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('Evening Mood')
+          ) ?? null
+      )
+      expect(tileBtn.textContent).toContain('Draft')
+      await act(async () => {
+        tileBtn.click()
+      })
+      await waitFor(
+        () =>
+          Boolean(
+            Array.from(jmContainer.querySelectorAll('input, textarea')).find(
+              (el) => (el as HTMLInputElement).value === 'Resume me from draft'
+            ) || jmContainer.textContent?.includes('Resume me from draft')
+          )
+      )
+    } finally {
+      await act(async () => jmRoot.unmount())
+      jmContainer.remove()
+    }
+
+    // 3. JarEditorModal: compact toggle + info popover + inline orange alert (no modal popup) & new qubit default 'extra'
+    const jeContainer = document.createElement('div')
+    document.body.appendChild(jeContainer)
+    const jeRoot = createRoot(jeContainer)
+    let latestLayout = momentsJar.layout
+    try {
+      await act(async () => {
+        jeRoot.render(
+          <JarEditorModal
+            isOpen
+            jar={{ ...momentsJar, layout: 'form' }}
+            originalJar={momentsJar}
+            showCycleOption={false}
+            onChange={(_id, patch) => {
+              latestLayout = patch.layout
+            }}
+            onClose={() => {}}
+          />
+        )
+      })
+      const alertEl = jeContainer.querySelector('[role="alert"]')
+      expect(alertEl?.textContent).toContain('On Save:')
+      const infoBtn = jeContainer.querySelector('button[aria-label="Explain Moments vs Check-in jars"]') as HTMLButtonElement
+      expect(jeContainer.textContent).not.toContain('stacked form')
+      await act(async () => {
+        infoBtn.click()
+      })
+      expect(jeContainer.textContent).toContain('stacked form')
+      const revertBtn = Array.from(jeContainer.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Revert'
+      )!
+      await act(async () => {
+        revertBtn.click()
+      })
+      expect(latestLayout).toBe('tiles')
+    } finally {
+      await act(async () => jeRoot.unmount())
+      jeContainer.remove()
+    }
+
+    const diff = computeStudioDiff(
+      { jars: [momentsJar], trinkets: [moodTr], qubits: [moodQ] },
+      { jars: [{ ...momentsJar, layout: 'form' }], trinkets: [moodTr], qubits: [moodQ] },
+      '2026-12-20'
+    )
+    expect(diff.jarLayoutWarnings?.length).toBe(1)
+
+    const draftProbeContainer = document.createElement('div')
+    document.body.appendChild(draftProbeContainer)
+    const probeRoot = createRoot(draftProbeContainer)
+    let draftHook: ReturnType<typeof useStudioDraft> | null = null
+    function DraftProbe() {
+      const api = useStudioDraft()
+      draftHook = api
+      return null
+    }
+    try {
+      await act(async () => {
+        probeRoot.render(<DraftProbe />)
+      })
+      await waitFor(() => (draftHook && !draftHook.loading ? true : null))
+      let createdQubitId: string | undefined
+      act(() => {
+        createdQubitId = draftHook!.createQubit(moodTr.id, 'number').id
+      })
+      const createdQ = draftHook!.present.qubits.find((q: Qubit) => q.id === createdQubitId)
+      expect(createdQ?.level).toBe('extra')
+    } finally {
+      await act(async () => probeRoot.unmount())
+      draftProbeContainer.remove()
     }
   })
 })

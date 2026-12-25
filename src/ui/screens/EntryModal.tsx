@@ -87,7 +87,9 @@ import {
   type MakeEntrySpanReq,
 } from './EntryModalDialogs'
 
-export type OpenEntryRequest = OpenEntryRequestLink
+export type OpenEntryRequest = OpenEntryRequestLink & {
+  resumeDraft?: EntryDraftPayload
+}
 
 interface EntryModalProps {
   isOpen: boolean
@@ -254,6 +256,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       openChapter,
       capLinks,
       pendingCap,
+      allEntryDrafts,
     ] = await Promise.all([
       studioRepo.getJars({ includeRetired: true }),
       studioRepo.getTrinkets(undefined, { includeRetired: true }),
@@ -267,6 +270,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       chapterRepo.getOpenChapter(),
       entryId ? capRepo.getLinksForEntry(entryId) : Promise.resolve([]),
       resolvedAttachCtx ? capRepo.getCaptureById(resolvedAttachCtx.captureId) : Promise.resolve(undefined),
+      new DraftRepository().listEntryDrafts().catch(() => []),
     ])
     setIsPracticeMode(!openChapter)
     setPendingCaptureMeta(pendingCap ?? null)
@@ -389,15 +393,42 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       }
     }
 
+    const targetTrForSingleCheck = trMap.get(trinketId)
+    const autoNonRepeatDraft =
+      !resumeDraft && !parentEntryId && targetTrForSingleCheck && !targetTrForSingleCheck.repeats
+        ? allEntryDrafts.find(
+            (d) =>
+              d.date === date &&
+              d.trinketId === trinketId &&
+              !d.parentEntryId &&
+              (!loadedEntry || d.entryId === loadedEntry.id)
+          )
+        : undefined
+    const existingSingleSavedEntry =
+      !resumeDraft && !loadedEntry && !parentEntryId && targetTrForSingleCheck && !targetTrForSingleCheck.repeats
+        ? dayEntries.find((e) => !e.deletedAt && e.trinketId === trinketId)
+        : undefined
+
     let nextRoot: EntryDraftNode
     if (resumeDraft) {
       nextRoot = resumeDraft.node
       if (loadedEntry) {
         await buildNodeFromPersisted(loadedEntry)
       }
-    } else if (loadedEntry) {
-      nextRoot = await buildNodeFromPersisted(loadedEntry)
-      if (initialLabelText && !nextRoot.labelText.trim() && trMap.get(loadedEntry.trinketId)?.label.mode === 'text') {
+    } else if (autoNonRepeatDraft) {
+      setActiveDraftId(autoNonRepeatDraft.draftId)
+      if (!resolvedAttachCtx && autoNonRepeatDraft.captureAttachContext) {
+        setActiveAttachCtx(autoNonRepeatDraft.captureAttachContext)
+      }
+      nextRoot = autoNonRepeatDraft.node
+      const backedEntry = loadedEntry ?? existingSingleSavedEntry
+      if (backedEntry) {
+        await buildNodeFromPersisted(backedEntry)
+      }
+    } else if (loadedEntry || existingSingleSavedEntry) {
+      const targetSaved = (loadedEntry ?? existingSingleSavedEntry)!
+      nextRoot = await buildNodeFromPersisted(targetSaved)
+      if (initialLabelText && !nextRoot.labelText.trim() && trMap.get(targetSaved.trinketId)?.label.mode === 'text') {
         nextRoot = { ...nextRoot, labelText: initialLabelText }
       }
       if (initialAnswers) {
@@ -487,7 +518,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setRelatedByEntryId(relMap)
     setRootDraft(nextRoot)
     initialMediaIdsRef.current = collectDraftNodeMediaIds(nextRoot)
-    setInitialSnapshot(resumeDraft ? '' : JSON.stringify(nextRoot))
+    setInitialSnapshot(resumeDraft || autoNonRepeatDraft ? '' : JSON.stringify(nextRoot))
     setAddInsidePath(null)
     setLinkPickerPath(null)
     setDiscardPromptOpen(false)

@@ -420,5 +420,51 @@ describe('Facts Insights Engine & Persistence', () => {
       })
       expect(resGap.insights.some((i) => i.signature.startsWith('streak|'))).toBe(false)
     })
+
+    it('keeps heuristic descriptive patterns from distorting inferential BH qValues and surfaces scores & evidenceDays', async () => {
+      const ch = await new ChapterRepository(db).createChapter({
+        startDate: '2026-09-01',
+        plannedEndDate: '2026-09-28',
+      })
+      const studio = new StudioRepository(db)
+      const jar = await studio.createJar({ title: 'Daily', validFrom: '2026-09-01' })
+      const tr = await studio.createTrinket({ jarId: jar.id, title: 'Check', validFrom: '2026-09-01' })
+      const qWalk = await studio.createQubit({
+        trinketId: tr.id,
+        kind: 'yesno',
+        title: 'Walked',
+        config: { noOnSavedDay: true },
+        validFrom: '2026-09-01',
+      })
+      const days = new DayRepository(db)
+      const entries = new EntryRepository(db)
+      const answers = new AnswerRepository(db)
+      for (let i = 0; i < 12; i++) {
+        const d = addDays('2026-09-01', i)
+        const yes = i % 2 === 0
+        await days.saveDay({
+          date: d,
+          chapterId: ch.id,
+          dayRating: yes ? 5 : 1,
+          highlight: 'morning sun walk',
+          savedAt: Date.now(),
+          updatedAt: Date.now(),
+          tz: 'UTC',
+        })
+        const e = await entries.createEntry({ date: d, trinketId: tr.id })
+        await answers.setAnswer(e.id, qWalk.id, yes)
+      }
+      await flushPendingFactsRebuilds(db)
+      const factsRepo = new FactsRepository(db)
+      await factsRepo.rebuildAllFacts()
+      await generateAndSaveV3Insights({ db })
+      const items = await loadAllV3Insights(db)
+      const walkItem = items.find((item) => item.title.includes('Walked'))
+      expect(walkItem).toBeDefined()
+      expect(walkItem!.score).toBeGreaterThan(0)
+      expect(walkItem!.sureness).toBeGreaterThan(0)
+      expect(walkItem!.surprise).toBeGreaterThan(0)
+      expect(walkItem!.evidenceDays.length).toBeGreaterThan(0)
+    })
   })
 })

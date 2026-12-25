@@ -14,12 +14,12 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 2500,
       launchAutoHide: false,
-      backgroundColor: '#fff3f6',
+      backgroundColor: '#faf5eb',
       showSpinner: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_trinqle',
-      iconColor: '#e0678f',
+      iconColor: '#9a3412',
     },
   },
 }

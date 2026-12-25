@@ -44,9 +44,9 @@ import {
   type JarFormDraft,
   type Library,
   type Qubit,
+  resolveYesNoDefaultBoolean,
   type Span,
   type Trinket,
-  type YesNoQubitConfig,
 } from '../../data/types'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
@@ -112,12 +112,10 @@ function formatReadableValue(
   isSaved: boolean
 ): { text: string; isDefaultNo?: boolean } {
   if (val === undefined || val === null) {
-    if (
-      isSaved &&
-      qubit.kind === 'yesno' &&
-      (qubit.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false
-    ) {
-      return { text: 'No (unanswered)', isDefaultNo: true }
+    if (isSaved && qubit.kind === 'yesno') {
+      const defBool = resolveYesNoDefaultBoolean(qubit.config)
+      if (defBool === false) return { text: 'No (unanswered)', isDefaultNo: true }
+      if (defBool === true) return { text: 'Yes (unanswered)', isDefaultNo: true }
     }
     return { text: '' }
   }
@@ -410,7 +408,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       for (const q of trQubits) {
         if (
           q.kind === 'yesno' &&
-          (q.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false &&
+          resolveYesNoDefaultBoolean(q.config) !== null &&
           isAnswerMissingForQubit(q, ansByQ.get(q.id))
         ) {
           return true
@@ -580,7 +578,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
             if (item.type === 'choiceGroup') {
               const sel = resolveChoiceGroupSelection(
                 item.options,
-                (id) => effective.get(id)?.value
+                (id) => effective.get(id)?.value,
+                { isSaved: isAlreadySaved }
               )
               if (!sel) return null
               const inheritedFrom = sel.selectedOptions

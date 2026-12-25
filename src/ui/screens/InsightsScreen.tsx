@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Compass, RotateCcw, Search, Sparkles, Star, Trash2, Zap } from 'lucide-react'
+import { ChevronDown, ChevronUp, Compass, RotateCcw, Search, Sparkles, Star, Trash2, Zap } from 'lucide-react'
+import { formatDateForUser } from '../../core/settings'
+import { useSetting } from '../hooks/useSetting'
 import {
   discardV3Insight,
   generateAndSaveV3Insights,
@@ -29,7 +31,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   const [selectedTypes, setSelectedTypes] = useState<Set<TypeFilter>>(
     () => new Set(['numeric', 'text', 'targets'])
   )
+  const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Set<string>>(() => new Set())
   const [notice, setNotice] = useState<string | null>(null)
+  const [dateFormat] = useSetting('dateFormat')
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -249,6 +253,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           {visibleItems.map((item) => {
             const rating = item.insight.rating ?? 0
             const isDiscarded = item.insight.status === 'discarded'
+            const isEvidenceOpen = expandedEvidenceIds.has(item.insight.id)
             return (
               <article
                 key={item.insight.id}
@@ -256,17 +261,66 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
                 aria-label={item.title}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <h3 className="text-sm font-bold text-[var(--color-ink)] break-words">
                       {item.title}
                     </h3>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--color-accent)]/12 text-[var(--color-accent)]">
+                        Score {item.score.toFixed(1)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]">
+                        Sureness {item.sureness.toFixed(1)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]">
+                        Surprise {item.surprise.toFixed(1)}
+                      </span>
+                    </div>
                     <p className="text-xs text-[var(--color-ink)] leading-relaxed break-words">
                       {item.summary}
                     </p>
-                    {item.evidence && (
-                      <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
-                        {item.evidence}
+                    {item.facts.slice(1).map((factLine, idx) => (
+                      <p key={idx} className="text-[11px] text-[var(--color-ink-soft)] leading-relaxed break-words">
+                        {factLine}
                       </p>
+                    ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {item.evidence && (
+                        <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                          {item.evidence}
+                        </p>
+                      )}
+                      {item.evidenceDays.length > 0 && (
+                        <button
+                          type="button"
+                          aria-expanded={isEvidenceOpen}
+                          onClick={() =>
+                            setExpandedEvidenceIds((prev) => {
+                              const next = new Set(prev)
+                              if (next.has(item.insight.id)) next.delete(item.insight.id)
+                              else next.add(item.insight.id)
+                              return next
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--color-accent)] hover:underline"
+                        >
+                          <span>Evidence ({item.evidenceDays.length})</span>
+                          {isEvidenceOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </button>
+                      )}
+                    </div>
+                    {isEvidenceOpen && item.evidenceDays.length > 0 && (
+                      <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2 space-y-1">
+                        {item.evidenceDays.map((ev, idx) => (
+                          <div key={`${ev.date}-${idx}`} className="text-[10px] text-[var(--color-ink-soft)] flex flex-wrap items-baseline gap-1.5">
+                            <span className="font-bold text-[var(--color-ink)]">
+                              {formatDateForUser(ev.date, { preset: dateFormat })}
+                            </span>
+                            {ev.title && <span className="font-semibold text-[var(--color-ink)]">· {ev.title}</span>}
+                            {ev.highlights && <span className="break-words">— {ev.highlights}</span>}
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
 

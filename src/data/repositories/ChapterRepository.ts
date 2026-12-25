@@ -32,6 +32,10 @@ export class ChapterRepository {
     return ch && !ch.deletedAt ? ch : undefined
   }
 
+  async getFrozenChapter(chapterId: string): Promise<ChapterFrozen | undefined> {
+    return this.db.chapterFrozen.get(chapterId)
+  }
+
   async getAllChapters(): Promise<Chapter[]> {
     const all = await this.db.chapters.orderBy('startDate').toArray()
     return all.filter((ch) => !ch.deletedAt)
@@ -85,7 +89,7 @@ export class ChapterRepository {
       status: 'open',
       themeId:
         params.themeId ||
-        (typeof savedTheme?.value === 'string' ? savedTheme.value : 'cutesy-light'),
+        (typeof savedTheme?.value === 'string' ? savedTheme.value : 'paper-journal'),
       characterId:
         params.characterId ||
         (typeof savedCharacter?.value === 'string' ? savedCharacter.value : 'white-cat'),
@@ -387,6 +391,7 @@ export class ChapterRepository {
   async createNextChapterFrom(
     prevChapterId: string,
     params: {
+      startDate?: string
       title?: string
       themeId?: string
       characterId?: string
@@ -399,7 +404,9 @@ export class ChapterRepository {
       throw new Error(`Previous chapter ${prevChapterId} not found`)
     }
     const prevEnd = prev.endDate || prev.plannedEndDate
-    const startDate = addDays(prevEnd, 1)
+    const minStart = addDays(prevEnd, 1)
+    const startDate =
+      params.startDate && params.startDate > minStart ? params.startDate : minStart
     return this.createChapter({
       startDate,
       plannedEndDate: params.plannedEndDate || addDays(startDate, 27),

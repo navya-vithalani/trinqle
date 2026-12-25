@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import starterStudioRaw from '../../content/starter-studio.json'
 import { getAllCharacters } from '../../characters/registry'
-import { applyThemeById, getAllThemes } from '../../themes/registry'
+import { applyThemeById, DEFAULT_THEME_ID, getAllThemes } from '../../themes/registry'
 import { restoreBackupV5Zip } from '../../core/backupV5'
 import {
   DEFAULT_CHAPTER_DAYS,
@@ -27,6 +27,11 @@ import {
   updateAppSettings,
   type AppSettings,
 } from '../../core/settings'
+import {
+  listNativeAutoBackups,
+  restoreNativeAutoBackupFile,
+} from '../../core/native/autoBackup'
+import { isNativePlatform } from '../../core/native/platform'
 import { importStudioFile } from '../../core/studioPack/importer'
 import { StudioRepository } from '../../data/repositories'
 import type { Jar, Trinket } from '../../data/types'
@@ -70,7 +75,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const [step, setStep] = useState(0)
   const [userName, setUserName] = useState(appSettings.userName || '')
-  const [themeId, setThemeId] = useState(appSettings.themeId || 'cutesy-light')
+  const [themeId, setThemeId] = useState(appSettings.themeId || DEFAULT_THEME_ID)
   const [characterId, setCharacterId] = useState(appSettings.characterId || 'white-cat')
 
   const [dayStartsAt, setDayStartsAt] = useState(appSettings.dayStartsAt || '03:00')
@@ -82,6 +87,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [cycleEnabled, setCycleEnabled] = useState(Boolean(appSettings.modules.cycle))
   const [studioStatus, setStudioStatus] = useState<string | null>(null)
   const [studioBusy, setStudioBusy] = useState(false)
+  const [nativeAutoBackups, setNativeAutoBackups] = useState<
+    Array<{ name: string; mtime?: number; size?: number }>
+  >([])
 
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
   const [chapterChoice, setChapterChoice] = useState<'today' | 'schedule'>('today')
@@ -106,6 +114,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       applyThemeById(themeId)
     }
   }, [isOpen, step, themeId])
+
+  useEffect(() => {
+    if (!isOpen || sandboxMode || !isNativePlatform()) return
+    void listNativeAutoBackups()
+      .then((list) => setNativeAutoBackups(list))
+      .catch(() => {})
+  }, [isOpen, sandboxMode])
 
   if (!isOpen) return null
 
@@ -141,7 +156,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       await importStudioFile(starterStudioRaw, {
         mode: 'add',
         effectiveDate: todayDate,
-        applySettings: true,
+        applySettings: false,
       })
       setStudioStatus('Starter Studio loaded! You can customize anything later in Studio.')
     } catch (err) {
@@ -185,6 +200,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       onComplete()
     } catch (err) {
       setStudioStatus(err instanceof Error ? err.message : 'Unable to restore backup ZIP')
+    } finally {
+      setStudioBusy(false)
+    }
+  }
+
+  const handleRestoreLatestAutoBackup = async () => {
+    const latest = nativeAutoBackups[0]
+    if (!latest || sandboxMode) return
+    setStudioBusy(true)
+    setStudioStatus(null)
+    try {
+      await restoreNativeAutoBackupFile(latest.name)
+      await saveAppSetting('onboardingDone', true)
+      setStudioStatus(`Restored ${latest.name}`)
+      onComplete()
+    } catch (err) {
+      setStudioStatus(err instanceof Error ? err.message : 'Unable to restore device auto-backup')
     } finally {
       setStudioBusy(false)
     }
@@ -607,6 +639,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </button>
                 </div>
 
+                {nativeAutoBackups.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={studioBusy}
+                    onClick={() => void handleRestoreLatestAutoBackup()}
+                    className="w-full py-2 px-3 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-accent)]/10 text-xs font-bold text-[var(--color-accent)] flex items-center justify-center gap-1.5"
+                  >
+                    <Upload size={13} />
+                    <span>Restore device backup ({nativeAutoBackups[0].name})</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={studioBusy}
@@ -642,7 +686,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             <div className="space-y-3.5">
               <div className="space-y-1">
                 <h2 className="text-base font-extrabold text-[var(--color-ink)]">
-                  Chapter 1 start
+                  Start your chapter
                 </h2>
                 <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
                   A chapter runs 20–45 days and wraps into a Storybook. Start right now or pick a future start date — every day before then runs cleanly in Practice Mode and can be adjusted anytime.
@@ -679,14 +723,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <div className="space-y-2.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3">
                 <div>
                   <label className="text-[11px] font-bold text-[var(--color-ink)] block mb-1">
-                    Chapter 1 title (optional)
+                    Chapter title (optional)
                   </label>
                   <input
                     type="text"
                     maxLength={LIMITS.CHAPTER_NAME}
                     value={chapterTitle}
                     onChange={(e) => setChapterTitle(e.target.value)}
-                    placeholder="e.g. Chapter One"
+                    placeholder="New Chapter"
                     className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
                   />
                 </div>
@@ -801,7 +845,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
       <StudioImportExportModal
         isOpen={studioImportOpen}
-        applySettingsByDefault
+        applySettingsByDefault={false}
         onClose={() => setStudioImportOpen(false)}
         onImported={(msg) => {
           setStudioStatus(msg)

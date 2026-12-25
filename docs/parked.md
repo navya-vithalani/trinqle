@@ -34,6 +34,12 @@ Allow assigning an explicit colour per qubit (and optionally per library item) u
 - **Rules:** Contrast check warning against active theme backgrounds; survives Studio JSON round-trips and Backup ZIPs; closed chapters keep the colours frozen at close time.
 - **Follow-up:** Reconcile chart colours with library colours when both apply.
 
+### Optional Day Review mode (Additive / None)
+Allow turning off the nightly Day Review workflow in Settings for users who prefer lightweight ad-hoc logging without unreviewed-day prompts or save-day completion loops.
+
+### Optional / open-ended Chapters mode (Additive / Schema)
+Allow continuous journaling without fixed 20–45 day Chapters or forced Closing Ceremonies, with Storybooks generated on demand for any user-selected date range.
+
 ---
 
 ## 2. Data Model, Libraries & Capture Enhancements
@@ -77,7 +83,7 @@ Allow assigning an explicit colour per qubit (and optionally per library item) u
 
 ## 4. Storage, Native Android & Integrations
 
-- **Password-encrypted backups (Additive):** Optional passphrase encryption for exported Full/Data Backup ZIPs stored in user cloud folders (requires container format and clear key-loss warning before shipping).
+- **Password-encrypted backups (Additive):** Optional passphrase encryption for exported Full/Data Backup ZIPs stored in user cloud folders (note: v3.0.0 device PIN lock only gates the local app UI and keeps `pinHash`/`pinSalt` on-device without encrypting backup ZIPs; shipping encrypted exports requires a versioned container format and explicit key-loss warnings).
 - **Legacy v2 Full Backup importer (Additive):** Standalone non-destructive importer converting v2 `formatVersion: 4` full backups into `trinqle-v3` (low priority unless needed alongside v2 Chapter ZIP import).
 - **Meaning-based semantic search (Additive):** On-device embedding search (parked alongside offline ML models).
 - **Android capture shortcuts & overlay — Phase 7 follow-ups (Additive, native Kotlin):**

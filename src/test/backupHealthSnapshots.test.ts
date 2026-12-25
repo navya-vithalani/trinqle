@@ -984,4 +984,45 @@ describe('Backup Archives, Safety Snapshots, Data Health & Trash', () => {
 
     await snapDb.delete()
   })
+
+  it('compresses Backup v7 entries and round-trips NotificationPrefs stored in db.settings', async () => {
+    const adapter = new InMemoryMediaFileAdapter()
+    const snapDb = new SnapshotsDB(`snaps-notif-${Date.now()}`)
+    await snapDb.open()
+
+    const studio = new StudioRepository(db)
+    const j = await studio.createJar({ title: 'Daily Notes Log', validFrom: '2026-11-01' })
+    for (let i = 0; i < 6; i++) {
+      await studio.createTrinket({ jarId: j.id, title: `Prompt Entry Number ${i}`, validFrom: '2026-11-01' })
+    }
+    await db.settings.put({
+      key: 'notifications',
+      value: {
+        dailyReminder: false,
+        dailyReminderTime: '22:30',
+        mondayInsights: false,
+        mondayInsightsTime: '08:15',
+        chapterEnding: true,
+        qotdReminder: true,
+        qotdReminderTime: '19:00',
+      },
+    })
+
+    const built = await buildBackupV5ZipBytes({ includeMedia: false, db, fileAdapter: adapter })
+    const rawTrinketsLen = new TextEncoder().encode(
+      JSON.stringify(await db.trinkets.toArray())
+    ).byteLength
+    expect(built.bytes.byteLength).toBeLessThan(built.manifest.counts.trinkets * 200 + rawTrinketsLen + 4096)
+
+    await db.settings.delete('notifications')
+    await restoreBackupV5Zip(built.bytes, { db, fileAdapter: adapter, snapshotsDb: snapDb, skipSnapshot: true })
+
+    const restoredNotif = (await db.settings.get('notifications'))?.value as Record<string, unknown>
+    expect(restoredNotif.dailyReminder).toBe(false)
+    expect(restoredNotif.dailyReminderTime).toBe('22:30')
+    expect(restoredNotif.qotdReminder).toBe(true)
+    expect(restoredNotif.qotdReminderTime).toBe('19:00')
+
+    await snapDb.delete()
+  })
 })

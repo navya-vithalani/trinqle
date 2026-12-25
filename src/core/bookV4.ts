@@ -310,7 +310,7 @@ export function assembleV4BookFromFrozen(
 ): AssembledBook {
   const { overrideThemeId, timeFormat = '12h' } = options
   const theme = getTheme(overrideThemeId || frozen.bookThemeId || frozen.themeId)
-  const title = frozen.title || 'Chapter Storybook'
+  const title = frozen.title || 'New Chapter'
 
   const jarsById = new Map<string, Jar>(frozen.studioSnapshot.jars.map((j) => [j.id, j]))
   const trinketsById = new Map<string, Trinket>(frozen.studioSnapshot.trinkets.map((t) => [t.id, t]))

@@ -11,7 +11,7 @@ interface DevSandboxCardProps {
 }
 
 /**
- * Open during v3 build-out (planned for gating/removal after Phase 8 once all phases stabilize).
+ * Gated behind the 7-tap developer mode toggle in About & Privacy.
  * Previews Onboarding and 3-month synthetic demo data cleanly without touching live data.
  */
 export const DevSandboxCard: React.FC<DevSandboxCardProps> = ({

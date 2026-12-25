@@ -30,11 +30,13 @@ export interface NativeAutoBackupStatus {
 }
 
 function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i])
+  const CHUNK_SIZE = 0x8000
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const slice = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length))
+    parts.push(String.fromCharCode(...slice))
   }
-  return btoa(binary)
+  return btoa(parts.join(''))
 }
 
 async function pruneOldAutoBackups(keepLatest = NATIVE_AUTO_BACKUP_RETENTION): Promise<void> {

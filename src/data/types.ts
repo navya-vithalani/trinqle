@@ -132,10 +132,32 @@ export interface ChoiceGroupMeta {
   display: ChoiceGroupDisplay
 }
 
+export type YesNoUnansweredMode = 'null' | 'no' | 'yes'
+
 export interface YesNoQubitConfig {
-  noOnSavedDay?: boolean // default true: visible unanswered yes/no on existing entries becomes No on saved day
+  noOnSavedDay?: boolean // legacy 2-way field: true/undefined = 'no', false = 'null'
+  unansweredOnSavedDay?: YesNoUnansweredMode // explicit 3-way behavior on saved day ('null' | 'no' | 'yes')
   tracking?: QubitTracking
   choice?: ChoiceGroupMeta
+}
+
+export function getYesNoUnansweredMode(
+  config?: QubitConfig | Partial<YesNoQubitConfig> | Record<string, unknown>
+): YesNoUnansweredMode {
+  const mode = config && (config as Partial<YesNoQubitConfig>).unansweredOnSavedDay
+  if (mode === 'null' || mode === 'no' || mode === 'yes') {
+    return mode
+  }
+  return config && (config as Partial<YesNoQubitConfig>).noOnSavedDay === false ? 'null' : 'no'
+}
+
+export function resolveYesNoDefaultBoolean(
+  config?: QubitConfig | Partial<YesNoQubitConfig> | Record<string, unknown>
+): boolean | null {
+  const mode = getYesNoUnansweredMode(config)
+  if (mode === 'yes') return true
+  if (mode === 'no') return false
+  return null
 }
 
 export interface ScaleQubitConfig {

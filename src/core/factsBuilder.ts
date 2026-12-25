@@ -1,21 +1,21 @@
 import type { TrinqleDB } from '../data/db'
-import type {
-  Answer,
-  AnswerLink,
-  AnswerValue,
-  Capture,
-  Chapter,
-  Day,
-  Entry,
-  FactRow,
-  FactTimeInterval,
-  Item,
-  Jar,
-  NumberQubitConfig,
-  Qubit,
-  Span,
-  Trinket,
-  YesNoQubitConfig,
+import {
+  resolveYesNoDefaultBoolean,
+  type Answer,
+  type AnswerLink,
+  type AnswerValue,
+  type Capture,
+  type Chapter,
+  type Day,
+  type Entry,
+  type FactRow,
+  type FactTimeInterval,
+  type Item,
+  type Jar,
+  type NumberQubitConfig,
+  type Qubit,
+  type Span,
+  type Trinket,
 } from '../data/types'
 import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
 import { resolveEffectiveAnswersForEntry } from './inheritance'
@@ -355,13 +355,8 @@ export function buildFactRowForDate(
       if (q.kind === 'yesno') {
         if (typeof val === 'boolean') {
           entryValues[q.id] = val
-        } else if (
-          saved &&
-          visible &&
-          isActiveOnDate(q, date) &&
-          (q.config as Partial<YesNoQubitConfig>).noOnSavedDay !== false
-        ) {
-          entryValues[q.id] = false
+        } else if (saved && visible && isActiveOnDate(q, date)) {
+          entryValues[q.id] = resolveYesNoDefaultBoolean(q.config)
         } else {
           entryValues[q.id] = null
         }
