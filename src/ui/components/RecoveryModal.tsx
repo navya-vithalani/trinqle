@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { History, Plus, RotateCcw, X } from 'lucide-react'
+import { Download, History, Plus, RotateCcw, X } from 'lucide-react'
 import {
   createSafetySnapshot,
+  exportSafetySnapshotZip,
   listSafetySnapshots,
   restoreSafetySnapshot,
   type SafetySnapshotSummary,
 } from '../../core/snapshots'
+import { downloadOrShareFile } from '../../core/export'
 import { formatDateTimeForUser } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -122,15 +124,37 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                       {snap.entriesCount ?? 0} entries · {snap.capturesCount ?? 0} captures · {snap.daysCount} days
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setPendingSnap(snap)}
-                    className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
-                  >
-                    <RotateCcw size={11} />
-                    <span>Restore</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true)
+                        try {
+                          const exported = await exportSafetySnapshotZip(snap.id)
+                          await downloadOrShareFile(exported.filename, exported.blob)
+                          setStatusMsg('Snapshot ZIP exported.')
+                        } catch (err: unknown) {
+                          setStatusMsg(err instanceof Error ? err.message : 'Export failed')
+                        } finally {
+                          setBusy(false)
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Download size={11} />
+                      <span>Export</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setPendingSnap(snap)}
+                      className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RotateCcw size={11} />
+                      <span>Restore</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

@@ -27,7 +27,7 @@ function makeTestDb() {
   return new TrinqleDB(`trinqle-b5-test-${Math.random().toString(36).slice(2)}`)
 }
 
-describe('B5: Unicode search index, incremental maintenance, and Day page bundle', () => {
+describe('Unicode Search Index, Incremental Maintenance & Day Page Bundle', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {
@@ -325,5 +325,75 @@ describe('B5: Unicode search index, incremental maintenance, and Day page bundle
     const capHits = await searchJournalWithIndex({ query: 'lantern' }, db)
     expect(capHits).toHaveLength(1)
     expect(capHits[0].hits[0].snippet.toLowerCase()).toContain('lantern')
+  })
+
+  it('indexes and scores selected Choice options and standalone checked yesno qubits without matching unselected siblings', async () => {
+    await new ChapterRepository(db).createChapter({
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-30',
+    })
+    const studio = new StudioRepository(db)
+    const jar = await studio.createJar({ title: 'Routine', validFrom: '2026-10-01' })
+    const tr = await studio.createTrinket({
+      jarId: jar.id,
+      title: 'Morning',
+      validFrom: '2026-10-01',
+    })
+    const choiceMeta = {
+      groupId: 'grp_bev',
+      groupTitle: 'Beverage',
+      mode: 'single' as const,
+      display: 'row' as const,
+    }
+    const qCoffee = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Coffee',
+      level: 'core',
+      config: { noOnSavedDay: true, choice: choiceMeta },
+      validFrom: '2026-10-01',
+    })
+    const qMatcha = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Matcha',
+      level: 'core',
+      config: { noOnSavedDay: true, choice: choiceMeta },
+      validFrom: '2026-10-01',
+    })
+    const qStretch = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Stretched',
+      level: 'extra',
+      config: { noOnSavedDay: true },
+      validFrom: '2026-10-01',
+    })
+
+    const entry = await new EntryRepository(db).createEntry({
+      date: '2026-10-14',
+      trinketId: tr.id,
+    })
+    const ansRepo = new AnswerRepository(db)
+    await ansRepo.setAnswer(entry.id, qCoffee.id, false)
+    await ansRepo.setAnswer(entry.id, qMatcha.id, true)
+    await ansRepo.setAnswer(entry.id, qStretch.id, true)
+    await flushPendingSearchIndexRebuilds(db)
+
+    // Selected choice option & group title both match with grouped snippet
+    const matchaHits = await searchJournalWithIndex({ query: 'Matcha' }, db)
+    expect(matchaHits).toHaveLength(1)
+    expect(matchaHits[0].hits[0].snippet).toContain('Beverage: Matcha')
+
+    const bevHits = await searchJournalWithIndex({ query: 'Beverage' }, db)
+    expect(bevHits).toHaveLength(1)
+
+    // Unselected sibling (false) must NOT match
+    const coffeeHits = await searchJournalWithIndex({ query: 'Coffee' }, db)
+    expect(coffeeHits).toHaveLength(0)
+
+    // Standalone yesno=true matches
+    const stretchHits = await searchJournalWithIndex({ query: 'Stretched' }, db)
+    expect(stretchHits).toHaveLength(1)
   })
 })

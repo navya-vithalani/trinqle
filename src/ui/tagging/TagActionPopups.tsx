@@ -130,6 +130,7 @@ export const TagSelectionActionBar: React.FC<TagSelectionActionBarProps> = ({
 interface TagPickerModalProps {
   isOpen: boolean
   selectedQuote: string
+  entryDate?: string
   libraries: Library[]
   itemsByLibrary: Record<string, Item[]>
   tagRatingDisplay: ScaleDisplayType
@@ -150,6 +151,7 @@ interface TagPickerModalProps {
 export const TagPickerModal: React.FC<TagPickerModalProps> = ({
   isOpen,
   selectedQuote,
+  entryDate,
   libraries,
   itemsByLibrary,
   tagRatingDisplay,
@@ -233,6 +235,8 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
           : []
       const created = await repo.createItem(activeLib.id, exactCreateName, {
         aliases: addAlias ? extraAliases : [],
+        source: 'entry',
+        date: entryDate,
       })
       await onConfirm({
         item: created,

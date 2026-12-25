@@ -310,11 +310,23 @@ describe('Profile Appearance & Settings Controls', () => {
         setReactInput(aInput, 'autumn')
         setReactInput(pinInput, '9999')
       })
+      const waitForCondition = async (pred: () => boolean, timeoutMs = 4000) => {
+        const start = Date.now()
+        while (Date.now() - start < timeoutMs) {
+          if (pred()) return
+          await flushUi(50)
+        }
+        throw new Error('Timed out waiting for PrivacySettingsCard update')
+      }
+
       await act(async () => {
         saveRecBtn.click()
       })
-      await flushUi(400)
-      expect(container.textContent).toContain('Enter your current PIN before changing recovery settings.')
+      await waitForCondition(() =>
+        Boolean(
+          container.textContent?.includes('Enter your current PIN before changing recovery settings.')
+        )
+      )
       expect((await loadAppSettings()).pinRecoveryQuestion).toBeNull()
 
       await act(async () => {
@@ -323,7 +335,7 @@ describe('Profile Appearance & Settings Controls', () => {
       await act(async () => {
         saveRecBtn.click()
       })
-      await flushUi(400)
+      await waitForCondition(() => showToast.mock.calls.length > 0)
       expect((await loadAppSettings()).pinRecoveryQuestion).toBe('Favorite season?')
       expect(showToast).toHaveBeenCalledWith('Recovery question saved')
     } finally {

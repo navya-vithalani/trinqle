@@ -58,7 +58,7 @@ async function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs = 40
   return finalVal
 }
 
-describe('Phase 3 Core Logic & UI Workflows', () => {
+describe('Practice Mode, Highlights, Studio Gallery, Day Review, Heatmap & Onboarding', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
@@ -70,7 +70,7 @@ describe('Phase 3 Core Logic & UI Workflows', () => {
     document.body.innerHTML = ''
   })
 
-  it('Practice Mode Option B stamps practice data, auto-wipes past days on rollover, and wipes all practice on Chapter 1 start', async () => {
+  it('Practice Mode stamps practice data, auto-wipes past days on rollover, and wipes all practice on Chapter 1 start', async () => {
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({ title: 'Moments', color: 'amber', icon: 'Sparkles' })
     const trinket = await studioRepo.createTrinket({ jarId: jar.id, title: 'Moment', repeats: true })

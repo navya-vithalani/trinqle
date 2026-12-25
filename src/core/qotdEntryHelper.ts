@@ -19,6 +19,7 @@ export interface QotdAutoFillResult {
 
 async function resolveThemeAutofillItem(params: {
   themeSlug: string
+  date: string
   qubits: Qubit[]
   itemsById: Map<string, Item>
 }): Promise<{ qubitId?: string; item?: Item }> {
@@ -60,6 +61,8 @@ async function resolveThemeAutofillItem(params: {
 
   const created = await libRepo.createItem(cfg.libraryId, formattedName, {
     aliases: slugLower !== targetLower ? [slugLower] : [],
+    source: 'entry',
+    date: params.date,
   })
   return { qubitId: themeQubit.id, item: created }
 }
@@ -105,6 +108,7 @@ export async function pickAndApplyQotdForDate(params: {
 
   const { qubitId, item } = await resolveThemeAutofillItem({
     themeSlug: prompt.theme,
+    date: params.date,
     qubits: params.qubits,
     itemsById: params.itemsById,
   })

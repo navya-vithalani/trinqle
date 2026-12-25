@@ -26,6 +26,10 @@ import {
   getDateTimeLogicalOffsetMinutes,
   type TimeValue,
 } from '../../core/timeValue'
+import {
+  buildDisplayQubitItems,
+  resolveChoiceGroupSelection,
+} from '../../core/choiceGroup'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { isQubitVisible, type ShowWhenContext } from '../../core/showWhen'
@@ -386,9 +390,39 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                   return Boolean(resolved && !isAnswerMissingForQubit(q, resolved.value))
                 })
                 if (answeredVisibleQubits.length === 0) return null
+                const displayItems = buildDisplayQubitItems(answeredVisibleQubits)
                 return (
                   <div className="space-y-1.5">
-                    {answeredVisibleQubits.map((q) => {
+                    {displayItems.map((item) => {
+                      if (item.type === 'choiceGroup') {
+                        const sel = resolveChoiceGroupSelection(
+                          item.options,
+                          (id) => activeCard.effective.get(id)?.value
+                        )
+                        if (!sel) return null
+                        const inheritedFrom = sel.selectedOptions
+                          .map((o) => activeCard.effective.get(o.id)?.inheritedFrom)
+                          .find(Boolean)
+                        return (
+                          <div
+                            key={`choice-${item.groupId}`}
+                            className="flex items-baseline justify-between gap-3 rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-surface)] px-3 py-1.5 text-xs"
+                          >
+                            <span className="text-[var(--color-ink-soft)] shrink-0">
+                              {item.meta.groupTitle}
+                            </span>
+                            <span className="font-semibold text-[var(--color-ink)] text-right break-words whitespace-normal">
+                              {sel.text}
+                              {inheritedFrom && (
+                                <span className="ml-1 text-[10px] text-[var(--color-accent)]">
+                                  (from {inheritedFrom.label})
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        )
+                      }
+                      const q = item.qubit
                       const resolved = activeCard.effective.get(q.id)!
                       const ownAns = (answersByEntryId.get(activeCard.entry.id) ?? []).find(
                         (a) => a.qubitId === q.id

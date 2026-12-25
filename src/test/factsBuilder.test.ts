@@ -20,7 +20,7 @@ function makeTestDb() {
   return new TrinqleDB(`trinqle-facts-test-${Math.random().toString(36).slice(2)}`)
 }
 
-describe('B1: Facts layer builder & repository', () => {
+describe('Facts Layer Builder & Repository', () => {
   let db: TrinqleDB
   let studio: StudioRepository
   let libs: LibraryRepository

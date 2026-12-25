@@ -2,20 +2,27 @@
 import 'fake-indexeddb/auto'
 import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db } from '../data/db'
 import { AnswerRepository, EntryRepository, StudioRepository } from '../data/repositories'
 import { TRINKET_SHAPES, type Qubit, type Trinket } from '../data/types'
 import { deriveDefaultTrinketShape } from '../core/appIconShape'
-import { reorderQubitsWithChoiceBlock } from '../core/choiceGroup'
+import {
+  buildChoiceInheritedValues,
+  findChoiceTitleValidationError,
+  reorderQubitsWithChoiceBlock,
+  resolveChoiceGroupSelection,
+} from '../core/choiceGroup'
 import { validateEntryFields } from '../core/entryValidation'
 import { logicalDateFromBoundary } from '../core/logicalDay'
 import { commitStudioDraft, computeStudioDiff, type StudioSnapshot } from '../ui/studio/studioDraftEngine'
 import { TrinketShapeTile } from '../ui/components/TrinketShapeTile'
 import { PreferenceTimeInput } from '../ui/components/PreferenceTimeInput'
 import { JarFormView, type JarFormViewHandle } from '../ui/screens/JarFormView'
+import { EntriesModal } from '../ui/screens/EntriesModal'
 import { EntryModal } from '../ui/screens/EntryModal'
 import { QubitSheet } from '../ui/studio/QubitSheet'
+import { ChoiceGroupWidget } from '../ui/widgets/ChoiceGroupWidget'
 import { TrinketSheet } from '../ui/studio/TrinketSheet'
 import { StudioScreen } from '../ui/studio/StudioScreen'
 
@@ -42,13 +49,13 @@ async function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs = 40
   return finalVal
 }
 
-describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Shapes, A8/U2 Studio & Day start)', () => {
+describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Studio Controls', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
   })
 
-  it('A2: enforces Check-in invariants across updateJar, updateTrinket, and commitStudioDraft', async () => {
+  it('enforces Check-in invariants across updateJar, updateTrinket, and commitStudioDraft', async () => {
     const repo = new StudioRepository()
     const momentsJar = await repo.createJar({ title: 'Moments', layout: 'tiles' })
     const formJar = await repo.createJar({ title: 'Check-in', layout: 'form' })
@@ -107,7 +114,7 @@ describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Sha
     expect((await repo.getTrinketById(parentInExtra.id))?.children).toEqual([])
   })
 
-  it('A3: JarFormView hides "Entry n of m" and arrows for <=1 card, shows subtle "+" button, and surfaces conflict prompt when updated outside form', async () => {
+  it('JarFormView hides "Entry n of m" and arrows for <=1 card, shows subtle "+" button, and surfaces conflict prompt when updated outside form', async () => {
     const repo = new StudioRepository()
     const entryRepo = new EntryRepository()
     const answerRepo = new AnswerRepository()
@@ -214,7 +221,7 @@ describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Sha
     }
   })
 
-  it('A4: choice group supports single re-tap clear to undefined, core validation, contiguous drag reorder, and single diff line', async () => {
+  it('Choice group supports single re-tap clear to undefined, core validation, contiguous drag reorder, segmented rows, and single diff line', async () => {
     const repo = new StudioRepository()
     const entryRepo = new EntryRepository()
     const answerRepo = new AnswerRepository()
@@ -351,9 +358,137 @@ describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Sha
     const diff = computeStudioDiff(origSnap, nextSnap, '2026-12-24')
     const choiceLines = diff.summaryLines.filter((l) => l.includes('Beverage'))
     expect(choiceLines).toHaveLength(1)
+
+    // 4. QubitSheet renders drag-to-reorder handles and up/down controls for choice options
+    const reorderSpy = vi.fn()
+    const sheetContainer = document.createElement('div')
+    document.body.appendChild(sheetContainer)
+    const sheetRoot = createRoot(sheetContainer)
+    try {
+      await act(async () => {
+        sheetRoot.render(
+          <QubitSheet
+            isOpen
+            qubit={group[0]}
+            originalQubit={group[0]}
+            meaningConflictReason={null}
+            trinket={trinket}
+            sameTrinketQubits={[group[0], group[1], followUp]}
+            libraries={[]}
+            itemsByLibrary={{}}
+            cycleModuleEnabled={false}
+            onOpenLibraryManager={() => {}}
+            onCreateLibrary={async () => null}
+            onChange={() => {}}
+            onRetire={() => {}}
+            onUpdateChoiceGroup={() => {}}
+            onReorderChoiceOptions={reorderSpy}
+            onClose={() => {}}
+          />
+        )
+      })
+      const dragCoffee = sheetContainer.querySelector(
+        'button[aria-label="Drag option Coffee"]'
+      ) as HTMLButtonElement | null
+      const dragTea = sheetContainer.querySelector(
+        'button[aria-label="Drag option Tea"]'
+      ) as HTMLButtonElement | null
+      expect(dragCoffee).toBeTruthy()
+      expect(dragTea).toBeTruthy()
+
+      const moveTeaUp = sheetContainer.querySelector(
+        'button[aria-label="Move Tea up"]'
+      ) as HTMLButtonElement
+      await act(async () => {
+        moveTeaUp.click()
+      })
+      expect(reorderSpy).toHaveBeenCalledWith(
+        (group[0].config as { choice: { groupId: string } }).choice.groupId,
+        [group[1].id, group[0].id]
+      )
+    } finally {
+      await act(async () => sheetRoot.unmount())
+      sheetContainer.remove()
+    }
+
+    // 5. ChoiceGroupWidget renders 1 connected row for <=5 options and 2 equal split rows for >5 options
+    const sixOptsGroup = await repo.createChoiceGroup({
+      trinketId: trinket.id,
+      groupTitle: 'Weather',
+      mode: 'multi',
+      level: 'extra',
+      options: [
+        { title: 'Sunny' },
+        { title: 'Cloudy' },
+        { title: 'Rainy' },
+        { title: 'Windy' },
+        { title: 'Stormy' },
+        { title: 'Humid' },
+      ],
+    })
+    const sevenOptsGroup = await repo.createChoiceGroup({
+      trinketId: trinket.id,
+      groupTitle: 'Activity',
+      mode: 'multi',
+      level: 'extra',
+      options: [
+        { title: 'Run' },
+        { title: 'Walk' },
+        { title: 'Cycle' },
+        { title: 'Swim' },
+        { title: 'Yoga' },
+        { title: 'Read' },
+        { title: 'Cook' },
+      ],
+    })
+    const choiceWidgetEl = document.createElement('div')
+    document.body.appendChild(choiceWidgetEl)
+    const choiceWidgetRoot = createRoot(choiceWidgetEl)
+    try {
+      await act(async () => {
+        choiceWidgetRoot.render(
+          <div>
+            <ChoiceGroupWidget
+              meta={(group[0].config as { choice: { groupId: string; groupTitle: string; mode: 'single'; display: 'row' } }).choice}
+              options={group}
+              answers={{}}
+              onBatchChange={() => {}}
+            />
+            <ChoiceGroupWidget
+              meta={(sixOptsGroup[0].config as { choice: { groupId: string; groupTitle: string; mode: 'multi'; display: 'row' } }).choice}
+              options={sixOptsGroup}
+              answers={{}}
+              onBatchChange={() => {}}
+            />
+            <ChoiceGroupWidget
+              meta={(sevenOptsGroup[0].config as { choice: { groupId: string; groupTitle: string; mode: 'multi'; display: 'row' } }).choice}
+              options={sevenOptsGroup}
+              answers={{}}
+              onBatchChange={() => {}}
+            />
+          </div>
+        )
+      })
+      const r2 = choiceWidgetEl.querySelector('[aria-label="Beverage"]')!
+      expect(r2.querySelectorAll('[data-choice-row]')).toHaveLength(1)
+      expect(r2.querySelectorAll('[data-choice-row="0"] button')).toHaveLength(2)
+
+      const r6 = choiceWidgetEl.querySelector('[aria-label="Weather"]')!
+      expect(r6.querySelectorAll('[data-choice-row]')).toHaveLength(2)
+      expect(r6.querySelectorAll('[data-choice-row="0"] button')).toHaveLength(3)
+      expect(r6.querySelectorAll('[data-choice-row="1"] button')).toHaveLength(3)
+
+      const r7 = choiceWidgetEl.querySelector('[aria-label="Activity"]')!
+      expect(r7.querySelectorAll('[data-choice-row]')).toHaveLength(2)
+      expect(r7.querySelectorAll('[data-choice-row="0"] button')).toHaveLength(4)
+      expect(r7.querySelectorAll('[data-choice-row="1"] button')).toHaveLength(3)
+    } finally {
+      await act(async () => choiceWidgetRoot.unmount())
+      choiceWidgetEl.remove()
+    }
   })
 
-  it('A5: renders all 16 shapes, derives deterministic shape from ID when omitted, and removes trinket color picker', () => {
+  it('renders all 16 shapes, derives deterministic shape from ID when omitted, and removes trinket color picker', () => {
     expect(TRINKET_SHAPES).toHaveLength(16)
     const firstRender = deriveDefaultTrinketShape('trinket_alpha_123')
     expect(TRINKET_SHAPES).toContain(firstRender)
@@ -426,7 +561,7 @@ describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Sha
     }
   })
 
-  it('A8 & U2: QubitSheet hides flags/Daily summary/ShowWhen under Advanced, PreferenceTimeInput restricts dayStartsAt to 12-5 AM, random creation avoids duplicates, and U2 centered modal discards on Close', async () => {
+  it('QubitSheet hides flags/Daily summary/ShowWhen under Advanced, PreferenceTimeInput restricts dayStartsAt to 12-5 AM, random creation avoids duplicates, and centered modal discards on Close', async () => {
     const repo = new StudioRepository()
     const j1 = await repo.createJar({ title: 'Jar 1' })
     const j2 = await repo.createJar({ title: 'Jar 2' })
@@ -568,6 +703,155 @@ describe('Pass A features (A2 Check-in invariants, A3 Form UX, A4 Choice, A5 Sha
       await act(async () => doneBtn.click())
       await flushUi()
       expect(container.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('Choice group: helpers, QubitSheet inherit/showOnCycle & empty title validation, inheritance display, and EntriesModal grouped read view', async () => {
+    const repo = new StudioRepository()
+    const entryRepo = new EntryRepository()
+    const answerRepo = new AnswerRepository()
+    const jar = await repo.createJar({ title: 'Moments', layout: 'tiles', validFrom: '2026-12-01' })
+    const tr = await repo.createTrinket({
+      jarId: jar.id,
+      title: 'Drinks',
+      repeats: true,
+      validFrom: '2026-12-01',
+    })
+    const meta = { groupId: 'g_bev', groupTitle: 'Beverage', mode: 'single' as const, display: 'row' as const }
+    const q1 = await repo.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Coffee',
+      level: 'core',
+      inherit: true,
+      showOnCycle: false,
+      config: { noOnSavedDay: true, choice: meta },
+      validFrom: '2026-12-01',
+    })
+    const q2 = await repo.createQubit({
+      trinketId: tr.id,
+      kind: 'yesno',
+      title: 'Tea',
+      level: 'core',
+      inherit: true,
+      showOnCycle: false,
+      config: { noOnSavedDay: true, choice: meta },
+      validFrom: '2026-12-01',
+    })
+
+    // 1. Helper coverage: resolveChoiceGroupSelection, buildChoiceInheritedValues, findChoiceTitleValidationError
+    expect(resolveChoiceGroupSelection([q1, q2], (id) => (id === q2.id ? true : false))?.text).toBe('Tea')
+    expect(resolveChoiceGroupSelection([q1, q2], () => false)).toBeNull()
+    const inh = buildChoiceInheritedValues(
+      [q1, q2],
+      new Map([[q2.id, { value: true, inheritedFrom: { label: 'Parent Drinks' } }]])
+    )
+    expect(inh?.get(q2.id)?.label).toBe('Parent Drinks')
+    expect(findChoiceTitleValidationError([q1, { ...q2, title: '   ' }])?.emptyOptionIds).toEqual([q2.id])
+    expect(
+      findChoiceTitleValidationError([{ ...q1, config: { noOnSavedDay: true, choice: { ...meta, groupTitle: ' ' } } }, q2])
+        ?.emptyGroupTitle
+    ).toBe(true)
+
+    // commitStudioDraft rejects blank Choice titles
+    const snap = { jars: [jar], trinkets: [tr], qubits: [q1, { ...q2, title: '' }] }
+    await expect(commitStudioDraft({ jars: [jar], trinkets: [tr], qubits: [q1, q2] }, snap, '2026-12-20')).rejects.toThrow(
+      /must have a title/i
+    )
+
+    // 2. QubitSheet exposes Inherit & Show in cycle page and alerts on blank Choice titles while keeping Done blocked
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      let doneCalled = 0
+      const updatedPatches: Array<Record<string, unknown>> = []
+      const blankQ2: Qubit = { ...q2, title: '' }
+      act(() => {
+        root.render(
+          <QubitSheet
+            isOpen
+            variant="center"
+            qubit={q1}
+            originalQubit={q1}
+            meaningConflictReason={null}
+            trinket={tr}
+            sameTrinketQubits={[q1, blankQ2]}
+            libraries={[]}
+            itemsByLibrary={{}}
+            cycleModuleEnabled
+            onOpenLibraryManager={() => {}}
+            onCreateLibrary={async () => null}
+            onChange={() => {}}
+            onRetire={() => {}}
+            onUpdateChoiceGroup={(_gId, p) => updatedPatches.push(p as Record<string, unknown>)}
+            onUpdateChoiceOptionTitle={() => {}}
+            onDone={() => {
+              doneCalled++
+            }}
+            onClose={() => {}}
+          />
+        )
+      })
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('Beverage')
+      const doneBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Done')!
+      act(() => doneBtn.click())
+      expect(doneCalled).toBe(0)
+
+      // Open Advanced settings -> toggle Inherit from parent and Show in cycle page
+      const advBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Advanced settings')
+      )!
+      act(() => advBtn.click())
+      const cycleCb = Array.from(container.querySelectorAll('label')).find((l) =>
+        l.textContent?.includes('Show in cycle page')
+      )?.querySelector('input[type="checkbox"]') as HTMLInputElement
+      expect(cycleCb).toBeTruthy()
+      act(() => {
+        cycleCb.click()
+      })
+      expect(updatedPatches.some((p) => p.showOnCycle === true)).toBe(true)
+
+      // 3. ChoiceGroupWidget shows inherited hint and EntriesModal renders grouped "Beverage: Tea" without Coffee: No
+      act(() => {
+        root.render(
+          <ChoiceGroupWidget
+            meta={meta}
+            options={[q1, q2]}
+            answers={{}}
+            inheritedValues={inh}
+            onBatchChange={() => {}}
+          />
+        )
+      })
+      expect(container.textContent).toContain('from Parent Drinks')
+      const teaRadio = Array.from(container.querySelectorAll('[role="radio"]')).find((el) =>
+        el.textContent?.includes('Tea')
+      )
+      expect(teaRadio?.getAttribute('aria-checked')).toBe('true')
+
+      const entry = await entryRepo.createEntry({ date: '2026-12-20', trinketId: tr.id })
+      await answerRepo.setAnswer(entry.id, q1.id, false)
+      await answerRepo.setAnswer(entry.id, q2.id, true)
+      await act(async () => {
+        root.render(
+          <EntriesModal
+            isOpen
+            date="2026-12-20"
+            trinketId={tr.id}
+            dayBoundaryMinutes={180}
+            showWhenCtx={{ date: '2026-12-20', dayStartsAt: '03:00' }}
+            onClose={() => {}}
+            onOpenEntry={() => {}}
+          />
+        )
+      })
+      await waitFor(() => container.textContent?.includes('Beverage'))
+      expect(container.textContent).toContain('Tea')
+      expect(container.textContent).not.toContain('Coffee')
     } finally {
       await act(async () => root.unmount())
       container.remove()

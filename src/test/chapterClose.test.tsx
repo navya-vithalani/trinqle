@@ -28,7 +28,7 @@ async function flushUi(): Promise<void> {
   }
 }
 
-describe('B7 Closing a chapter & freezing (schemaVersion 4)', () => {
+describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

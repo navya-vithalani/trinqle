@@ -83,13 +83,30 @@ export class DraftRepository {
     return this.db.drafts.get(id)
   }
 
-  async saveDraft(jarId: string, date: string, entries: JarFormDraftEntry[]): Promise<JarFormDraft> {
+  async listJarDrafts(options: { savedOnly?: boolean } = {}): Promise<JarFormDraft[]> {
+    const rows = await this.db.drafts.orderBy('updatedAt').reverse().toArray()
+    return rows.filter(
+      (r) =>
+        !r.jarId.startsWith(ENTRY_DRAFT_PREFIX) &&
+        !r.entryDraft &&
+        r.entries.length > 0 &&
+        (!options.savedOnly || Boolean(r.savedAsDraft))
+    )
+  }
+
+  async saveDraft(
+    jarId: string,
+    date: string,
+    entries: JarFormDraftEntry[],
+    options: { savedAsDraft?: boolean } = {}
+  ): Promise<JarFormDraft> {
     const id = DraftRepository.makeDraftId(jarId, date)
     const draft: JarFormDraft = {
       id,
       jarId,
       date,
       entries,
+      ...(options.savedAsDraft ? { savedAsDraft: true } : {}),
       updatedAt: Date.now(),
     }
     await this.db.drafts.put(draft)

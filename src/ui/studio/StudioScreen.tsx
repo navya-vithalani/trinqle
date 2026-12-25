@@ -33,7 +33,10 @@ import type { Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import { reorderQubitsWithChoiceBlock } from '../../core/choiceGroup'
+import {
+  findChoiceTitleValidationError,
+  reorderQubitsWithChoiceBlock,
+} from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -228,6 +231,19 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     }
   }
 
+  const openSaveSummary = () => {
+    const choiceIssue = findChoiceTitleValidationError(draft.activeQubits)
+    if (choiceIssue) {
+      setErrorBanner(choiceIssue.message)
+      if (choiceIssue.firstOptionId) {
+        setSelectedQubitId(choiceIssue.firstOptionId)
+      }
+      return
+    }
+    setErrorBanner(null)
+    setSummaryModalOpen(true)
+  }
+
   const handleConfirmSummarySave = async () => {
     setErrorBanner(null)
     try {
@@ -337,7 +353,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 disabled={!draft.diff.hasChanges}
                 aria-label={draft.diff.hasChanges ? `Save (${changeCount})` : 'Save'}
                 title={draft.diff.hasChanges ? `Save (${changeCount})` : 'Save'}
-                onClick={() => setSummaryModalOpen(true)}
+                onClick={openSaveSummary}
                 className="relative p-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] disabled:opacity-40"
               >
                 <Check size={15} />
@@ -918,7 +934,23 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onUpdateChoiceGroup={draft.updateChoiceGroup}
         onUpdateChoiceOptionTitle={draft.updateChoiceOptionTitle}
         onAddChoiceOption={draft.addChoiceOption}
-        onRemoveChoiceOption={draft.removeChoiceOption}
+        onRemoveChoiceOption={(gId, optId) => {
+          const fallbackOpt = draft.activeQubits
+            .filter(
+              (q) =>
+                q.id !== optId &&
+                q.kind === 'yesno' &&
+                (q.config as { choice?: { groupId?: string } })?.choice?.groupId === gId
+            )
+            .sort((a, b) => a.order - b.order)[0]
+          draft.removeChoiceOption(gId, optId)
+          if (fallbackOpt && selectedQubitId === optId) {
+            setSelectedQubitId(fallbackOpt.id)
+          }
+          if (fallbackOpt && creatingItem?.kind === 'qubit' && creatingItem.id === optId) {
+            setCreatingItem({ kind: 'qubit', id: fallbackOpt.id })
+          }
+        }}
         onReorderChoiceOptions={draft.reorderChoiceOptions}
         onRetireChoiceGroup={(gId) => {
           draft.retireChoiceGroup(gId)
@@ -1045,7 +1077,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 type="button"
                 onClick={() => {
                   setUnsavedExitOpen(false)
-                  setSummaryModalOpen(true)
+                  openSaveSummary()
                 }}
                 className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >

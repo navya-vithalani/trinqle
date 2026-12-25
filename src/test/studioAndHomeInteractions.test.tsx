@@ -42,7 +42,7 @@ async function waitFor<T>(
   return finalVal
 }
 
-describe('Post-Phase 3 UX & Feature Refinements', () => {
+describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen Flows', () => {
   let container: HTMLDivElement
 
   beforeEach(async () => {

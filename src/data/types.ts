@@ -254,6 +254,8 @@ export interface Library extends BaseRecord {
   color: ColorKey
   underline: UnderlineStyle
   autoTag: boolean
+  sinceOnEntryCreate?: boolean
+  sinceOnManagerCreate?: boolean
   retired?: boolean
   importKey?: string
 }
@@ -262,6 +264,7 @@ export interface Item extends BaseRecord {
   libraryId: string
   name: string
   aliases: string[]
+  since?: string | null
   retired?: boolean
   mergedInto?: string
 }
@@ -743,6 +746,7 @@ export interface JarFormDraft {
   date: string
   entries: JarFormDraftEntry[]
   entryDraft?: EntryDraftPayload
+  savedAsDraft?: boolean
   updatedAt: number
 }
 
@@ -841,7 +845,9 @@ export interface StudioImportLibrary {
   color: ColorKey
   underline: UnderlineStyle
   autoTag?: boolean
-  items?: Array<{ name: string; aliases?: string[] }>
+  sinceOnEntryCreate?: boolean
+  sinceOnManagerCreate?: boolean
+  items?: Array<{ name: string; aliases?: string[]; since?: string }>
 }
 
 export interface StudioImportPreset {

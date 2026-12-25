@@ -11,7 +11,7 @@ import {
   TimeQubitConfig,
   Trinket,
 } from '../../data/types'
-import { getChoiceMeta } from '../../core/choiceGroup'
+import { findChoiceTitleValidationError, getChoiceMeta } from '../../core/choiceGroup'
 import { describeShowWhenRule } from '../../core/showWhen'
 import { AnswerRepository, scheduleFullFactsRebuild, scheduleFullSearchIndexRebuild, StudioRepository } from '../../data/repositories'
 
@@ -342,6 +342,10 @@ export async function commitStudioDraft(
   draft: StudioSnapshot,
   effectiveDate: string
 ): Promise<void> {
+  const choiceIssue = findChoiceTitleValidationError(draft.qubits)
+  if (choiceIssue) {
+    throw new Error(choiceIssue.message)
+  }
   const repo = new StudioRepository()
   const ansRepo = new AnswerRepository()
   const origJars = new Map(original.jars.map((j) => [j.id, j]))

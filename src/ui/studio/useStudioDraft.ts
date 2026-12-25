@@ -510,9 +510,9 @@ export function useStudioDraft() {
           order: target.order,
           level: target.level,
           config: { noOnSavedDay: true, choice: baseMeta },
-          inherit: false,
+          inherit: target.inherit,
           showInCalendar: false,
-          showOnCycle: false,
+          showOnCycle: target.showOnCycle,
           validFrom: effectiveDate,
           validTo: null,
           createdAt: now,
@@ -553,6 +553,8 @@ export function useStudioDraft() {
         groupTitle?: string
         mode?: 'single' | 'multi'
         level?: Qubit['level']
+        inherit?: boolean
+        showOnCycle?: boolean
         showWhen?: Qubit['showWhen']
       }
     ) => {
@@ -565,6 +567,8 @@ export function useStudioDraft() {
           return {
             ...q,
             level: patch.level ?? q.level,
+            ...(patch.inherit !== undefined ? { inherit: patch.inherit } : {}),
+            ...(patch.showOnCycle !== undefined ? { showOnCycle: patch.showOnCycle } : {}),
             ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
             config: {
               ...cfg,
@@ -616,9 +620,9 @@ export function useStudioDraft() {
           order: insertOrder,
           level: ref.level,
           config: { ...(ref.config as Record<string, unknown>) },
-          inherit: false,
+          inherit: ref.inherit,
           showInCalendar: false,
-          showOnCycle: false,
+          showOnCycle: ref.showOnCycle,
           ...(ref.showWhen ? { showWhen: ref.showWhen } : {}),
           validFrom: effectiveDate,
           validTo: null,

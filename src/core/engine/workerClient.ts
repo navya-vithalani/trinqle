@@ -1,9 +1,8 @@
-import { generateInsights, type GenerateInsightsInput } from './generator'
 import { generateV3InsightsFromFacts, type GenerateV3InsightsInput } from './v3FactsEngine'
 import type { EngineRunOutput } from './types'
 
 function postToWorker(
-  payload: GenerateInsightsInput | { mode: 'v3-facts'; input: GenerateV3InsightsInput },
+  payload: { mode: 'v3-facts'; input: GenerateV3InsightsInput },
   fallback: () => EngineRunOutput
 ): Promise<EngineRunOutput> {
   if (typeof Worker === 'undefined') {
@@ -39,17 +38,7 @@ function postToWorker(
 }
 
 /**
- * Runs generateInsights inside a Web Worker when available, keeping the UI responsive.
- * Falls back cleanly to direct execution in Node tests or workerless environments.
- */
-export async function runInsightsAsync(
-  input: GenerateInsightsInput
-): Promise<EngineRunOutput> {
-  return postToWorker(input, () => generateInsights(input))
-}
-
-/**
- * Runs the v3 Facts-backed Insights engine inside the Web Worker cleanly.
+ * Runs the Facts-backed Insights engine inside a Web Worker when available.
  */
 export async function runV3InsightsAsync(
   input: GenerateV3InsightsInput

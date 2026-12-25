@@ -430,4 +430,39 @@ describe('Studio Pack Validation, Import, Export & Demo Seed', () => {
     expect(exported.jars![0].key).toMatch(/^[A-Za-z0-9_-]{1,40}$/)
     expect(validateStudioImportFile(exported).valid).toBe(true)
   })
+
+  it('validates, imports, and exports partial since dates and library since flags', async () => {
+    const invalidPack = structuredClone(WORKED_EXAMPLE)
+    invalidPack.libraries![0].items!.push({ name: 'BadLeap', since: '2023-02-29' })
+    const badRes = validateStudioImportFile(invalidPack)
+    expect(badRes.valid).toBe(false)
+    expect(badRes.errors.some((e) => e.path.includes('.since'))).toBe(true)
+
+    const validPack = structuredClone(WORKED_EXAMPLE)
+    validPack.libraries![0].sinceOnEntryCreate = false
+    validPack.libraries![0].sinceOnManagerCreate = true
+    validPack.libraries![0].items = [
+      { name: 'YearOnly', since: '2019' },
+      { name: 'MonthOnly', since: '2024-03' },
+      { name: 'FullDate', since: '2025-07-04' },
+      { name: 'Undated' },
+    ]
+    expect(validateStudioImportFile(validPack).valid).toBe(true)
+    const res = await importStudioFile(validPack, { mode: 'add', effectiveDate: '2026-12-01' }, db)
+    expect(res.success).toBe(true)
+
+    const exp = await exportStudioFile(db)
+    const expLib = exp.libraries!.find((l) => l.name === 'People')!
+    expect(expLib.sinceOnEntryCreate).toBe(false)
+    expect(expLib.sinceOnManagerCreate).toBe(true)
+    expect(expLib.items).toHaveLength(4)
+    expect(expLib.items).toEqual(
+      expect.arrayContaining([
+        { name: 'YearOnly', aliases: [], since: '2019' },
+        { name: 'MonthOnly', aliases: [], since: '2024-03' },
+        { name: 'FullDate', aliases: [], since: '2025-07-04' },
+        { name: 'Undated', aliases: [] },
+      ])
+    )
+  })
 })

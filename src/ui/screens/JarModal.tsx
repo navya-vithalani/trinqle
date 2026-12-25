@@ -113,6 +113,16 @@ export const JarModal: React.FC<JarModalProps> = ({
     }
   }
 
+  const handlePromptSaveDraftAndProceed = async () => {
+    const ok = await formHandleRef.current?.saveDraft()
+    const fn = pendingNav
+    setPendingNav(null)
+    if (ok !== false) {
+      onChanged?.()
+      fn?.()
+    }
+  }
+
   const handlePromptDiscardAndProceed = async () => {
     await formHandleRef.current?.discardDraft()
     const fn = pendingNav
@@ -258,28 +268,49 @@ export const JarModal: React.FC<JarModalProps> = ({
                   void loadData()
                   onChanged?.()
                 }}
+                onDraftSaved={(msg) => {
+                  setToastMsg(msg)
+                  void loadData()
+                  onChanged?.()
+                }}
               />
             )}
           </div>
 
-          {/* Footer: 50/50 Exit/Save in Check-in jar, compact bottom-left Exit in Moments jar */}
+          {/* Footer: Exit + Save draft / Save in Check-in jar, compact Exit in Moments jar */}
           {isFormLayout ? (
-            <footer className="shrink-0 grid grid-cols-2 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
+            <footer className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-t-2 border-[var(--color-line)] bg-[var(--color-surface)]">
               <button
                 type="button"
                 onClick={() => guardedNavigate(onClose)}
-                className="h-12 text-xs font-bold text-[var(--color-ink-soft)] border-r border-[var(--color-line)] hover:bg-[var(--color-bg)] transition-colors"
+                className="px-3.5 py-2 rounded-xl border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink-soft)] hover:bg-[var(--color-bg)] transition-colors"
               >
                 Exit
               </button>
-              <button
-                type="button"
-                disabled={readOnly}
-                onClick={() => void formHandleRef.current?.saveJar()}
-                className="h-12 text-xs font-bold bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] disabled:opacity-45 transition-opacity"
-              >
-                Save
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  onClick={async () => {
+                    const ok = await formHandleRef.current?.saveDraft()
+                    if (ok) {
+                      onChanged?.()
+                      onClose()
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-45"
+                >
+                  Save draft
+                </button>
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  onClick={() => void formHandleRef.current?.saveJar()}
+                  className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45 transition-opacity"
+                >
+                  Save
+                </button>
+              </div>
             </footer>
           ) : (
             <footer className="shrink-0 flex items-center justify-start px-3 py-2 border-t border-[var(--color-line)]/50 bg-[var(--color-bg)]/50">
@@ -314,6 +345,13 @@ export const JarModal: React.FC<JarModalProps> = ({
                   className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
                 >
                   Save changes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePromptSaveDraftAndProceed()}
+                  className="w-full py-2 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-bg)] text-[var(--color-accent)] text-xs font-bold"
+                >
+                  Save as draft
                 </button>
                 <button
                   type="button"

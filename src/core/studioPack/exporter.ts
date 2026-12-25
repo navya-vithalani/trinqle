@@ -14,6 +14,7 @@ import {
   type TimeQubitConfig,
 } from '../../data/types'
 import { buildDisplayQubitItems, getChoiceMeta } from '../choiceGroup'
+import { isValidPartialDate } from '../partialDate'
 
 const KEY_RE = /^[A-Za-z0-9_-]{1,40}$/
 
@@ -118,9 +119,16 @@ export async function exportStudioFile(
       color: lib.color,
       underline: lib.underline,
       autoTag: lib.autoTag,
+      ...(lib.sinceOnEntryCreate !== undefined
+        ? { sinceOnEntryCreate: lib.sinceOnEntryCreate }
+        : {}),
+      ...(lib.sinceOnManagerCreate !== undefined
+        ? { sinceOnManagerCreate: lib.sinceOnManagerCreate }
+        : {}),
       items: (itemsByLib.get(lib.id) ?? []).map((it) => ({
         name: it.name,
         aliases: [...(it.aliases ?? [])],
+        ...(isValidPartialDate(it.since) ? { since: it.since } : {}),
       })),
     }
   })

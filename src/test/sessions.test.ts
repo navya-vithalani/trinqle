@@ -220,7 +220,7 @@ describe('Session Derivation & Time-Use Maths', () => {
     expect(blocks[0].typicalArcs.length).toBeGreaterThan(0)
   })
 
-  it('A1: keeps 00:00-06:00 and 09:00-10:00 with 03:00 boundary as two separate sessions with 7h total and no afternoon average', () => {
+  it('keeps 00:00-06:00 and 09:00-10:00 with 03:00 boundary as two separate sessions with 7h total and no afternoon average', () => {
     const dayAnswers: Answer[] = [
       {
         id: 'sl_night',

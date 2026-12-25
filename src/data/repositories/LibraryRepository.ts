@@ -12,6 +12,11 @@ import { generateUUIDv7 } from '../../core/ids'
 import { scheduleFullFactsRebuild } from './FactsRepository'
 import { scheduleFullSearchIndexRebuild } from './SearchIndexRepository'
 import { LIMITS, clampText } from '../../core/limits'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
+import { loadAppSettings } from '../../core/settings'
+import { earliestPartialDate, normalizePartialDate } from '../../core/partialDate'
+
+export type ItemCreateSource = 'entry' | 'manager' | 'import'
 
 export class LibraryRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -93,6 +98,8 @@ export class LibraryRepository {
     color?: ColorKey
     underline?: UnderlineStyle
     autoTag?: boolean
+    sinceOnEntryCreate?: boolean
+    sinceOnManagerCreate?: boolean
     importKey?: string
   }): Promise<Library> {
     const now = Date.now()
@@ -102,6 +109,8 @@ export class LibraryRepository {
       color: params.color || 'teal',
       underline: params.underline || 'solid',
       autoTag: params.autoTag ?? true,
+      sinceOnEntryCreate: params.sinceOnEntryCreate ?? true,
+      sinceOnManagerCreate: params.sinceOnManagerCreate ?? true,
       importKey: params.importKey,
       createdAt: now,
       updatedAt: now,
@@ -112,7 +121,12 @@ export class LibraryRepository {
 
   async updateLibrary(
     libraryId: string,
-    patch: Partial<Pick<Library, 'name' | 'color' | 'underline' | 'autoTag' | 'importKey'>>
+    patch: Partial<
+      Pick<
+        Library,
+        'name' | 'color' | 'underline' | 'autoTag' | 'sinceOnEntryCreate' | 'sinceOnManagerCreate' | 'importKey'
+      >
+    >
   ): Promise<Library> {
     if (libraryId === WORDS_LIBRARY_ID && patch.name && patch.name !== WORDS_LIBRARY_NAME) {
       throw new Error('The Words library cannot be renamed')
@@ -148,22 +162,79 @@ export class LibraryRepository {
   async createItem(
     libraryId: string,
     name: string,
-    options?: { id?: string; aliases?: string[] }
-  ): Promise<Item> {
-    if (libraryId === WORDS_LIBRARY_ID) {
-      await this.ensureWordsLibrary()
+    options?: {
+      id?: string
+      aliases?: string[]
+      since?: string | null
+      source?: ItemCreateSource
+      date?: string
     }
+  ): Promise<Item> {
+    const lib =
+      libraryId === WORDS_LIBRARY_ID
+        ? await this.ensureWordsLibrary()
+        : await this.getLibraryById(libraryId)
+
+    let resolvedSince: string | undefined
+    const source = options?.source
+    if (source === 'entry') {
+      const enabled = lib ? lib.sinceOnEntryCreate !== false : true
+      if (enabled) {
+        const candidateDate = normalizePartialDate(options?.date)
+        if (candidateDate) {
+          resolvedSince = candidateDate
+        } else {
+          const settings = await loadAppSettings(this.db).catch(() => null)
+          resolvedSince = logicalDateFromBoundary(new Date(), settings?.dayStartsAt ?? '03:00')
+        }
+      }
+    } else if (source === 'manager') {
+      const enabled = lib ? lib.sinceOnManagerCreate !== false : true
+      if (enabled) {
+        const candidateDate = normalizePartialDate(options?.date)
+        if (candidateDate) {
+          resolvedSince = candidateDate
+        } else {
+          const settings = await loadAppSettings(this.db).catch(() => null)
+          resolvedSince = logicalDateFromBoundary(new Date(), settings?.dayStartsAt ?? '03:00')
+        }
+      }
+    } else {
+      resolvedSince = normalizePartialDate(options?.since)
+    }
+
     const now = Date.now()
     const item: Item = {
       id: options?.id || generateUUIDv7(now),
       libraryId,
       name: clampText(name.trim(), LIMITS.LIBRARY_ITEM_NAME),
       aliases: (options?.aliases ?? []).map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME)).filter(Boolean),
+      ...(resolvedSince ? { since: resolvedSince } : {}),
       createdAt: now,
       updatedAt: now,
     }
     await this.db.items.put(item)
     return item
+  }
+
+  async updateItemSince(itemId: string, since: string | null | undefined): Promise<void> {
+    const item = await this.db.items.get(itemId)
+    if (!item || item.deletedAt) return
+    if (since === null || since === undefined || since.trim() === '') {
+      const next = { ...item, updatedAt: Date.now() }
+      delete next.since
+      await this.db.items.put(next)
+      return
+    }
+    const normalized = normalizePartialDate(since)
+    if (!normalized) {
+      throw new Error('Invalid date: expected YYYY, YYYY-MM, or YYYY-MM-DD (year 1900–2100).')
+    }
+    await this.db.items.put({
+      ...item,
+      since: normalized,
+      updatedAt: Date.now(),
+    })
   }
 
   async renameItem(itemId: string, newName: string): Promise<void> {
@@ -232,11 +303,18 @@ export class LibraryRepository {
               ...(source.name.toLowerCase() !== target.name.toLowerCase() ? [source.name] : []),
             ])
           )
-          await this.db.items.put({
+          const mergedSince = earliestPartialDate(target.since, source.since)
+          const nextTarget: Item = {
             ...target,
             aliases: mergedAliases,
             updatedAt: now,
-          })
+          }
+          if (mergedSince) {
+            nextTarget.since = mergedSince
+          } else {
+            delete nextTarget.since
+          }
+          await this.db.items.put(nextTarget)
         }
 
         if (source) {

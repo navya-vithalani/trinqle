@@ -8,6 +8,7 @@ import {
   AnswerRepository,
   CaptureRepository,
   EntryRepository,
+  LibraryRepository,
   StudioRepository,
   emptyTrash,
   getTrashSummary,
@@ -35,6 +36,7 @@ import { InMemoryMediaFileAdapter, saveMedia } from '../core/media'
 import {
   SnapshotsDB,
   createSafetySnapshot,
+  exportSafetySnapshotZip,
   listSafetySnapshots,
   maybeCreateWeeklySnapshot,
   pruneLegacyV2Snapshots,
@@ -43,7 +45,7 @@ import {
 import { fixDataHealthIssues, runDataHealthCheck } from '../core/healthCheck'
 import { deleteAllData } from '../data/reset'
 
-describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () => {
+describe('Backup Archives, Safety Snapshots, Data Health & Trash', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
@@ -453,7 +455,7 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     await snapDb.delete()
   })
 
-  it('Dexie db.version(2) upgrades all A.1 legacy time shapes, defaultView->layout, trinket.color, entries.at, and unset anchor -> startsOnDay', async () => {
+  it('Dexie db.version(2) upgrades legacy time shapes, defaultView->layout, trinket.color, entries.at, and unset anchor -> startsOnDay', async () => {
     const dbName = `trinqle_v1_upgrade_${Date.now()}`
     const now = Date.now()
     const v1 = new Dexie(dbName)
@@ -669,7 +671,7 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     }
   })
 
-  it('Backup restore upgrades v5 archives to v6 (all A.1 rows) and SnapshotsDB preserves & restores both v5 and v6 snapshots', async () => {
+  it('Backup restore upgrades v5 archives to v6 and SnapshotsDB preserves & restores both v5 and v6 snapshots', async () => {
     const adapter = new InMemoryMediaFileAdapter()
     const snapDb = new SnapshotsDB(`snaps-multi-${Date.now()}`)
     await snapDb.delete()
@@ -946,5 +948,40 @@ describe('Phase 2: Backup v5, Safety Snapshots, Data Health & Empty Trash', () =
     } finally {
       globalThis.Blob = PrevBlob
     }
+  })
+
+  it('round-trips library item since dates (all 3 precisions) & flags through Backup v7 and exports safety snapshot ZIP', async () => {
+    const adapter = new InMemoryMediaFileAdapter()
+    const snapDb = new SnapshotsDB(`snaps-a10-${Date.now()}`)
+    await snapDb.open()
+
+    const libRepo = new LibraryRepository(db)
+    const lib = await libRepo.createLibrary({
+      name: 'Places',
+      sinceOnEntryCreate: false,
+      sinceOnManagerCreate: false,
+    })
+    const yOnly = await libRepo.createItem(lib.id, 'Kyoto', { source: 'import', since: '2019' })
+    const mOnly = await libRepo.createItem(lib.id, 'Osaka', { source: 'import', since: '2024-03' })
+    const fDate = await libRepo.createItem(lib.id, 'Tokyo', { source: 'import', since: '2025-07-04' })
+
+    const dataZip = await buildBackupV5ZipBytes({ includeMedia: false, db, fileAdapter: adapter })
+    const snap = await createSafetySnapshot('manual', 'With library since', { db, snapshotsDb: snapDb })
+    const exportedSnap = await exportSafetySnapshotZip(snap.id, { snapshotsDb: snapDb })
+    expect(exportedSnap.filename).toMatch(/^trinqle-snapshot-\d{4}-\d{2}-\d{2}-manual\.zip$/)
+    expect(exportedSnap.blob.size).toBeGreaterThan(100)
+
+    await db.libraries.clear()
+    await db.items.clear()
+    await restoreBackupV5Zip(dataZip.bytes, { db, fileAdapter: adapter, snapshotsDb: snapDb, skipSnapshot: true })
+
+    const restoredLib = await db.libraries.get(lib.id)
+    expect(restoredLib?.sinceOnEntryCreate).toBe(false)
+    expect(restoredLib?.sinceOnManagerCreate).toBe(false)
+    expect((await db.items.get(yOnly.id))?.since).toBe('2019')
+    expect((await db.items.get(mOnly.id))?.since).toBe('2024-03')
+    expect((await db.items.get(fDate.id))?.since).toBe('2025-07-04')
+
+    await snapDb.delete()
   })
 })

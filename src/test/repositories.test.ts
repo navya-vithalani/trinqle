@@ -604,7 +604,7 @@ describe('Trinqle v3 Database & Repositories', () => {
     })
   })
 
-  it('A.3 maintains entries.at atomically in AnswerRepository & DraftRepository transactions (including db.entries in rw tx)', async () => {
+  it('maintains entries.at atomically in AnswerRepository & DraftRepository transactions (including db.entries in rw tx)', async () => {
     const studioRepo = new StudioRepository(db)
     const entryRepo = new EntryRepository(db)
     const answerRepo = new AnswerRepository(db)

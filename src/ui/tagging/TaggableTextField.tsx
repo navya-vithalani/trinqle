@@ -413,6 +413,7 @@ export const TaggableTextField: React.FC<TaggableTextFieldProps> = ({
       <TagPickerModal
         isOpen={pickerState.open}
         selectedQuote={selectedRange?.quote ?? ''}
+        entryDate={date}
         libraries={activeLibraries}
         itemsByLibrary={itemsByLibrary}
         tagRatingDisplay={tagRatingDisplay}

@@ -1,6 +1,7 @@
 import { isValidColorKey } from '../colors'
 import { isDayReviewEndValidForBoundary } from '../logicalDay'
 import { MIN_CHOICE_OPTIONS, MAX_CHOICE_OPTIONS } from '../choiceGroup'
+import { isValidPartialDate } from '../partialDate'
 import {
   MAX_PINNED_CAPTURE_TRINKETS,
   TRINKET_SHAPES,
@@ -273,6 +274,18 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
         if (lib.autoTag !== undefined && typeof lib.autoTag !== 'boolean') {
           errors.push({ path: `${p}.autoTag`, message: 'autoTag must be a boolean' })
         }
+        if (lib.sinceOnEntryCreate !== undefined && typeof lib.sinceOnEntryCreate !== 'boolean') {
+          errors.push({
+            path: `${p}.sinceOnEntryCreate`,
+            message: 'sinceOnEntryCreate must be a boolean',
+          })
+        }
+        if (lib.sinceOnManagerCreate !== undefined && typeof lib.sinceOnManagerCreate !== 'boolean') {
+          errors.push({
+            path: `${p}.sinceOnManagerCreate`,
+            message: 'sinceOnManagerCreate must be a boolean',
+          })
+        }
         if (lib.items !== undefined) {
           if (!Array.isArray(lib.items)) {
             errors.push({ path: `${p}.items`, message: 'items must be an array' })
@@ -280,11 +293,20 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             lib.items.forEach((it, iIdx) => {
               if (!isPlainObject(it) || typeof it.name !== 'string' || !it.name.trim()) {
                 errors.push({ path: `${p}.items[${iIdx}]`, message: 'Item requires a non-empty name' })
-              } else if (
-                it.aliases !== undefined &&
-                (!Array.isArray(it.aliases) || it.aliases.some((a) => typeof a !== 'string'))
-              ) {
-                errors.push({ path: `${p}.items[${iIdx}].aliases`, message: 'aliases must be strings' })
+              } else {
+                if (
+                  it.aliases !== undefined &&
+                  (!Array.isArray(it.aliases) || it.aliases.some((a) => typeof a !== 'string'))
+                ) {
+                  errors.push({ path: `${p}.items[${iIdx}].aliases`, message: 'aliases must be strings' })
+                }
+                if (it.since !== undefined && it.since !== null && !isValidPartialDate(it.since)) {
+                  errors.push({
+                    path: `${p}.items[${iIdx}].since`,
+                    message:
+                      'since must be a valid YYYY, YYYY-MM, or YYYY-MM-DD partial date (year 1900–2100)',
+                  })
+                }
               }
             })
           }

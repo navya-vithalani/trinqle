@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { Archive, Edit2, GitMerge, Plus, RotateCcw, X } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Archive, Edit2, GitMerge, Plus, RotateCcw, Search, X } from 'lucide-react'
 import { LibraryRepository } from '../../data/repositories'
 import {
   WORDS_LIBRARY_ID,
@@ -9,8 +9,16 @@ import {
 } from '../../data/types'
 import { getColorSwatch, type ColorKey } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
+import { logicalDateFromBoundary } from '../../core/logicalDay'
+import {
+  comparePartialDates,
+  earliestPartialDate,
+  formatPartialDate,
+} from '../../core/partialDate'
+import { loadAppSettings, type DateFormatPreset } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { ColorDropdown } from './ColorDropdown'
+import { PartialDateField } from './PartialDateField'
 
 interface LibraryManagerViewProps {
   onChanged?: () => void
@@ -39,12 +47,19 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const [newLibUnderline, setNewLibUnderline] = useState<UnderlineStyle>('solid')
   const [newLibAutoTag, setNewLibAutoTag] = useState(true)
 
-  // Item controls
+  // Item controls & A10 Since
+  const [todayLogicalDate, setTodayLogicalDate] = useState(() =>
+    logicalDateFromBoundary(new Date(), '03:00')
+  )
+  const [dateFormat, setDateFormat] = useState<DateFormatPreset>('dmy')
   const [newItemName, setNewItemName] = useState('')
   const [newItemAliases, setNewItemAliases] = useState('')
+  const [itemSearch, setItemSearch] = useState('')
+  const [itemSort, setItemSort] = useState<'default' | 'name' | 'since_asc' | 'since_desc'>('default')
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [editingItemName, setEditingItemName] = useState('')
   const [editingItemAliases, setEditingItemAliases] = useState('')
+  const [editingItemSince, setEditingItemSince] = useState('')
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null)
   const [mergeTargetId, setMergeTargetId] = useState<string>('')
   const [selectedLibNameDraft, setSelectedLibNameDraft] = useState('')
@@ -55,10 +70,15 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const loadData = useCallback(async () => {
     const repo = new LibraryRepository()
     await repo.ensureWordsLibrary()
-    const [activeLibs, retLibs] = await Promise.all([
+    const [activeLibs, retLibs, appSettings] = await Promise.all([
       repo.getLibraries(),
       repo.getRetiredLibraries(),
+      loadAppSettings().catch(() => null),
     ])
+    if (appSettings) {
+      setTodayLogicalDate(logicalDateFromBoundary(new Date(), appSettings.dayStartsAt))
+      setDateFormat(appSettings.dateFormat)
+    }
     setLibraries(activeLibs)
     setRetiredLibraries(retLibs)
 
@@ -155,7 +175,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-    await repo.createItem(selectedLib.id, newItemName.trim(), { aliases })
+    await repo.createItem(selectedLib.id, newItemName.trim(), {
+      aliases,
+      source: 'manager',
+      date: todayLogicalDate,
+    })
     setNewItemName('')
     setNewItemAliases('')
     setStatusMsg('Item added.')
@@ -181,6 +205,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       .map((s) => s.trim())
       .filter(Boolean)
     await repo.updateItemAliases(itemId, aliases)
+    await repo.updateItemSince(itemId, editingItemSince.trim() ? editingItemSince.trim() : null)
     setEditingItemId(null)
     await loadData()
     onChanged?.()
@@ -196,6 +221,26 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
     await loadData()
     onChanged?.()
   }
+
+  const displayedItems = useMemo(() => {
+    const needle = itemSearch.trim().toLowerCase()
+    const filtered = needle
+      ? items.filter(
+          (it) =>
+            it.name.toLowerCase().includes(needle) ||
+            it.aliases.some((a) => a.toLowerCase().includes(needle))
+        )
+      : [...items]
+
+    if (itemSort === 'name') {
+      filtered.sort((a, b) => a.name.localeCompare(b.name))
+    } else if (itemSort === 'since_asc') {
+      filtered.sort((a, b) => comparePartialDates(a.since, b.since, 'asc') || a.name.localeCompare(b.name))
+    } else if (itemSort === 'since_desc') {
+      filtered.sort((a, b) => comparePartialDates(a.since, b.since, 'desc') || a.name.localeCompare(b.name))
+    }
+    return filtered
+  }, [items, itemSearch, itemSort])
 
   return (
     <div className="space-y-4">
@@ -358,6 +403,34 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                 <span>Highlight matching words/aliases while writing</span>
               </label>
 
+              <div className="space-y-1.5 pt-2 border-t border-[var(--color-line)]">
+                <p className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                  New items get a &ldquo;since&rdquo; date
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={selectedLib.sinceOnEntryCreate !== false}
+                      onChange={(e) =>
+                        void handleUpdateSelectedLibrary({ sinceOnEntryCreate: e.target.checked })
+                      }
+                    />
+                    <span>When added while writing an entry</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={selectedLib.sinceOnManagerCreate !== false}
+                      onChange={(e) =>
+                        void handleUpdateSelectedLibrary({ sinceOnManagerCreate: e.target.checked })
+                      }
+                    />
+                    <span>When added here in the library manager</span>
+                  </label>
+                </div>
+              </div>
+
               {/* Add Item */}
               <form
                 onSubmit={(e) => void handleAddItem(e)}
@@ -389,47 +462,100 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             </>
           )}
 
+          {/* Filter, Sort & Active Items */}
+          {items.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[140px]">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)] pointer-events-none"
+                />
+                <input
+                  type="text"
+                  aria-label="Filter items"
+                  value={itemSearch}
+                  placeholder="Filter items..."
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--color-ink)]"
+                />
+              </div>
+              <select
+                aria-label="Sort items"
+                value={itemSort}
+                onChange={(e) =>
+                  setItemSort(e.target.value as 'default' | 'name' | 'since_asc' | 'since_desc')
+                }
+                className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+              >
+                <option value="default">Sort: Added order</option>
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="since_asc">Sort: Since (oldest first)</option>
+                <option value="since_desc">Sort: Since (newest first)</option>
+              </select>
+            </div>
+          )}
+
           {/* Active Items with Usage Counts */}
           <div className="space-y-1.5">
             {items.length === 0 ? (
               <p className="text-xs text-[var(--color-ink-soft)]">No items in this library yet.</p>
+            ) : displayedItems.length === 0 ? (
+              <p className="text-xs text-[var(--color-ink-soft)]">No matching items.</p>
             ) : (
-              items.map((item) => {
+              displayedItems.map((item) => {
                 const uses = usageCounts[item.id] ?? 0
+                const sinceText = item.since ? formatPartialDate(item.since, dateFormat) : ''
+                const mergeTargetItem = mergeTargetId
+                  ? items.find((i) => i.id === mergeTargetId)
+                  : undefined
+                const mergedPreviewSince = mergeTargetItem
+                  ? earliestPartialDate(mergeTargetItem.since, item.since)
+                  : undefined
                 return (
                   <div
                     key={item.id}
                     className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-2.5 space-y-2"
                   >
                     {editingItemId === item.id ? (
-                      <div className="flex flex-wrap gap-2 items-center">
-                        <input
-                          type="text"
-                          value={editingItemName}
-                          onChange={(e) => setEditingItemName(e.target.value)}
-                          className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2 items-center">
+                          <input
+                            type="text"
+                            aria-label="Edit item name"
+                            value={editingItemName}
+                            onChange={(e) => setEditingItemName(e.target.value)}
+                            className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Edit item aliases"
+                            value={editingItemAliases}
+                            placeholder="Aliases"
+                            onChange={(e) => setEditingItemAliases(e.target.value)}
+                            className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                          />
+                        </div>
+                        <PartialDateField
+                          value={editingItemSince}
+                          todayLogicalDate={todayLogicalDate}
+                          onChange={setEditingItemSince}
                         />
-                        <input
-                          type="text"
-                          value={editingItemAliases}
-                          placeholder="Aliases"
-                          onChange={(e) => setEditingItemAliases(e.target.value)}
-                          className="flex-1 min-w-[120px] rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleSaveItemEdit(item.id)}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingItemId(null)}
-                          className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-                        >
-                          Cancel
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingItemId(null)}
+                            className="px-2.5 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveItemEdit(item.id)}
+                            className="px-3 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
+                          >
+                            Save
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
@@ -442,6 +568,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                               {uses} use{uses === 1 ? '' : 's'}
                             </span>
                           </div>
+                          {sinceText && (
+                            <p className="text-[10px] text-[var(--color-ink-soft)]">
+                              Since {sinceText}
+                            </p>
+                          )}
                           {item.aliases.length > 0 && (
                             <p className="text-[10px] text-[var(--color-ink-soft)] break-words whitespace-normal">
                               Aliases: {item.aliases.join(', ')}
@@ -458,6 +589,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                               setEditingItemId(item.id)
                               setEditingItemName(item.name)
                               setEditingItemAliases(item.aliases.join(', '))
+                              setEditingItemSince(item.since || '')
                             }}
                             className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
                           >
@@ -500,35 +632,43 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                     )}
 
                     {mergeSourceId === item.id && (
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--color-line)]">
-                        <span className="text-[11px] text-[var(--color-ink-soft)]">Merge into:</span>
-                        <select
-                          value={mergeTargetId}
-                          onChange={(e) => setMergeTargetId(e.target.value)}
-                          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                        >
-                          {items
-                            .filter((i) => i.id !== item.id)
-                            .map((other) => (
-                              <option key={other.id} value={other.id}>
-                                {other.name}
-                              </option>
-                            ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => void handleConfirmMerge()}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
-                        >
-                          Confirm merge
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMergeSourceId(null)}
-                          className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-                        >
-                          Cancel
-                        </button>
+                      <div className="space-y-2 pt-2 border-t border-[var(--color-line)]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] text-[var(--color-ink-soft)]">Merge into:</span>
+                          <select
+                            value={mergeTargetId}
+                            onChange={(e) => setMergeTargetId(e.target.value)}
+                            className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                          >
+                            {items
+                              .filter((i) => i.id !== item.id)
+                              .map((other) => (
+                                <option key={other.id} value={other.id}>
+                                  {other.name}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => void handleConfirmMerge()}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-semibold"
+                          >
+                            Confirm merge
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMergeSourceId(null)}
+                            className="px-2 py-1 rounded-lg border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {mergeTargetItem && (
+                          <p className="text-[10px] text-[var(--color-ink-soft)]">
+                            Keeps <strong>{mergeTargetItem.name}</strong> (adds &ldquo;{item.name}&rdquo; as
+                            alias{mergedPreviewSince ? `, Since ${formatPartialDate(mergedPreviewSince, dateFormat)}` : ''}).
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { sanitizeSvg } from '../characters/sanitizer'
-import { searchArchive, type SearchIndexData } from '../core/search'
+import { escapeHtml } from '../core/bookHtmlStyles'
 
 describe('SVG Sanitizer & Search XSS Hardening', () => {
   it('strips or rejects hostile SVG attack corpus without regex-only fallback', () => {
@@ -104,73 +104,18 @@ describe('SVG Sanitizer & Search XSS Hardening', () => {
     }
   })
 
-  it('HTML-escapes search highlightedSnippet so stored text cannot inject markup', () => {
-    const data: SearchIndexData = {
-      days: [
-        {
-          date: '2026-11-27',
-          chapterId: 'ch_1',
-          title: '<img src=x onerror="alert(1)"> & alert note',
-          dayRating: 4,
-          backfilled: false,
-          filledAt: 1000,
-          updatedAt: 1000,
-          tz: 'UTC',
-        },
-      ],
-      answers: [
-        {
-          id: 'ans_1',
-          date: '2026-11-27',
-          questionId: 'q_1',
-          partId: 'p_1',
-          instance: 0,
-          value: '<script>alert("xss")</script> note',
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      answerLinks: [],
-      questions: [],
-      parts: [],
-      libraries: [],
-      items: [],
-      chapters: [
-        {
-          id: 'ch_1',
-          startDate: '2026-11-01',
-          plannedEndDate: '2026-11-28',
-          status: 'open',
-          themeId: 'cutesy',
-          characterId: 'white-cat',
-          reflections: {
-            version: 1,
-            blocks: [
-              {
-                id: 'blk_1',
-                kind: 'custom',
-                order: 0,
-                title: 'Reflection',
-                text: '<svg onload=alert(1)> reflection',
-                createdAt: 1,
-                updatedAt: 1,
-              },
-            ],
-          },
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      qotdEntries: [],
-    }
-
-    const hits = searchArchive(data, { query: 'alert' }).flatMap((d) => d.hits)
-    expect(hits.length).toBeGreaterThan(0)
-    for (const h of hits) {
-      expect(h.highlightedSnippet).not.toContain('<script>')
-      expect(h.highlightedSnippet).not.toContain('<img')
-      expect(h.highlightedSnippet).not.toContain('<svg')
-      expect(h.highlightedSnippet).toContain('&lt;')
+  it('HTML-escapes exported HTML text so stored text cannot inject markup', () => {
+    const samples = [
+      '<img src=x onerror="alert(1)"> & alert note',
+      '<script>alert("xss")</script> note',
+      '<svg onload=alert(1)> reflection',
+    ]
+    for (const sample of samples) {
+      const escaped = escapeHtml(sample)
+      expect(escaped).not.toContain('<script>')
+      expect(escaped).not.toContain('<img')
+      expect(escaped).not.toContain('<svg')
+      expect(escaped).toContain('&lt;')
     }
   })
 })

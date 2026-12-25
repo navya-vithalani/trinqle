@@ -259,6 +259,80 @@ export function updateRangeStart(newStartClockMin: number, endDt: string): TimeV
 }
 
 /**
+ * Returns [yesterday, entryDate, tomorrow] calendar dates for manual time-day selection.
+ */
+export function getAllowedTimeDates(entryDate: string): [string, string, string] {
+  return [
+    makeLocalDateTime(entryDate, -1440).slice(0, 10),
+    entryDate,
+    makeLocalDateTime(entryDate, 1440).slice(0, 10),
+  ]
+}
+
+/**
+ * Manually moves the start or end calendar date of a TimeValue to `chosenDate`,
+ * restricted strictly to `allowedDates` ([yesterday, entryDate, tomorrow]).
+ * Returns null if `chosenDate` is outside `allowedDates` or cannot form a valid 1..1439m range.
+ */
+export function applyDayToTimeValue(
+  current: TimeValue | null | undefined,
+  target: 'start' | 'end',
+  chosenDate: string,
+  allowedDates: readonly [string, string, string],
+  fallbackStartClock = '09:00'
+): TimeValue | null {
+  if (!DATE_RE.test(chosenDate) || !allowedDates.includes(chosenDate)) {
+    return null
+  }
+  const allowedSet = new Set(allowedDates)
+  const derived = deriveTimeValue(current)
+
+  if (target === 'start') {
+    const fallbackMins = parseHHMMToMinutes(fallbackStartClock)
+    const startHhmm =
+      derived.startClock ??
+      (fallbackMins !== null ? formatMinutesToHHMM(fallbackMins) : '09:00')
+    const nextStart = `${chosenDate}T${startHhmm}`
+    if (!parseLocalDateTime(nextStart)) return null
+
+    if (derived.shape === 'range' && derived.end) {
+      const directDiff = diffLocalDateTimeMinutes(nextStart, derived.end)
+      if (directDiff !== null && directDiff >= 1 && directDiff <= 1439) {
+        return { start: nextStart, end: derived.end }
+      }
+      const endParsed = parseLocalDateTime(derived.end)
+      if (!endParsed) return null
+      const shifted = updateRangeEnd(nextStart, endParsed.clockMin)
+      const shiftedEndParsed = parseLocalDateTime(shifted.end)
+      if (shifted.end && shiftedEndParsed && allowedSet.has(shiftedEndParsed.date)) {
+        return shifted
+      }
+      return null
+    }
+
+    if (derived.shape === 'duration' && derived.durationMin !== undefined) {
+      const nextEnd = addMinutesToLocalDateTime(nextStart, derived.durationMin)
+      const nextEndParsed = parseLocalDateTime(nextEnd)
+      if (!nextEndParsed || !allowedSet.has(nextEndParsed.date)) {
+        return null
+      }
+      return { start: nextStart, end: nextEnd }
+    }
+
+    return { start: nextStart }
+  }
+
+  if (!derived.start) return null
+  const endHhmm = derived.endClock ?? derived.startClock ?? '09:00'
+  const nextEnd = `${chosenDate}T${endHhmm}`
+  const diff = diffLocalDateTimeMinutes(derived.start, nextEnd)
+  if (diff === null || diff < 1 || diff > 1439) {
+    return null
+  }
+  return { start: derived.start, end: nextEnd }
+}
+
+/**
  * Applies a typed/valid duration (1..1439) to a TimeValue:
  * with start -> { start, end = start + duration }, without start -> { durationMin }.
  */

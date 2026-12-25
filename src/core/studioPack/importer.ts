@@ -23,6 +23,7 @@ import { generateUUIDv7 } from '../ids'
 import { logicalDateFromBoundary } from '../logicalDay'
 import { loadAppSettings } from '../settings'
 import { LIMITS, clampText } from '../limits'
+import { normalizePartialDate } from '../partialDate'
 import { normalizeScaleDisplay } from '../triangles'
 import { FactsRepository } from '../../data/repositories/FactsRepository'
 import { SearchIndexRepository } from '../../data/repositories/SearchIndexRepository'
@@ -443,6 +444,12 @@ export async function importStudioFile(
               color: libSpec.color,
               underline: libSpec.underline,
               autoTag: libSpec.autoTag ?? matchedLib.autoTag,
+              ...(libSpec.sinceOnEntryCreate !== undefined
+                ? { sinceOnEntryCreate: libSpec.sinceOnEntryCreate }
+                : {}),
+              ...(libSpec.sinceOnManagerCreate !== undefined
+                ? { sinceOnManagerCreate: libSpec.sinceOnManagerCreate }
+                : {}),
               retired: false,
               updatedAt: now,
             }
@@ -456,6 +463,12 @@ export async function importStudioFile(
             color: libSpec.color,
             underline: libSpec.underline,
             autoTag: libSpec.autoTag ?? true,
+            ...(libSpec.sinceOnEntryCreate !== undefined
+              ? { sinceOnEntryCreate: libSpec.sinceOnEntryCreate }
+              : {}),
+            ...(libSpec.sinceOnManagerCreate !== undefined
+              ? { sinceOnManagerCreate: libSpec.sinceOnManagerCreate }
+              : {}),
             importKey: libSpec.key,
             createdAt: now,
             updatedAt: now,
@@ -471,10 +484,16 @@ export async function importStudioFile(
           const cleanAliases = (itSpec.aliases ?? [])
             .map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME))
             .filter(Boolean)
+          const cleanSince = normalizePartialDate(itSpec.since)
           if (matchItem) {
-            if (mode === 'update' && cleanAliases.length > 0) {
+            if (mode === 'update' && (cleanAliases.length > 0 || (!matchItem.since && cleanSince))) {
               const mergedAliases = Array.from(new Set([...(matchItem.aliases || []), ...cleanAliases]))
-              await db.items.put({ ...matchItem, aliases: mergedAliases, updatedAt: now })
+              await db.items.put({
+                ...matchItem,
+                aliases: mergedAliases,
+                ...(!matchItem.since && cleanSince ? { since: cleanSince } : {}),
+                updatedAt: now,
+              })
             }
           } else {
             const itemId = generateUUIDv7(now)
@@ -483,6 +502,7 @@ export async function importStudioFile(
               libraryId: libId,
               name: cleanName,
               aliases: cleanAliases,
+              ...(cleanSince ? { since: cleanSince } : {}),
               createdAt: now,
               updatedAt: now,
             })

@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, ListChecks } from 'lucide-react'
 import type { ChoiceGroupMeta, Qubit } from '../../data/types'
+import { splitChoiceOptionRows } from '../../core/choiceGroup'
 
 interface EditorChoiceGroupTileProps {
   groupId: string
@@ -62,16 +63,22 @@ export const EditorChoiceGroupTile: React.FC<EditorChoiceGroupTileProps> = ({
               }
             }
       }
-      className={`col-span-6 relative rounded-[var(--radius-m)] border p-2.5 flex items-start justify-between gap-2 transition-colors ${
-        readOnly ? '' : 'cursor-pointer'
-      } ${
-        hasMeaningConflict
-          ? 'border-[var(--color-warn)] bg-[var(--color-warn)]/10 ring-1 ring-[var(--color-warn)]/40'
-          : selected
-            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 ring-1 ring-[var(--color-accent)]/40'
-            : isCore
-              ? 'border-[var(--color-accent)]/55 bg-[var(--color-accent)]/6'
-              : 'border-[var(--color-line)] bg-[var(--color-bg)]/70'
+      className={`col-span-6 relative rounded-[var(--radius-m)] p-2.5 flex items-start justify-between gap-2 transition-colors ${
+        readOnly
+          ? `border ${
+              isCore
+                ? 'border-[var(--color-accent)]/45 bg-[var(--color-accent)]/6'
+                : 'border-[var(--color-line)] bg-[var(--color-bg)]/55'
+            }`
+          : `cursor-pointer border-2 ${
+              hasMeaningConflict
+                ? 'border-[var(--color-warn)] bg-[var(--color-warn)]/10 ring-1 ring-[var(--color-warn)]/40'
+                : selected
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 ring-2 ring-[var(--color-accent)]/30'
+                  : isCore
+                    ? 'border-dashed border-[var(--color-accent)]/60 bg-[var(--color-accent)]/5'
+                    : 'border-dashed border-[var(--color-line)] bg-[var(--color-bg)]/60'
+            }`
       }`}
     >
       <div className="min-w-0 flex-1 space-y-1">
@@ -84,14 +91,18 @@ export const EditorChoiceGroupTile: React.FC<EditorChoiceGroupTileProps> = ({
             choice · {meta.mode === 'single' ? 'pick one' : 'pick several'} ({options.length})
           </span>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {options.map((opt) => (
-            <span
-              key={opt.id}
-              className="px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[10px] font-semibold text-[var(--color-ink-soft)]"
-            >
-              {opt.title}
-            </span>
+        <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden divide-y divide-[var(--color-line)]">
+          {splitChoiceOptionRows(options).map((rowOpts, rowIdx) => (
+            <div key={rowIdx} className="flex items-stretch divide-x divide-[var(--color-line)]">
+              {rowOpts.map((opt) => (
+                <span
+                  key={opt.id}
+                  className="flex-1 min-w-0 px-1.5 py-1 text-[10px] font-semibold text-[var(--color-ink-soft)] break-words whitespace-normal flex items-center justify-center text-center"
+                >
+                  {opt.title}
+                </span>
+              ))}
+            </div>
           ))}
         </div>
       </div>

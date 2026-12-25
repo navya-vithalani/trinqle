@@ -33,11 +33,11 @@ async function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs = 40
     await flushUi(25)
   }
   const finalVal = fn()
-  if (!finalVal) throw new Error('Timed out waiting for Phase 4 UI condition')
+  if (!finalVal) throw new Error('Timed out waiting for tagging UI condition')
   return finalVal
 }
 
-describe('Phase 4 UI Flows: TaggedText, Layer Cycling, Tag Picker, Aliases, EntryModal & Settings', () => {
+describe('Tagging UI: TaggedText, Layer Cycling, Tag Picker, Aliases, EntryModal & Settings', () => {
   beforeEach(async () => {
     await db.open()
     await deleteAllData('DELETE')

@@ -37,8 +37,10 @@ UTF-8 JSON. Only `format` and `formatVersion` are strictly required; all other t
       "color": "lavender",
       "underline": "solid",
       "autoTag": true,
+      "sinceOnEntryCreate": true,
+      "sinceOnManagerCreate": true,
       "items": [
-        { "name": "Alex", "aliases": ["Al"] }
+        { "name": "Alex", "aliases": ["Al"], "since": "2024-03-12" }
       ]
     }
   ],

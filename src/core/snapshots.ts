@@ -182,3 +182,32 @@ export async function restoreSafetySnapshot(
     skipSnapshot: false,
   })
 }
+
+export async function exportSafetySnapshotZip(
+  snapshotId: string,
+  options: { snapshotsDb?: SnapshotsDB } = {}
+): Promise<{ filename: string; blob: Blob }> {
+  const snapshotDb = options.snapshotsDb ?? defaultSnapshotsDb
+  const rec = await snapshotDb.snapshots.get(snapshotId)
+  if (!rec) throw new Error('Snapshot not found.')
+  if (!isSupportedSnapshotVersion(rec.formatVersion)) {
+    throw new Error('Cannot export legacy v2 snapshot inside v3.')
+  }
+  const d = new Date(rec.createdAt)
+  const datePart = [
+    String(d.getFullYear()).padStart(4, '0'),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-')
+  const slug =
+    rec.reason
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'snapshot'
+  const copy = new Uint8Array(rec.payload.byteLength)
+  copy.set(rec.payload)
+  return {
+    filename: `trinqle-snapshot-${datePart}-${slug}.zip`,
+    blob: new Blob([copy.buffer], { type: 'application/zip' }),
+  }
+}

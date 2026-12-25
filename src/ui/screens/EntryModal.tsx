@@ -60,7 +60,7 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { buildDisplayQubitItems } from '../../core/choiceGroup'
+import { buildChoiceInheritedValues, buildDisplayQubitItems } from '../../core/choiceGroup'
 import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { applyAutoTagAndReanchor } from '../tagging/tagHighlightHelper'
@@ -73,6 +73,19 @@ import {
   InlineSubEntryCard,
   type OpenEntryRequestLink,
 } from './InlineSubEntryCard'
+
+import {
+  collectDraftNodeMediaIds,
+  collectDraftTrinketIds,
+  getNodeAtPath,
+  pathsEqual,
+  updateNodeAtPath,
+} from './entryDraftHelpers'
+import {
+  MakeEntryFromSpanDialog,
+  UnsavedEntryChangesDialog,
+  type MakeEntrySpanReq,
+} from './EntryModalDialogs'
 
 export type OpenEntryRequest = OpenEntryRequestLink
 
@@ -93,61 +106,6 @@ interface EntryModalProps {
   onSavedEntry?: (entryId: string) => void
   onOpenLinkedEntry?: (req: OpenEntryRequest) => void
   onOpenCapture?: (captureId: string) => void
-}
-
-function getNodeAtPath(root: EntryDraftNode, path: number[]): EntryDraftNode {
-  let cur = root
-  for (const idx of path) {
-    if (cur.children[idx]) cur = cur.children[idx]
-  }
-  return cur
-}
-
-function pathsEqual(a: number[] | null, b: number[] | null): boolean {
-  if (!a || !b) return false
-  if (a.length !== b.length) return false
-  return a.every((v, idx) => v === b[idx])
-}
-
-function updateNodeAtPath(
-  root: EntryDraftNode,
-  path: number[],
-  updater: (node: EntryDraftNode) => EntryDraftNode
-): EntryDraftNode {
-  if (path.length === 0) return updater(root)
-  const [head, ...rest] = path
-  const nextChildren = root.children.map((child, idx) =>
-    idx === head ? updateNodeAtPath(child, rest, updater) : child
-  )
-  return { ...root, children: nextChildren }
-}
-
-function collectDraftTrinketIds(node: EntryDraftNode, acc: Set<string>): void {
-  if (!node.deleted) {
-    acc.add(node.trinketId)
-    for (const child of node.children) {
-      collectDraftTrinketIds(child, acc)
-    }
-  }
-}
-
-function collectDraftNodeMediaIds(node: EntryDraftNode, acc = new Set<string>()): Set<string> {
-  if (!node.deleted) {
-    for (const val of Object.values(node.answers)) {
-      if (val && typeof val === 'object' && !Array.isArray(val) && 'mediaIds' in val) {
-        const ids = (val as { mediaIds?: unknown }).mediaIds
-        if (Array.isArray(ids)) {
-          for (const id of ids) {
-            if (typeof id === 'string' && id.length > 0) acc.add(id)
-          }
-        }
-      }
-    }
-    for (const child of node.children) {
-      collectDraftNodeMediaIds(child, acc)
-    }
-  }
-  return acc
 }
 
 export const EntryModal: React.FC<EntryModalProps> = ({
@@ -181,12 +139,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [relatedByEntryId, setRelatedByEntryId] = useState<Map<string, RelatedEntrySummary[]>>(
     new Map()
   )
-  const [makeEntrySpanReq, setMakeEntrySpanReq] = useState<{
-    path: number[]
-    sourceType: 'answer' | 'entryLabel'
-    sourceKey: string
-    range: RangeSelection
-  } | null>(null)
+  const [makeEntrySpanReq, setMakeEntrySpanReq] = useState<MakeEntrySpanReq | null>(null)
   const [makeSpanTrinketId, setMakeSpanTrinketId] = useState('')
   const [makeSpanLabelText, setMakeSpanLabelText] = useState('')
   const [makeSpanTextQubitId, setMakeSpanTextQubitId] = useState('')
@@ -1679,6 +1632,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 libraryId={labelCfg.libraryId}
                 items={labelItems}
                 value={rootDraft.labelItemId}
+                entryDate={date}
                 placeholder={`Choose ${rootTrinket.title.toLowerCase()}...`}
                 ariaLabel={`${rootTrinket.title} label`}
                 disabled={readOnly}
@@ -1775,6 +1729,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         meta={item.meta}
                         options={item.options}
                         answers={rootDraft.answers}
+                        inheritedValues={buildChoiceInheritedValues(item.options, rootInheritedMap)}
                         disabled={readOnly}
                         isPulsing={pulsingKey === gTargetKey}
                         onBatchChange={(updates) =>
@@ -2146,230 +2101,49 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         </footer>
       </div>
 
-      {/* Discard or Save Changes Prompt on Root Close */}
-      {discardPromptOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Unsaved entry changes"
-        >
-          <div className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
-            <h3 className="text-sm font-bold text-[var(--color-ink)]">Save changes?</h3>
-            <p className="text-xs text-[var(--color-ink-soft)]">
-              You have unsaved edits in {rootTrinket.title}
-              {visibleRootChildren.length > 0 ? ' (including nested sub-entries)' : ''}.
-            </p>
-            <div className="flex flex-col gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => void handleSaveRoot()}
-                className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-              >
-                Save changes
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSaveEntryDraft()}
-                className="w-full py-2 rounded-xl border border-[var(--color-accent)]/50 bg-[var(--color-bg)] text-[var(--color-accent)] text-xs font-bold"
-              >
-                Save as draft
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const discardedDraft = rootDraft
-                  const initialIds = initialMediaIdsRef.current
-                  if (discardedDraft) {
-                    const currentIds = collectDraftNodeMediaIds(discardedDraft)
-                    const mediaRepo = new MediaRepository()
-                    for (const addedId of currentIds) {
-                      if (!initialIds.has(addedId)) {
-                        void mediaRepo
-                          .isMediaReferenced(addedId)
-                          .then((ref) => {
-                            if (!ref) return deleteMedia(addedId)
-                          })
-                          .catch(() => {})
-                      }
-                    }
-                  }
-                  setDiscardPromptOpen(false)
-                  onClose()
-                }}
-                className="w-full py-2 rounded-xl border border-[var(--color-danger)]/50 text-[var(--color-danger)] text-xs font-bold"
-              >
-                Discard changes
-              </button>
-              <button
-                type="button"
-                onClick={() => setDiscardPromptOpen(false)}
-                className="w-full py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-              >
-                Keep editing
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UnsavedEntryChangesDialog
+        open={discardPromptOpen}
+        trinketTitle={rootTrinket.title}
+        hasChildren={visibleRootChildren.length > 0}
+        rootDraft={rootDraft}
+        initialMediaIds={initialMediaIdsRef.current}
+        onSave={() => void handleSaveRoot()}
+        onSaveDraft={() => void handleSaveEntryDraft()}
+        onDiscardClose={() => {
+          setDiscardPromptOpen(false)
+          onClose()
+        }}
+        onKeepEditing={() => setDiscardPromptOpen(false)}
+      />
 
-      {/* Make Top-Level Entry from Text Span */}
-      {makeEntrySpanReq && !readOnly && (
-        <div
-          className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Make entry from text span"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMakeEntrySpanReq(null)
+      {!readOnly && (
+        <MakeEntryFromSpanDialog
+          req={makeEntrySpanReq}
+          date={date}
+          allTrinkets={allTrinkets}
+          entriesOnDate={entriesOnDate}
+          qubitsByTrinket={qubitsByTrinket}
+          selectedTrinketId={makeSpanTrinketId}
+          selectedTextQubitId={makeSpanTextQubitId}
+          labelText={makeSpanLabelText}
+          onChangeTrinketId={setMakeSpanTrinketId}
+          onChangeTextQubitId={setMakeSpanTextQubitId}
+          onChangeLabelText={setMakeSpanLabelText}
+          onClose={() => setMakeEntrySpanReq(null)}
+          onConfirmOpenEntry={({ trinketId: chosenTrId, initialLabelText: prefillLbl, initialAnswers: prefillAns }) => {
+            if (!makeEntrySpanReq) return
+            setNestedMakeEntryReq({
+              sourcePath: makeEntrySpanReq.path,
+              sourceType: makeEntrySpanReq.sourceType,
+              sourceKey: makeEntrySpanReq.sourceKey,
+              range: makeEntrySpanReq.range,
+              trinketId: chosenTrId,
+              initialLabelText: prefillLbl,
+              initialAnswers: prefillAns,
+            })
+            setMakeEntrySpanReq(null)
           }}
-        >
-          {(() => {
-            const eligibleTrinkets = allTrinkets.filter(
-              (t) =>
-                !t.deletedAt &&
-                isActiveOnDate(t, date) &&
-                (t.repeats ||
-                  !entriesOnDate.some((e) => !e.deletedAt && e.trinketId === t.id))
-            )
-            const chosenTr =
-              eligibleTrinkets.find((t) => t.id === makeSpanTrinketId) ?? eligibleTrinkets[0]
-            const chosenTextQubits = chosenTr
-              ? (qubitsByTrinket.get(chosenTr.id) ?? []).filter(
-                  (q) => !q.deletedAt && q.kind === 'text' && isActiveOnDate(q, date)
-                )
-              : []
-            const resolvedTextQubitId =
-              chosenTextQubits.some((q) => q.id === makeSpanTextQubitId)
-                ? makeSpanTextQubitId
-                : chosenTextQubits[0]?.id ?? ''
-            return (
-              <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
-                <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
-                      Make entry from selection
-                    </h3>
-                    <p className="text-[11px] text-[var(--color-ink-soft)] break-words">
-                      &ldquo;{makeEntrySpanReq.range.quote}&rdquo;
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-icon-id="modal_close"
-                    aria-label={getIconAriaLabel('modal_close')}
-                    onClick={() => setMakeEntrySpanReq(null)}
-                    className="p-1 rounded-full text-[var(--color-ink-soft)]"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-
-                {eligibleTrinkets.length === 0 ? (
-                  <p className="text-xs text-[var(--color-ink-soft)] py-3">
-                    No eligible trinkets available for {formatDateForUser(date)}.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 text-xs">
-                    <label className="block font-semibold text-[var(--color-ink-soft)]">
-                      Choose trinket
-                      <select
-                        value={chosenTr?.id ?? ''}
-                        onChange={(e) => {
-                          setMakeSpanTrinketId(e.target.value)
-                          setMakeSpanTextQubitId('')
-                        }}
-                        className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
-                      >
-                        {eligibleTrinkets.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    {chosenTr?.label.mode === 'text' && (
-                      <label className="block font-semibold text-[var(--color-ink-soft)]">
-                        Prefill entry label
-                        <input
-                          type="text"
-                          value={makeSpanLabelText}
-                          onChange={(e) => setMakeSpanLabelText(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                        />
-                      </label>
-                    )}
-
-                    {chosenTextQubits.length > 0 && (
-                      <label className="block font-semibold text-[var(--color-ink-soft)]">
-                        Attach quote to field
-                        <select
-                          value={resolvedTextQubitId}
-                          onChange={(e) => setMakeSpanTextQubitId(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                        >
-                          {chosenTextQubits.map((q) => (
-                            <option key={q.id} value={q.id}>
-                              {q.title}
-                            </option>
-                          ))}
-                          <option value="">Don&apos;t prefill field</option>
-                        </select>
-                      </label>
-                    )}
-
-                    <p className="text-[11px] text-[var(--color-ink-soft)] leading-snug">
-                      Opens {chosenTr?.title} so you can complete required fields or save as draft before linking.
-                    </p>
-
-                    <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-line)]">
-                      <button
-                        type="button"
-                        onClick={() => setMakeEntrySpanReq(null)}
-                        className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!chosenTr}
-                        onClick={() => {
-                          if (!chosenTr) return
-                          const nextInitialAnswers: Record<string, AnswerValue> = {}
-                          if (resolvedTextQubitId && makeEntrySpanReq.range.quote) {
-                            nextInitialAnswers[resolvedTextQubitId] = makeEntrySpanReq.range.quote
-                          }
-                          const prefillLabel =
-                            chosenTr.label.mode === 'text'
-                              ? (makeSpanLabelText.trim() ||
-                                  makeEntrySpanReq.range.quote.slice(0, 80))
-                              : undefined
-                          setNestedMakeEntryReq({
-                            sourcePath: makeEntrySpanReq.path,
-                            sourceType: makeEntrySpanReq.sourceType,
-                            sourceKey: makeEntrySpanReq.sourceKey,
-                            range: makeEntrySpanReq.range,
-                            trinketId: chosenTr.id,
-                            initialLabelText: prefillLabel,
-                            initialAnswers:
-                              Object.keys(nextInitialAnswers).length > 0
-                                ? nextInitialAnswers
-                                : undefined,
-                          })
-                          setMakeEntrySpanReq(null)
-                        }}
-                        className="px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-                      >
-                        Open {chosenTr?.title}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })()}
-        </div>
+        />
       )}
     </div>
 

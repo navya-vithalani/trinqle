@@ -72,7 +72,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
     try {
       const res = await exportBackupV5Blob({ includeMedia })
       await downloadOrShareFile(res.filename, res.blob)
-      showToast(includeMedia ? 'Full Backup v5 ZIP saved' : 'Data Backup v5 ZIP saved')
+      showToast(includeMedia ? 'Full Backup v7 ZIP saved' : 'Data Backup v7 ZIP saved')
       onDataMutated()
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Backup export failed')
@@ -93,7 +93,7 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
           : result.restoredMediaCount > 0
             ? ` + ${result.restoredMediaCount} media files`
             : ''
-      showToast(`Backup v5 restored${mediaNote}`)
+      showToast(`Backup v7 restored${mediaNote}`)
       onDataMutated()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to restore backup ZIP'
@@ -188,6 +188,10 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
         </div>
       </div>
 
+      <p className="text-[10px] text-[var(--color-ink-soft)] leading-relaxed">
+        Full backup includes photos, videos, and audio. Data backup saves Studio and journal records only.
+      </p>
+
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
@@ -241,8 +245,9 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
             <h3 className="text-sm font-bold text-[var(--color-ink)]">Restore backup ZIP?</h3>
             <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
               This will replace your current local Studio, entries, and settings with{' '}
-              <strong className="break-all text-[var(--color-ink)]">{pendingRestoreFile.name}</strong>.
-              A safety snapshot is saved automatically first.
+              <strong className="break-all text-[var(--color-ink)]">{pendingRestoreFile.name}</strong>{' '}
+              <span>({Math.max(1, Math.round(pendingRestoreFile.size / 1024))} KB)</span>. A safety
+              snapshot is saved automatically first; device-local PIN settings stay untouched.
             </p>
             <div className="flex justify-end gap-2">
               <button

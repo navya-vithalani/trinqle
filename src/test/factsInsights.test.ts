@@ -31,7 +31,7 @@ function mulberry32(seed: number) {
   }
 }
 
-describe('B2: Basic v3 Insights engine fed from B1 FactRows', () => {
+describe('Facts Insights Engine & Persistence', () => {
   it('surfaces planted choice-option & time-of-day effects above bar and excludes curious tier', () => {
     const rng = mulberry32(42)
     const trWorkout: Trinket = {

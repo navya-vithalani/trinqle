@@ -44,7 +44,7 @@ async function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs = 40
   return finalVal
 }
 
-describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Widgets', () => {
+describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
@@ -201,15 +201,64 @@ describe('Phase 1 UI Flows: V2 Layout over V3 Studio, Jars, Layered Entries & Wi
       })
       await waitFor(() => container.textContent?.includes('Unsaved jar changes'))
 
-      const saveChangesBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Save changes'
+      // Save as draft preserves edits explicitly without requiring core validation
+      const saveDraftPromptBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Save as draft'
       )!
       await act(async () => {
-        saveChangesBtn.click()
+        saveDraftPromptBtn.click()
       })
-
       await waitFor(() => onClose.mock.calls.length > 0)
-      expect(await new DraftRepository().getDraft(jar.id, todayDate)).toBeUndefined()
+      const savedList = await new DraftRepository().listJarDrafts({ savedOnly: true })
+      expect(savedList).toHaveLength(1)
+      expect(savedList[0].jarId).toBe(jar.id)
+
+      // Footer "Save draft" button also works directly, and "Save changes" commits and clears draft
+      onClose.mockClear()
+      await act(async () => {
+        root.render(
+          <JarModal
+            isOpen
+            jarId={jar.id}
+            date={todayDate}
+            dayBoundaryMinutes={180}
+            showWhenCtx={{ date: todayDate }}
+            onClose={onClose}
+          />
+        )
+      })
+      await flushUi(120)
+
+      const footerSaveDraftBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Save draft'
+      )!
+      await act(async () => {
+        footerSaveDraftBtn.click()
+      })
+      await waitFor(() => onClose.mock.calls.length > 0)
+      expect((await new DraftRepository().listJarDrafts({ savedOnly: true })).length).toBe(1)
+
+      onClose.mockClear()
+      await act(async () => {
+        root.render(
+          <JarModal
+            isOpen
+            jarId={jar.id}
+            date={todayDate}
+            dayBoundaryMinutes={180}
+            showWhenCtx={{ date: todayDate }}
+            onClose={onClose}
+          />
+        )
+      })
+      await flushUi(120)
+      const saveBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Save'
+      )!
+      await act(async () => {
+        saveBtn.click()
+      })
+      await waitFor(async () => (await new DraftRepository().getDraft(jar.id, todayDate)) === undefined)
       const savedEntries = await new EntryRepository().getEntriesForTrinketAndDate(todayDate, trinket.id)
       expect(savedEntries).toHaveLength(1)
       const savedAns = await db.answers.where('entryId').equals(savedEntries[0].id).toArray()

@@ -84,7 +84,7 @@ export async function seedDemoDataV3(
   const seedWords = ['Steady', 'Curious', 'Quiet', 'Warm', 'Focused']
   const wordItemIds: string[] = []
   for (const w of seedWords) {
-    const item = await libRepo.createItem(WORDS_LIBRARY_ID, w)
+    const item = await libRepo.createItem(WORDS_LIBRARY_ID, w, { source: 'import' })
     wordItemIds.push(item.id)
   }
 
@@ -349,7 +349,7 @@ export async function seedDemoDataV3(
       const pItems = await libRepo.getItems(peopleLib.id)
       const rahulItem =
         pItems.find((i) => i.name.toLowerCase() === 'rahul') ??
-        (await libRepo.createItem(peopleLib.id, 'Rahul', { aliases: ['Gogo'] }))
+        (await libRepo.createItem(peopleLib.id, 'Rahul', { aliases: ['Gogo'], source: 'import', since: '2022-06' }))
       if (!rahulItem.aliases.includes('Gogo')) {
         await libRepo.updateItemAliases(rahulItem.id, [...rahulItem.aliases, 'Gogo'])
       }
@@ -357,15 +357,15 @@ export async function seedDemoDataV3(
       const plItems = await libRepo.getItems(placesLib.id)
       const cafeItem =
         plItems.find((i) => i.name.toLowerCase() === 'blue tokai') ??
-        (await libRepo.createItem(placesLib.id, 'Blue Tokai', { aliases: ['cafe'] }))
+        (await libRepo.createItem(placesLib.id, 'Blue Tokai', { aliases: ['cafe'], source: 'import', since: '2024' }))
       const parkItem =
         plItems.find((i) => i.name.toLowerCase() === 'park') ??
-        (await libRepo.createItem(placesLib.id, 'Park'))
+        (await libRepo.createItem(placesLib.id, 'Park', { source: 'import' }))
 
       const fItems = await libRepo.getItems(foodsLib.id)
       const puffItem =
         fItems.find((i) => i.name.toLowerCase() === 'puff') ??
-        (await libRepo.createItem(foodsLib.id, 'Puff', { aliases: ['samosa'] }))
+        (await libRepo.createItem(foodsLib.id, 'Puff', { aliases: ['samosa'], source: 'import' }))
 
       // Ensure a Snack trinket with Foods library label (for Tag-to-entry "Add Snack: Puff")
       const mealOrFirstJarId = trinkets[0]?.jarId

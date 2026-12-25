@@ -22,7 +22,7 @@ import {
   getTagToEntryShortcuts,
 } from '../core/tagActions'
 
-describe('Phase 4 Core & Repositories: Tokens, Auto-Tagging, Re-anchoring, Spans & Shortcuts', () => {
+describe('Text Tokenization, Auto-Tagging, Re-anchoring, Spans & Shortcuts', () => {
   let db: TrinqleDB
   let studioRepo: StudioRepository
   let libRepo: LibraryRepository

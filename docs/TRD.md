@@ -1,57 +1,63 @@
-# Trinqle: Technical Requirements (v3.0.0)
+# Trinqle: Technical Requirements & Architecture (v3.0.0)
 
-Companion architecture doc to [`docs/PRD.md`](./PRD.md).
+Companion technical spec to [`docs/PRD.md`](./PRD.md), [`docs/design.md`](./design.md), and [`docs/code-map.md`](./code-map.md). Deferred post-v3 designs are tracked in [`docs/parked.md`](./parked.md).
 
-## 1. Stack & Architecture
-- **Frontend:** TypeScript, React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*` drag-and-drop, `@fontsource/*` locally bundled typography, `lucide-react` icons wrapped by `src/core/iconRegistry.ts`, `DOMPurify` SVG sanitization.
-- **PWA & Android:** `vite-plugin-pwa` (`registerType: 'prompt'`, offline app shell routing in `src/sw/`), wrapped in Capacitor 9 Android (`com.sqeptix.trinqle`, `android/`) with `@capacitor/app`, `filesystem`, `local-notifications`, `share`, `splash-screen`, `status-bar`, and `TrinqleAndroidPrint` `PrintManager` bridge.
-- **Persistence:** Dexie (IndexedDB `trinqle-v3` v2 / `CURRENT_SCHEMA_VERSION: 4`, plus separate `trinqle_snapshots_db`) behind `src/data/repositories/`.
-- **Enforced Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred from importing `dexie` or `src/data/db` directly (`no-restricted-imports`). All reads/writes go through repositories, `src/core/settings.ts`, or `src/tools/` adapters.
-- **Compliance & Consistency Guards (`src/test/`):** Automated Vitest static checks (`zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistry.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`) guard UI strings, semantic color tokens, `12h`/`24h` time preferences, date handling, and accessibility labels.
+## 1. Stack, Layering & Quality Gates
+- **Frontend:** TypeScript, React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*` drag-and-drop, `@fontsource/*` bundled offline typography, `lucide-react` icons wrapped by `src/core/iconRegistry.ts`, and `DOMPurify` SVG sanitization.
+- **PWA & Capacitor Android:** `vite-plugin-pwa` (`registerType: 'prompt'`, Workbox routes in `src/sw/`) packaged in Capacitor 9 Android (`com.sqeptix.trinqle`, `android/`) using `@capacitor/app`, `filesystem`, `local-notifications`, `share`, `splash-screen`, `status-bar`, plus custom `MainActivity` bridges (`TrinqleAndroidPrint`, `WidgetBridgePlugin`, `DeviceSpeechPlugin`). Service worker registration is skipped inside the native Capacitor shell.
+- **Strict Repository Layering (`eslint.config.js`):** UI components under `src/ui/**` are barred via `no-restricted-imports` from importing `dexie` or `src/data/db`. All persistence flows through injectable repositories (`src/data/repositories/`), `src/core/settings.ts`, or sandbox helpers (`src/tools/`).
+- **Automated Guards (`src/test/`):** `zero-emoji.test.ts`, `noUtcDateSlice.test.ts`, `userDateFormatGuard.test.ts`, `iconRegistry.test.ts`, `themeColorGuard.test.ts`, `timeFormatGuard.test.ts`, `goldenFixtures.test.tsx`, plus Playwright mobile (`390x844`) E2E (`e2e/`).
 
-## 2. Repository Layout
+## 2. Repository & Docs Structure
 ```
 src/
-  core/        Pure TS domain logic (settings, timeValue, choiceGroup, logicalDay, showWhen, inheritance, entryValidation, studioPack, factsBuilder, insightsService, dashboardCharts, trinketHistory, searchIndex, dayPage, freeze, freezeV4, bookV4, book, bookPicks, bookPagination, bookStats, bookHtmlExport, chapterZipV3, legacyChapterImport, metrics/, engine/, cycle, cycleTrends, backupV5, export, markdownExport, snapshots, iconRegistry, pin, native/, notifications/)
-  data/        Dexie v2 schema (trinqle-v3, CURRENT_SCHEMA_VERSION = 4), migrateV1ToV2.ts, reset, repositories/
-  ui/          Screens (Home, Dashboard, Explore, Insights, Archive, Cycle, Profile, Settings, DayPageModal, DayReviewModal, EntriesModal, EntryModal, JarModal, JarFormView, ChapterGate), Studio (studio/), Inbox (inbox/), Book (book/), Capture (capture/), Tagging (tagging/), Onboarding (onboarding/), Pin lock (security/), Charts (charts/), Home widgets (home/), Hooks (hooks/)
-  themes/      13 single-look themes with BookSkin + CSS variable injector (registry.ts)
-  characters/  Piqsie SVG sprites + declarative role/clip animation engine
-  tools/       Demo data generator (demoData.ts), planted effect benchmarks (plantedEffects.ts), gated Dev Sandbox isolation (devSandbox.ts)
-  sw/          Service worker precache & offline navigation handlers (disabled in native shell)
-android/       Capacitor Android project, MainActivity print bridge, manifest, Gradle signing/versioning
-docs/          PRD.md, TRD.md, design.md, code-map.md, native-decisions.md, backlog.md
-CHANGES.md     Consolidated changelog at repository root
+  core/        Pure TS domain logic (settings, partialDate, timeValue, choiceGroup, logicalDay, showWhen, inheritance, entryValidation, studioPack/, factsBuilder, insightsService, dashboardCharts, trinketHistory, searchIndex, dayPage, archiveData, freeze, freezeV4, bookV4, book*, bookHtmlExport, bookHtmlStyles, bookHtmlCharts, chapterZipV3, legacyChapterImport, exportFonts, metrics/, engine/, cycle, cycleTrends, backupV5, snapshots, healthCheck, iconRegistry, pinLock, native/, notifications/, capture/, voice/)
+  data/        Dexie v2 schema (trinqle-v3, CURRENT_SCHEMA_VERSION = 4), migrateV1ToV2.ts, reset.ts, types.ts, repositories/
+  ui/          Screens (App, Home, Dashboard, Explore, Insights, Archive, Cycle, Profile, Settings, DayPageModal, DayReviewModal, EntriesModal, EntryModal, JarModal, JarFormView, ChapterGate), studio/, inbox/, tagging/, widgets/, charts/, book/, capture/, voice/, onboarding/, security/, profile/, home/, settings/, components/, hooks/
+  themes/      13 single-look themes (registry.ts, semantic tokens including onSuccess/onWarn/onDanger, BookSkin)
+  characters/  7 SVG companion sprites + synchronous rawSvgs + StagePatternBackdrop + animator
+  tools/       demoData.ts, plantedEffects.ts, devSandbox.ts
+  sw/          Workbox precache & offline fallback
+android/       Capacitor Android project, native Kotlin plugins, MainActivity, Gradle, manifest
+scripts/       generate-android-assets.mjs (sharp PWA/Android icons, splash, 256x256 widget PNGs)
+docs/          PRD.md, TRD.md, design.md, code-map.md, parked.md
+CHANGES.md     Consolidated release & change log
 e2e/           Playwright mobile E2E suite (390x844)
 ```
 
 ## 3. Data Model (`trinqle-v3`, Dexie `version(2)`, `CURRENT_SCHEMA_VERSION: 4`)
-Mutable rows extend `{ id: UUIDv7, createdAt, updatedAt, deletedAt? }`. Logical dates are `YYYY-MM-DD` strings.
+Mutable rows extend `{ id: UUIDv7, createdAt, updatedAt, deletedAt? }`. Logical dates are local `YYYY-MM-DD` strings (never UTC `.toISOString().slice(0, 10)`). Old v2 DB `trinqle_db` is never migrated in-place; if present on startup, `OldDataNoticeModal` offers **Delete old data** (removing `trinqle_db` and pruning v2 snapshots only).
 
-- **Studio Structure (`jars`, `trinkets`, `qubits`, `libraries`, `items`):**
-  - `jars`: `{ id, title, description?, icon, color, order, layout ('tiles'|'form'), validFrom?, validTo? }`
-  - `trinkets`: `{ id, jarId, title, shape?, icon, order, repeats, label, rating, children, suggestOnTag, tagLabel, pinToCapture, validFrom?, validTo?, showWhen? }` (inherits Jar colour).
-  - `qubits`: `{ id, trinketId, kind ('yesno'|'scale'|'number'|'text'|'time'|'library'|'media'|'voice'|'link'), title, order, level ('core'|'extra'), inherit, showOnCycle?, showInCalendar?, showWhen?, validFrom?, validTo?, config }` (`choice` in Studio Pack v2 expands to grouped `yesno` qubits sharing `config.choice`).
-  - `libraries`, `items`: shared tag lists (aliases, `mergedInto`) plus guarded reserved `Words` (`id: 'lib_words'`).
-- **Entries, Answers, Spans, Captures & Derived Tables:**
-  - `days`: `{ date (PK), chapterId?, title?, highlight?, dayRating? (1..5), stickerId?, wordItemId?, colorKey?, backfilled?, savedAt?, updatedAt, tz, practice? }`
-  - `entries`, `entryLinks`, `answers`, `answerLinks`, `captures`, `captureLinks`, `spans`, `media`, `drafts`, `cycles`, `stickers`, `settings`.
-  - `facts`: Derived per-day/chapter `FactRow` store (`factsBuilder.ts`) indexing typed qubit answers, item/tag IDs, merged time-of-day intervals, and inherited values, tagged with `builderVersion` for background startup rebuilds.
-  - `searchIndex`: Pre-tokenized per-date `SearchIndexDoc` rows powering fast Archive search and Day Page jumps.
-- **Chapters & Storybooks:**
-  - `chapters`: `{ id, status ('open'|'closed'), title?, summary?, startDate, plannedEndDate, endDate?, themeId, bookThemeId?, bookPageList?, overviewStatKeys?, bestWorstPicks?, characterId, openingQuote?, closingQuote?, backCoverText?, legacy?, closedAt? }`
-  - `chapterPhotos`: `{ id, chapterId, mediaId, caption?, isCover, order }`
-  - `chapterFrozen`: `{ chapterId (PK), schemaVersion (3 for imported v2, 4 for native v3), rendererVersion, ... }` (`ChapterFrozenV4` snapshots Studio, entries/answers/links/spans/captures/facts, mediaRefs, dayLines, chartSnapshots, jarCounts, starredEntries, best/tough days).
-  - `bookPicks`: per-chapter selections (`entry`, `moment`, `photo`, `span`, `day`, `chart`, `insight`), plus `savedCharts`, `baselines`, `runs`, `insights`.
+### 3.1 Tables (`28` stores)
+- **Structure (effective-dated `validFrom` / `validTo`):**
+  - `jars`: `{ id, title, description?, icon, color, order, layout ('tiles' | 'form'), showWhen?, importKey?, validFrom?, validTo? }`
+  - `trinkets`: `{ id, jarId, title, icon?, shape?, order, repeats, label, rating, children, suggestOnTag, tagLabel?, pinToCapture?, showWhen?, importKey?, validFrom?, validTo? }` (inherits Jar colour; Check-in trinkets blocked from `pinToCapture` and `children`).
+  - `qubits`: `{ id, trinketId, kind ('yesno'|'scale'|'number'|'text'|'time'|'library'|'media'|'voice'|'link'), title, order, level ('core'|'extra'), inherit, showInCalendar?, showOnCycle?, showWhen?, importKey?, validFrom?, validTo?, config }`.
+  - `libraries`: `{ id, name, color, underline, autoTag, sinceOnEntryCreate?, sinceOnManagerCreate?, retired?, importKey? }` (`lib_words` reserved & protected).
+  - `items`: `{ id, libraryId, name, aliases, since? ('YYYY'|'YYYY-MM'|'YYYY-MM-DD'), retired?, mergedInto? }`.
+- **Records:**
+  - `days`: `{ date (PK), chapterId?, title?, highlight?, dayRating? (1..5), stickerId?, wordItemId?, colorKey?, backfilled?, savedAt?, editedAt?, updatedAt, tz, practice? }`
+  - `entries`: `{ id, date, trinketId, instance, at?, source?, externalId?, parentEntryId?, label?, labelMeta?, rating?, starred?, practice? }` — indexed on `at` and `[source+externalId]`; nesting `depth <= 3`; `at` synced atomically in `'rw'` transactions via `entryAtSync.ts`.
+  - `answers`: unique per `entryId + qubitId` (denormalized `date`, `trinketId`); `answerLinks`: `(answerId, date, libraryId, itemId)`.
+  - `entryLinks`: cross-entry non-nesting links (optional text-span `{ sourceType, sourceId, range, quote }`).
+  - `captures`, `captureLinks`, `media` (metadata only; binaries stored out-of-DB in `trinqle_media_blobs` on web or `Directory.Data/media/` on Android), `spans` (`auto?`, `rejected?`, `quote`), `drafts` (`EntryDraft` & `JarFormDraft` with `savedAsDraft?` & `loadedUpdatedAt`, device-local & excluded from backups).
+- **Chapters, Books & Derived:**
+  - `chapters` (`status: 'open' | 'closed'`, `legacy?`), `chapterPhotos`, `chapterFrozen` (`schemaVersion: 3 | 4`), `bookPicks`, `savedCharts`, `cycles`, `stickers`, `settings`.
+  - **Rebuildable (never backed up):** `facts` (`FactRow` versioned via `FACTS_BUILDER_VERSION`), `searchIndex` (`SearchIndexDoc`), `baselines`, `runs`, `insights`.
+- **Safety Snapshot DB (`trinqle_snapshots_db`):** Accepts v5/v6/v7 JSON payloads (`MAX_WEEKLY_SNAPSHOTS = 3`, `MAX_SAFETY_SNAPSHOTS = 5`, exporting individual snapshots as Backup v7 ZIPs via `exportSafetySnapshotZip`).
 
-## 4. Logical Day, Ceremony Lock & Effective Dating
-- `logicalDateFromBoundary(now, dayStartsAt)`: rolls back one day when local time is before `dayStartsAt` (`03:00` default; UI picker restricted to `12 AM–5 AM` in 5-min steps). Used uniformly across forms, header date rollover timer (`msUntilNextLogicalDayBoundary`), QOTD prompt lookup, and chapter backfill (`targetDate >= chapterStartDate && targetDate < todayLogicalDate`).
-- **Closing Ceremony Gate (`ChapterGate`):** Triggers automatically once logical time passes `plannedEndDate` at `ceremonyTime` (`ChapterRepository.closeChapterV4`). Writes `chapterFrozen` (`schemaVersion: 4`) before closing inside a `'rw'` transaction. Dexie hooks reject mutations touching closed chapters unless wrapped in `runBypassingClosedGuard()`.
-- **Effective Dating:** Structural edits apply cleanly using `validFrom`/`validTo` (`Valid Today` vs `Valid Tomorrow`) — historical answers stay untouched.
+## 4. Domain Rules & Core Mechanics
+- **TimeValue (`src/core/timeValue.ts`):** Strictly three shapes: Point (`{ start }`), Range (`{ start, end }` with `1 <= diff <= 1439` min), or Duration-only (`{ durationMin }` `1..1439`). Local wall-clock `YYYY-MM-DDTHH:mm` (no timezone; DST shift trade-off accepted). `resolvePicks` places dial picks (10-min snap, default `endsOnDay`); `applyDayToTimeValue` / `getAllowedTimeDates` restrict manual day edits strictly to `[yesterday, entryDate, tomorrow]` preserving range invariants. `normalizeDayClockSegments` splits cross-midnight offsets onto `[0, 1440]`.
+- **Choice Groups (`src/core/choiceGroup.ts`):** Studio `kind: 'choice'` expands to `2..8` contiguous `yesno` qubits sharing `config.choice = { groupId, groupTitle, mode: 'single' | 'multi', display: 'row' }`. `splitChoiceOptionRows` formats `<= 5` options into 1 centered row and `> 5` options into 2 balanced centered rows. Single mode clears on re-tap (`undefined`); `importKey` uses `<choiceKey>__<optionKey>` (`<= 82` chars; exporter groups by `groupId` cleanly without blindly splitting on `__`).
+- **Studio Pack (`src/core/studioPack/`, `formatVersion: 1 | 2`):** Non-destructive `Add` / `Update` preserving IDs and validating keys (`^[A-Za-z0-9_-]{1,40}$`), meaning locks, `showWhen`, `since`, Check-in invariants, and built-in presets; `applySettings` schedule imports default unchecked (`false`).
+- **Facts & Insights (`src/core/factsBuilder.ts`, `src/core/engine/`):** Every mutation triggers full single-date `FactRow` rebuild (zero incremental field patching). `v3FactsEngine` runs off-thread in `insights.worker.ts` across non-legacy rows with canonical `mergedInto` resolution, Benjamini-Hochberg FDR (`maxTests: 50000`), and language-agnostic n-grams.
+- **Search (`src/core/searchIndex.ts`):** NFKC + NFD diacritic folding, multi-field weighted scoring (`entry.label`, `text`, `library`, `link`, `media.caption`, `capture`, `trinket`), bounded edit-distance <= 1.
+- **Backups (`src/core/backupV5.ts`, `BACKUP_FORMAT_VERSION: 7`):** Pre-share dry-run validation; upgrades v5/v6 -> v7 on restore; stores binary `chapterPhotos/*` & custom `stickers/*`; wraps IndexedDB writes in atomic `db.transaction` before media deletion; caps ZIP reads at `MAX_ZIP_ENTRIES = 50000` with EOF guard; preserves `pin*` & `native_auto_backup_*` as device-local (`isDeviceLocalSettingKey`).
 
-## 5. Engines, Freezing, Backups & Security
-- **Insights Worker (`core/engine/v3FactsEngine.ts`, `insights.worker.ts`):** Reads B1 `FactRow[]` across all non-legacy chapters; evaluates binary (choice options, yesno, items, text), continuous (scale, number, time-of-day), weekday, cycle-phase, lag `0..3`, and language-agnostic n-gram correlations with Benjamini-Hochberg FDR control.
-- **Freezing (`core/freezeV4.ts` & `core/freeze.ts`):** `buildFrozenSnapshotV4` captures full schema-4 chapter snapshots; `readChapterFrozen()` preserves schema 4 and upgrades schema 1/2 v2 payloads to schema 3 in memory.
-- **Book Assembly & Exports (`core/bookV4.ts`, `core/book*.ts`, `core/bookHtmlExport.ts`, `core/chapterZipV3.ts`):** Shared `paginateLongTextBlocks()` splits text deterministically; HTML export bundles interactive spread flipping, embedded `@fontsource/*` data-URI fonts (`exportFonts.ts`), ambient parallax orbs, and `v4_*` sections; Print PDF reuses `BookPageContent`; `chapterZipV3.ts` writes `formatVersion: 3` ZIPs while `legacyChapterImport.ts` imports both v2 (`schemaVersion: 3`) and v3 (`schemaVersion: 4`) archives.
-- **Backup ZIP (`BACKUP_FORMAT_VERSION: 6`):** Exports all 28 `trinqle-v3` tables + non-device-local settings (`isDeviceLocalSettingKey` excludes `pin*` and `native_auto_backup_*` keys), dry-run validates before share/download, upgrades `formatVersion: 5` backups atomically on restore via `migrateV1ToV2Records`, and preserves both v5 and v6 safety snapshots in `SnapshotsDB`.
-- **Dev Sandbox (`src/tools/devSandbox.ts`):** Spawns isolated uniquely named `TrinqleDB` + `SnapshotsDB` seeded via `seedDemoDataV3`, then deletes both databases cleanly on exit.
+## 5. Native Android & Build Configuration
+- **Gradle & SDK (`android/app/build.gradle`):** Built on AGP `9.4.1` & Gradle `9.8.2` using built-in Kotlin (`JavaVersion.VERSION_21`, `kotlin { jvmToolchain(21) }`), `compileSdk` / `targetSdk 35`, version `3.0.0` (`300000`), and `android:allowBackup="false"` in `AndroidManifest.xml` (preventing unencrypted Android cloud auto-backup leaks).
+- **Release R8 / ProGuard (`android/app/proguard-rules.pro`):** Keeps `com.sqeptix.trinqle.widget.**` and `MainActivity$TrinqlePrintBridge` for minification.
+- **2x2 Home Widget & Deep Link (`TrinqleWidgetProvider.kt`, `WidgetBridgePlugin.kt`, `deepLink.ts`):** Implemented in Kotlin `RemoteViews` XML (`trinqle_widget_2x2.xml`, `WidgetBridgePlugin` registered before `super.onCreate()`) avoiding Jetpack Compose/Glance overhead while syncing theme/character prefs via `trinqle_widget_prefs`. `scripts/generate-android-assets.mjs` pre-renders all SVG sprites to 256×256 PNGs and generates direct `sharp` adaptive launcher icons (`432x432` / `192x192`), splash screens, and notification icons from `public/icons/logo.svg`. Tapping launches `trinqle://capture` (`App.tsx` checks `pendingCaptureRoute` until PIN unlock completes).
+- **Device Speech (`DeviceSpeechPlugin.kt`, `providers/deviceSpeech.ts`):** Wraps Android `SpeechRecognizer` (`createOnDeviceSpeechRecognizer` on API 33+ + `<queries>` `RecognitionService` in manifest), falling back cleanly on Web without third-party binaries or network APIs.
+- **Local Reminders & Auto-Backups (`native/notifications.ts`, `native/autoBackup.ts`):** Inexact `LocalNotifications` schedules synced to logical day/window times (`syncChapterCeremonySchedule`); native `Documents/Trinqle/` writes rotate `daily` / `weekly` / `monthly` FULL/DATA ZIPs keeping the latest 5 files.
+- **Fail-Closed Security & CSP (`App.tsx`, `pinLock.ts`, `vercel.json`):** PBKDF2-salted device PIN, current-PIN guard on recovery edits, immediate lock option on background (`pinLockMinutes === 0`), locked notification deep-link guard, fail-closed boot error screen, and strict CSP in `vercel.json`.

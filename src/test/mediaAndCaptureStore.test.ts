@@ -22,7 +22,7 @@ import {
 import { processPickedMediaFile } from '../core/capture'
 import { MAX_ENTRY_NESTING_DEPTH } from '../data/types'
 
-describe('Phase 2: Media Store, Capture Helpers & Capture/Draft Repositories', () => {
+describe('Media Blob Store, Capture Helpers & Capture/Draft Repositories', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()

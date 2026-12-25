@@ -10,6 +10,7 @@ interface LibraryWidgetProps {
   label: string
   value: string | string[] | undefined
   config?: LibraryQubitConfig
+  entryDate?: string
   onChange: (val: string[]) => void
   disabled?: boolean
   isCore?: boolean
@@ -20,6 +21,7 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
   label,
   value,
   config,
+  entryDate,
   onChange,
   disabled,
   isCore,
@@ -153,7 +155,10 @@ export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
     const trimmed = search.trim()
     if (!trimmed || !libraryId || atMaxLimit) return
 
-    const newItem = await libRepo.createItem(libraryId, trimmed)
+    const newItem = await libRepo.createItem(libraryId, trimmed, {
+      source: 'entry',
+      date: entryDate,
+    })
     setItems((prev) => [...prev, newItem])
     toggleItem(newItem.id)
     setSearch('')

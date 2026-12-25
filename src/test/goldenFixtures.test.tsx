@@ -16,7 +16,7 @@ import { BookViewer } from '../ui/book/BookViewer'
 
 const FIXTURES_DIR = join(process.cwd(), 'src', 'test', 'fixtures')
 
-describe('B9.1 Golden Fixtures (v3.0.0 compatibility guard)', () => {
+describe('Golden Compatibility Fixtures (v3.0.0 Backup & Frozen Chapter)', () => {
   beforeEach(async () => {
     if (typeof URL.createObjectURL !== 'function') {
       URL.createObjectURL = () => 'blob:mock'

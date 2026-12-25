@@ -14,7 +14,7 @@ import type { AnswerValue, DayRating, Entry, MediaAnswerValue, Qubit, YesNoQubit
 import { getWeekStripDates, loadDayPageBundle, type DayPageBundle } from '../../core/dayPage'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
-import { formatChoiceOptionLabel } from '../../core/choiceGroup'
+import { buildDisplayQubitItems, resolveChoiceGroupSelection } from '../../core/choiceGroup'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { formatDateForUser } from '../../core/settings'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
@@ -268,18 +268,41 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
         </div>
 
         <div className="space-y-1">
-          {qubits.map((q) => {
+          {buildDisplayQubitItems(qubits).map((item) => {
+            if (item.type === 'choiceGroup') {
+              const sel = resolveChoiceGroupSelection(
+                item.options,
+                (id) => effective.get(id)?.value
+              )
+              if (!sel) return null
+              const inheritedFrom = sel.selectedOptions
+                .map((o) => effective.get(o.id)?.inheritedFrom)
+                .find(Boolean)
+              return (
+                <div key={`choice-${item.groupId}`} className="text-[11px] flex flex-wrap gap-1.5">
+                  <span className="font-semibold text-[var(--color-ink-soft)]">
+                    {item.meta.groupTitle}:
+                  </span>
+                  <span className="text-[var(--color-ink)] break-words">
+                    {sel.text}
+                    {inheritedFrom ? (
+                      <span className="italic text-[var(--color-ink-soft)]">
+                        {' '}
+                        (from {inheritedFrom.label})
+                      </span>
+                    ) : null}
+                  </span>
+                </div>
+              )
+            }
+            const q = item.qubit
             const eff = effective.get(q.id)
             const rendered = renderAnswerValue(q, eff?.value, entry.id, eff?.inheritedFrom?.label)
             if (!rendered && !entAns.some((a) => a.qubitId === q.id)) return null
             if (!rendered) return null
-            const qLabel =
-              q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
-                ? formatChoiceOptionLabel(q)
-                : q.title
             return (
               <div key={q.id} className="text-[11px] flex flex-wrap gap-1.5">
-                <span className="font-semibold text-[var(--color-ink-soft)]">{qLabel}:</span>
+                <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
                 <span className="text-[var(--color-ink)] break-words">
                   {rendered}
                   {eff?.inheritedFrom ? (

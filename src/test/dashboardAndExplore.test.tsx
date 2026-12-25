@@ -30,7 +30,7 @@ function makeTestDb() {
   return new TrinqleDB(`trinqle-b3-test-${Math.random().toString(36).slice(2)}`)
 }
 
-describe('B3: Dashboard compiler, chart visual components, and Explore', () => {
+describe('Dashboard Compiler, Chart Visual Components & Explore', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

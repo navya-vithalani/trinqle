@@ -22,7 +22,7 @@ function makeTestDb() {
   return new TrinqleDB(`trinqle-b4-test-${Math.random().toString(36).slice(2)}`)
 }
 
-describe('B4: Trinket history loader, AND-combined filters, UI, and performance', () => {
+describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () => {
   let db: TrinqleDB
 
   beforeEach(async () => {

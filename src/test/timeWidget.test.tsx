@@ -39,7 +39,7 @@ function createDialPointerEvent(
   return new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
 }
 
-describe('A1 TimeRangeWidget (24h Dial) component suite', () => {
+describe('TimeRangeWidget (24h Dial) component suite', () => {
   beforeEach(async () => {
     await saveAppSetting('timeFormat', '12h')
     await saveAppSetting('dayStartsAt', '03:00')
@@ -233,6 +233,104 @@ describe('A1 TimeRangeWidget (24h Dial) component suite', () => {
       expect(onChange).toHaveBeenLastCalledWith({
         start: `${today}T08:00`,
         end: `${today}T10:00`,
+      })
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('lets the user manually choose Yesterday, Today, or Tomorrow by weekday for start and end', async () => {
+    const onChange = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    // 2026-12-16 is Wednesday -> allowed = Tue (15), Wed (16), Thu (17)
+    const entryDate = '2026-12-16'
+
+    try {
+      await saveAppSetting('timeFormat', '24h')
+      await act(async () => {
+        root.render(
+          <TimeRangeWidget
+            label="Sleep"
+            value={{ start: `${entryDate}T22:00`, end: `${entryDate}T23:30` }}
+            config={{ anchor: 'startsOnDay' }}
+            date={entryDate}
+            onChange={onChange}
+          />
+        )
+      })
+      const openBtn = container.querySelector('button[aria-label^="Time:"]') as HTMLButtonElement
+      await act(async () => {
+        openBtn.click()
+      })
+
+      const toggleExact = await waitFor(() =>
+        Array.from(container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Type exact time')
+        )
+      )
+      await act(async () => {
+        toggleExact.click()
+      })
+
+      // Move Start day from Wed to Tue (direct diff 25.5h > 24h -> shifts End clockwise to Tue 23:30)
+      const tueStartBtn = container.querySelector(
+        'button[aria-label^="Start day Tue"]'
+      ) as HTMLButtonElement
+      expect(tueStartBtn).toBeTruthy()
+      expect(tueStartBtn.disabled).toBe(false)
+      // Thu start (Dec 17 22:00 -> Dec 17 23:30) is also valid on start
+      const thuStartBtn = container.querySelector(
+        'button[aria-label^="Start day Thu"]'
+      ) as HTMLButtonElement
+      expect(thuStartBtn.disabled).toBe(false)
+
+      await act(async () => {
+        tueStartBtn.click()
+      })
+      expect(tueStartBtn.getAttribute('aria-pressed')).toBe('true')
+
+      // Switch to End and change clock to 06:00 -> Tue 22:00 - Wed 06:00, then check day pills
+      const endTabBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'End'
+      ) as HTMLButtonElement
+      await act(async () => {
+        endTabBtn.click()
+      })
+      const timeInput = container.querySelector(
+        'input[aria-label="Exact end time"]'
+      ) as HTMLInputElement
+      await act(async () => {
+        setInputValue(timeInput, '06:00')
+      })
+
+      // On End when Start is Tue 22:00 and End is 06:00:
+      // Tue 06:00 (< start) -> disabled; Wed 06:00 (8h) -> active; Thu 06:00 (32h >= 24h) -> disabled
+      const tueEndBtn = container.querySelector(
+        'button[aria-label^="End day Tue"]'
+      ) as HTMLButtonElement
+      const wedEndBtn = container.querySelector(
+        'button[aria-label^="End day Wed"]'
+      ) as HTMLButtonElement
+      const thuEndBtn = container.querySelector(
+        'button[aria-label^="End day Thu"]'
+      ) as HTMLButtonElement
+      expect(tueEndBtn.disabled).toBe(true)
+      expect(wedEndBtn.disabled).toBe(false)
+      expect(wedEndBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(thuEndBtn.disabled).toBe(true)
+
+      const doneBtn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Done'
+      )!
+      await act(async () => {
+        doneBtn.click()
+      })
+      expect(onChange).toHaveBeenLastCalledWith({
+        start: '2026-12-15T22:00',
+        end: '2026-12-16T06:00',
       })
     } finally {
       act(() => root.unmount())

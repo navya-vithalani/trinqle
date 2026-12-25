@@ -20,7 +20,7 @@ import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { buildDisplayQubitItems } from '../../core/choiceGroup'
+import { buildChoiceInheritedValues, buildDisplayQubitItems } from '../../core/choiceGroup'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { QubitField } from '../widgets/QubitField'
 import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
@@ -291,6 +291,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                 libraryId={trinket.label.libraryId}
                 items={labelItems}
                 value={node.labelItemId}
+                entryDate={date}
                 placeholder={`Choose ${trinket.title.toLowerCase()}...`}
                 ariaLabel={`${trinket.title} label`}
                 disabled={readOnly}
@@ -334,6 +335,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                         meta={item.meta}
                         options={item.options}
                         answers={node.answers}
+                        inheritedValues={buildChoiceInheritedValues(item.options, inheritedMap)}
                         disabled={readOnly}
                         isPulsing={pulsingKey === gTargetKey}
                         onBatchChange={(updates) =>

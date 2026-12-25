@@ -210,6 +210,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         greet,
         inboxCaptures,
         inboxDrafts,
+        jarDrafts,
         bStatus,
         customStickers,
         dashSnap,
@@ -225,6 +226,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         buildGreetingContext(new Date()).catch(() => null),
         captureRepo.listCaptures({ status: 'inbox' }).catch(() => []),
         draftRepo.listEntryDrafts().catch(() => []),
+        draftRepo.listJarDrafts({ savedOnly: true }).catch(() => []),
         getBackupStatus().catch(() => null),
         loadCustomStickerItems().catch(() => []),
         loadDashboardSnapshot(todayDate).catch(() => null),
@@ -264,7 +266,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         setIncompletePastDates([])
       }
 
-      const totalWaiting = inboxCaptures.length + inboxDrafts.length
+      const totalWaiting = inboxCaptures.length + inboxDrafts.length + jarDrafts.length
       setInboxCount(totalWaiting)
       if (totalWaiting > 0) {
         const typeOrder = ['text', 'voice', 'photo', 'video'] as const
@@ -278,12 +280,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           if (n > 0) parts.push(`${n} ${tp}`)
         }
         const trinketMap = new Map(activeTrinkets.map((t) => [t.id, t.title]))
-        const draftByTrinket = new Map<string, number>()
+        const jarMap = new Map(activeJars.map((j) => [j.id, j.title]))
+        const draftByLabel = new Map<string, number>()
         for (const d of inboxDrafts) {
           const title = trinketMap.get(d.trinketId) ?? 'Entry'
-          draftByTrinket.set(title, (draftByTrinket.get(title) ?? 0) + 1)
+          draftByLabel.set(title, (draftByLabel.get(title) ?? 0) + 1)
         }
-        for (const [title, n] of draftByTrinket.entries()) {
+        for (const jd of jarDrafts) {
+          const title = jarMap.get(jd.jarId) ?? 'Check-in'
+          draftByLabel.set(title, (draftByLabel.get(title) ?? 0) + 1)
+        }
+        for (const [title, n] of draftByLabel.entries()) {
           if (n > 0) parts.push(`${n} ${title} ${n === 1 ? 'draft' : 'drafts'}`)
         }
         setInboxSummary(parts.join(' · '))

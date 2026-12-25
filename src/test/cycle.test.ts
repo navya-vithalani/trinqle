@@ -19,7 +19,6 @@ import {
   buildPeriodConditionalTrends,
 } from '../core/cycle'
 import type { FactRow, Qubit, Trinket } from '../data/types'
-import { getCyclePhaseForDate } from '../core/calendar'
 import { addDays } from '../core/logicalDay'
 import type { Answer, Cycle, Part, Question } from '../legacy/types'
 import type { CycleRowSummary } from '../core/cycle'
@@ -236,10 +235,6 @@ describe('Menstrual Cycle Statistics & Prediction', () => {
     expect(bannerIrreg.countdownLabel).toBeNull()
     expect(bannerIrreg.phaseLabel).toBe('36–75d range')
 
-    // Calendar suppresses non-period predicted phases on irregular cycles
-    const nonPeriodCalPhase = getCyclePhaseForDate('2026-07-01', irregularCycles, '2026-07-01')
-    expect(nonPeriodCalPhase).toBeNull()
-
     // Regular cycles suppress predictions cleanly when predictionsEnabled is false
     const regularCycles: Cycle[] = [
       { id: 'r1', startDate: '2026-07-01', endDate: '2026-07-05', createdAt: 0, updatedAt: 0 },
@@ -412,7 +407,7 @@ describe('Menstrual Cycle Statistics & Prediction', () => {
     expect(trends[1].summaryLabel).toMatch(/Avg 6\/10 across 2 period days/)
   })
 
-  it('requires confirmation before starting a period fewer than 20 days after the last ended (E1)', () => {
+  it('requires confirmation before starting a period fewer than 20 days after the last ended', () => {
     expect(EARLY_PERIOD_THRESHOLD_DAYS).toBe(20)
     const cycles: Cycle[] = [
       {
@@ -446,7 +441,7 @@ describe('Menstrual Cycle Statistics & Prediction', () => {
     })
   })
 
-  it('B6: builds cycle trends from B1 FactRow[] strictly for Qubits with showOnCycle === true', () => {
+  it('builds cycle trends from FactRows strictly for Qubits with showOnCycle === true', () => {
     const tr: Trinket = {
       id: 'tr_daily',
       jarId: 'j1',

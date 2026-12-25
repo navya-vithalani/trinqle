@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
+  applyDayToTimeValue,
   applyDurationToTimeValue,
   applyNowToTimeValue,
   deriveTimeValue,
   extractEntryAtFromAnswers,
   formatDuration,
   formatTimeValueDisplay,
+  getAllowedTimeDates,
   getDateTimeLogicalOffsetMinutes,
   isValidTimeValue,
   migrateLegacyTimeValue,
@@ -16,7 +18,7 @@ import {
   updateRangeStart,
 } from '../core/timeValue'
 
-describe('A1 TimeValue, resolvePicks, parseDuration, and migration', () => {
+describe('TimeValue, resolvePicks, parseDuration, and migration', () => {
   it.each([
     // Not crossing day start (03:00 = 180)
     {
@@ -314,5 +316,114 @@ describe('A1 TimeValue, resolvePicks, parseDuration, and migration', () => {
       { startMin: 0, endMin: 60 },
     ])
     expect(normalizeDayClockSegments(540)).toEqual([{ startMin: 540, endMin: 555 }])
+  })
+
+  it('restricts manual day edits to [yesterday, entryDate, tomorrow] while keeping range invariants', () => {
+    const allowed = getAllowedTimeDates('2026-12-16') // Wed -> [Tue 15, Wed 16, Thu 17]
+    expect(allowed).toEqual(['2026-12-15', '2026-12-16', '2026-12-17'])
+
+    // Empty / point -> moves start to chosen allowed day, rejects out-of-window dates
+    expect(applyDayToTimeValue(null, 'start', '2026-12-15', allowed, '21:15')).toEqual({
+      start: '2026-12-15T21:15',
+    })
+    expect(
+      applyDayToTimeValue({ start: '2026-12-16T08:30' }, 'start', '2026-12-17', allowed)
+    ).toEqual({
+      start: '2026-12-17T08:30',
+    })
+    expect(
+      applyDayToTimeValue({ start: '2026-12-16T08:30' }, 'start', '2026-12-18', allowed)
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue({ start: '2026-12-16T08:30' }, 'start', '2026-12-14', allowed)
+    ).toBeNull()
+
+    // Range start move: shifts end clockwise inside allowedDates; rejects if end would spill past tomorrow
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-15T08:00', end: '2026-12-16T07:00' },
+        'start',
+        '2026-12-16',
+        allowed
+      )
+    ).toEqual({ start: '2026-12-16T08:00', end: '2026-12-17T07:00' })
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-16T09:00', end: '2026-12-16T11:00' },
+        'start',
+        '2026-12-15',
+        allowed
+      )
+    ).toEqual({ start: '2026-12-15T09:00', end: '2026-12-15T11:00' })
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-16T22:00', end: '2026-12-17T06:00' },
+        'start',
+        '2026-12-17',
+        allowed
+      )
+    ).toBeNull()
+
+    // End move: valid strictly when 1..1439 min after start
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-15T22:00', end: '2026-12-16T06:00' },
+        'end',
+        '2026-12-15',
+        allowed
+      )
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-15T22:00', end: '2026-12-16T06:00' },
+        'end',
+        '2026-12-17',
+        allowed
+      )
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-15T22:00', end: '2026-12-15T23:00' },
+        'end',
+        '2026-12-16',
+        allowed
+      )
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-16T08:00', end: '2026-12-16T20:00' },
+        'end',
+        '2026-12-17',
+        allowed
+      )
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-16T08:00', end: '2026-12-17T07:00' },
+        'end',
+        '2026-12-16',
+        allowed
+      )
+    ).toBeNull()
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-16T08:00', end: '2026-12-16T10:00' },
+        'end',
+        '2026-12-16',
+        allowed
+      )
+    ).toEqual({ start: '2026-12-16T08:00', end: '2026-12-16T10:00' })
+    expect(
+      applyDayToTimeValue(
+        { start: '2026-12-15T22:00', end: '2026-12-16T06:00' },
+        'end',
+        '2026-12-16',
+        allowed
+      )
+    ).toEqual({ start: '2026-12-15T22:00', end: '2026-12-16T06:00' })
+    expect(
+      applyDayToTimeValue({ start: '2026-12-16T08:00' }, 'end', '2026-12-16', allowed)
+    ).toBeNull()
+    expect(applyDayToTimeValue(null, 'end', '2026-12-16', allowed)).toBeNull()
   })
 })

@@ -29,12 +29,14 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
   const [report, setReport] = useState<DataHealthReport | null>(null)
   const [scanning, setScanning] = useState(false)
   const [fixing, setFixing] = useState(false)
+  const [confirmCleanup, setConfirmCleanup] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
   const scan = useCallback(async () => {
     setScanning(true)
+    setConfirmCleanup(false)
     setNotice(null)
     try {
       const next = await runDataHealthCheck()
@@ -118,6 +120,46 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                     {report.isPersisted ? 'Protected' : 'Best effort'}
                   </span>
                 </div>
+                {report.storageEstimate.usageBytes !== null &&
+                  report.storageEstimate.quotaBytes !== null &&
+                  report.storageEstimate.quotaBytes > 0 && (
+                    <div className="space-y-1 pt-1 border-t border-[var(--color-line)]">
+                      <div className="flex justify-between text-[11px] text-[var(--color-ink-soft)]">
+                        <span>Device quota used</span>
+                        <span>
+                          {formatBytes(report.storageEstimate.usageBytes)} /{' '}
+                          {formatBytes(report.storageEstimate.quotaBytes)} (
+                          {Math.min(
+                            100,
+                            Math.round(
+                              (report.storageEstimate.usageBytes /
+                                report.storageEstimate.quotaBytes) *
+                                100
+                            )
+                          )}
+                          %)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[var(--color-surface)] overflow-hidden border border-[var(--color-line)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--color-accent)]"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                2,
+                                Math.round(
+                                  (report.storageEstimate.usageBytes /
+                                    report.storageEstimate.quotaBytes) *
+                                    100
+                                )
+                              )
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
               </div>
 
               {report.totalIssues === 0 ? (
@@ -131,6 +173,13 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
                     <AlertTriangle size={15} />
                     <span>{report.totalIssues} issue{report.totalIssues === 1 ? '' : 's'} detected</span>
                   </div>
+                  {report.missingMediaIds.length > 0 && (
+                    <div className="rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 px-3 py-2 text-[11px] text-[var(--color-danger)] font-semibold">
+                      {report.missingMediaIds.length} missing media file
+                      {report.missingMediaIds.length === 1 ? '' : 's'} detected. Orphan cleanup
+                      cannot recreate lost media files—restore from a Full Backup if available.
+                    </div>
+                  )}
                   <div className="space-y-1.5 max-h-56 overflow-y-auto">
                     {report.issues.map((issue) => (
                       <div
@@ -149,26 +198,59 @@ export const DataHealthModal: React.FC<DataHealthModalProps> = ({
         </div>
 
         {report && report.totalIssues > 0 && (
-          <footer className="px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={fixing}
-              onClick={async () => {
-                setFixing(true)
-                try {
-                  const res = await fixDataHealthIssues(report)
-                  setNotice(`Safety snapshot created; cleaned ${res.cleanedCount} orphaned items.`)
-                  await scan()
-                  onChanged?.()
-                } finally {
-                  setFixing(false)
-                }
-              }}
-              className="px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Sparkles size={13} />
-              <span>{fixing ? 'Cleaning...' : 'Clean orphans (with snapshot)'}</span>
-            </button>
+          <footer className="px-4 py-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] space-y-2">
+            {!confirmCleanup ? (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] text-[var(--color-ink-soft)] leading-snug">
+                  Removes dangling links and unused blobs only; saved entries stay untouched.
+                </p>
+                <button
+                  type="button"
+                  disabled={fixing}
+                  onClick={() => setConfirmCleanup(true)}
+                  className="shrink-0 px-4 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Sparkles size={13} />
+                  <span>Clean orphans</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--color-ink)]">
+                  Create safety snapshot &amp; clean orphaned data?
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={fixing}
+                    onClick={() => setConfirmCleanup(false)}
+                    className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fixing}
+                    onClick={async () => {
+                      setFixing(true)
+                      try {
+                        const res = await fixDataHealthIssues(report)
+                        setConfirmCleanup(false)
+                        setNotice(`Safety snapshot created; cleaned ${res.cleanedCount} orphaned items.`)
+                        await scan()
+                        onChanged?.()
+                      } finally {
+                        setFixing(false)
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <Sparkles size={12} />
+                    <span>{fixing ? 'Cleaning...' : 'Confirm cleanup'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </footer>
         )}
       </div>

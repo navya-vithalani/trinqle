@@ -5,16 +5,19 @@ import {
   DEFAULT_TIME_ANCHOR,
   DIAL_SNAP_MINUTES,
   addMinutesToLocalDateTime,
+  applyDayToTimeValue,
   applyDurationToTimeValue,
   applyNowToTimeValue,
   clockwiseMinutes,
   deriveTimeValue,
+  diffLocalDateTimeMinutes,
   formatClockByPreference,
   formatDialHourLabel,
   formatDuration,
   formatLocalDateTimeDisplay,
   formatMinutesToHHMM,
   formatTimeValueDisplay,
+  getAllowedTimeDates,
   getWeekdayAbbrevForDate,
   parseDuration,
   parseHHMMToMinutes,
@@ -305,14 +308,44 @@ const TimeDialModal: React.FC<TimeDialModalProps> = ({
     setExactInput(fallback || '09:00')
   }
 
+  const allowedDates = getAllowedTimeDates(entryDate)
+  const allowedDateSet = new Set(allowedDates)
+
   const applyExactClock = (which: 'start' | 'end', hhmmVal: string) => {
     const mins = parseHHMMToMinutes(hhmmVal)
     if (mins === null) return
-    if (which === 'end' && startMin === null) {
+    const hhmm = formatMinutesToHHMM(mins)
+    if (which === 'end') {
+      if (derived.start) {
+        syncDraft(updateRangeEnd(derived.start, mins))
+        return
+      }
       applyHandlePick('start', mins)
       return
     }
-    applyHandlePick(which, mins)
+    if (derived.shape === 'point' && startParsed) {
+      syncDraft({ start: `${startParsed.date}T${hhmm}` })
+      return
+    }
+    if (derived.shape === 'range' && derived.end) {
+      const candidate = updateRangeStart(mins, derived.end)
+      const candStart = parseLocalDateTime(candidate.start)
+      if (candStart && allowedDateSet.has(candStart.date)) {
+        syncDraft(candidate)
+        return
+      }
+      if (startParsed) {
+        const directStart = `${startParsed.date}T${hhmm}`
+        const directDiff = diffLocalDateTimeMinutes(directStart, derived.end)
+        if (directDiff !== null && directDiff >= 1 && directDiff <= 1439) {
+          syncDraft({ start: directStart, end: derived.end })
+          return
+        }
+        syncDraft(updateRangeEnd(directStart, endParsed?.clockMin ?? mins))
+        return
+      }
+    }
+    applyHandlePick('start', mins)
   }
 
   const previewParsedDur = durText.trim() ? parseDuration(durText) : null
@@ -525,56 +558,104 @@ const TimeDialModal: React.FC<TimeDialModalProps> = ({
           </div>
         </div>
 
-        {/* Exact HH:mm toggle/inputs */}
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <button
-            type="button"
-            onClick={() => {
-              if (!showExactRow) {
-                openExactEditor(editingClock ?? 'start')
-              } else {
-                setShowExactRow(false)
-              }
-            }}
-            className="font-semibold text-[var(--color-accent)] hover:underline"
-          >
-            {showExactRow ? 'Hide exact time' : 'Type exact time'}
-          </button>
+        {/* Exact HH:mm & day toggle/inputs */}
+        <div className="space-y-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (!showExactRow) {
+                  openExactEditor(editingClock ?? 'start')
+                } else {
+                  setShowExactRow(false)
+                }
+              }}
+              className="font-semibold text-[var(--color-accent)] hover:underline"
+            >
+              {showExactRow ? 'Hide exact time' : 'Type exact time'}
+            </button>
+            {showExactRow && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openExactEditor('start')}
+                  className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
+                    editingClock === 'start'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
+                      : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                  }`}
+                >
+                  Start
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openExactEditor('end')}
+                  disabled={startMin === null}
+                  className={`px-2 py-0.5 rounded border text-[10px] font-bold disabled:opacity-40 ${
+                    editingClock === 'end'
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
+                      : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                  }`}
+                >
+                  End
+                </button>
+                <input
+                  type="time"
+                  aria-label={editingClock === 'end' ? 'Exact end time' : 'Exact start time'}
+                  value={exactInput}
+                  onChange={(e) => {
+                    setExactInput(e.target.value)
+                    applyExactClock(editingClock ?? 'start', e.target.value)
+                  }}
+                  className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--color-ink)]"
+                />
+              </div>
+            )}
+          </div>
           {showExactRow && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => openExactEditor('start')}
-                className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
-                  editingClock === 'start'
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
-                    : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                }`}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                Day ({editingClock === 'end' ? 'End' : 'Start'})
+              </span>
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label={`Select ${editingClock === 'end' ? 'end' : 'start'} day`}
               >
-                Start
-              </button>
-              <button
-                type="button"
-                onClick={() => openExactEditor('end')}
-                disabled={startMin === null}
-                className={`px-2 py-0.5 rounded border text-[10px] font-bold disabled:opacity-40 ${
-                  editingClock === 'end'
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-ink)]'
-                    : 'border-[var(--color-line)] text-[var(--color-ink-soft)]'
-                }`}
-              >
-                End
-              </button>
-              <input
-                type="time"
-                aria-label={editingClock === 'end' ? 'Exact end time' : 'Exact start time'}
-                value={exactInput}
-                onChange={(e) => {
-                  setExactInput(e.target.value)
-                  applyExactClock(editingClock ?? 'start', e.target.value)
-                }}
-                className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--color-ink)]"
-              />
+                {allowedDates.map((d) => {
+                  const target = editingClock ?? 'start'
+                  const nextVal = applyDayToTimeValue(draft, target, d, allowedDates, exactInput)
+                  const activeDate = target === 'end' ? derived.endDate : derived.startDate
+                  const isActive = activeDate === d
+                  const weekday = getWeekdayAbbrevForDate(d)
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      disabled={!nextVal}
+                      aria-pressed={isActive}
+                      aria-label={`${target === 'end' ? 'End' : 'Start'} day ${weekday}${d === entryDate ? ' (entry day)' : ''}`}
+                      onClick={() => {
+                        if (!nextVal) return
+                        syncDraft(nextVal)
+                        if (target === 'start' && !derived.start) {
+                          const parsedStart = parseLocalDateTime(nextVal.start)
+                          if (parsedStart) setExactInput(parsedStart.hhmm)
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded border text-[10px] font-bold transition-colors disabled:opacity-35 ${
+                        isActive
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)]'
+                          : d === entryDate
+                            ? 'border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink)] hover:border-[var(--color-accent)]'
+                            : 'border-[var(--color-line)] text-[var(--color-ink-soft)] hover:border-[var(--color-accent)]'
+                      }`}
+                    >
+                      {weekday}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           )}
         </div>

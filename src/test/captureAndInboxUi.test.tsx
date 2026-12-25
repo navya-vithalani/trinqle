@@ -40,7 +40,7 @@ function dist(a: { x: number; y: number }, b: { x: number; y: number }): number 
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
-describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inbox & Entry Drafts', () => {
+describe('Quick Capture Radial Ring, Post-Save Label, WordRangeSelector, Inbox & Entry Drafts', () => {
   beforeEach(async () => {
     await db.delete()
     await db.open()
@@ -161,7 +161,7 @@ describe('Phase 2 UI Flows: Radial Ring, Post-Save Label, WordRangeSelector, Inb
       await act(async () => {
         reviewBtn.click()
       })
-      await flushUi()
+      await waitFor(() => (openedStructuring.length === 1 ? true : null))
       expect(openedStructuring).toHaveLength(1)
       const cap = await new CaptureRepository(db).getCaptureById(openedStructuring[0])
       expect(cap?.label).toBe('Afternoon light')

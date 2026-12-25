@@ -70,6 +70,9 @@ const InboxScreen = lazy(() =>
 const EntryModal = lazy(() =>
   import('./screens/EntryModal').then((m) => ({ default: m.EntryModal }))
 )
+const JarModal = lazy(() =>
+  import('./screens/JarModal').then((m) => ({ default: m.JarModal }))
+)
 const DayReviewModal = lazy(() =>
   import('./screens/DayReviewModal').then((m) => ({ default: m.DayReviewModal }))
 )
@@ -95,6 +98,7 @@ import {
   logicalDateFromBoundary,
   msUntilNextLogicalDayBoundary,
 } from '../core/logicalDay'
+import { parseHHMMToMinutes } from '../core/timeValue'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
 
@@ -150,6 +154,10 @@ export const App: React.FC = () => {
   const [standaloneEntryReq, setStandaloneEntryReq] = useState<
     (OpenEntryFromCaptureRequest & { resumeDraft?: EntryDraftPayload }) | null
   >(null)
+  const [standaloneJarReq, setStandaloneJarReq] = useState<{
+    jarId: string
+    date: string
+  } | null>(null)
   const [dayReviewReq, setDayReviewReq] = useState<{
     date: string
     readOnly?: boolean
@@ -962,6 +970,7 @@ export const App: React.FC = () => {
               studioOverlay ||
               inboxOverlay ||
               standaloneEntryReq ||
+              standaloneJarReq ||
               dayReviewReq ||
               oldDataNoticeOpen ||
               !appSettings.onboardingDone ||
@@ -1048,6 +1057,7 @@ export const App: React.FC = () => {
                       setRefreshTick((t) => t + 1)
                     }}
                     onOpenEntry={(req) => setStandaloneEntryReq(req)}
+                    onOpenJar={(jarId, date) => setStandaloneJarReq({ jarId, date })}
                     onChanged={() => setRefreshTick((t) => t + 1)}
                   />
                 </Suspense>
@@ -1091,6 +1101,36 @@ export const App: React.FC = () => {
                   onOpenCapture={(captureId) => {
                     setStandaloneEntryReq(null)
                     setInboxOverlay({ initialCaptureId: captureId })
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+        )}
+
+        {standaloneJarReq && (
+          <div className="relative z-[75]">
+            <ErrorBoundary compact fallbackLabel="Unable to open check-in jar">
+              <Suspense
+                fallback={
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                    Loading…
+                  </div>
+                }
+              >
+                <JarModal
+                  isOpen
+                  jarId={standaloneJarReq.jarId}
+                  date={standaloneJarReq.date}
+                  dayBoundaryMinutes={parseHHMMToMinutes(appSettings.dayStartsAt) ?? 180}
+                  readOnly={isDateClosed(standaloneJarReq.date)}
+                  showWhenCtx={buildShowWhenCtxForDate(standaloneJarReq.date)}
+                  onClose={() => {
+                    setStandaloneJarReq(null)
+                    setRefreshTick((t) => t + 1)
+                  }}
+                  onChanged={() => {
+                    setRefreshTick((t) => t + 1)
                   }}
                 />
               </Suspense>
@@ -1197,6 +1237,7 @@ export const App: React.FC = () => {
                     setRefreshTick((t) => t + 1)
                   }}
                   onOpenEntry={(req) => setStandaloneEntryReq(req)}
+                  onOpenJar={(jarId, date) => setStandaloneJarReq({ jarId, date })}
                   onOpenCapture={(captureId) => setInboxOverlay({ initialCaptureId: captureId })}
                 />
               </Suspense>

@@ -112,3 +112,81 @@ export function isCoreChoiceGroupFilled(
     return val === true
   })
 }
+
+/**
+ * Splits choice options into 1 row (<= 5 options) or 2 balanced rows (> 5 options).
+ */
+export function splitChoiceOptionRows(options: Qubit[]): Qubit[][] {
+  if (options.length <= 5) return [options]
+  const splitAt = Math.ceil(options.length / 2)
+  return [options.slice(0, splitAt), options.slice(splitAt)]
+}
+
+/**
+ * Summarizes selected (`true`) options in a Choice group for read-only views and search snippets.
+ */
+export function resolveChoiceGroupSelection(
+  options: Qubit[],
+  getVal: (optId: string) => AnswerValue | undefined
+): { selectedOptions: Qubit[]; text: string } | null {
+  const selectedOptions = options.filter((opt) => getVal(opt.id) === true)
+  if (selectedOptions.length === 0) return null
+  return {
+    selectedOptions,
+    text: selectedOptions.map((opt) => opt.title).join(', '),
+  }
+}
+
+/**
+ * Extracts inherited answer values for Choice options to pass into ChoiceGroupWidget.
+ */
+export function buildChoiceInheritedValues(
+  options: Qubit[],
+  inheritedMap: Map<string, { value: AnswerValue | undefined; inheritedFrom?: { label: string } }>
+): Map<string, { value: AnswerValue; label?: string }> | undefined {
+  const map = new Map<string, { value: AnswerValue; label?: string }>()
+  for (const opt of options) {
+    const eff = inheritedMap.get(opt.id)
+    if (eff && eff.value !== undefined) {
+      map.set(opt.id, { value: eff.value, label: eff.inheritedFrom?.label })
+    }
+  }
+  return map.size > 0 ? map : undefined
+}
+
+export interface ChoiceTitleValidationIssue {
+  groupId: string
+  firstOptionId: string
+  emptyGroupTitle: boolean
+  emptyOptionIds: string[]
+  message: string
+}
+
+/**
+ * Validates that every active Choice group has a non-empty group title and non-empty option titles.
+ */
+export function findChoiceTitleValidationError(
+  qubits: Qubit[]
+): ChoiceTitleValidationIssue | null {
+  const active = qubits.filter((q) => !q.validTo && !q.deletedAt)
+  for (const item of buildDisplayQubitItems(active)) {
+    if (item.type !== 'choiceGroup') continue
+    const emptyGroupTitle = item.meta.groupTitle.trim().length === 0
+    const emptyOptionIds = item.options
+      .filter((o) => o.title.trim().length === 0)
+      .map((o) => o.id)
+    if (emptyGroupTitle || emptyOptionIds.length > 0) {
+      const label = item.meta.groupTitle.trim() || 'Choice'
+      return {
+        groupId: item.groupId,
+        firstOptionId: item.options[0]?.id ?? '',
+        emptyGroupTitle,
+        emptyOptionIds,
+        message: emptyGroupTitle
+          ? 'Choice question title cannot be empty.'
+          : `All options in "${label}" must have a title.`,
+      }
+    }
+  }
+  return null
+}

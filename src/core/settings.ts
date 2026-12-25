@@ -335,6 +335,10 @@ export function formatDateForUser(
   return formatDateByPreset(dateStr, options.preset || activeDateFormat, options)
 }
 
+export function getActiveDateFormat(): DateFormatPreset {
+  return activeDateFormat
+}
+
 export function formatHeaderLogicalDate(
   logicalDateStr: string,
   preset: DateFormatPreset = activeDateFormat

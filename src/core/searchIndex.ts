@@ -14,10 +14,11 @@ import type {
   Span,
   Trinket,
 } from '../data/types'
+import { buildDisplayQubitItems, getChoiceMeta, resolveChoiceGroupSelection } from './choiceGroup'
 import { resolveCanonicalItemId } from './effectiveDating'
 import { getEntryDisplayLabel } from './inheritance'
 
-export const SEARCH_INDEX_VERSION = 1
+export const SEARCH_INDEX_VERSION = 2
 
 export type SearchSourceFilter = 'all' | 'entry' | 'capture' | 'day'
 
@@ -415,6 +416,12 @@ export function buildSearchIndexDocsForDate(params: {
       const q = ctx.qubitsById.get(ans.qubitId)
       if (q?.kind === 'text' && typeof ans.value === 'string') {
         tokenizeUnicodeText(ans.value).forEach((t) => tokens.add(t))
+      } else if (q?.kind === 'yesno' && ans.value === true) {
+        const choice = getChoiceMeta(q)
+        if (choice) {
+          tokenizeUnicodeText(choice.groupTitle).forEach((t) => tokens.add(t))
+        }
+        tokenizeUnicodeText(q.title).forEach((t) => tokens.add(t))
       } else if (q?.kind === 'library') {
         const ids = Array.isArray(ans.value)
           ? ans.value
@@ -683,29 +690,45 @@ export async function searchJournalWithIndex(
 
       const labelText = getEntryDisplayLabel(entry, tr, ctx.itemsById)
       const mediaCaptionTexts: string[] = []
-      const answerTexts = entryAnswers
-        .map((a) => {
-          const q = ctx.qubitsById.get(a.qubitId)
-          if (q?.kind === 'text' && typeof a.value === 'string') return a.value
-          if (q?.kind === 'link' && typeof a.value === 'object' && a.value && 'url' in a.value) {
-            const lk = a.value as LinkAnswerValue
-            return `${lk.title || ''} ${lk.url}`.trim()
-          }
-          if (
-            (q?.kind === 'media' || q?.kind === 'voice') &&
-            a.value &&
-            typeof a.value === 'object' &&
-            'mediaIds' in a.value
-          ) {
-            const mIds = (a.value as MediaAnswerValue).mediaIds ?? []
-            for (const mId of mIds) {
-              const cTxt = ctx.mediaCaptionsById?.get(mId)
-              if (cTxt) mediaCaptionTexts.push(cTxt)
+      const ansByQubitId = new Map(entryAnswers.map((a) => [a.qubitId, a]))
+      const answeredQubits = entryAnswers
+        .map((a) => ctx.qubitsById.get(a.qubitId))
+        .filter((q): q is Qubit => Boolean(q))
+      const yesNoTexts: string[] = []
+      for (const item of buildDisplayQubitItems(answeredQubits)) {
+        if (item.type === 'choiceGroup') {
+          const sel = resolveChoiceGroupSelection(item.options, (id) => ansByQubitId.get(id)?.value)
+          if (sel) yesNoTexts.push(`${item.meta.groupTitle}: ${sel.text}`)
+        } else if (item.qubit.kind === 'yesno' && ansByQubitId.get(item.qubit.id)?.value === true) {
+          yesNoTexts.push(item.qubit.title)
+        }
+      }
+      const answerTexts = [
+        ...entryAnswers
+          .map((a) => {
+            const q = ctx.qubitsById.get(a.qubitId)
+            if (q?.kind === 'text' && typeof a.value === 'string') return a.value
+            if (q?.kind === 'link' && typeof a.value === 'object' && a.value && 'url' in a.value) {
+              const lk = a.value as LinkAnswerValue
+              return `${lk.title || ''} ${lk.url}`.trim()
             }
-          }
-          return ''
-        })
-        .filter(Boolean)
+            if (
+              (q?.kind === 'media' || q?.kind === 'voice') &&
+              a.value &&
+              typeof a.value === 'object' &&
+              'mediaIds' in a.value
+            ) {
+              const mIds = (a.value as MediaAnswerValue).mediaIds ?? []
+              for (const mId of mIds) {
+                const cTxt = ctx.mediaCaptionsById?.get(mId)
+                if (cTxt) mediaCaptionTexts.push(cTxt)
+              }
+            }
+            return ''
+          })
+          .filter(Boolean),
+        ...yesNoTexts,
+      ]
 
       let bestScore = query ? 0 : 60
       let snippet = answerTexts[0] || mediaCaptionTexts[0] || labelText

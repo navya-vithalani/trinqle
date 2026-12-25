@@ -32,6 +32,7 @@ import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 export interface JarFormViewHandle {
   isDirty: boolean
   saveJar: () => Promise<boolean>
+  saveDraft: () => Promise<boolean>
   discardDraft: () => Promise<void>
 }
 
@@ -43,6 +44,7 @@ interface JarFormViewProps {
   onDirtyChange: (dirty: boolean) => void
   handleRef: React.MutableRefObject<JarFormViewHandle | null>
   onSaved?: (msg: string) => void
+  onDraftSaved?: (msg: string) => void
 }
 
 function isInteractiveSwipeTarget(target: EventTarget | null): boolean {
@@ -91,6 +93,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   onDirtyChange,
   handleRef,
   onSaved,
+  onDraftSaved,
 }) => {
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [qubitsByTrinket, setQubitsByTrinket] = useState<Map<string, Qubit[]>>(new Map())
@@ -317,7 +320,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
 
       setDraftEntries(reconciled)
       setRestoredFromCrashDraft(true)
-      markDirty(true)
+      markDirty(!existingDraft.savedAsDraft)
       return
     }
 
@@ -577,6 +580,16 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     await commitValidatedEntries(resolved)
   }
 
+  const handleSaveDraft = useCallback(async (): Promise<boolean> => {
+    if (readOnly) return false
+    await new DraftRepository().saveDraft(jar.id, date, draftEntries, { savedAsDraft: true })
+    clearPulse()
+    markDirty(false)
+    setRestoredFromCrashDraft(false)
+    onDraftSaved?.('Draft saved to Inbox')
+    return true
+  }, [readOnly, jar.id, date, draftEntries, clearPulse, markDirty, onDraftSaved])
+
   const handleDiscardDraft = useCallback(async () => {
     await new DraftRepository().deleteDraft(jar.id, date)
     clearPulse()
@@ -589,9 +602,10 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     handleRef.current = {
       isDirty,
       saveJar: handleSaveJar,
+      saveDraft: handleSaveDraft,
       discardDraft: handleDiscardDraft,
     }
-  }, [handleRef, isDirty, handleSaveJar, handleDiscardDraft])
+  }, [handleRef, isDirty, handleSaveJar, handleSaveDraft, handleDiscardDraft])
 
   const patchCard = (localId: string, patch: Partial<JarFormDraftEntry>) => {
     updateEntriesAndAutoSaveDraft((prev) =>
@@ -960,6 +974,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                     compact
                                     libraryId={trLabel.libraryId}
                                     items={libItemsForLabel}
+                                    entryDate={date}
                                     value={
                                       card.label && 'itemId' in card.label ? card.label.itemId : ''
                                     }

@@ -50,7 +50,7 @@ import {
 } from '../../data/types'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
-import { COLOR_SWATCHES, DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
+import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { buildDayHighlightSentence } from '../../core/highlights'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
@@ -66,11 +66,16 @@ import { formatDateForUser } from '../../core/settings'
 import { getLocalTimeZone } from '../../core/logicalDay'
 import { LIMITS } from '../../core/limits'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
-import { formatChoiceOptionLabel } from '../../core/choiceGroup'
+import { buildDisplayQubitItems, resolveChoiceGroupSelection } from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
+import {
+  DayColourPickerModal,
+  UnsavedDayReviewDialog,
+  WordOfDayPickerModal,
+} from './DayReviewIdentifierModals'
 import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
 
 const FACE_ICON_URLS = Object.fromEntries(
@@ -96,7 +101,7 @@ interface DayReviewModalProps {
   onSaved?: (msg: string) => void
   onOpenEntry: (req: OpenEntryFromCaptureRequest & { resumeDraft?: EntryDraftPayload }) => void
   onOpenCapture: (captureId: string) => void
-  onOpenJar?: (jarId: string) => void
+  onOpenJar?: (jarId: string, date: string) => void
 }
 
 function formatReadableValue(
@@ -571,7 +576,33 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         </div>
 
         <div className="space-y-1">
-          {trQubits.map((q) => {
+          {buildDisplayQubitItems(trQubits).map((item) => {
+            if (item.type === 'choiceGroup') {
+              const sel = resolveChoiceGroupSelection(
+                item.options,
+                (id) => effective.get(id)?.value
+              )
+              if (!sel) return null
+              const inheritedFrom = sel.selectedOptions
+                .map((o) => effective.get(o.id)?.inheritedFrom)
+                .find(Boolean)
+              return (
+                <div key={`choice-${item.groupId}`} className="text-[11px] flex flex-wrap gap-1.5">
+                  <span className="font-semibold text-[var(--color-ink-soft)]">
+                    {item.meta.groupTitle}:
+                  </span>
+                  <span
+                    className={`break-words whitespace-normal ${
+                      inheritedFrom ? 'text-[var(--color-ink-soft)] italic' : 'text-[var(--color-ink)]'
+                    }`}
+                  >
+                    {sel.text}
+                    {inheritedFrom ? ` (from ${inheritedFrom.label})` : ''}
+                  </span>
+                </div>
+              )
+            }
+            const q = item.qubit
             const eff = effective.get(q.id)
             const formatted = formatReadableValue(
               q,
@@ -583,7 +614,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
             if (!formatted.text) return null
             return (
               <div key={q.id} className="text-[11px] flex flex-wrap gap-1.5">
-                <span className="font-semibold text-[var(--color-ink-soft)]">{formatChoiceOptionLabel(q)}:</span>
+                <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
                 <span
                   className={`break-words whitespace-normal ${
                     eff?.inheritedFrom || formatted.isDefaultNo
@@ -1008,16 +1039,15 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                           </div>
                           {!readOnly && (
                             <div className="flex items-center gap-1.5 shrink-0">
-                              {onOpenJar && date === todayLogicalDate && (
+                              {onOpenJar && !readOnly && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    onClose()
-                                    onOpenJar(jd.jarId)
+                                    onOpenJar(jd.jarId, jd.date)
                                   }}
                                   className="px-3 py-1.5 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold"
                                 >
-                                  Open Jar
+                                  Resume
                                 </button>
                               )}
                               <button
@@ -1456,248 +1486,61 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         onSelectSticker={(id) => setStickerId(id)}
       />
 
-      {/* v2 Word of the Day Picker Modal */}
-      {wordModalOpen && dayIdentifiers.word && !readOnly && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Word of the day picker"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[80vh] overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
-              <h3 className="text-sm font-bold text-[var(--color-ink)]">Word of the day</h3>
-              <button
-                type="button"
-                data-icon-id="modal_close"
-                aria-label="Close word picker"
-                onClick={() => setWordModalOpen(false)}
-                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      <WordOfDayPickerModal
+        open={Boolean(wordModalOpen && dayIdentifiers.word && !readOnly)}
+        date={date}
+        wordsItems={wordsItems}
+        wordItemId={wordItemId}
+        activeWord={activeWord}
+        wordSearch={wordSearch}
+        onSearchChange={setWordSearch}
+        onSelectWord={setWordItemId}
+        onItemCreated={(created) => setItems((prev) => [...prev, created])}
+        onClose={() => setWordModalOpen(false)}
+      />
 
-            <div className="p-4 space-y-3 overflow-y-auto">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={LIMITS.LIBRARY_ITEM_NAME}
-                  placeholder="Search or create a word..."
-                  value={wordSearch}
-                  onChange={(e) => setWordSearch(e.target.value)}
-                  className="flex-1 p-2 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
-                />
-                {wordSearch.trim() &&
-                  !wordsItems.some(
-                    (w) => w.name.toLowerCase() === wordSearch.trim().toLowerCase()
-                  ) && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const created = await new LibraryRepository().createItem(
-                          WORDS_LIBRARY_ID,
-                          wordSearch.trim()
-                        )
-                        setItems((prev) => [...prev, created])
-                        setWordItemId(created.id)
-                        setWordModalOpen(false)
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold shrink-0"
-                    >
-                      <Plus size={12} />
-                      <span>Add</span>
-                    </button>
-                  )}
-              </div>
+      <DayColourPickerModal
+        open={Boolean(colourModalOpen && dayIdentifiers.colour && !readOnly)}
+        colorKey={colorKey}
+        hasSelection={Boolean(activeSwatch)}
+        onSelectColor={setColorKey}
+        onClose={() => setColourModalOpen(false)}
+      />
 
-              <div className="flex flex-wrap gap-1.5">
-                {wordsItems
-                  .filter((w) =>
-                    w.name.toLowerCase().includes(wordSearch.trim().toLowerCase())
-                  )
-                  .map((w) => {
-                    const active = w.id === wordItemId
-                    return (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => {
-                          setWordItemId(active ? '' : w.id)
-                          setWordModalOpen(false)
-                        }}
-                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs border-2 transition-all ${
-                          active
-                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] border-transparent font-bold'
-                            : 'bg-[var(--color-bg)] border-[var(--color-line)] text-[var(--color-ink)]'
-                        }`}
-                      >
-                        <span>{w.name}</span>
-                        {active && <Check size={12} />}
-                      </button>
-                    )
-                  })}
-                {wordsItems.length === 0 && !wordSearch.trim() && (
-                  <p className="text-xs text-[var(--color-ink-soft)] italic py-2">
-                    Type a word above to create your first entry.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {activeWord && (
-              <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWordItemId('')
-                    setWordModalOpen(false)
-                  }}
-                  className="px-4 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
-                >
-                  Clear selection
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* v2 Day Colour Swatches Picker Modal */}
-      {colourModalOpen && dayIdentifiers.colour && !readOnly && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Day colour picker"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col max-h-[75vh] overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)]">
-              <h3 className="text-sm font-bold text-[var(--color-ink)]">Day colour</h3>
-              <button
-                type="button"
-                data-icon-id="modal_close"
-                aria-label="Close colour picker"
-                onClick={() => setColourModalOpen(false)}
-                className="p-1 rounded-full text-[var(--color-ink-soft)] hover:bg-[var(--color-surface)]"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-4 grid grid-cols-3 gap-2.5 overflow-y-auto">
-              {COLOR_SWATCHES.map((sw) => {
-                const active = colorKey === sw.key
-                return (
-                  <button
-                    key={sw.key}
-                    type="button"
-                    onClick={() => {
-                      setColorKey(active ? undefined : sw.key)
-                      setColourModalOpen(false)
-                    }}
-                    className={`flex items-center gap-2 p-2.5 rounded-[var(--radius-m)] border-2 text-xs font-medium transition-all ${
-                      active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-bg)] font-bold'
-                        : 'border-[var(--color-line)] bg-[var(--color-surface)]'
-                    }`}
-                  >
-                    <span
-                      className="w-5 h-5 rounded-full border border-[var(--color-ink)]/20 shrink-0"
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                    <span className="text-[var(--color-ink)] break-words whitespace-normal">
-                      {sw.label}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            {activeSwatch && (
-              <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-bg)] flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColorKey(undefined)
-                    setColourModalOpen(false)
-                  }}
-                  className="px-4 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-soft)]"
-                >
-                  Clear selection
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {discardConfirmOpen && (
-        <div
-          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Unsaved day review edits"
-        >
-          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
-            <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved Day Review edits</h3>
-            <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
-              You have unsaved changes to today&apos;s header or highlight. Save as draft before closing?
-            </p>
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                onClick={async () => {
-                  setSaving(true)
-                  try {
-                    const now = Date.now()
-                    await new DayRepository().saveDay({
-                      ...(existingDay ?? {
-                        date,
-                        updatedAt: now,
-                        tz: getLocalTimeZone(),
-                      }),
-                      chapterId: chapterId ?? existingDay?.chapterId,
-                      title: dayTitle.trim() || undefined,
-                      dayRating,
-                      stickerId,
-                      wordItemId: wordItemId || undefined,
-                      colorKey,
-                      ...(customHighlight !== undefined ? { highlight: customHighlight.trim() || undefined } : {}),
-                      updatedAt: now,
-                    })
-                    onSaved?.('Draft header saved')
-                    setDiscardConfirmOpen(false)
-                    onClose()
-                  } finally {
-                    setSaving(false)
-                  }
-                }}
-                className="w-full py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
-              >
-                Save draft &amp; close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDiscardConfirmOpen(false)
-                  onClose()
-                }}
-                className="w-full py-2 rounded-xl border border-[var(--color-danger)]/50 text-[var(--color-danger)] text-xs font-bold"
-              >
-                Discard changes
-              </button>
-              <button
-                type="button"
-                onClick={() => setDiscardConfirmOpen(false)}
-                className="w-full py-1.5 rounded-xl border border-[var(--color-line)] text-xs text-[var(--color-ink-soft)]"
-              >
-                Keep editing
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UnsavedDayReviewDialog
+        open={discardConfirmOpen}
+        onSaveDraftAndClose={async () => {
+          setSaving(true)
+          try {
+            const now = Date.now()
+            await new DayRepository().saveDay({
+              ...(existingDay ?? {
+                date,
+                updatedAt: now,
+                tz: getLocalTimeZone(),
+              }),
+              chapterId: chapterId ?? existingDay?.chapterId,
+              title: dayTitle.trim() || undefined,
+              dayRating,
+              stickerId,
+              wordItemId: wordItemId || undefined,
+              colorKey,
+              ...(customHighlight !== undefined ? { highlight: customHighlight.trim() || undefined } : {}),
+              updatedAt: now,
+            })
+            onSaved?.('Draft header saved')
+            setDiscardConfirmOpen(false)
+            onClose()
+          } finally {
+            setSaving(false)
+          }
+        }}
+        onDiscardChanges={() => {
+          setDiscardConfirmOpen(false)
+          onClose()
+        }}
+        onKeepEditing={() => setDiscardConfirmOpen(false)}
+      />
     </>
   )
 }

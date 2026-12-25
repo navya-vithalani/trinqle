@@ -22,6 +22,8 @@ import type {
   CaptureStatus,
   EntryDraftPayload,
   Item,
+  Jar,
+  JarFormDraft,
   Library,
   MediaRecord,
   Span,
@@ -46,6 +48,7 @@ interface InboxScreenProps {
   onOpenEntry: (
     req: OpenEntryFromCaptureRequest & { resumeDraft?: EntryDraftPayload }
   ) => void
+  onOpenJar?: (jarId: string, date: string) => void
   onChanged?: () => void
 }
 
@@ -54,6 +57,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   refreshKey = 0,
   onBack,
   onOpenEntry,
+  onOpenJar,
   onChanged,
 }) => {
   const [tab, setTab] = useState<InboxFilterTab>('waiting')
@@ -64,6 +68,8 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const [activeCaptureId, setActiveCaptureId] = useState<string | null>(initialCaptureId)
   const [captures, setCaptures] = useState<Capture[]>([])
   const [entryDrafts, setEntryDrafts] = useState<EntryDraftPayload[]>([])
+  const [jarDrafts, setJarDrafts] = useState<JarFormDraft[]>([])
+  const [jarById, setJarById] = useState<Map<string, Jar>>(new Map())
   const [linkCounts, setLinkCounts] = useState<Map<string, number>>(new Map())
   const [mediaById, setMediaById] = useState<Map<string, MediaRecord>>(new Map())
   const [trinketById, setTrinketById] = useState<Map<string, Trinket>>(new Map())
@@ -88,18 +94,23 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     const statusQuery: CaptureStatus | 'all' =
       tab === 'waiting' ? 'inbox' : tab
 
-    const [capList, drafts, allTrinkets, allMedia, allLibs, allItems, allSpans] = await Promise.all([
-      capRepo.listCaptures({ status: statusQuery }),
-      draftRepo.listEntryDrafts(),
-      studioRepo.getTrinkets(),
-      mediaRepo.listAll(),
-      libRepo.getAllLibraries(),
-      libRepo.getAllItems(),
-      spanRepo.getAllSpans(),
-    ])
+    const [capList, drafts, jDrafts, allJars, allTrinkets, allMedia, allLibs, allItems, allSpans] =
+      await Promise.all([
+        capRepo.listCaptures({ status: statusQuery }),
+        draftRepo.listEntryDrafts(),
+        draftRepo.listJarDrafts({ savedOnly: true }),
+        studioRepo.getJars(),
+        studioRepo.getTrinkets(),
+        mediaRepo.listAll(),
+        libRepo.getAllLibraries(),
+        libRepo.getAllItems(),
+        spanRepo.getAllSpans(),
+      ])
 
     setCaptures(capList)
     setEntryDrafts(drafts)
+    setJarDrafts(jDrafts)
+    setJarById(new Map(allJars.map((j) => [j.id, j])))
     setTrinketById(new Map(allTrinkets.map((t) => [t.id, t])))
     setMediaById(new Map(allMedia.map((m) => [m.id, m])))
     setLibrariesById(new Map(allLibs.map((l) => [l.id, l])))
@@ -179,11 +190,11 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         })}
       </div>
 
-      {/* Entry Drafts */}
-      {showDrafts && entryDrafts.length > 0 && (
+      {/* Saved Entry & Check-in Jar Drafts */}
+      {showDrafts && (entryDrafts.length > 0 || jarDrafts.length > 0) && (
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-ink-soft)]">
-            Saved Entry Drafts ({entryDrafts.length})
+            Saved Drafts ({entryDrafts.length + jarDrafts.length})
           </p>
           {entryDrafts.map((d) => {
             const tr = trinketById.get(d.trinketId)
@@ -240,12 +251,55 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               </div>
             )
           })}
+          {jarDrafts.map((jd) => {
+            const jar = jarById.get(jd.jarId)
+            return (
+              <div
+                key={jd.id}
+                className="sticker-card p-3.5 flex items-center justify-between gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenJar?.(jd.jarId, jd.date)}
+                  className="min-w-0 flex-1 text-left space-y-0.5"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <FileEdit size={13} className="text-[var(--color-accent)] shrink-0" />
+                    <span className="text-xs font-bold text-[var(--color-ink)] break-words whitespace-normal">
+                      {jar?.title ?? 'Check-in'}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/45 text-[var(--color-warn)] shrink-0">
+                      Check-in draft
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal">
+                    {formatDateForUser(jd.date)} · {jd.entries.length} card
+                    {jd.entries.length === 1 ? '' : 's'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  data-icon-id="entry_delete"
+                  aria-label="Discard check-in draft"
+                  onClick={async () => {
+                    await new DraftRepository().deleteDraft(jd.jarId, jd.date)
+                    await loadInbox()
+                    onChanged?.()
+                  }}
+                  className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] hover:text-[var(--color-danger)] shrink-0"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            )
+          })}
         </div>
       )}
 
       {/* Captures List */}
       <div className="space-y-2">
-        {captures.length === 0 && (!showDrafts || entryDrafts.length === 0) ? (
+        {captures.length === 0 && (!showDrafts || (entryDrafts.length === 0 && jarDrafts.length === 0)) ? (
           <div className="sticker-card p-8 text-center space-y-1">
             <p className="text-xs font-bold text-[var(--color-ink)]">Nothing here right now</p>
             <p className="text-[11px] text-[var(--color-ink-soft)]">

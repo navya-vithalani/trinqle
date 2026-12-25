@@ -1269,6 +1269,7 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
       <TagPickerModal
         isOpen={tagPickerState.open}
         selectedQuote={selectedRange?.quote ?? ''}
+        entryDate={capture.date}
         libraries={activeLibraries}
         itemsByLibrary={itemsByLibrary}
         tagRatingDisplay={tagRatingDisplay}

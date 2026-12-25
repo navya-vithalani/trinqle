@@ -244,7 +244,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText('Canal walk').first()).toBeVisible({ timeout: 5000 })
   })
 
-  test('4. Pass A: Unified 24h Dial sleep across midnight (21:00–06:00), Check-in jar & Choice group', async ({
+  test('4. Unified 24h Dial sleep across midnight (21:00–06:00), Check-in jar & Choice group', async ({
     page,
   }) => {
     await page.goto('/')

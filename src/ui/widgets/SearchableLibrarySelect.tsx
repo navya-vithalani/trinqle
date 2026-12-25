@@ -10,6 +10,7 @@ interface SearchableLibrarySelectProps {
   libraryId: string
   items: Item[]
   value: string
+  entryDate?: string
   placeholder?: string
   ariaLabel?: string
   disabled?: boolean
@@ -26,6 +27,7 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
   libraryId,
   items,
   value,
+  entryDate,
   placeholder = 'Choose...',
   ariaLabel,
   disabled = false,
@@ -117,7 +119,10 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
     if (!trimmed || !libraryId || disabled || creating) return
     setCreating(true)
     try {
-      const created = await libRepo.createItem(libraryId, trimmed)
+      const created = await libRepo.createItem(libraryId, trimmed, {
+        source: 'entry',
+        date: entryDate,
+      })
       onItemCreated?.(created)
       onChange(created.id)
       setSearch('')

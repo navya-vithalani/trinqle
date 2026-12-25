@@ -178,6 +178,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             label={qubit.title}
             value={Array.isArray(value) || typeof value === 'string' ? value : undefined}
             config={qubit.config as LibraryQubitConfig}
+            entryDate={date}
             isCore={isCore}
             isPulsing={isPulsing}
             disabled={disabled}
