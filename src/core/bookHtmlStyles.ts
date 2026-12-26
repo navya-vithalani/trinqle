@@ -1,4 +1,4 @@
-import type { ChapterExportPayload } from './bookChapterData'
+import type { ChapterExportPayload } from './bookTypes'
 
 export function escapeHtml(raw: unknown): string {
   return String(raw ?? '')

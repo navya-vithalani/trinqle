@@ -1,6 +1,5 @@
 import React from 'react'
 import { Calendar, Droplets } from 'lucide-react'
-import type { Part } from '../../legacy/types'
 import {
   calculateCompletedCycleDayAverages,
   type CycleRowSummary,
@@ -19,11 +18,11 @@ interface CyclePastPeriodsCardProps {
   rows: CycleRowSummary[]
   periodViewMode: 'whole' | 'period'
   setPeriodViewMode: (mode: 'whole' | 'period') => void
-  scaleParts: Array<Part | CycleScaleOption>
+  scaleParts: CycleScaleOption[]
   selectedScalePartId: string
   selectedScaleRetired?: boolean
   setSelectedScalePartId: (partId: string) => void
-  partDisplayName: (p: Part | CycleScaleOption) => string
+  partDisplayName: (p: CycleScaleOption) => string
   onSelectRow: (row: CycleRowSummary) => void
 }
 

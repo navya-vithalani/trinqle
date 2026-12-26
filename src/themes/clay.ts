@@ -1,4 +1,5 @@
-import type { IconKey, Theme, ThemeTokens } from './types'
+import type { Theme, ThemeTokens } from './types'
+import { DEFAULT_THEME_ICON_SET, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const clayBaseShapeAndMotion: Pick<ThemeTokens, 'shape' | 'type' | 'space' | 'motion'> = {
   shape: {
@@ -10,25 +11,13 @@ const clayBaseShapeAndMotion: Pick<ThemeTokens, 'shape' | 'type' | 'space' | 'mo
     buttonShape: 'rounded-2xl',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "'Comfortaa', 'Fredoka', system-ui, sans-serif",
     fontDisplay: "'Comfortaa', 'Fredoka', system-ui, sans-serif",
-    sizeS: '0.8125rem',
-    sizeM: '0.9375rem',
-    sizeL: '1.125rem',
-    sizeXL: '1.375rem',
-    weightNormal: '400',
     weightMedium: '500',
     weightBold: '600',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'cubic-bezier(0.3, 1.6, 0.5, 1)',
     easeSoft: 'cubic-bezier(0.25, 1, 0.5, 1)',
@@ -109,42 +98,12 @@ const clayDarkTokens: ThemeTokens = {
   },
 }
 
-const clayIconSet: Record<IconKey, string> = {
-  home: 'Home',
-  dashboard: 'LayoutDashboard',
-  insights: 'Sparkles',
-  archive: 'BookOpen',
-  profile: 'User',
-  plus: 'Plus',
-  edit: 'Pencil',
-  delete: 'Trash2',
-  search: 'Search',
-  'chevron-left': 'ChevronLeft',
-  'chevron-right': 'ChevronRight',
-  settings: 'Settings',
-  star: 'Star',
-  calendar: 'Calendar',
-  check: 'Check',
-  x: 'X',
-  moon: 'Moon',
-  sun: 'Sun',
-  sparkles: 'Sparkles',
-  'book-open': 'BookOpen',
-  'file-text': 'FileText',
-  clock: 'Clock',
-  heart: 'Heart',
-  activity: 'Activity',
-  share: 'Share2',
-  download: 'Download',
-  upload: 'Upload',
-}
-
 export const clayLightTheme: Theme = {
   id: 'clay-light',
   name: 'Clay Light',
   isDark: false,
   tokens: clayLightTokens,
-  iconSet: clayIconSet,
+  iconSet: DEFAULT_THEME_ICON_SET,
   book: {
     coverGradients: ['#c95e2d', '#e8c497'],
     coverInk: '#fffaf3',
@@ -171,7 +130,7 @@ export const clayDarkTheme: Theme = {
   name: 'Clay Dark',
   isDark: true,
   tokens: clayDarkTokens,
-  iconSet: clayIconSet,
+  iconSet: DEFAULT_THEME_ICON_SET,
   book: {
     coverGradients: ['#3d2419', '#c95e2d'],
     coverInk: '#fdf7f2',

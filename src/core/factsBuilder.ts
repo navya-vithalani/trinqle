@@ -3,7 +3,6 @@ import {
   resolveYesNoDefaultBoolean,
   type Answer,
   type AnswerLink,
-  type AnswerValue,
   type Capture,
   type Chapter,
   type Cycle,
@@ -19,7 +18,11 @@ import {
   type Trinket,
 } from '../data/types'
 import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
-import { resolveEffectiveAnswersForEntry } from './inheritance'
+import {
+  isNonEmptyAnswer,
+  resolveEffectiveAnswersForEntry,
+  type EffectiveQubitValue,
+} from './inheritance'
 import { SETTING_DB_KEYS } from './settings'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from './showWhen'
 import { deriveTimeValue, getDateTimeLogicalOffsetMinutes, parseHHMMToMinutes, type TimeValue } from './timeValue'
@@ -54,18 +57,6 @@ export interface DateFactInputs {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
-}
-
-function isNonEmptyAnswer(val: AnswerValue | undefined): boolean {
-  if (val === null || val === undefined) return false
-  if (typeof val === 'string') return val.trim().length > 0
-  if (Array.isArray(val)) return val.length > 0
-  if (typeof val === 'object') {
-    if ('mediaIds' in val) return val.mediaIds.length > 0
-    if ('url' in val) return val.url.trim().length > 0
-    return Boolean(val.start || val.end || val.durationMin !== undefined)
-  }
-  return true
 }
 
 /**
@@ -290,6 +281,7 @@ export function buildFactRowForDate(
   const seenDurationSourcesByQubit = new Set<string>()
 
   const entryRows: FactRow['entryRows'] = []
+  const effectiveByEntryId = new Map<string, Map<string, EffectiveQubitValue>>()
 
   // Sort entries deterministically
   const sortedEntries = [...entries].sort(
@@ -311,6 +303,7 @@ export function buildFactRowForDate(
       trinketsById: ctx.trinketsById,
       itemsById: ctx.itemsById,
     })
+    effectiveByEntryId.set(entry.id, effective)
 
     // Build effective answer list so `showWhen.answer` sees resolved answers on this entry
     const effectiveAnswersForShowWhen: Answer[] = [...ownAnswers]
@@ -573,15 +566,7 @@ export function buildFactRowForDate(
         // Count unique canonical items selected for this specific library qubit across entries on this date
         const uniqueItems = new Set<string>()
         for (const row of tRows) {
-          const ownOrInherited = resolveEffectiveAnswersForEntry({
-            entry: entriesById.get(row.entryId)!,
-            qubits: [q],
-            entriesById,
-            answersByEntryId: ownAnswersByEntryId,
-            qubitsById: ctx.qubitsById,
-            trinketsById: ctx.trinketsById,
-            itemsById: ctx.itemsById,
-          }).get(q.id)?.value
+          const ownOrInherited = effectiveByEntryId.get(row.entryId)?.get(q.id)?.value
           const ids = Array.isArray(ownOrInherited)
             ? ownOrInherited
             : typeof ownOrInherited === 'string' && ownOrInherited

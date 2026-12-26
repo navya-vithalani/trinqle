@@ -1,5 +1,4 @@
 import { db as defaultDb, type TrinqleDB } from '../data/db'
-import { migrateV1ToV2Records, type DataV2MigrationSummary } from '../data/migrateV1ToV2'
 import {
   CURRENT_SCHEMA_VERSION,
   WORDS_LIBRARY_ID,
@@ -24,10 +23,9 @@ import {
 } from '../data/repositories/SearchIndexRepository'
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
-export const BACKUP_V5_VERSION = 5
 export const BACKUP_V6_VERSION = 6
 export const BACKUP_FORMAT_VERSION = 7
-export const SUPPORTED_BACKUP_VERSIONS = [5, 6, 7] as const
+export const SUPPORTED_BACKUP_VERSIONS = [6, 7] as const
 export type SupportedBackupVersion = (typeof SUPPORTED_BACKUP_VERSIONS)[number]
 export const BACKUP_DATA_OVERDUE_DAYS = 30
 export const BACKUP_FULL_OVERDUE_CHAPTERS = 3
@@ -393,7 +391,6 @@ export interface RestoreBackupV5Result {
   manifest: BackupV5Manifest
   restoredMediaCount: number
   missingMediaPaths: string[]
-  migrationSummary?: DataV2MigrationSummary
 }
 
 /**
@@ -423,7 +420,7 @@ export async function restoreBackupV5Zip(
     if (entry.name === 'manifest.json') {
       const raw = JSON.parse(entry.text()) as Record<string, unknown>
       const fmtVer = Number(raw.formatVersion ?? 0)
-      if (raw.format === 'trinqle-chapter' || (fmtVer > 0 && fmtVer < BACKUP_V5_VERSION)) {
+      if (raw.format === 'trinqle-chapter' || (fmtVer > 0 && fmtVer < BACKUP_V6_VERSION)) {
         isLegacyV2 = true
         return
       }
@@ -617,25 +614,6 @@ export async function restoreBackupV5Zip(
     }
   }
 
-  let migrationSummary: DataV2MigrationSummary | undefined
-  if (verifiedManifest.formatVersion === BACKUP_V5_VERSION) {
-    const migrated = migrateV1ToV2Records({
-      jars: (parsedTables.get('jars') ?? []) as Record<string, unknown>[],
-      trinkets: (parsedTables.get('trinkets') ?? []) as Record<string, unknown>[],
-      qubits: (parsedTables.get('qubits') ?? []) as Record<string, unknown>[],
-      entries: (parsedTables.get('entries') ?? []) as Record<string, unknown>[],
-      answers: (parsedTables.get('answers') ?? []) as Record<string, unknown>[],
-      settings: (parsedTables.get('settings') ?? []) as Setting[],
-    })
-    parsedTables.set('jars', migrated.jars)
-    parsedTables.set('trinkets', migrated.trinkets)
-    parsedTables.set('qubits', migrated.qubits)
-    parsedTables.set('entries', migrated.entries)
-    parsedTables.set('answers', migrated.answers)
-    migrationSummary = migrated.summary
-    console.info('[Trinqle backup v5->v7 migration]', migrationSummary)
-  }
-
   // Write new UUID-keyed media blobs before DB commit so write failures roll back cleanly without losing existing DB.
   const existingPathSet = new Set(existingMediaPaths)
   const newlyWrittenMediaPaths: string[] = []
@@ -802,7 +780,6 @@ export async function restoreBackupV5Zip(
     manifest: verifiedManifest,
     restoredMediaCount,
     missingMediaPaths,
-    ...(migrationSummary ? { migrationSummary } : {}),
   }
 }
 

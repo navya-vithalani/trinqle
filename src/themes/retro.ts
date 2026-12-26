@@ -1,4 +1,5 @@
 import type { Theme, ThemeTokens } from './types'
+import { createThemeIconSet, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const retroTokens: ThemeTokens = {
   color: {
@@ -44,25 +45,11 @@ const retroTokens: ThemeTokens = {
     shadowPressed: 'inset 1.5px 1.5px 0px #505050, inset -1.5px -1.5px 0px #ffffff, 0px 0px 0px #000000',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "ui-monospace, 'Courier New', Courier, monospace",
     fontDisplay: "ui-monospace, 'Courier New', Courier, monospace",
-    sizeS: '0.8125rem',
-    sizeM: '0.9375rem',
-    sizeL: '1.125rem',
-    sizeXL: '1.375rem',
-    weightNormal: '400',
-    weightMedium: '600',
-    weightBold: '700',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'steps(4, jump-end)',
     easeSoft: 'linear',
@@ -78,35 +65,13 @@ export const retroTheme: Theme = {
   name: 'Retro',
   isDark: false,
   tokens: retroTokens,
-  iconSet: {
+  iconSet: createThemeIconSet({
     home: 'Monitor',
     dashboard: 'Terminal',
     insights: 'Radio',
     archive: 'HardDrive',
     profile: 'Cpu',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+  }),
   book: {
     coverGradients: ['#008080', '#38516d'],
     coverInk: '#f4f0e6',

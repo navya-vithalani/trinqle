@@ -1,4 +1,5 @@
 import type { Theme, ThemeTokens } from './types'
+import { createThemeIconSet, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const royalTokens: ThemeTokens = {
   color: {
@@ -44,25 +45,12 @@ const royalTokens: ThemeTokens = {
     shadowPressed: '0 1px 4px rgba(184, 134, 11, 0.5)',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "'Georgia', 'Times New Roman', serif",
     fontDisplay: "'Playfair Display', 'Georgia', serif",
-    sizeS: '0.8125rem',
-    sizeM: '0.9375rem',
-    sizeL: '1.125rem',
-    sizeXL: '1.375rem',
-    weightNormal: '400',
     weightMedium: '500',
-    weightBold: '700',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'cubic-bezier(0.2, 1.2, 0.4, 1)',
     easeSoft: 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -78,35 +66,11 @@ export const royalTheme: Theme = {
   name: 'Royal',
   isDark: false,
   tokens: royalTokens,
-  iconSet: {
+  iconSet: createThemeIconSet({
     home: 'Crown',
     dashboard: 'Gem',
-    insights: 'Sparkles',
-    archive: 'BookOpen',
     profile: 'Shield',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+  }),
   book: {
     coverGradients: ['#29153b', '#5b1b5e'],
     coverInk: '#faf6ee',

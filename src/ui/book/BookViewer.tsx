@@ -9,17 +9,11 @@ import {
   Printer,
   Sparkles,
 } from 'lucide-react'
-import type { ChapterFrozen, ChapterPhoto } from '../../legacy/types'
 import type { ChapterFrozen as V3ChapterFrozen, ChapterPhoto as V3ChapterPhoto } from '../../data/types'
 import { isChapterFrozenV4 } from '../../core/freezeV4'
 import { assembleV4BookFromFrozen } from '../../core/bookV4'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import {
-  assembleBookFromFrozen,
-  type AssembledBook,
-  type BookRenderedPage,
-} from '../../core/book'
-import type { ChartDatasetInput } from '../../core/charts/compiler'
+import type { AssembledBook, BookRenderedPage } from '../../core/bookTypes'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { BookExportActions } from './BookExportActions'
@@ -27,8 +21,8 @@ import { BookPageContent } from './BookPageContent'
 
 interface BookViewerProps {
   chapterId: string
-  frozen?: ChapterFrozen | V3ChapterFrozen
-  frozenPhotos?: ChapterPhoto[] | V3ChapterPhoto[]
+  frozen?: V3ChapterFrozen
+  frozenPhotos?: V3ChapterPhoto[]
   liveAssembled?: AssembledBook
   initialMode?: 'web' | 'print'
   onClose: () => void
@@ -63,7 +57,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
   const [loading, setLoading] = useState(true)
   const [mode, setMode] = useState<'web' | 'print'>(initialMode)
   const [assembled, setAssembled] = useState<AssembledBook | null>(null)
-  const [chartDataset, setChartDataset] = useState<ChartDatasetInput | undefined>(undefined)
 
   const [viewIndex, setViewIndex] = useState(0)
   const [turnDir, setTurnDir] = useState<'none' | 'next' | 'prev'>('none')
@@ -119,19 +112,11 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     try {
       if (liveAssembled) {
         setAssembled(liveAssembled)
-        setChartDataset(undefined)
         return
       }
-      if (frozen) {
-        if (isChapterFrozenV4(frozen)) {
-          const book = assembleV4BookFromFrozen(frozen, (frozenPhotos ?? []) as V3ChapterPhoto[])
-          setAssembled(book)
-          setChartDataset(undefined)
-          return
-        }
-        const book = assembleBookFromFrozen(frozen as ChapterFrozen, (frozenPhotos ?? []) as ChapterPhoto[])
+      if (frozen && isChapterFrozenV4(frozen)) {
+        const book = assembleV4BookFromFrozen(frozen, frozenPhotos ?? [])
         setAssembled(book)
-        setChartDataset(undefined)
         return
       }
       setAssembled(null)
@@ -171,16 +156,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
     while (i < inner.length) {
       const l = inner[i]
       const next = inner[i + 1]
-      // Guarantee two-page best_worst curve aligns across left + right pages
-      if (l.section !== 'best_worst' && next?.section === 'best_worst') {
-        slots.push({
-          left: l,
-          right: undefined,
-          label: mode === 'print' ? `Sheet ${l.pageNumber}` : `Page ${l.pageNumber}`,
-        })
-        i += 1
-        continue
-      }
       slots.push({
         left: l,
         right: next,
@@ -442,7 +417,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                 <BookPageContent
                   page={activeSlot.single}
                   theme={assembled.theme}
-                  chartDataset={chartDataset}
                   reducedMotion={reducedMotion}
                   interactive={mode === 'web'}
                   isPrintMode={mode === 'print'}
@@ -463,7 +437,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                     <BookPageContent
                       page={activeSlot.left}
                       theme={assembled.theme}
-                      chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
                       isPrintMode={mode === 'print'}
@@ -486,7 +459,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                     <BookPageContent
                       page={activeSlot.right}
                       theme={assembled.theme}
-                      chartDataset={chartDataset}
                       reducedMotion={reducedMotion}
                       interactive={mode === 'web'}
                       isPrintMode={mode === 'print'}
@@ -532,7 +504,6 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                 <BookPageContent
                   page={turnOverlay.page}
                   theme={assembled.theme}
-                  chartDataset={chartDataset}
                   reducedMotion={reducedMotion}
                 />
               </div>

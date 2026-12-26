@@ -1,4 +1,5 @@
 import type { Theme, ThemeTokens } from './types'
+import { createThemeIconSet, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const pixelTokens: ThemeTokens = {
   color: {
@@ -44,25 +45,11 @@ const pixelTokens: ThemeTokens = {
     shadowPressed: '1px 1px 0px #2d2640',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
     fontDisplay: "'Pixelify Sans', 'Inter', monospace",
-    sizeS: '0.8125rem',
-    sizeM: '0.9375rem',
-    sizeL: '1.125rem',
-    sizeXL: '1.375rem',
-    weightNormal: '400',
-    weightMedium: '600',
-    weightBold: '700',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'steps(3, end)',
     easeSoft: 'steps(3, end)',
@@ -78,35 +65,12 @@ export const pixelTheme: Theme = {
   name: 'Pixel',
   isDark: false,
   tokens: pixelTokens,
-  iconSet: {
+  iconSet: createThemeIconSet({
     home: 'Monitor',
     dashboard: 'Terminal',
-    insights: 'Sparkles',
     archive: 'HardDrive',
     profile: 'Cpu',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+  }),
   book: {
     coverGradients: ['#3b1c71', '#5b21b6'],
     coverInk: '#ffffff',

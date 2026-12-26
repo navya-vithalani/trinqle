@@ -48,10 +48,7 @@ export interface CompanionCaptureButtonProps {
   rng?: () => number
 }
 
-function readReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 function hasAnyOpenModalDialog(): boolean {
   if (typeof document === 'undefined') return false
@@ -110,9 +107,7 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   const [pageHidden, setPageHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden
   )
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
-    () => prefersReducedMotionOverride ?? readReducedMotion()
-  )
+  const prefersReducedMotion = usePrefersReducedMotion(prefersReducedMotionOverride)
   const [typingOrKeyboardActive, setTypingOrKeyboardActive] = useState(() =>
     isEditableFocusActive()
   )
@@ -155,18 +150,6 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   }, [character.id, mode])
 
   // Track reduced-motion preference dynamically
-  useEffect(() => {
-    if (prefersReducedMotionOverride !== undefined) {
-      setPrefersReducedMotion(prefersReducedMotionOverride)
-      return
-    }
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = () => setPrefersReducedMotion(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [prefersReducedMotionOverride])
-
   // Hide while typing in an input/textarea or when virtual keyboard shrinks viewport, and pause when page hidden
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return

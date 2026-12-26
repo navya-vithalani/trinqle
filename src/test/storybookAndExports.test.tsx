@@ -14,16 +14,12 @@ import {
   SpanRepository,
   StudioRepository,
 } from '../data/repositories'
-import { assembleBookFromFrozen } from '../core/book'
 import { assembleV4BookFromFrozen, type V4ReadingDayGroup } from '../core/bookV4'
 import { loadChapterExportPayload } from '../core/bookChapterData'
 import { exportChapterHtml } from '../core/bookHtmlExport'
 import { exportChapterZipV3 } from '../core/chapterZipV3'
 import { isChapterFrozenV4 } from '../core/freezeV4'
-import {
-  buildSyntheticLegacyChapterZip,
-  importLegacyChapterZip,
-} from '../core/legacyChapterImport'
+import { importLegacyChapterZip } from '../core/legacyChapterImport'
 import { BookViewer } from '../ui/book/BookViewer'
 import { BasicCalendarCard } from '../ui/home/BasicCalendarCard'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
@@ -245,47 +241,6 @@ describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip, Legacy v2 & Calendar
         originalBook.pages.map((p) => p.section)
       )
     }
-
-    // Also verify v2 Chapter ZIP (schemaVersion 3) STILL imports & renders cleanly alongside v3!
-    const v2Zip = buildSyntheticLegacyChapterZip({
-      chapter: {
-        id: 'v2-legacy-ch',
-        title: 'Old Diary',
-        startDate: '2025-05-01',
-        plannedEndDate: '2025-05-25',
-      },
-      frozen: {
-        chapterId: 'v2-legacy-ch',
-        schemaVersion: 3,
-        rendererVersion: 1,
-        title: 'Old Diary',
-        startDate: '2025-05-01',
-        endDate: '2025-05-25',
-        themeId: 'royal',
-        characterId: 'white-cat',
-        overviewStats: { daysFilled: 2, totalDays: 25, completionRate: 8 },
-        daysPerRating: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 0 },
-        highlights: [],
-        qotdEntries: [],
-        reflections: [],
-        insights: [],
-        charts: [],
-        dayStrip: [],
-        dayLines: [],
-        formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
-        formSnapshotEnd: { sections: [], questions: [], parts: [], libraries: [] },
-        formDiff: [],
-        themeTokens: {},
-      },
-    })
-    const v2Import = await importLegacyChapterZip(v2Zip, 'skip')
-    expect(v2Import.importedChapters).toBe(1)
-    const v2Ch = await db.chapters.get('v2-legacy-ch')
-    const v2Frozen = await db.chapterFrozen.get('v2-legacy-ch')
-    expect(v2Ch?.legacy).toBe(true)
-    expect(v2Frozen?.schemaVersion).toBe(3)
-    const v2Book = assembleBookFromFrozen(v2Frozen as never, [])
-    expect(v2Book.title).toBe('Old Diary')
   }, 25000)
 
   it('BasicCalendarCard supports Completion, Rating, and Cycle layers plus Day preview strip opening Day page', async () => {

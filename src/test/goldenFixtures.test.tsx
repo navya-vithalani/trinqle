@@ -32,7 +32,7 @@ describe('Golden Compatibility Fixtures (v3.0.0 Backup & Frozen Chapter)', () =>
     const zipBytes = new Uint8Array(readFileSync(join(FIXTURES_DIR, 'v3_0_0_full_backup.zip')))
     const adapter = new InMemoryMediaFileAdapter()
     const res = await restoreBackupV5Zip(zipBytes, { db, fileAdapter: adapter })
-    expect(res.manifest.formatVersion).toBe(6)
+    expect(res.manifest.formatVersion).toBe(7)
 
     const [chapters, jars, trinkets, entries, days] = await Promise.all([
       db.chapters.toArray(),

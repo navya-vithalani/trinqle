@@ -18,14 +18,12 @@ import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { getBackupStatus, type BackupStatusInfo } from '../core/backupV5'
 import { maybeCreateWeeklySnapshot } from '../core/snapshots'
 import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
-import { OldDataNoticeModal } from './components/OldDataNoticeModal'
 import { OnboardingModal } from './onboarding/OnboardingModal'
 import { syncNativeWidget } from '../core/native/widget'
 import { clearNativeLaunchIntent } from '../core/native/platform'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
-import { hasLegacyV2Database } from '../core/legacyCleanup'
 import { syncPracticeAndScheduledChapter } from '../core/practiceMode'
 import type { DemoSandboxSession } from '../tools/devSandbox'
 import { CompanionCaptureButton } from './capture/CompanionCaptureButton'
@@ -34,7 +32,7 @@ import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScre
 import type { AnswerValue, Chapter, ChapterFrozen, Cycle, EntryDraftPayload } from '../data/types'
 import { isCeremonyDue, isRealChapter } from '../core/chapters'
 import type { ShowWhenContext } from '../core/showWhen'
-import type { AssembledBook } from '../core/book'
+import type { AssembledBook } from '../core/bookTypes'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -180,7 +178,6 @@ export const App: React.FC = () => {
     readOnly?: boolean
     initialStep?: number
   } | null>(null)
-  const [oldDataNoticeOpen, setOldDataNoticeOpen] = useState(false)
   const [demoSandboxSession, setDemoSandboxSession] = useState<DemoSandboxSession | null>(null)
   const [allCycles, setAllCycles] = useState<Cycle[]>([])
   const [allChapters, setAllChapters] = useState<Chapter[]>([])
@@ -228,7 +225,6 @@ export const App: React.FC = () => {
   const bootNotifSyncedRef = useRef(false)
   const bootWeeklySnapCheckedRef = useRef(false)
   const bootBackupPromptCheckedRef = useRef(false)
-  const bootOldDataCheckedRef = useRef(false)
   const tabHistoryRef = useRef<TabId[]>([])
   const lastRootBackAtRef = useRef<number>(0)
   const [exitToastVisible, setExitToastVisible] = useState(false)
@@ -383,14 +379,6 @@ export const App: React.FC = () => {
     if (!bootWeeklySnapCheckedRef.current) {
       bootWeeklySnapCheckedRef.current = true
       void maybeCreateWeeklySnapshot().catch(() => {})
-    }
-    if (!bootOldDataCheckedRef.current) {
-      bootOldDataCheckedRef.current = true
-      void hasLegacyV2Database()
-        .then((exists) => {
-          if (exists) setOldDataNoticeOpen(true)
-        })
-        .catch(() => {})
     }
     if (!bootBackupPromptCheckedRef.current) {
       bootBackupPromptCheckedRef.current = true
@@ -645,7 +633,7 @@ export const App: React.FC = () => {
   }, [pendingCaptureRoute, settingsLoaded, isLocked])
 
   useBackLayer(isLocked && Boolean(appSettings.pinHash), () => {}, { blockBack: true })
-  useBackLayer(activeTab !== 'home' && !isLocked && !oldDataNoticeOpen, handleTabBack)
+  useBackLayer(activeTab !== 'home' && !isLocked, handleTabBack)
   useBackLayer(Boolean(studioOverlay), () => {
     setStudioOverlay(null)
     setRefreshTick((t) => t + 1)
@@ -1014,7 +1002,6 @@ export const App: React.FC = () => {
               dayReviewReq ||
               ceremonyChapter ||
               ceremonyBuilderChapter ||
-              oldDataNoticeOpen ||
               !appSettings.onboardingDone ||
               isCyclePopupOpen ||
               isIconGuideOpen ||
@@ -1208,11 +1195,6 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <OldDataNoticeModal
-          isOpen={oldDataNoticeOpen && settingsLoaded && !isLocked && appSettings.onboardingDone}
-          onClose={() => setOldDataNoticeOpen(false)}
-          onDeleted={() => setRefreshTick((t) => t + 1)}
-        />
 
         <OnboardingModal
           isOpen={settingsLoaded && !isLocked && !appSettings.onboardingDone}

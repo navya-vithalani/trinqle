@@ -1,4 +1,5 @@
 import type { Theme, ThemeTokens } from './types'
+import { createThemeIconSet, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const PAPER_GRAIN_SVG_DATA_URI =
   "url(data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='180'%20height='180'%20viewBox='0%200%20180%20180'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.82'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%200.42%200%200%200%200%200.31%200%200%200%200%200.18%200%200%200%200.08%200'/%3E%3C/filter%3E%3Crect%20width='180'%20height='180'%20filter='url(%23n)'/%3E%3C/svg%3E)"
@@ -48,6 +49,7 @@ const paperJournalTokens: ThemeTokens = {
     shadowPressed: 'inset 0 1px 3px rgba(62, 48, 30, 0.14)',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "'Patrick Hand', 'Caveat', cursive, sans-serif",
     fontDisplay: "'Caveat', cursive, serif",
     sizeS: '0.94rem',
@@ -55,18 +57,8 @@ const paperJournalTokens: ThemeTokens = {
     sizeL: '1.26rem',
     sizeXL: '1.55rem',
     weightNormal: '500',
-    weightMedium: '600',
-    weightBold: '700',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'cubic-bezier(0.25, 0.85, 0.45, 1)',
     easeSoft: 'cubic-bezier(0.4, 0, 0.2, 1)',
@@ -82,35 +74,10 @@ export const paperJournalTheme: Theme = {
   name: 'Paper Journal',
   isDark: false,
   tokens: paperJournalTokens,
-  iconSet: {
+  iconSet: createThemeIconSet({
     home: 'PenTool',
     dashboard: 'FileSpreadsheet',
-    insights: 'Sparkles',
-    archive: 'BookOpen',
-    profile: 'User',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+  }),
   book: {
     coverGradients: ['#6b3f28', '#4d2c1b'],
     coverInk: '#faf5eb',

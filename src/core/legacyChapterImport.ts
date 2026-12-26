@@ -24,7 +24,6 @@ import type {
   Sticker,
   Trinket,
 } from '../data/types'
-import { readChapterFrozen } from './freeze'
 import { isChapterFrozenV4 } from './freezeV4'
 import { generateUUIDv7 } from './ids'
 import { getDefaultMediaFileAdapter } from './media'
@@ -180,13 +179,11 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
     let frozen: ChapterFrozen | undefined
     if (singleFrozenRaw) {
       const frozenObj = singleFrozenRaw as Record<string, unknown>
-      const read = readChapterFrozen({ ...frozenObj, chapterId })
-      frozen = (read ?? {
-        chapterId,
-        schemaVersion: isV3Archive ? 4 : 3,
-        rendererVersion: isV3Archive ? 2 : 1,
-        ...frozenObj,
-      }) as ChapterFrozen
+      if (isChapterFrozenV4({ ...frozenObj, chapterId })) {
+        frozen = { ...frozenObj, chapterId } as ChapterFrozen
+      } else {
+        throw new Error('Legacy v2 chapter archives are no longer supported.')
+      }
     }
 
     const rawDays = (jsonByName.get('days.json') ?? jsonByName.get('data/days.json')) as
@@ -341,9 +338,7 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
         legacy: true,
         endDate: end,
       },
-      frozen: frozenRaw
-        ? (readChapterFrozen(frozenRaw) as unknown as ChapterFrozen)
-        : undefined,
+      frozen: frozenRaw && isChapterFrozenV4(frozenRaw) ? (frozenRaw as ChapterFrozen) : undefined,
       days: rawDays.filter((d) => d.date >= ch.startDate && d.date <= end),
       chapterPhotos: chPhotos,
       stickers: rawStickers,

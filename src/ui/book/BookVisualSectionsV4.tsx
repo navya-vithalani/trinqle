@@ -9,7 +9,7 @@ import type {
   Insight,
   UnderlineStyle,
 } from '../../data/types'
-import type { BookRenderedPage, BookTocEntry } from '../../core/bookPagination'
+import type { BookRenderedPage, BookTocEntry } from '../../core/bookTypes'
 import type {
   CompiledV4BookChart,
   V4MomentItem,

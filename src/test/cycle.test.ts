@@ -9,18 +9,14 @@ import {
   isForgottenEnd,
   getPhaseForCycleDay,
   getCycleBannerSummary,
-  buildCycleRows,
   buildCycleRowsFromFacts,
   buildV3PeriodConditionalTrends,
   calculateCompletedCycleDayAverages,
-  calculateCycleDayPatterns,
-  evaluateCycleTargetedInsights,
   evaluateV3CycleTargetedInsights,
-  buildPeriodConditionalTrends,
 } from '../core/cycle'
 import type { FactRow, Qubit, Trinket } from '../data/types'
 import { addDays } from '../core/logicalDay'
-import type { Answer, Cycle, Part, Question } from '../legacy/types'
+import type { Cycle } from '../data/types'
 import type { CycleRowSummary } from '../core/cycle'
 
 describe('Menstrual Cycle Statistics & Prediction', () => {
@@ -252,160 +248,7 @@ describe('Menstrual Cycle Statistics & Prediction', () => {
     expect(bannerNoPred.countdownLabel).toBeNull()
   })
 
-  it('builds continuous cycle rows, cycle-day pattern averages, and k-of-n targeted insights strictly on showOnCycle parts', () => {
-    const cycles: Cycle[] = [
-      { id: 'c1', startDate: '2026-07-01', endDate: '2026-07-05', createdAt: 0, updatedAt: 0 },
-      { id: 'c2', startDate: '2026-07-29', endDate: '2026-08-02', createdAt: 0, updatedAt: 0 },
-      { id: 'c3', startDate: '2026-08-26', endDate: '2026-08-30', createdAt: 0, updatedAt: 0 },
-    ]
-    const questions: Question[] = [
-      {
-        id: 'q_energy',
-        sectionId: 's1',
-        label: 'State of Mind',
-        repeats: false,
-        order: 0,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-    ]
-    const parts: Part[] = [
-      {
-        id: 'p_energy',
-        questionId: 'q_energy',
-        label: 'Energy level',
-        kind: 'scale',
-        level: 'core',
-        showOnCycle: true,
-        config: { display: 'faces', divisions: 10 },
-        order: 0,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-      {
-        id: 'p_unflagged',
-        questionId: 'q_energy',
-        label: 'Unflagged scale',
-        kind: 'scale',
-        level: 'core',
-        showOnCycle: false,
-        config: { display: 'faces', divisions: 10 },
-        order: 1,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-    ]
 
-    const answers: Answer[] = []
-    for (const start of ['2026-07-01', '2026-07-29', '2026-08-26']) {
-      for (let d = 0; d < 20; d++) {
-        const iso = addDays(start, d)
-        // Energy noticeably dips around days 1..5 in every cycle
-        const val = d < 5 ? 3 : 8
-        answers.push({
-          id: `a_${iso}`,
-          instance: 0,
-          date: iso,
-          partId: 'p_energy',
-          questionId: 'q_energy',
-          value: val,
-          createdAt: 0,
-          updatedAt: 0,
-        })
-      }
-    }
-
-    const rows = buildCycleRows({
-      cycles,
-      answers,
-      parts,
-      selectedScalePartId: 'p_energy',
-      todayLogicalDate: '2026-09-14',
-    })
-    expect(rows.length).toBe(3)
-    expect(rows[0].cells[0].selectedNormalizedValue).toBe(3)
-    expect(rows[0].cells[10].selectedNormalizedValue).toBe(8)
-
-    const patterns = calculateCycleDayPatterns(rows, 'p_energy')
-    expect(patterns.find((p) => p.dayInCycle === 1)?.avgNormalized).toBe(3)
-    expect(patterns.find((p) => p.dayInCycle === 10)?.avgNormalized).toBe(8)
-
-    const targeted = evaluateCycleTargetedInsights({
-      rows,
-      flaggedParts: parts, // even passing all parts should only evaluate showOnCycle: true
-      questions,
-    })
-    expect(targeted.length).toBe(1)
-    expect(targeted[0].partId).toBe('p_energy')
-    expect(targeted[0].enoughData).toBe(true)
-    expect(targeted[0].sentence).toMatch(/In 3 of your last 3 cycles, energy level dipped around days 1 to 5/i)
-  })
-
-  it('computes trends strictly for showWhen.cycleActive conditional questions/parts during period days', () => {
-    const cycles: Cycle[] = [
-      { id: 'c1', startDate: '2026-10-01', endDate: '2026-10-04', createdAt: 0, updatedAt: 0 },
-      { id: 'c2', startDate: '2026-10-29', endDate: '2026-11-01', createdAt: 0, updatedAt: 0 },
-    ]
-    const questions: Question[] = [
-      {
-        id: 'q_period',
-        sectionId: 's1',
-        label: 'Period Check',
-        repeats: false,
-        showWhen: { cycleActive: true },
-        order: 0,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-    ]
-    const parts: Part[] = [
-      {
-        id: 'p_cramps',
-        questionId: 'q_period',
-        label: 'Cramps',
-        kind: 'yesno',
-        level: 'extra',
-        config: {},
-        order: 0,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-      {
-        id: 'p_flow',
-        questionId: 'q_period',
-        label: 'Flow comfort',
-        kind: 'scale',
-        level: 'extra',
-        config: { display: 'blocks', divisions: 10 },
-        order: 1,
-        createdAt: 0,
-        updatedAt: 0,
-      },
-    ]
-    const answers: Answer[] = [
-      { id: 'a1', date: '2026-10-01', questionId: 'q_period', partId: 'p_cramps', instance: 0, value: true, createdAt: 0, updatedAt: 0 },
-      { id: 'a2', date: '2026-10-02', questionId: 'q_period', partId: 'p_cramps', instance: 0, value: false, createdAt: 0, updatedAt: 0 },
-      { id: 'a3', date: '2026-10-29', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 4, createdAt: 0, updatedAt: 0 },
-      { id: 'a4', date: '2026-10-30', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 8, createdAt: 0, updatedAt: 0 },
-      // Non-period date should be excluded from period trends
-      { id: 'a5', date: '2026-10-15', questionId: 'q_period', partId: 'p_flow', instance: 0, value: 10, createdAt: 0, updatedAt: 0 },
-    ]
-    const rows = buildCycleRows({
-      cycles,
-      answers,
-      parts,
-      todayLogicalDate: '2026-11-10',
-    })
-    const trends = buildPeriodConditionalTrends({
-      rows,
-      answers,
-      questions,
-      parts,
-    })
-    expect(trends).toHaveLength(2)
-    expect(trends[0].summaryLabel).toMatch(/Yes on 50% of logged period days \(1\/2\)/)
-    expect(trends[1].summaryLabel).toMatch(/Avg 6\/10 across 2 period days/)
-  })
 
   it('requires confirmation before starting a period fewer than 20 days after the last ended', () => {
     expect(EARLY_PERIOD_THRESHOLD_DAYS).toBe(20)

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { HardDrive, Trash2 } from 'lucide-react'
+import { formatBytes } from '../../core/binary'
 import { usage } from '../../core/media'
 import { emptyTrash, getTrashSummary, type TrashSummary } from '../../data/repositories'
 import type { MediaKind } from '../../data/types'
@@ -7,12 +8,6 @@ import type { MediaKind } from '../../data/types'
 interface TrashStorageCardProps {
   onDataMutated?: () => void
   showToast: (msg: string) => void
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 export const TrashStorageCard: React.FC<TrashStorageCardProps> = ({

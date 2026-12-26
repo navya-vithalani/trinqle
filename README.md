@@ -64,7 +64,7 @@ src/
   tools/       90-day Demo Data & isolated Dev Sandbox Proxy (gated behind 7-tap dev mode)
 android/       Capacitor Android project, native Kotlin bridges & release Gradle setup
 e2e/           Playwright mobile viewport (390x844) end-to-end tests
-docs/          PRD.md, TRD.md, design.md, code-map.md, parked.md
+docs/        PRD.md (product & design system), TRD.md, parked.md
 ```
 
 ---

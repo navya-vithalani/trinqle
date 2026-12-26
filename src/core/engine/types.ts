@@ -1,4 +1,4 @@
-import type { PartKind, SavedChartSpec } from '../../legacy/types'
+export type DriverKind = 'yesno' | 'scale' | 'number' | 'timerange' | 'text' | 'library' | 'derived' | 'item' | 'weekday' | 'cycle' | 'phrase' | 'session' | 'target'
 
 export type InsightCategory = 'numeric' | 'text' | 'target'
 
@@ -25,7 +25,7 @@ export interface CandidateTest {
   testType: CandidateTestType
   driverKey: string
   driverLabel: string
-  driverKind: PartKind | 'derived' | 'item' | 'weekday' | 'cycle' | 'phrase' | 'session' | 'target'
+  driverKind: DriverKind
   outcomeKey: string
   outcomeLabel: string
   outcomeKind: 'scale' | 'number' | 'timerange' | 'rating' | 'target'
@@ -63,7 +63,6 @@ export interface RawCandidate {
   facts: string[]
   evidenceDays: EvidenceDay[]
   highlightPhrase?: string
-  chartSpec?: SavedChartSpec
   surprise: number
   signature: string
 }
@@ -80,7 +79,6 @@ export interface CandidateResult {
   facts: string[]
   evidenceDays: EvidenceDay[]
   highlightPhrase?: string
-  chartSpec?: SavedChartSpec
   sureness: number // 0..10
   surprise: number // 0..10
   score: number // sqrt(sureness * surprise)

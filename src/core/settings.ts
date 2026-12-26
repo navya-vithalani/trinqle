@@ -256,14 +256,6 @@ export function notifySettingsChanged(): void {
   }
 }
 
-export function parseHourFromHHMM(hhmm: string | undefined, fallback: number): number {
-  if (!hhmm || typeof hhmm !== 'string') return fallback
-  const [hStr] = hhmm.split(':')
-  const h = parseInt(hStr, 10)
-  if (isNaN(h) || h < 0 || h > 23) return fallback
-  return h
-}
-
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTH_NAMES = [
   'January',

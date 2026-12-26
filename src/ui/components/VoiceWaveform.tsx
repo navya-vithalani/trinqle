@@ -1,12 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 const RECORD_BAR_COUNT = 24
 const PLAYBACK_BAR_COUNT = 28
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
 
 interface VoiceLevelBarsProps {
   /** Normalized decibel level in [0, 1]. */
@@ -32,7 +28,7 @@ export const VoiceLevelBars: React.FC<VoiceLevelBarsProps> = ({
     setBars((prev) => [...prev.slice(1), nextHeight])
   }, [clampedLevel, paused])
 
-  const reduced = prefersReducedMotion()
+  const reduced = usePrefersReducedMotion()
 
   return (
     <div
@@ -182,7 +178,7 @@ export const VoiceAudioPlayer: React.FC<VoiceAudioPlayerProps> = ({
     return () => window.clearInterval(timer)
   }, [playing])
 
-  const reduced = prefersReducedMotion()
+  const reduced = usePrefersReducedMotion()
 
   return (
     <div className={`min-w-0 space-y-1.5 ${className}`} data-testid="voice-playback-wave">

@@ -17,7 +17,7 @@ import type { Chapter, V4BookSectionKind } from '../../data/types'
 import { ChapterRepository } from '../../data/repositories/ChapterRepository'
 import { getAllCharacters, getCharacter } from '../../characters/registry'
 import { getAllThemes, getTheme } from '../../themes/registry'
-import type { AssembledBook } from '../../core/bookPagination'
+import type { AssembledBook } from '../../core/bookTypes'
 import {
   assembleV4BookFromLive,
   loadStorybookBuilderContext,

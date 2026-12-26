@@ -16,12 +16,6 @@ import { buildSearchIndexDocsForDate } from '../core/searchIndex'
 import { buildV3HeatmapTiles } from '../core/heatmap'
 import { buildDayHighlightSentence, collectDayHighlightItems } from '../core/highlights'
 import {
-  buildSyntheticLegacyChapterZip,
-  importLegacyChapterZip,
-  inspectLegacyChapterZip,
-} from '../core/legacyChapterImport'
-import { deleteOldV2Data } from '../core/legacyCleanup'
-import {
   clearPracticeData,
   scheduleChapterStart,
   startChapterAndClearPractice,
@@ -29,7 +23,6 @@ import {
 } from '../core/practiceMode'
 import { pickAndApplyQotdForDate } from '../core/qotdEntryHelper'
 import { DEFAULT_APP_SETTINGS, loadAppSettings } from '../core/settings'
-import { SnapshotsDB, createSafetySnapshot } from '../core/snapshots'
 import { applyStudioPreset, saveSelectedQotdThemes } from '../core/studioPresets'
 import { OnboardingModal } from '../ui/onboarding/OnboardingModal'
 import { DayReviewModal } from '../ui/screens/DayReviewModal'
@@ -521,82 +514,6 @@ describe('Practice Mode, Highlights, Studio Gallery, Day Review, Heatmap & Onboa
     const capDoc = docs.find((d) => d.kind === 'capture')
     expect(capDoc).toBeDefined()
     expect(capDoc!.tokens).toContain('espresso')
-  })
-
-  it('Legacy Chapter ZIP import restores read-only legacy chapter + photos with skip/overwrite/copy & preserves v3 snapshots on v2 delete', async () => {
-    const zipBytes = buildSyntheticLegacyChapterZip({
-      chapter: {
-        id: 'v2_ch_1',
-        title: 'Autumn 2025',
-        startDate: '2025-10-01',
-        endDate: '2025-10-28',
-      },
-      frozen: {
-        chapterId: 'v2_ch_1',
-        schemaVersion: 3,
-        rendererVersion: 1,
-        overviewStats: { totalDays: 28, loggedDays: 25, backfillCount: 0, completionRate: 89 },
-        highlights: ['Mountain train ride'],
-      },
-      days: [
-        {
-          date: '2025-10-05',
-          dayRating: 5,
-          title: 'Mountain Pass',
-          updatedAt: 1,
-          tz: 'UTC',
-        },
-      ],
-      photos: [
-        {
-          id: 'ph1',
-          filename: 'mountain.jpg',
-          bytes: new Uint8Array([1, 2, 3, 4]),
-          caption: 'Summit view',
-          isCover: true,
-        },
-      ],
-    })
-
-    const inspection1 = await inspectLegacyChapterZip(zipBytes)
-    expect(inspection1.bundles).toHaveLength(1)
-    expect(inspection1.conflicts).toHaveLength(0)
-
-    const res1 = await importLegacyChapterZip(zipBytes, 'skip')
-    expect(res1.importedChapters).toBe(1)
-    expect(res1.importedDays).toBe(1)
-    expect(res1.importedPhotos).toBe(1)
-
-    const imported = await db.chapters.get('v2_ch_1')
-    expect(imported?.status).toBe('closed')
-    expect(imported?.legacy).toBe(true)
-
-    const frozen = await db.chapterFrozen.get('v2_ch_1')
-    expect(frozen?.schemaVersion).toBe(3)
-
-    // Re-importing with 'skip' skips conflict, 'copy' creates distinct copy
-    const resSkip = await importLegacyChapterZip(zipBytes, 'skip')
-    expect(resSkip.skippedChapters).toBe(1)
-    const resCopy = await importLegacyChapterZip(zipBytes, 'copy')
-    expect(resCopy.copiedChapters).toBe(1)
-    expect(await db.chapters.count()).toBe(2)
-
-    // Old v2 snapshot prune leaves v3 snapshots untouched
-    const snapDb = new SnapshotsDB(`test_snaps_${Date.now()}_${Math.random()}`)
-    await snapDb.open()
-    await snapDb.snapshots.put({
-      id: 'old_v2_snap',
-      createdAt: 1,
-      trigger: 'manual',
-      formatVersion: 2,
-      zipBytes: new Uint8Array([1]),
-      summary: 'Old',
-    } as never)
-    await createSafetySnapshot('manual', 'V3 Keep', { db, snapshotsDb: snapDb })
-    const cleanRes = await deleteOldV2Data({ idbFactory: undefined, snapshotsDb: snapDb })
-    expect(cleanRes.prunedLegacySnapshots).toBe(1)
-    expect(await snapDb.snapshots.count()).toBe(1)
-    await snapDb.delete()
   })
 
   it('OnboardingModal renders welcome, Theme & companion, and Day boundary steps cleanly', async () => {

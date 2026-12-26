@@ -23,6 +23,7 @@ import {
   type VideoRecordingSession,
 } from '../../core/capture'
 import type { MediaAllows } from '../../data/types'
+import { formatBytes } from '../../core/binary'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
@@ -49,12 +50,6 @@ export interface CameraCaptureModalProps {
 type CapturedPreview =
   | { kind: 'photo'; url: string; result: CapturedPhotoResult }
   | { kind: 'video'; url: string; result: RecordedVideoResult }
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-}
 
 export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   isOpen,

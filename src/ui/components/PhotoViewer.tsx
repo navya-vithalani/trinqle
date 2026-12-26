@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 export interface PhotoViewerItem {
   id: string
@@ -22,17 +23,13 @@ function clampIndex(index: number, length: number): number {
   return Math.min(length - 1, Math.max(0, index))
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export const PhotoViewer: React.FC<PhotoViewerProps> = ({
   photos,
   initialIndex = 0,
   isOpen,
   onClose,
 }) => {
+  const reducedMotion = usePrefersReducedMotion()
   const [activeIndex, setActiveIndex] = useState(() => clampIndex(initialIndex, photos.length))
   const touchStartXRef = useRef<number | null>(null)
   const touchStartYRef = useRef<number | null>(null)
@@ -74,7 +71,6 @@ export const PhotoViewer: React.FC<PhotoViewerProps> = ({
   const current = photos[safeIdx]
   const canGoPrev = safeIdx > 0
   const canGoNext = safeIdx < photos.length - 1
-  const reducedMotion = prefersReducedMotion()
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const touch = e.touches[0]

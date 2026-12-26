@@ -1,23 +1,10 @@
-import type { BookRenderedPage, BookTextChunk, BookTocEntry } from './book'
-import { compileChartSpec, type ChartDatasetInput, type CompiledChartModel } from './charts/compiler'
-import { loadChapterExportPayload, type ChapterExportPayload } from './bookChapterData'
+import type { BookRenderedPage, BookTocEntry, ChapterExportPayload } from './bookTypes'
+import { loadChapterExportPayload } from './bookChapterData'
 import { sanitizeSvg } from '../characters/sanitizer'
 import { buildEmbeddedThemeFontCss } from './exportFonts'
 import { buildStorybookCss, escapeHtml, serializeForInlineScript } from './bookHtmlStyles'
-import { isCompiledChartModel, renderCompiledChartSvg, renderFrozenSnapshotChart } from './bookHtmlCharts'
 import { formatDateForUser } from './settings'
 import { normalizeDayClockSegments } from './timeValue'
-import type {
-  ChapterFrozen,
-  ChapterPhoto,
-  DayRating,
-  FrozenChartModel,
-  FrozenDayIdentifierStrip,
-  FrozenDayLine,
-  FrozenFormDiffItem,
-  FrozenTargetStat,
-  Insight,
-} from '../legacy/types'
 import { DAY_RATING_LABELS, getColorSwatch } from './colors'
 import type {
   ChapterFrozenV4,
@@ -32,103 +19,9 @@ import type {
   V4ReadingDayGroup,
 } from './bookV4'
 
-interface OverviewPageData {
-  summary?: string
-  daysPerRating: Record<DayRating, number>
-  overviewStats: ChapterFrozen['overviewStats']
-  tocEntries?: BookTocEntry[]
-}
-
-function formatInlineMarkdownHtml(escapedLine: string): string {
-  return escapedLine
-    .replace(/`([^`\n]+?)`/g, '<code style="padding:1px 4px;border-radius:4px;background:rgba(128,128,128,0.14);font-family:monospace;font-size:0.9em;">$1</code>')
-    .replace(/\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/g, (_, a: string, b: string) => `<strong>${a ?? b}</strong>`)
-    .replace(/~~([^~\n]+?)~~/g, '<del>$1</del>')
-    .replace(/\*([^*\n]+?)\*|_([^_\n]+?)_/g, (_, a: string, b: string) => `<em>${a ?? b}</em>`)
-    .replace(/\[([^\]]+?)\]\((https?:\/\/[^)\s]+?|mailto:[^)\s]+?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">$1</a>')
-}
-
-function renderMarkdownTextHtml(rawText: string): string {
-  const lines = String(rawText ?? '').replace(/\r\n/g, '\n').split('\n')
-  const parts: string[] = []
-  let i = 0
-  while (i < lines.length) {
-    const line = lines[i]
-    if (line.trim() === '') {
-      i++
-      continue
-    }
-    const hMatch = /^(#{1,3})\s+(.+)$/.exec(line)
-    if (hMatch) {
-      parts.push(`<div style="font-weight:700;margin-top:4px;">${formatInlineMarkdownHtml(escapeHtml(hMatch[2]))}</div>`)
-      i++
-      continue
-    }
-    if (/^>\s?/.test(line)) {
-      const qLines: string[] = []
-      while (i < lines.length && /^>\s?/.test(lines[i])) {
-        qLines.push(`<p style="margin:0;">${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^>\s?/, '')))}</p>`)
-        i++
-      }
-      parts.push(`<blockquote style="margin:4px 0;padding-left:8px;border-left:2px solid currentColor;opacity:0.85;font-style:italic;">${qLines.join('')}</blockquote>`)
-      continue
-    }
-    if (/^[-*]\s+/.test(line)) {
-      const items: string[] = []
-      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
-        items.push(`<li>${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^[-*]\s+/, '')))}</li>`)
-        i++
-      }
-      parts.push(`<ul style="margin:4px 0;padding-left:18px;">${items.join('')}</ul>`)
-      continue
-    }
-    if (/^\d+\.\s+/.test(line)) {
-      const items: string[] = []
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${formatInlineMarkdownHtml(escapeHtml(lines[i].replace(/^\d+\.\s+/, '')))}</li>`)
-        i++
-      }
-      parts.push(`<ol style="margin:4px 0;padding-left:18px;">${items.join('')}</ol>`)
-      continue
-    }
-    const paraLines: string[] = []
-    while (
-      i < lines.length &&
-      lines[i].trim() !== '' &&
-      !/^(#{1,3})\s+/.test(lines[i]) &&
-      !/^>\s?/.test(lines[i]) &&
-      !/^[-*]\s+/.test(lines[i]) &&
-      !/^\d+\.\s+/.test(lines[i])
-    ) {
-      paraLines.push(formatInlineMarkdownHtml(escapeHtml(lines[i])))
-      i++
-    }
-    parts.push(`<p class="entry-text">${paraLines.join('<br />')}</p>`)
-  }
-  return parts.join('')
-}
-
-function renderChunksHtml(chunks: BookTextChunk[]): string {
-  return chunks
-    .map(
-      (c) => `<div class="entry-card">
-        ${
-          c.heading || c.meta
-            ? `<div class="entry-meta">${escapeHtml(c.heading || '')}${
-                c.meta ? ` · ${escapeHtml(c.meta)}` : ''
-              }${c.isContinuation ? ' (cont.)' : ''}</div>`
-            : ''
-        }
-        ${renderMarkdownTextHtml(c.text)}
-      </div>`
-    )
-    .join('')
-}
-
 function renderBookPageInner(
   page: BookRenderedPage,
-  payload: ChapterExportPayload,
-  dataset: ChartDatasetInput | undefined
+  payload: ChapterExportPayload
 ): string {
   const { theme } = payload.assembled
   const skin = theme.book
@@ -235,220 +128,7 @@ function renderBookPageInner(
   let bodyHtml = ''
   const statNote = (page.data as { statNote?: string } | undefined)?.statNote
 
-  if (page.section === 'overview') {
-    const d = page.data as OverviewPageData
-    const ratingsHtml = ([5, 4, 3, 2, 1] as const)
-      .map((r) => {
-        const count = d.daysPerRating[r] || 0
-        const pct =
-          d.overviewStats.daysFilled > 0 ? Math.round((count / d.overviewStats.daysFilled) * 100) : 0
-        return `<div class="rating-row"><span>${escapeHtml(
-          DAY_RATING_LABELS[r]
-        )}</span><span class="rating-track"><span class="rating-fill" style="width:${pct}%;background:${escapeHtml(
-          accent
-        )}"></span></span><span>${count}d</span></div>`
-      })
-      .join('')
-    const tocHtml = (d.tocEntries || []).length
-      ? `<div class="toc-box"><p class="panel-title">Contents</p>${(d.tocEntries || [])
-          .map(
-            (t) => `<button type="button" class="toc-link" data-toc-page="${t.pageIndex}">
-              <span>${escapeHtml(t.label)}</span>
-              <span class="toc-page-num">p. ${t.pageNumber}</span>
-            </button>`
-          )
-          .join('')}</div>`
-      : ''
-    bodyHtml = `${d.summary ? `<p class="muted small">${escapeHtml(d.summary)}</p>` : ''}
-      <div class="panel-box"><p class="panel-title">Mood &amp; Day Ratings</p>${ratingsHtml}</div>
-      ${tocHtml}`
-  } else if (page.section === 'day_strip') {
-    const { dayStrip = [] } = page.data as { dayStrip?: FrozenDayIdentifierStrip[] }
-    bodyHtml = `<div class="strip-grid">${dayStrip
-      .map((it) => {
-        const swatch = getColorSwatch(it.colorKey)
-        return `<div class="strip-tile" title="${escapeHtml(it.title || it.date)}">
-          <div class="strip-top"><span>${escapeHtml(
-            formatDateForUser(it.date, { includeYear: false })
-          )}</span>${
-          swatch ? `<span class="swatch-dot" style="background:${escapeHtml(swatch.hex)}"></span>` : ''
-        }</div>
-          ${it.wordText ? `<div class="strip-word">${escapeHtml(it.wordText)}</div>` : ''}
-          ${it.title ? `<div class="strip-title">${escapeHtml(it.title)}</div>` : ''}
-        </div>`
-      })
-      .join('')}</div>`
-  } else if (
-    page.section === 'highlights' ||
-    page.section === 'qotd' ||
-    page.section === 'reflections'
-  ) {
-    const { chunks = [] } = page.data as { chunks?: BookTextChunk[] }
-    bodyHtml = renderChunksHtml(chunks)
-  } else if (page.section === 'photos') {
-    const { photos = [], captionChunks = [] } = page.data as {
-      photos?: ChapterPhoto[]
-      captionChunks?: BookTextChunk[]
-    }
-    const photoGrid = photos.length
-      ? `<div class="photo-grid">${photos
-          .map((ph) => {
-            const src = payload.photoDataUrls[ph.id]
-            return `<figure class="photo-card">${
-              src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(ph.caption || 'Chapter memory')}" />` : ''
-            }${ph.caption ? `<figcaption>${escapeHtml(ph.caption)}</figcaption>` : ''}</figure>`
-          })
-          .join('')}</div>`
-      : ''
-    const captions = captionChunks.length ? renderChunksHtml(captionChunks) : ''
-    bodyHtml = `${photoGrid}${captions}`
-  } else if (page.section === 'charts') {
-    const { charts = [] } = page.data as {
-      charts?: Array<{ id: string; title: string; data: unknown }>
-    }
-    bodyHtml = charts
-      .map((item) => {
-        let model: CompiledChartModel | null = null
-        let snapshot: FrozenChartModel | null = null
-        const frozenInner = (item.data as FrozenChartModel | undefined)?.model
-        if (isCompiledChartModel(frozenInner)) {
-          model = frozenInner
-        } else if (isCompiledChartModel(item.data)) {
-          model = item.data
-        } else if (dataset && item.data && typeof item.data === 'object' && 'chartType' in item.data) {
-          model = compileChartSpec(item.data as never, dataset)
-        } else if (item.data && typeof item.data === 'object' && 'chartId' in item.data) {
-          snapshot = item.data as FrozenChartModel
-        }
-        const chartBody = model
-          ? renderCompiledChartSvg(model, accent, accent2)
-          : snapshot
-            ? renderFrozenSnapshotChart(snapshot, accent)
-            : `<p class="muted small">${escapeHtml(item.title)}</p>`
-
-        return `<div class="chart-card" data-chart-card>
-          <div class="chart-head">
-            <span class="chart-title">${escapeHtml(model?.title || item.title)}</span>
-            <button type="button" class="chart-expand-btn" data-chart-expand aria-label="Toggle expand chart">Expand</button>
-          </div>
-          <div class="chart-body">${chartBody}</div>
-          <div class="chart-tip" data-chart-tip>Hover or tap points for values</div>
-        </div>`
-      })
-      .join('')
-  } else if (page.section === 'day_lines') {
-    const { dayLines = [] } = page.data as { dayLines?: FrozenDayLine[] }
-    const legendItems: Array<{ label: string; color: string }> = []
-    const seenLegend = new Set<string>()
-    dayLines.forEach((row) => {
-      row.sessions.forEach((s, idx) => {
-        const qLabel = s.questionLabel || s.label
-        if (!seenLegend.has(qLabel)) {
-          seenLegend.add(qLabel)
-          legendItems.push({
-            label: qLabel,
-            color: palette[(s.colorIndex ?? idx) % palette.length],
-          })
-        }
-      })
-    })
-    const legendHtml = legendItems.length
-      ? `<div class="dayline-legend">${legendItems
-          .map(
-            (it) =>
-              `<span class="legend-chip"><span class="swatch-dot" style="background:${escapeHtml(
-                it.color
-              )}"></span>${escapeHtml(it.label)}</span>`
-          )
-          .join('')}</div>`
-      : ''
-    bodyHtml = `${legendHtml}<div class="daylines-list">${dayLines
-      .map(
-        (row) => `<div class="dayline-row">
-        <span class="dayline-date">${escapeHtml(
-          formatDateForUser(row.date, { includeYear: false })
-        )}</span>
-        <span class="dayline-bar">${row.sessions
-          .map((s, idx) => {
-            const left = Math.max(0, Math.min(97, (s.startMinutes / 1440) * 100))
-            const width = Math.max(
-              4,
-              Math.min(100 - left, ((s.endMinutes - s.startMinutes) / 1440) * 100)
-            )
-            const fill = palette[(s.colorIndex ?? idx) % palette.length]
-            const qLabel = s.questionLabel || s.label
-            return `<span class="dayline-seg" title="${escapeHtml(
-              qLabel
-            )}" style="left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;background:${escapeHtml(fill)}"></span>`
-          })
-          .join('')}</span>
-      </div>`
-      )
-      .join('')}</div>`
-  } else if (page.section === 'targets') {
-    const { targets = [] } = page.data as { targets?: FrozenTargetStat[] }
-    bodyHtml = `<div class="targets-list">${targets
-      .map(
-        (tg) => `<div class="target-card">
-        <div class="target-head">
-          <span class="target-title">${escapeHtml(tg.questionLabel || tg.label)}</span>
-          <span class="target-pct">${tg.hitRatePct}%</span>
-        </div>
-        <div class="bar-track"><span class="bar-fill" style="width:${tg.hitRatePct}%;background:${escapeHtml(
-          accent
-        )}"></span></div>
-        <div class="target-meta">${escapeHtml(tg.targetLabel || tg.label)} &middot; ${tg.hits} / ${tg.totalDays} days</div>
-      </div>`
-      )
-      .join('')}</div>`
-  } else if (page.section === 'insights') {
-    const data = page.data as { insights?: Insight[]; chunks?: BookTextChunk[] }
-    if (data.chunks) {
-      bodyHtml = renderChunksHtml(data.chunks)
-    } else {
-      bodyHtml = (data.insights || [])
-        .map(
-          (ins) => `<div class="entry-card">
-          <div class="entry-meta">${escapeHtml(ins.payload.headline)}</div>
-          ${ins.payload.facts.map((f) => `<p class="small">• ${escapeHtml(f)}</p>`).join('')}
-        </div>`
-        )
-        .join('')
-    }
-  } else if (page.section === 'best_worst') {
-    const data = page.data as {
-      bestWorstPicks?: { best: string[]; worst: string[] }
-      days?: FrozenDayIdentifierStrip[]
-      dayStrip?: FrozenDayIdentifierStrip[]
-    }
-    const list = data.days || data.dayStrip || []
-    const bestSet = new Set(data.bestWorstPicks?.best || [])
-    bodyHtml = `<div class="bw-list">${list
-      .map((it) => {
-        const isBest = bestSet.has(it.date)
-        const hl = (it.highlights || '').trim()
-        const dateLabel = formatDateForUser(it.date)
-        const tag = `<div class="bw-head"><span class="bw-tag">${isBest ? 'BEST' : 'TOUGH'} · ${escapeHtml(
-          dateLabel
-        )}</span>${hl ? '<span class="bw-hint">Tap for highlight</span>' : ''}</div>`
-        const title = `<p class="entry-text">${escapeHtml(it.title || it.wordText || 'Logged day')}</p>`
-        if (hl) {
-          return `<button type="button" class="bw-card ${isBest ? 'best' : 'worst'} bw-clickable" data-bw-card aria-expanded="false">${tag}${title}<div class="bw-hl" hidden>${escapeHtml(hl)}</div></button>`
-        }
-        return `<div class="bw-card ${isBest ? 'best' : 'worst'}">${tag}${title}</div>`
-      })
-      .join('')}</div>`
-  } else if (page.section === 'form_diff') {
-    const { formDiff = [] } = page.data as { formDiff?: FrozenFormDiffItem[] }
-    bodyHtml = formDiff
-      .map(
-        (item) => `<div class="diff-row">
-        <span class="diff-kind">${escapeHtml(item.kind.toUpperCase())}</span>
-        <span>${escapeHtml(item.label)}</span>
-      </div>`
-      )
-      .join('')
-  } else if (page.section === 'v4_overview') {
+  if (page.section === 'v4_overview') {
     const d = page.data as {
       summary?: string
       overviewStats: ChapterFrozenV4['overviewStats']
@@ -659,11 +339,11 @@ function renderBookPageInner(
 }
 
 export async function generateStorybookHtml(payload: ChapterExportPayload): Promise<string> {
-  const { assembled, chartDataset, dailyEntries } = payload
+  const { assembled, dailyEntries } = payload
   const fontCss = await buildEmbeddedThemeFontCss(assembled.theme)
   const css = buildStorybookCss(payload, fontCss).replace(/<\/style/gi, '<\\/style')
 
-  const pageHtmlList = assembled.pages.map((p) => renderBookPageInner(p, payload, chartDataset))
+  const pageHtmlList = assembled.pages.map((p) => renderBookPageInner(p, payload))
   const pageSections = assembled.pages.map((p) => p.section)
 
   const c = assembled.theme.tokens.color

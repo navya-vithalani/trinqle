@@ -34,8 +34,7 @@ import { getStickerById, RATING_FACE_STICKERS } from './stickers'
 import { formatDateForUser, formatTimeByPreference, loadAppSettings, type DateFormatPreset } from './settings'
 import { formatTimeValueDisplay, normalizeDayClockSegments, type TimeValue } from './timeValue'
 import { buildFrozenSnapshotV4, collectChapterMediaRefsV4, DEFAULT_V4_BOOK_SECTIONS } from './freezeV4'
-import type { AssembledBook, BookRenderedPage, BookTocEntry } from './bookPagination'
-import type { ChapterDailyEntry } from './bookChapterData'
+import type { AssembledBook, BookRenderedPage, BookTocEntry, ChapterDailyEntry } from './bookTypes'
 
 export interface V4TaggedSpanView {
   start: number

@@ -17,7 +17,7 @@ import type {
 } from '../../data/types'
 import { ChapterRepository } from '../../data/repositories/ChapterRepository'
 import { BookPickRepository } from '../../data/repositories/V2Repositories'
-import { BOOK_PICK_MAX } from '../../core/bookPicks'
+import { BOOK_PICK_MAX } from '../../core/bookTypes'
 import { toggleV4BookPick } from '../../core/bookV4'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'

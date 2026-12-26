@@ -31,6 +31,7 @@ import {
   startDeviceSpeechListening,
   type DeviceSpeechSession,
 } from '../../core/voice'
+import { formatBytes as formatBytesBase } from '../../core/binary'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 
@@ -47,10 +48,7 @@ interface CheckLine {
 }
 
 function formatBytes(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return 'n/a'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return formatBytesBase(bytes, 'n/a')
 }
 
 export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = ({

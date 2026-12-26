@@ -46,15 +46,3 @@ export function dayRatingToEngineScore(rating?: number | null): number | null {
   }
   return (rating - 1) * 2.5
 }
-
-/**
- * Converts a legacy 0..10 overallRating into a 1..5 dayRating.
- */
-export function legacyRatingToDayRating(overallRating?: number | null): 1 | 2 | 3 | 4 | 5 | undefined {
-  if (typeof overallRating !== 'number' || !Number.isFinite(overallRating)) {
-    return undefined
-  }
-  const clamped = Math.min(10, Math.max(0, overallRating))
-  const mapped = Math.round(clamped / 2.5) + 1
-  return Math.min(5, Math.max(1, mapped)) as 1 | 2 | 3 | 4 | 5
-}

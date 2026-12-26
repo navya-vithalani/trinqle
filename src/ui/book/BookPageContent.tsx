@@ -1,29 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Calendar } from 'lucide-react'
-import type { BookRenderedPage, BookTextChunk, BookTocEntry } from '../../core/book'
+import type { BookRenderedPage } from '../../core/bookTypes'
 import type { Theme } from '../../themes/types'
 import { getCharacter } from '../../characters/registry'
 import { formatDateForUser } from '../../core/settings'
 import { initCharacterAnimator } from '../../characters/animator'
 import { sanitizeSvg } from '../../characters/sanitizer'
-import { getStickerById, RATING_FACE_STICKERS } from '../../core/stickers'
-import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
-import type { ChartDatasetInput } from '../../core/charts/compiler'
-import type {
-  ChapterFrozen,
-  ChapterPhoto,
-  DayRating,
-  FrozenDayIdentifierStrip,
-} from '../../legacy/types'
-import {
-  FlowingTextBody,
-  ChartsBody,
-  DayLinesBody,
-  TargetsBody,
-  InsightsBody,
-  BestWorstBody,
-  FormDiffBody,
-} from './BookVisualSections'
+import type { ChapterPhoto } from '../../data/types'
 import {
   V4ChartsBody,
   V4DayLinesBody,
@@ -127,7 +109,6 @@ const BlobImage: React.FC<BlobImageProps> = ({ blob, alt, className = '' }) => {
 interface BookPageContentProps {
   page: BookRenderedPage
   theme: Theme
-  chartDataset?: ChartDatasetInput
   reducedMotion?: boolean
   interactive?: boolean
   isPrintMode?: boolean
@@ -137,7 +118,6 @@ interface BookPageContentProps {
 export const BookPageContent: React.FC<BookPageContentProps> = ({
   page,
   theme,
-  chartDataset,
   reducedMotion = false,
   interactive = false,
   isPrintMode = false,
@@ -411,51 +391,6 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
             {(page.data as { statNote?: string }).statNote}
           </div>
         )}
-        {page.section === 'overview' && (
-          <OverviewBody
-            page={page}
-            theme={theme}
-            reducedMotion={reducedMotion}
-            interactive={interactive}
-            onNavigateToPageIndex={onNavigateToPageIndex}
-          />
-        )}
-        {page.section === 'day_strip' && (
-          <DayStripBody page={page} inkSoft={inkSoft} accent={accent} interactive={interactive} />
-        )}
-        {(page.section === 'highlights' ||
-          page.section === 'qotd' ||
-          page.section === 'reflections') && (
-          <FlowingTextBody chunks={(page.data as { chunks: BookTextChunk[] }).chunks} accent={accent} inkSoft={inkSoft} />
-        )}
-        {page.section === 'photos' && <PhotosBody page={page} inkSoft={inkSoft} />}
-        {page.section === 'charts' && (
-          <ChartsBody
-            page={page}
-            chartDataset={chartDataset}
-            accent={accent}
-            inkSoft={inkSoft}
-            interactive={interactive}
-          />
-        )}
-        {page.section === 'day_lines' && (
-          <DayLinesBody page={page} theme={theme} inkSoft={inkSoft} />
-        )}
-        {page.section === 'targets' && (
-          <TargetsBody page={page} accent={accent} inkSoft={inkSoft} />
-        )}
-        {page.section === 'insights' && <InsightsBody page={page} accent={accent} inkSoft={inkSoft} />}
-        {page.section === 'best_worst' && (
-          <BestWorstBody
-            page={page}
-            accent={accent}
-            inkSoft={inkSoft}
-            surface={theme.tokens.color.surface}
-            interactive={interactive}
-            isPrintMode={isPrintMode}
-          />
-        )}
-        {page.section === 'form_diff' && <FormDiffBody page={page} inkSoft={inkSoft} />}
         {page.section === 'v4_overview' && (
           <V4OverviewBody
             page={page}
@@ -496,203 +431,6 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
           </span>
         </footer>
       )}
-    </div>
-  )
-}
-
-const OverviewBody: React.FC<{
-  page: BookRenderedPage
-  theme: Theme
-  reducedMotion: boolean
-  interactive?: boolean
-  onNavigateToPageIndex?: (pageIndex: number) => void
-}> = ({ page, theme, reducedMotion, interactive = false, onNavigateToPageIndex }) => {
-  const d = page.data as {
-    chunks?: BookTextChunk[]
-    title: string
-    summary?: string
-    startDate: string
-    endDate: string
-    characterId: string
-    daysPerRating: Record<DayRating, number>
-    overviewStats: ChapterFrozen['overviewStats']
-    tocEntries?: BookTocEntry[]
-  }
-  if (d.chunks) {
-    return (
-      <FlowingTextBody
-        chunks={d.chunks}
-        accent={theme.tokens.color.accent}
-        inkSoft={theme.tokens.color.inkSoft}
-      />
-    )
-  }
-  const ratingMax = Math.max(1, ...([1, 2, 3, 4, 5] as DayRating[]).map((r) => d.daysPerRating[r] || 0))
-  const tocEntries = d.tocEntries || []
-
-  return (
-    <div className="space-y-3 text-xs">
-      <div className="flex items-center gap-3 p-2.5 rounded-xl bg-black/[0.04]">
-        <BookMascot
-          characterId={d.characterId}
-          reducedMotion={reducedMotion}
-          sizeClass="w-14 h-14 shrink-0"
-        />
-        <div className="min-w-0">
-          <h2
-            className="text-sm font-extrabold leading-snug break-words"
-            style={{ fontFamily: theme.book?.fontTitle }}
-          >
-            {d.title}
-          </h2>
-          <p className="text-[10px] flex items-center gap-1 opacity-75">
-            <Calendar size={10} />
-            <span>
-              {formatDateForUser(d.startDate)} to {formatDateForUser(d.endDate)}
-            </span>
-          </p>
-          {d.summary && <p className="text-[10px] mt-1 opacity-85 break-words whitespace-normal break-words">{d.summary}</p>}
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">
-          Days per rating
-        </p>
-        <div className="space-y-1">
-          {([5, 4, 3, 2, 1] as DayRating[]).map((r) => {
-            const count = d.daysPerRating[r] || 0
-            const pct = Math.round((count / ratingMax) * 100)
-            const face = RATING_FACE_STICKERS[r - 1]
-            return (
-              <div key={r} className="flex items-center gap-2 text-[10px]">
-                {face && <img src={face.url} alt={DAY_RATING_LABELS[r]} className="w-3.5 h-3.5 shrink-0" />}
-                <span className="w-9 opacity-80">{DAY_RATING_LABELS[r]}</span>
-                <div className="flex-1 h-1.5 rounded-full bg-black/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: theme.tokens.color.accent,
-                    }}
-                  />
-                </div>
-                <span className="w-5 text-right font-bold">{count}</span>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {tocEntries.length > 0 && (
-        <div className="pt-2 border-t border-black/10 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">
-            Contents
-          </p>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-            {tocEntries.map((entry) => {
-              const canClick = interactive && Boolean(onNavigateToPageIndex)
-              return canClick ? (
-                <button
-                  key={entry.section}
-                  type="button"
-                  onClick={() => onNavigateToPageIndex?.(entry.pageIndex)}
-                  className="flex items-baseline justify-between gap-1.5 text-left text-[10px] py-0.5 rounded hover:bg-black/5 transition-colors"
-                  style={{ color: theme.tokens.color.accent }}
-                >
-                  <span className="break-words whitespace-normal font-semibold underline decoration-dotted underline-offset-2">
-                    {entry.label}
-                  </span>
-                  <span className="font-bold opacity-80 shrink-0">p.{entry.pageNumber}</span>
-                </button>
-              ) : (
-                <div
-                  key={entry.section}
-                  className="flex items-baseline justify-between gap-1.5 text-[10px] py-0.5"
-                >
-                  <span className="break-words whitespace-normal font-medium opacity-85">{entry.label}</span>
-                  <span className="font-bold opacity-65 shrink-0">p.{entry.pageNumber}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-const DayStripBody: React.FC<{
-  page: BookRenderedPage
-  inkSoft: string
-  accent: string
-  interactive?: boolean
-}> = ({ page, inkSoft, accent, interactive = false }) => {
-  const { dayStrip } = page.data as { dayStrip: FrozenDayIdentifierStrip[] }
-  return (
-    <div className="grid grid-cols-4 gap-1">
-      {dayStrip.map((tile) => {
-        const sticker = tile.stickerId ? getStickerById(tile.stickerId) : undefined
-        const swatch = getColorSwatch(tile.colorKey)
-        return (
-          <div
-            key={tile.date}
-            className={`min-h-[44px] p-1 rounded-md border border-black/10 bg-black/[0.03] flex flex-col items-center justify-center gap-0.5 text-center ${
-              interactive ? 'transition-transform hover:-translate-y-0.5 hover:bg-black/[0.06]' : ''
-            }`}
-          >
-            <span className="text-[8px] font-bold leading-none" style={{ color: inkSoft }}>
-              {formatDateForUser(tile.date, { includeYear: false })}
-            </span>
-            {swatch && (
-              <span
-                className="w-full h-1 rounded-full"
-                style={{ backgroundColor: swatch.hex }}
-              />
-            )}
-            {sticker && (
-              <img src={sticker.url} alt={sticker.name} className="w-4 h-4 object-contain" />
-            )}
-            {tile.wordText && (
-              <span
-                className="text-[8px] font-semibold max-w-full leading-tight break-words"
-                style={{ color: accent }}
-              >
-                {tile.wordText}
-              </span>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-const PhotosBody: React.FC<{ page: BookRenderedPage; inkSoft: string }> = ({ page, inkSoft }) => {
-  const data = page.data as { photos?: ChapterPhoto[]; captionChunks?: BookTextChunk[] }
-  if (data.captionChunks) {
-    return (
-      <FlowingTextBody
-        chunks={data.captionChunks}
-        accent={inkSoft}
-        inkSoft={inkSoft}
-      />
-    )
-  }
-  return (
-    <div className="space-y-3">
-      {(data.photos || []).map((p) => (
-        <figure key={p.id} className="p-2 rounded-xl bg-black/[0.04] space-y-1.5">
-          <div className="w-full h-36 rounded-lg overflow-hidden">
-            <BlobImage blob={p.blob} alt={p.caption || 'Chapter memory'} className="w-full h-full object-cover" />
-          </div>
-          {p.caption && (
-            <figcaption className="text-[11px] text-center" style={{ color: inkSoft }}>
-              {p.caption}
-            </figcaption>
-          )}
-        </figure>
-      ))}
     </div>
   )
 }

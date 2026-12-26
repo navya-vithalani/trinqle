@@ -1,4 +1,5 @@
 import type { Theme, ThemeTokens } from './types'
+import { createThemeIconSet, DEFAULT_THEME_SPACE, DEFAULT_THEME_TYPE_SCALE } from './defaults'
 
 const newspaperTokens: ThemeTokens = {
   color: {
@@ -44,25 +45,11 @@ const newspaperTokens: ThemeTokens = {
     shadowPressed: '0px 0px 0px #1a1918',
   },
   type: {
+    ...DEFAULT_THEME_TYPE_SCALE,
     fontBody: "'Times New Roman', 'Georgia', serif",
     fontDisplay: "'Times New Roman', 'Georgia', serif",
-    sizeS: '0.8125rem',
-    sizeM: '0.9375rem',
-    sizeL: '1.125rem',
-    sizeXL: '1.375rem',
-    weightNormal: '400',
-    weightMedium: '600',
-    weightBold: '700',
   },
-  space: {
-    s2: '2px',
-    s4: '4px',
-    s8: '8px',
-    s12: '12px',
-    s16: '16px',
-    s24: '24px',
-    s32: '32px',
-  },
+  space: DEFAULT_THEME_SPACE,
   motion: {
     easeBounce: 'linear',
     easeSoft: 'ease-out',
@@ -78,35 +65,13 @@ export const newspaperTheme: Theme = {
   name: 'Newspaper',
   isDark: false,
   tokens: newspaperTokens,
-  iconSet: {
+  iconSet: createThemeIconSet({
     home: 'Newspaper',
     dashboard: 'FileSpreadsheet',
     insights: 'TrendingUp',
     archive: 'Archive',
     profile: 'PenTool',
-    plus: 'Plus',
-    edit: 'Pencil',
-    delete: 'Trash2',
-    search: 'Search',
-    'chevron-left': 'ChevronLeft',
-    'chevron-right': 'ChevronRight',
-    settings: 'Settings',
-    star: 'Star',
-    calendar: 'Calendar',
-    check: 'Check',
-    x: 'X',
-    moon: 'Moon',
-    sun: 'Sun',
-    sparkles: 'Sparkles',
-    'book-open': 'BookOpen',
-    'file-text': 'FileText',
-    clock: 'Clock',
-    heart: 'Heart',
-    activity: 'Activity',
-    share: 'Share2',
-    download: 'Download',
-    upload: 'Upload',
-  },
+  }),
   book: {
     coverGradients: ['#ebe2d0', '#dfd3be'],
     coverInk: '#1a1918',

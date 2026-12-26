@@ -23,7 +23,6 @@ import {
   isPlannedEndDateValid,
 } from '../core/chapters'
 import { isChapterFrozenV4 } from '../core/freezeV4'
-import { readChapterFrozen } from '../core/freeze'
 import { InMemoryMediaFileAdapter } from '../core/media/mediaFileStore'
 import { ChapterGate } from '../ui/screens/ChapterGate'
 
@@ -274,31 +273,7 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       db.chapterFrozen.put({ ...frozen, title: 'Tampered' })
     ).rejects.toThrow(/write-protected/i)
 
-    // Schema 3 legacy record reader remains untouched and keeps schema 3
-    const legacyV3 = readChapterFrozen({
-      chapterId: 'legacy-3',
-      schemaVersion: 3,
-      rendererVersion: 1,
-      startDate: '2025-01-01',
-      endDate: '2025-01-25',
-      themeId: 'royal',
-      characterId: 'white-cat',
-      overviewStats: { daysFilled: 10, totalDays: 25, completionRate: 40 },
-      daysPerRating: { 1: 0, 2: 0, 3: 5, 4: 3, 5: 2 },
-      highlights: [],
-      qotdEntries: [],
-      reflections: [],
-      insights: [],
-      charts: [],
-      dayStrip: [],
-      dayLines: [],
-      formSnapshotStart: { sections: [], questions: [], parts: [], libraries: [] },
-      formSnapshotEnd: { sections: [], questions: [], parts: [], libraries: [] },
-      formDiff: [],
-      themeTokens: {},
-    })
-    expect(legacyV3?.schemaVersion).toBe(3)
-    expect(readChapterFrozen(reRead)?.schemaVersion).toBe(4)
+    expect(isChapterFrozenV4(reRead)).toBe(true)
   })
 
   it('ChapterGate Closing Ceremony surfaces unsaved days, lets user review one, and freezes on close anyway', async () => {
