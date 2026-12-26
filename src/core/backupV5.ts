@@ -482,7 +482,7 @@ export async function restoreBackupV5Zip(
   }
   const verifiedManifest = manifest as BackupV5Manifest
   const counts = verifiedManifest.counts as Partial<Record<BackupTableName, number>> | undefined
-  if (!parsedTables.has('settings') && !parsedTables.has('chapters') && !parsedTables.has('jars')) {
+  if (!parsedTables.has('settings') || !parsedTables.has('chapters') || !parsedTables.has('jars')) {
     throw new Error('Invalid backup archive: missing core data tables.')
   }
   if (counts) {
@@ -508,11 +508,15 @@ export async function restoreBackupV5Zip(
       let incomingBytes = 0
       for (const b of pendingMediaWrites.values()) incomingBytes += b.size
       for (const b of pendingEmbeddedBlobs.values()) incomingBytes += b.size
+      let existingMediaBytes = 0
+      const currentMedia = await db.media.toArray()
+      for (const m of currentMedia) existingMediaBytes += Math.max(0, m.bytes || 0)
+      const projectedUsage = Math.max(0, (est.usage ?? 0) - existingMediaBytes) + incomingBytes
       if (
         typeof est.quota === 'number' &&
         typeof est.usage === 'number' &&
         est.quota > 0 &&
-        est.usage + incomingBytes > est.quota * 0.98
+        projectedUsage > est.quota * 0.98
       ) {
         throw new Error('Not enough device storage space to restore this full backup.')
       }

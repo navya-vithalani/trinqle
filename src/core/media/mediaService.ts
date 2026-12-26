@@ -82,11 +82,16 @@ export async function saveMedia(
   if (!thumbBlob && params.kind === 'photo') {
     thumbBlob = await generateThumbnailBlob(params.blob)
   }
-  const thumbPath = thumbBlob ? `media/thumbs/${id}.jpg` : undefined
-
   await fileAdapter.writeFile(path, params.blob)
-  if (thumbPath && thumbBlob) {
-    await fileAdapter.writeFile(thumbPath, thumbBlob).catch(() => {})
+  let thumbPath: string | undefined
+  if (thumbBlob) {
+    const candidateThumbPath = `media/thumbs/${id}.jpg`
+    try {
+      await fileAdapter.writeFile(candidateThumbPath, thumbBlob)
+      thumbPath = candidateThumbPath
+    } catch {
+      // Leave thumbPath undefined so readers cleanly fall back to full media
+    }
   }
 
   const record: MediaRecord = {

@@ -128,7 +128,12 @@ export async function createSafetySnapshot(
     payload: built.bytes,
   }
 
-  await pruneSnapshots(snapshotDb, Math.max(0, MAX_SAFETY_SNAPSHOTS - 1), Math.max(0, MAX_WEEKLY_SNAPSHOTS - 1))
+  const isWeekly = reason === 'weekly_auto'
+  await pruneSnapshots(
+    snapshotDb,
+    isWeekly ? MAX_SAFETY_SNAPSHOTS : Math.max(0, MAX_SAFETY_SNAPSHOTS - 1),
+    isWeekly ? Math.max(0, MAX_WEEKLY_SNAPSHOTS - 1) : MAX_WEEKLY_SNAPSHOTS
+  )
   await snapshotDb.snapshots.put(record)
   await pruneSnapshots(snapshotDb)
 

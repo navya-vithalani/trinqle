@@ -1,6 +1,6 @@
 # Trinqle Changelog
 
-Concise release log for Trinqle v3. Detailed product and technical specs live in [`docs/PRD.md`](docs/PRD.md) and [`docs/TRD.md`](docs/TRD.md).
+Concise release log for Trinqle v3. Detailed product and technical specs live in [`docs/PRODUCT.md`](docs/PRODUCT.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
@@ -31,6 +31,12 @@ Concise release log for Trinqle v3. Detailed product and technical specs live in
 
 ### Post-Audit Cleanup
 - Replaced custom ZIP encoder/decoder with `fflate` (shrunk `src/core/zip.ts` from 521 → 165 lines, raised JSON zip-bomb ratio cap, added library-grade Deflate/Unzip).
-- Removed all obsolete v1/v2 legacy code (`src/legacy/`, `metrics/`, `sessions.ts`, `tracking.ts`, `freeze.ts`, `book.ts`, `bookStats.ts`, `bookPicks.ts`, `bookPagination.ts`, `charts/compiler.ts`, `BookVisualSections.tsx`, `legacyCleanup.ts`, `OldDataNoticeModal.tsx`, `migrateV1ToV2.ts`, and v2 functions in `cycle.ts` & `bookHtmlExport.ts`).
-- Deduplicated theme boilerplate (`src/themes/defaults.ts`), shared `formatBytes` (`src/core/binary.ts`), reused `usePrefersReducedMotion`, and added reusable `<Modal>` / `<ConfirmDialog>` primitives (`src/ui/components/Modal.tsx`).
-- Consolidated `docs/design.md` into `docs/PRD.md`, removed `docs/code-map.md`, streamlined `docs/TRD.md`, and condensed `CHANGES.md`.
+- Removed all obsolete v1/v2 legacy code (`src/legacy/`, `metrics/`, `sessions.ts`, `tracking.ts`, `freeze.ts`, `book.ts`, `bookStats.ts`, `bookPicks.ts`, `bookPagination.ts`, `charts/compiler.ts`, `BookVisualSections.tsx`, `legacyCleanup.ts`, `OldDataNoticeModal.tsx`, `migrateV1ToV2.ts`, dead Case B/helper in `legacyChapterImport.ts`, and v2 functions in `cycle.ts` & `bookHtmlExport.ts`).
+- Renamed `V2Repositories.ts` → `ChartAndPickRepositories.ts`, shrunk golden fixtures (`4.78 MB` → `61.9 KB`), split `v3FactsEngine.ts` into `v3FactsEngine.ts` + `v3Descriptors.ts` + `v3TextInsights.ts`, reused `isNonEmptyAnswer` & cached effective maps in `factsBuilder.ts`, and merged 5 small policy guard tests into `staticPolicyGuards.test.ts`.
+- Deduplicated theme boilerplate (`src/themes/defaults.ts`), shared `formatBytes` (`src/core/binary.ts`), reused `usePrefersReducedMotion`, and extracted reusable `<Modal>` / `<ConfirmDialog>`, `<SegmentedToggle>`, and `<EmptyState>` primitives (migrating 6 dialog modules).
+- Consolidated `docs/design.md` and `docs/parked.md` into `docs/PRODUCT.md`, renamed `docs/TRD.md` to `docs/ARCHITECTURE.md`, removed `docs/code-map.md`, condensed `CHANGES.md`, and added continuous-cleanup rule to `AGENTS.md`.
+
+### v3.0.0 Release-Readiness Fixes (P0 & P1)
+- **Practice Mode & Chapter Flow:** Preserved `practice: true` on updated `Answer` / `AnswerLink` rows (`AnswerRepository`, `DraftRepository`); made post-freeze Practice Break a true temporary Practice Mode (`openChapterIds.size === 0`) with unlocked `ChapterScheduleCard` (clamped after closed chapters) and rollover cleanup; fixed `ChapterGate` post-freeze stale summary fetch, `blockBack`, and Practice Break visibility; made Onboarding Skip revert previewed theme without silently scheduling Chapter 1.
+- **Data & Media Safety:** Protected soft-deleted Trash media references in `MediaRepository.getReferencedMediaIds()` until `emptyTrash()` purges them (also fixed O(N×M) rescan); allowed cross-chapter Inbox `inbox <-> filed` status flips and scoped incoming `EntryLink` soft-delete cleanup while keeping closed-chapter content immutable; fixed `snapshots.ts` cross-pruning, `mediaService.ts` failed thumbnail `thumbPath`, `backupV5.ts` core table check & quota double-counting, and `autoBackup.ts` date sorting & double base64 encode.
+- **Analytics, Storybook & UI Polish:** Excluded `legacy` facts from `insightsService.ts` min-day gate; capped unended Cycle active state at 10 days in `factsBuilder.ts`; updated `v3FactsEngine.ts` evidence recency, `cycleStats.isRegular`, `timeOfDay` wording, and language-agnostic `>70%` boilerplate n-gram filter; fixed `bookHtmlExport.ts` video/audio rendering, escaped `tp.underline`, and `avgDayRating` stat card; remapped `mediaRefs` & `starredEntries` on chapter `'copy'` import; stopped `HomeScreen` remounting on save (`refreshTick` prop); made `BookViewer` landscape spread height responsive to short mobile viewports.

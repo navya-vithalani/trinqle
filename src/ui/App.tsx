@@ -871,7 +871,7 @@ export const App: React.FC = () => {
                 >
                   {activeTab === 'home' && (
                     <HomeScreen
-                      key={`home-${refreshTick}`}
+                      refreshTick={refreshTick}
                       appSettings={appSettings}
                       onOpenStudio={(opts) => setStudioOverlay(opts ?? {})}
                       onOpenCyclePopup={() => {

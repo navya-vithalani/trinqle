@@ -43,9 +43,9 @@ Trinqle is a personal mobile-first PWA and Capacitor Android journal designed ar
   - Media binaries live out-of-DB (`trinqle_media_blobs` on web, `Directory.Data/media/` on Android).
   - Derived stores (`facts`, `searchIndex`, `baselines`, `runs`, `insights`) are deterministically rebuildable from primary data.
 - **Backups & Safety Snapshots ([`src/core/backupV5.ts`](src/core/backupV5.ts), [`src/core/snapshots.ts`](src/core/snapshots.ts), [`src/core/zip.ts`](src/core/zip.ts)):**
-  - **Backup v7** (`formatVersion: 7`, backwards-restoring v5/v6) creates raw-Deflate compressed PKZIP archives for Data-only or Full (with media) backups; full restore commits the IndexedDB transaction *before* writing or pruning device media, while keeping device-local `pin*` & auto-backup metadata separate.
+  - **Backup v7** (`formatVersion: 7`, supporting v6/v7) uses `fflate` Deflate/Unzip archives for Data-only or Full (with media) backups; full restore commits the IndexedDB transaction *before* writing or pruning device media, while keeping device-local `pin*` & auto-backup metadata separate.
   - **Safety Snapshots (`trinqle_snapshots_db`)** store up to `3` rolling weekly snapshots and `5` pre-destructive snapshots (`before_delete_all`, `before_import_replace`, `before_chapter_close`, `before_health_fix`, `before_schema_upgrade`, `manual`) with per-snapshot ZIP export.
-  - Exported ZIPs are unencrypted (`pinHash`/`pinSalt` only protect app unlock and never export); optional backup encryption is tracked in [`docs/parked.md`](docs/parked.md).
+  - Exported ZIPs are unencrypted (`pinHash`/`pinSalt` only protect app unlock and never export); optional backup encryption is tracked in [`docs/PRODUCT.md`](docs/PRODUCT.md).
 - **Analytics Worker ([`src/core/engine/v3FactsEngine.ts`](src/core/engine/v3FactsEngine.ts)):** Off-thread Web Worker evaluates weekday-detrended Mann-Whitney U, Spearman correlation, weekday effects, item lag sequences, CUSUM changepoints, robust-z outliers/stretches, Cycle phases, optional targets/streaks, and language-agnostic n-gram/Jaccard writing patterns—applying Benjamini-Hochberg FDR across inferential hypothesis tests separately from descriptive detectors.
 
 ---
@@ -57,14 +57,14 @@ src/
   core/        Domain logic (chapters, logicalDay, timeValue, choiceGroup, factsBuilder,
                engine/, dashboardCharts, freezeV4, bookV4, bookHtmlExport, backupV5, zip,
                snapshots, healthCheck, searchIndex, pinLock, native/, notifications/, media/)
-  data/        Dexie v2 schema (trinqle-v3), types.ts, migrateV1ToV2.ts, reset.ts, repositories/
+  data/        Dexie v2 schema (trinqle-v3), types.ts, reset.ts, repositories/
   ui/          Mobile-first screens, Studio editor, Inbox/tagging, 24h dial, Charts, Book viewer
   themes/      13 single-look WCAG AA themes + Storybook skins
   characters/  7 SVG companion sprites + themed stages
   tools/       90-day Demo Data & isolated Dev Sandbox Proxy (gated behind 7-tap dev mode)
 android/       Capacitor Android project, native Kotlin bridges & release Gradle setup
 e2e/           Playwright mobile viewport (390x844) end-to-end tests
-docs/        PRD.md (product & design system), TRD.md, parked.md
+docs/        PRODUCT.md (product, design system & backlog), ARCHITECTURE.md
 ```
 
 ---

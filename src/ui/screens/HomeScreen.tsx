@@ -60,6 +60,7 @@ const StorybookBuilderModal = lazy(() =>
 )
 
 interface HomeScreenProps {
+  refreshTick?: number
   appSettings: AppSettings
   onOpenStudio: (options?: { openImport?: boolean; sample?: 'starter'; openGallery?: boolean }) => void
   onOpenCyclePopup?: () => void
@@ -141,6 +142,7 @@ function getJarGridColsClass(jarCount: number): 'grid-cols-3' | 'grid-cols-4' {
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
+  refreshTick = 0,
   appSettings,
   onOpenStudio,
   onOpenCyclePopup,
@@ -327,7 +329,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   useEffect(() => {
     void loadHome()
-  }, [loadHome])
+  }, [loadHome, refreshTick])
 
   const cycleActiveToday = useMemo(
     () =>

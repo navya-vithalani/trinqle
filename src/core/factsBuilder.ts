@@ -17,6 +17,7 @@ import {
   type Span,
   type Trinket,
 } from '../data/types'
+import { daysBetween } from './cycle'
 import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
 import {
   isNonEmptyAnswer,
@@ -225,9 +226,11 @@ export function buildFactRowForDate(
   const ownAnswerIds = new Set(liveOwnAnswers.map((a) => a.id))
   const captureIds = new Set(captures.map((c) => c.id))
 
-  const cycleActive = (ctx.cycles ?? []).some(
-    (c) => !c.deletedAt && c.startDate <= date && (!c.endDate || c.endDate >= date)
-  )
+  const cycleActive = (ctx.cycles ?? []).some((c) => {
+    if (c.deletedAt || c.startDate > date) return false
+    if (c.endDate) return c.endDate >= date
+    return daysBetween(c.startDate, date) <= 10
+  })
 
   const baseShowWhenCtx: ShowWhenContext = {
     date,

@@ -130,7 +130,7 @@ export async function generateAndSaveV3Insights(
   await factsRepo.ensureFactsUpToDate()
 
   const [
-    facts,
+    allFacts,
     allDays,
     trinkets,
     qubits,
@@ -149,10 +149,11 @@ export async function generateAndSaveV3Insights(
     Promise.resolve(new InsightRepository(db)),
   ])
 
+  const facts = allFacts.filter((f) => !f.practice && !f.legacy)
   if (facts.length < 2) {
     return {
       createdCount: 0,
-      notice: 'Log at least 2 non-practice days before running Insights.',
+      notice: 'Log at least 2 non-practice, non-legacy days before running Insights.',
     }
   }
 

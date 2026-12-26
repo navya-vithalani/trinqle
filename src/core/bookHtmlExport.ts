@@ -142,10 +142,15 @@ function renderBookPageInner(
           .map((t) => `<button type="button" class="toc-link" data-toc-page="${t.pageIndex}"><span>${escapeHtml(t.label)}</span><span class="toc-page-num">p. ${t.pageNumber}</span></button>`)
           .join('')}</div>`
       : ''
+    const avgRatingHtml =
+      typeof d.overviewStats.avgDayRating === 'number'
+        ? `<div class="stat-card"><span class="stat-val">${d.overviewStats.avgDayRating.toFixed(1)}</span><span class="stat-lbl">Avg Day Rating</span></div>`
+        : ''
     bodyHtml = `${d.summary ? `<p class="muted small">${escapeHtml(d.summary)}</p>` : ''}
       <div class="stat-grid">
         <div class="stat-card"><span class="stat-val">${d.overviewStats.completionRate}%</span><span class="stat-lbl">${d.overviewStats.daysFilled}/${d.overviewStats.totalDays} days</span></div>
         <div class="stat-card"><span class="stat-val">${d.overviewStats.entriesCount}</span><span class="stat-lbl">Entries</span></div>
+        ${avgRatingHtml}
       </div>
       ${jarHtml ? `<div class="dayline-legend">${jarHtml}</div>` : ''}
       ${tocHtml}`
@@ -156,7 +161,7 @@ function renderBookPageInner(
         const tpHtml = item.taggedPassages
           .map(
             (tp) =>
-              `<span style="text-decoration:underline ${tp.underline} ${escapeHtml(
+              `<span style="text-decoration:underline ${escapeHtml(tp.underline)} ${escapeHtml(
                 getColorSwatch(tp.color)?.hex ?? accent
               )} 2px;margin-right:6px;">${escapeHtml(tp.quote)}</span>`
           )
@@ -322,7 +327,15 @@ function renderBookPageInner(
     bodyHtml = `<div class="photo-grid">${media
       .map((m) => {
         const src = m.dataUrl || m.thumbDataUrl || payload.photoDataUrls[m.id]
-        return `<figure class="photo-card">${src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(m.caption || 'Memory')}" />` : ''}${m.caption ? `<figcaption>${escapeHtml(m.caption)}</figcaption>` : ''}</figure>`
+        const label = escapeHtml(m.caption || (m.kind === 'video' ? 'Video memory' : m.kind === 'audio' ? 'Voice memory' : 'Memory'))
+        const mediaEl = !src
+          ? `<div class="muted small" style="padding:12px;">${label}</div>`
+          : m.kind === 'video'
+            ? `<video controls preload="metadata" src="${escapeHtml(src)}" style="width:100%;max-height:220px;border-radius:8px;"></video>`
+            : m.kind === 'audio'
+              ? `<audio controls preload="metadata" src="${escapeHtml(src)}" style="width:100%;"></audio>`
+              : `<img src="${escapeHtml(src)}" alt="${label}" />`
+        return `<figure class="photo-card">${mediaEl}${m.caption ? `<figcaption>${escapeHtml(m.caption)}</figcaption>` : ''}</figure>`
       })
       .join('')}</div>`
   }

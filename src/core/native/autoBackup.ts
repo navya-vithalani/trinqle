@@ -84,6 +84,11 @@ export async function setNativeAutoBackupEnabled(
   await settingsRepo.setSetting(SETTING_AUTO_BACKUP_ENABLED, enabled)
 }
 
+function extractAutoBackupDate(name: string): string {
+  const m = name.match(/trinqle-auto-(\d{4}-\d{2}-\d{2})\.zip$/)
+  return m ? m[1] : ''
+}
+
 export async function listNativeAutoBackups(): Promise<
   Array<{ name: string; mtime?: number; size?: number }>
 > {
@@ -97,7 +102,11 @@ export async function listNativeAutoBackups(): Promise<
     return res.files
       .filter((f) => f.name.startsWith('trinqle-auto-') && f.name.endsWith('.zip'))
       .map((f) => ({ name: f.name, mtime: f.mtime, size: f.size }))
-      .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
+      .sort((a, b) => {
+        const dateCmp = extractAutoBackupDate(b.name).localeCompare(extractAutoBackupDate(a.name))
+        if (dateCmp !== 0) return dateCmp
+        return (b.mtime ?? 0) - (a.mtime ?? 0)
+      })
   } catch {
     return []
   }
@@ -176,10 +185,11 @@ export async function runNativeAutoBackup(
       stampLastBackupAt: false,
     })
 
+    const encodedData = uint8ToBase64(built.bytes)
     await Filesystem.writeFile({
       directory: Directory.Documents,
       path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
-      data: uint8ToBase64(built.bytes),
+      data: encodedData,
       encoding: undefined,
       recursive: true,
     }).catch(async () => {
@@ -187,7 +197,7 @@ export async function runNativeAutoBackup(
       await Filesystem.writeFile({
         directory: Directory.Documents,
         path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
-        data: uint8ToBase64(built.bytes),
+        data: encodedData,
         recursive: true,
       })
     })

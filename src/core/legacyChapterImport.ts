@@ -628,6 +628,17 @@ export async function importLegacyChapterZip(
               }
 
               if (bundle.frozen && isChapterFrozenV4(bundle.frozen)) {
+                const remappedMediaRefs = bundle.frozen.mediaRefs.map((mr) => ({
+                  ...mr,
+                  id:
+                    mr.kind === 'chapter_photo'
+                      ? (photoIdMap.get(mr.id) ?? mr.id)
+                      : (mediaIdMap.get(mr.id) ?? mr.id),
+                }))
+                const remappedStarred = bundle.frozen.starredEntries.map((se) => ({
+                  ...se,
+                  entryId: entryIdMap.get(se.entryId) ?? se.entryId,
+                }))
                 await db.chapterFrozen.put({
                   ...bundle.frozen,
                   chapterId: targetChapterId,
@@ -637,6 +648,8 @@ export async function importLegacyChapterZip(
                   entryLinks: clonedLinks,
                   spans: clonedSpans,
                   captures: clonedCaptures,
+                  mediaRefs: remappedMediaRefs,
+                  starredEntries: remappedStarred,
                 })
               } else if (bundle.frozen) {
                 await db.chapterFrozen.put({ ...bundle.frozen, chapterId: targetChapterId })

@@ -432,7 +432,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                     : 'rounded-2xl shadow-[0_26px_65px_rgba(0,0,0,0.45)]'
                 }`}
               >
-                <div className="w-[300px] lg:w-[340px] h-[430px] lg:h-[470px] relative overflow-hidden">
+                <div className="w-[300px] lg:w-[340px] h-[min(430px,calc(100dvh-132px))] lg:h-[min(470px,calc(100dvh-132px))] relative overflow-hidden">
                   {activeSlot.left && (
                     <BookPageContent
                       page={activeSlot.left}
@@ -454,7 +454,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
                   className="w-1 bg-black/35 shrink-0"
                 />
 
-                <div className="w-[300px] lg:w-[340px] h-[430px] lg:h-[470px] relative overflow-hidden">
+                <div className="w-[300px] lg:w-[340px] h-[min(430px,calc(100dvh-132px))] lg:h-[min(470px,calc(100dvh-132px))] relative overflow-hidden">
                   {activeSlot.right ? (
                     <BookPageContent
                       page={activeSlot.right}
