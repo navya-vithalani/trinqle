@@ -33,6 +33,13 @@ export function reanchorRangesOnTextEdit<T extends ReanchorTarget>(
   while (prefixLen < minLen && oldText[prefixLen] === newText[prefixLen]) {
     prefixLen++
   }
+  // Never bisect a UTF-16 surrogate pair across the prefix edit boundary
+  if (prefixLen > 0) {
+    const prevCode = oldText.charCodeAt(prefixLen - 1)
+    if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+      prefixLen--
+    }
+  }
 
   let suffixLen = 0
   while (
@@ -40,6 +47,13 @@ export function reanchorRangesOnTextEdit<T extends ReanchorTarget>(
     oldText[oldLen - 1 - suffixLen] === newText[newLen - 1 - suffixLen]
   ) {
     suffixLen++
+  }
+  // Never bisect a UTF-16 surrogate pair across the suffix edit boundary
+  if (suffixLen > 0) {
+    const boundaryCode = oldText.charCodeAt(oldLen - suffixLen)
+    if (boundaryCode >= 0xdc00 && boundaryCode <= 0xdfff) {
+      suffixLen--
+    }
   }
 
   const oldEditEnd = oldLen - suffixLen

@@ -48,7 +48,7 @@ import {
 } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { getColorSwatch } from '../../core/colors'
-import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
+import { ensureQotdAutofillItemPersisted, pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { applyTagToEntryQubit, executeTagToEntryShortcut } from '../../core/tagActions'
@@ -59,6 +59,7 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { buildChoiceInheritedValues, buildDisplayQubitItems } from '../../core/choiceGroup'
 import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
@@ -129,6 +130,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   onOpenCapture,
 }) => {
   const [dateFormat] = useSetting('dateFormat')
+  const { maxModalHeight } = useVisualViewportInset(isOpen)
   const [allJars, setAllJars] = useState<Jar[]>([])
   const [allTrinkets, setAllTrinkets] = useState<Trinket[]>([])
   const [allQubits, setAllQubits] = useState<Qubit[]>([])
@@ -175,11 +177,20 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [linkLabel, setLinkLabel] = useState('')
   const [discardPromptOpen, setDiscardPromptOpen] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [restoredFromCrashDraft, setRestoredFromCrashDraft] = useState(false)
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [pulsingKey, setPulsingKey] = useState<string | null>(null)
   const pulseTimerRef = useRef<number | null>(null)
   const initialMediaIdsRef = useRef<Set<string>>(new Set())
+  const sessionCreatedMediaIdsRef = useRef<Set<string>>(new Set())
+  const autoDraftIdRef = useRef<string | null>(null)
+  const isInboxDraftRef = useRef<boolean>(false)
+  const savedBaselineNodeRef = useRef<EntryDraftNode | null>(null)
+  const needsAutoDraftSaveRef = useRef<boolean>(false)
+  const stagedQotdItemsRef = useRef<Map<string, { libraryId: string; item: Item }>>(new Map())
+  const lastAnchoredTextByKeyRef = useRef<Map<string, string>>(new Map())
+  const droppedLinksUndoBySourceRef = useRef<Map<string, string[]>>(new Map())
 
   const clearPulse = useCallback(() => {
     setPulsingKey(null)
@@ -394,14 +405,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     const targetTrForSingleCheck = trMap.get(trinketId)
-    const autoNonRepeatDraft =
-      !resumeDraft && !parentEntryId && targetTrForSingleCheck && !targetTrForSingleCheck.repeats
+    const matchingDraft =
+      !resumeDraft && !parentEntryId
         ? allEntryDrafts.find(
             (d) =>
               d.date === date &&
               d.trinketId === trinketId &&
               !d.parentEntryId &&
-              (!loadedEntry || d.entryId === loadedEntry.id)
+              ((loadedEntry && d.entryId === loadedEntry.id) ||
+                (!loadedEntry &&
+                  targetTrForSingleCheck &&
+                  !targetTrForSingleCheck.repeats &&
+                  !d.entryId))
           )
         : undefined
     const existingSingleSavedEntry =
@@ -409,23 +424,53 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         ? dayEntries.find((e) => !e.deletedAt && e.trinketId === trinketId)
         : undefined
 
+    stagedQotdItemsRef.current.clear()
+    droppedLinksUndoBySourceRef.current.clear()
+    sessionCreatedMediaIdsRef.current = new Set()
+
     let nextRoot: EntryDraftNode
+    let nextInitialSnapshot: string
+    let nextRestoredBanner = false
     if (resumeDraft) {
+      isInboxDraftRef.current = resumeDraft.savedAsDraft !== false
+      autoDraftIdRef.current = resumeDraft.draftId
+      savedBaselineNodeRef.current = (resumeDraft.savedBaselineNode ??
+        resumeDraft.node) as EntryDraftNode
       nextRoot = resumeDraft.node
+      nextRestoredBanner = Boolean(
+        resumeDraft.savedBaselineNode &&
+          JSON.stringify(resumeDraft.savedBaselineNode) !== JSON.stringify(resumeDraft.node)
+      )
       if (loadedEntry) {
         await buildNodeFromPersisted(loadedEntry)
       }
-    } else if (autoNonRepeatDraft) {
-      setActiveDraftId(autoNonRepeatDraft.draftId)
-      if (!resolvedAttachCtx && autoNonRepeatDraft.captureAttachContext) {
-        setActiveAttachCtx(autoNonRepeatDraft.captureAttachContext)
+      nextInitialSnapshot = nextRestoredBanner ? '' : JSON.stringify(nextRoot)
+    } else if (matchingDraft) {
+      setActiveDraftId(matchingDraft.draftId)
+      autoDraftIdRef.current = matchingDraft.draftId
+      isInboxDraftRef.current = matchingDraft.savedAsDraft !== false
+      savedBaselineNodeRef.current =
+        matchingDraft.savedBaselineNode
+          ? (matchingDraft.savedBaselineNode as EntryDraftNode)
+          : matchingDraft.savedAsDraft !== false
+            ? (matchingDraft.node as EntryDraftNode)
+            : null
+      if (!resolvedAttachCtx && matchingDraft.captureAttachContext) {
+        setActiveAttachCtx(matchingDraft.captureAttachContext)
       }
-      nextRoot = autoNonRepeatDraft.node
+      nextRoot = matchingDraft.node
       const backedEntry = loadedEntry ?? existingSingleSavedEntry
+      let backedNode: EntryDraftNode | null = null
       if (backedEntry) {
-        await buildNodeFromPersisted(backedEntry)
+        backedNode = await buildNodeFromPersisted(backedEntry)
       }
+      nextRestoredBanner =
+        matchingDraft.savedAsDraft === false || Boolean(matchingDraft.savedBaselineNode)
+      nextInitialSnapshot = backedNode && !isInboxDraftRef.current ? JSON.stringify(backedNode) : ''
     } else if (loadedEntry || existingSingleSavedEntry) {
+      isInboxDraftRef.current = false
+      autoDraftIdRef.current = null
+      savedBaselineNodeRef.current = null
       const targetSaved = (loadedEntry ?? existingSingleSavedEntry)!
       nextRoot = await buildNodeFromPersisted(targetSaved)
       if (initialLabelText && !nextRoot.labelText.trim() && trMap.get(targetSaved.trinketId)?.label.mode === 'text') {
@@ -457,7 +502,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         }
         nextRoot = { ...nextRoot, answers: mergedAns, stagedSpansBySource: mergedSpans }
       }
+      nextInitialSnapshot = JSON.stringify(nextRoot)
     } else {
+      isInboxDraftRef.current = false
+      autoDraftIdRef.current = null
+      savedBaselineNodeRef.current = null
       const targetTr = trMap.get(trinketId)
       const targetQubits = (everyQubit as Qubit[]).filter((q) => q.trinketId === trinketId)
       let initLabelText = initialLabelText ?? ''
@@ -471,12 +520,19 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           rerollCount: 0,
           qubits: targetQubits,
           itemsById: iMap,
+          persistNewItem: false,
         })
         initLabelText = picked.labelText
         initLabelMeta = picked.labelMeta
         if (picked.autofillItem && picked.autofillQubitId) {
           iMap.set(picked.autofillItem.id, picked.autofillItem)
           setItemsById(new Map(iMap))
+          if (picked.stagedNewItem) {
+            stagedQotdItemsRef.current.set(picked.autofillItem.id, {
+              libraryId: picked.autofillItem.libraryId,
+              item: picked.autofillItem,
+            })
+          }
           if (!initAnswers[picked.autofillQubitId]) {
             initAnswers[picked.autofillQubitId] = picked.autofillItem.id
           }
@@ -511,14 +567,30 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         linksToRemove: [],
         children: [],
       }
+      nextInitialSnapshot = JSON.stringify(nextRoot)
     }
+
+    const seedAnchoredMap = new Map<string, string>()
+    const recordAnchorTexts = (n: EntryDraftNode) => {
+      seedAnchoredMap.set(`${n.localId}:entryLabel`, n.labelText)
+      for (const [qId, val] of Object.entries(n.answers)) {
+        if (typeof val === 'string') {
+          seedAnchoredMap.set(`${n.localId}:qubit:${qId}`, val)
+        }
+      }
+      for (const ch of n.children) recordAnchorTexts(ch)
+    }
+    recordAnchorTexts(nextRoot)
+    lastAnchoredTextByKeyRef.current = seedAnchoredMap
 
     setEntriesById(eMap)
     setAnswersByEntryId(aMap)
     setRelatedByEntryId(relMap)
     setRootDraft(nextRoot)
+    setRestoredFromCrashDraft(nextRestoredBanner)
     initialMediaIdsRef.current = collectDraftNodeMediaIds(nextRoot)
-    setInitialSnapshot(resumeDraft || autoNonRepeatDraft ? '' : JSON.stringify(nextRoot))
+    setInitialSnapshot(nextInitialSnapshot)
+    needsAutoDraftSaveRef.current = false
     setAddInsidePath(null)
     setLinkPickerPath(null)
     setDiscardPromptOpen(false)
@@ -558,9 +630,43 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     [rootDraft, initialSnapshot]
   )
 
+  useEffect(() => {
+    if (!rootDraft || readOnly) return
+    const currentMedia = collectDraftNodeMediaIds(rootDraft)
+    for (const id of currentMedia) {
+      if (!initialMediaIdsRef.current.has(id)) {
+        sessionCreatedMediaIdsRef.current.add(id)
+      }
+    }
+    if (!needsAutoDraftSaveRef.current) return
+    needsAutoDraftSaveRef.current = false
+    const timer = window.setTimeout(() => {
+      const draftId = activeDraftId ?? autoDraftIdRef.current ?? generateUUIDv7()
+      autoDraftIdRef.current = draftId
+      void new DraftRepository()
+        .saveEntryDraft({
+          draftId,
+          date,
+          trinketId: rootDraft.trinketId,
+          entryId: rootDraft.entryId,
+          parentEntryId,
+          captureAttachContext: activeAttachCtx,
+          node: rootDraft,
+          savedAsDraft: isInboxDraftRef.current,
+          savedBaselineNode: isInboxDraftRef.current
+            ? savedBaselineNodeRef.current ?? undefined
+            : undefined,
+          updatedAt: Date.now(),
+        })
+        .catch(() => {})
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [rootDraft, readOnly, activeDraftId, date, parentEntryId, activeAttachCtx])
+
   const patchNode = useCallback(
     (path: number[], updater: (node: EntryDraftNode) => EntryDraftNode) => {
       clearPulse()
+      needsAutoDraftSaveRef.current = true
       setRootDraft((prev) => (prev ? updateNodeAtPath(prev, path, updater) : prev))
     },
     [clearPulse]
@@ -839,13 +945,28 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       }
     }
 
+    // Persist any staged QOTD Theme items only when the entry is saved
+    for (const [qId, val] of Object.entries(valuesByQubitId)) {
+      if (typeof val !== 'string') continue
+      const staged = stagedQotdItemsRef.current.get(val)
+      if (!staged) continue
+      const persisted = await ensureQotdAutofillItemPersisted({
+        libraryId: staged.libraryId,
+        item: staged.item,
+        date,
+      })
+      valuesByQubitId[qId] = persisted.id
+    }
+
     const savedAnswerIdByQubit = await answerRepo.replaceEntryAnswers(saved.id, valuesByQubitId)
 
     // Commit staged spans & auto-tags for text entry label (excluded when label mode is 'auto')
     if (tr?.label.mode === 'text' && tr.tagLabel !== false && label && 'text' in label) {
       const rawStaged = node.stagedSpansBySource?.entryLabel ?? []
+      const lastAnchoredLabel =
+        lastAnchoredTextByKeyRef.current.get(`${node.localId}:entryLabel`) ?? label.text
       const { nextSpans } = applyAutoTagAndReanchor({
-        previousText: label.text,
+        previousText: lastAnchoredLabel,
         nextText: label.text,
         currentSpans: rawStaged,
         libraries: libsList,
@@ -857,6 +978,32 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         date,
         draftSpans: nextSpans,
       })
+      if (lastAnchoredLabel !== label.text && node.entryId) {
+        const labelRelTargets = (relatedByEntryId.get(node.entryId) ?? [])
+          .filter(
+            ({ link }) =>
+              Boolean(link.range) &&
+              link.sourceType === 'entryLabel' &&
+              (link.sourceId === node.entryId || link.sourceId === 'entryLabel')
+          )
+          .map(({ link }) => ({
+            id: link.id,
+            start: link.range!.start,
+            end: link.range!.end,
+            quote: link.quote ?? lastAnchoredLabel.slice(link.range!.start, link.range!.end),
+          }))
+        if (labelRelTargets.length > 0) {
+          const res = reanchorRangesOnTextEdit(lastAnchoredLabel, label.text, labelRelTargets)
+          for (const s of res.shifted) {
+            await linkRepo.updateSpanLinkRange(s.id, { start: s.start, end: s.end }, s.quote)
+          }
+          for (const d of res.dropped) {
+            if (!(node.linksToRemove ?? []).includes(d.id)) {
+              await linkRepo.unlinkEntries(d.id)
+            }
+          }
+        }
+      }
     } else if (node.entryId) {
       await spanRepo.syncDraftSpansForSource({
         sourceType: 'entryLabel',
@@ -882,8 +1029,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         continue
       }
       const rawStaged = node.stagedSpansBySource?.[`qubit:${q.id}`] ?? []
+      const lastAnchoredAnswer =
+        lastAnchoredTextByKeyRef.current.get(`${node.localId}:qubit:${q.id}`) ?? rawVal
       const { nextSpans } = applyAutoTagAndReanchor({
-        previousText: rawVal,
+        previousText: lastAnchoredAnswer,
         nextText: rawVal,
         currentSpans: rawStaged,
         libraries: libsList,
@@ -895,6 +1044,36 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         date,
         draftSpans: nextSpans,
       })
+      if (lastAnchoredAnswer !== rawVal && node.entryId) {
+        const persistedAnsId = (answersByEntryId.get(node.entryId) ?? []).find(
+          (a) => a.qubitId === q.id
+        )?.id
+        const sourceKey = `qubit:${q.id}`
+        const ansRelTargets = (relatedByEntryId.get(node.entryId) ?? [])
+          .filter(
+            ({ link }) =>
+              Boolean(link.range) &&
+              link.sourceType === 'answer' &&
+              (link.sourceId === persistedAnsId || link.sourceId === sourceKey)
+          )
+          .map(({ link }) => ({
+            id: link.id,
+            start: link.range!.start,
+            end: link.range!.end,
+            quote: link.quote ?? lastAnchoredAnswer.slice(link.range!.start, link.range!.end),
+          }))
+        if (ansRelTargets.length > 0) {
+          const res = reanchorRangesOnTextEdit(lastAnchoredAnswer, rawVal, ansRelTargets)
+          for (const s of res.shifted) {
+            await linkRepo.updateSpanLinkRange(s.id, { start: s.start, end: s.end }, s.quote)
+          }
+          for (const d of res.dropped) {
+            if (!(node.linksToRemove ?? []).includes(d.id)) {
+              await linkRepo.unlinkEntries(d.id)
+            }
+          }
+        }
+      }
     }
 
     for (const rmId of node.linksToRemove ?? []) {
@@ -940,7 +1119,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     setSaving(true)
     clearPulse()
     try {
-      const draftId = activeDraftId ?? generateUUIDv7()
+      needsAutoDraftSaveRef.current = false
+      isInboxDraftRef.current = true
+      savedBaselineNodeRef.current = rootDraft
+      const draftId = activeDraftId ?? autoDraftIdRef.current ?? generateUUIDv7()
+      autoDraftIdRef.current = draftId
       await new DraftRepository().saveEntryDraft({
         draftId,
         date,
@@ -949,9 +1132,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         parentEntryId,
         captureAttachContext: activeAttachCtx,
         node: rootDraft,
+        savedAsDraft: true,
         updatedAt: Date.now(),
       })
       setActiveDraftId(draftId)
+      setRestoredFromCrashDraft(false)
       setDiscardPromptOpen(false)
       onSaved?.('Draft saved to Inbox')
       onClose()
@@ -1020,13 +1205,20 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             )
           }
         }
-        if (activeDraftId) {
-          await new DraftRepository().deleteEntryDraft(activeDraftId)
+        const draftToClear = activeDraftId ?? autoDraftIdRef.current
+        if (draftToClear) {
+          await new DraftRepository().deleteEntryDraft(draftToClear)
         }
       })
+      stagedQotdItemsRef.current.clear()
+      needsAutoDraftSaveRef.current = false
       const savedMediaIds = collectDraftNodeMediaIds(rootDraft)
       const mediaRepo = new MediaRepository()
-      for (const removedId of initialMediaIdsRef.current) {
+      const cleanupCandidates = new Set<string>([
+        ...initialMediaIdsRef.current,
+        ...sessionCreatedMediaIdsRef.current,
+      ])
+      for (const removedId of cleanupCandidates) {
         if (!savedMediaIds.has(removedId)) {
           const stillReferenced = await mediaRepo.isMediaReferenced(removedId).catch(() => true)
           if (!stillReferenced) {
@@ -1034,6 +1226,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           }
         }
       }
+      sessionCreatedMediaIdsRef.current.clear()
       setDiscardPromptOpen(false)
       if (savedRootId) onSavedEntry?.(savedRootId)
       onSaved?.('Entry saved')
@@ -1046,11 +1239,24 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   }
 
   const handleDeleteRootEntry = async () => {
-    if (!rootDraft?.entryId || readOnly) return
-    await new EntryRepository().softDeleteEntry(rootDraft.entryId)
-    setConfirmDeleteOpen(false)
-    onSaved?.('Entry moved to Trash')
-    onClose()
+    if (!rootDraft?.entryId || readOnly || saving) return
+    setSaving(true)
+    clearPulse()
+    try {
+      await new EntryRepository().softDeleteEntry(rootDraft.entryId)
+      const draftToClear = activeDraftId ?? autoDraftIdRef.current
+      if (draftToClear) {
+        await new DraftRepository().deleteEntryDraft(draftToClear)
+      }
+      needsAutoDraftSaveRef.current = false
+      setConfirmDeleteOpen(false)
+      onSaved?.('Entry moved to Trash')
+      onClose()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to delete entry')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleAddInsidePick = (targetPath: number[], childTrinket: Trinket) => {
@@ -1084,6 +1290,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       ...node,
       linksToAdd: [...node.linksToAdd, { targetEntryId: linkTargetId, label: trimmed }],
     }))
+    setLinkTargetId('')
     setLinkLabel('')
     setLinkPickerPath(null)
   }
@@ -1343,6 +1550,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           }
         : undefined,
       onReanchorText: (prevText, nextText) => {
+        lastAnchoredTextByKeyRef.current.set(`${node.localId}:${sourceKey}`, nextText)
         if (!node.entryId) return
         const targets = nodePersistedRel
           .filter(
@@ -1364,13 +1572,28 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           void linkRepo.updateSpanLinkRange(s.id, { start: s.start, end: s.end }, s.quote)
         }
         if (res.dropped.length > 0) {
+          const droppedIds = res.dropped.map((d) => d.id)
+          droppedLinksUndoBySourceRef.current.set(`${node.localId}:${sourceKey}`, droppedIds)
           patchNode(path, (n) => ({
             ...n,
             linksToRemove: Array.from(
-              new Set([...(n.linksToRemove ?? []), ...res.dropped.map((d) => d.id)])
+              new Set([...(n.linksToRemove ?? []), ...droppedIds])
             ),
           }))
+        } else {
+          droppedLinksUndoBySourceRef.current.delete(`${node.localId}:${sourceKey}`)
         }
+      },
+      onUndoTextRestore: (restoredText) => {
+        lastAnchoredTextByKeyRef.current.set(`${node.localId}:${sourceKey}`, restoredText)
+        const droppedIds = droppedLinksUndoBySourceRef.current.get(`${node.localId}:${sourceKey}`)
+        if (!droppedIds?.length) return
+        droppedLinksUndoBySourceRef.current.delete(`${node.localId}:${sourceKey}`)
+        const droppedSet = new Set(droppedIds)
+        patchNode(path, (n) => ({
+          ...n,
+          linksToRemove: (n.linksToRemove ?? []).filter((id) => !droppedSet.has(id)),
+        }))
       },
     }
   }
@@ -1484,13 +1707,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
   return (
     <>
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${rootTrinket.title} entry modal`}
-    >
-      <div className="w-full max-w-md max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${rootTrinket.title} entry modal`}
+        className="w-full max-w-md max-h-[92dvh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl"
+        style={{ maxHeight: maxModalHeight }}
+      >
         {/* Fixed Header */}
         <header className="shrink-0 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)] px-4 py-2.5 space-y-2">
           {externalParentLabel && (
@@ -1628,8 +1852,15 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         qubits: rootQubits,
                         itemsById,
                         excludeEntryId: rootDraft.entryId,
+                        persistNewItem: false,
                       }).then((picked) => {
                         if (picked.autofillItem) {
+                          if (picked.stagedNewItem) {
+                            stagedQotdItemsRef.current.set(picked.autofillItem.id, {
+                              libraryId: picked.autofillItem.libraryId,
+                              item: picked.autofillItem,
+                            })
+                          }
                           setItemsById((prev) => {
                             const next = new Map(prev)
                             next.set(picked.autofillItem!.id, picked.autofillItem!)
@@ -1722,6 +1953,40 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
         {/* Scrollable Middle Bento Fields & Inline Sub-Entries */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
+          {restoredFromCrashDraft && !readOnly && (
+            <div className="rounded-2xl border border-[var(--color-accent)] bg-[var(--color-surface)] p-3 flex items-center justify-between gap-2 text-xs">
+              <span className="text-[var(--color-ink)] font-semibold">
+                Restored unsaved edits from earlier session.
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  needsAutoDraftSaveRef.current = false
+                  const draftRepo = new DraftRepository()
+                  if (isInboxDraftRef.current && savedBaselineNodeRef.current) {
+                    await draftRepo.saveEntryDraft({
+                      draftId: activeDraftId ?? autoDraftIdRef.current ?? generateUUIDv7(),
+                      date,
+                      trinketId: rootDraft.trinketId,
+                      entryId: rootDraft.entryId,
+                      parentEntryId,
+                      captureAttachContext: activeAttachCtx,
+                      node: savedBaselineNodeRef.current,
+                      savedAsDraft: true,
+                      updatedAt: Date.now(),
+                    })
+                  } else if (autoDraftIdRef.current) {
+                    await draftRepo.deleteEntryDraft(autoDraftIdRef.current)
+                  }
+                  await loadData()
+                }}
+                className="px-2.5 py-1 rounded-lg border border-[var(--color-line)] text-[11px] font-semibold text-[var(--color-ink-soft)] shrink-0"
+              >
+                Discard edits
+              </button>
+            </div>
+          )}
+
           {errorMsg && (
             <div
               role="alert"
@@ -2138,9 +2403,32 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         hasChildren={visibleRootChildren.length > 0}
         rootDraft={rootDraft}
         initialMediaIds={initialMediaIdsRef.current}
+        sessionMediaIds={sessionCreatedMediaIdsRef.current}
         onSave={() => void handleSaveRoot()}
         onSaveDraft={() => void handleSaveEntryDraft()}
         onDiscardClose={() => {
+          needsAutoDraftSaveRef.current = false
+          const draftId = activeDraftId ?? autoDraftIdRef.current
+          if (draftId) {
+            const draftRepo = new DraftRepository()
+            if (isInboxDraftRef.current && savedBaselineNodeRef.current) {
+              void draftRepo
+                .saveEntryDraft({
+                  draftId,
+                  date,
+                  trinketId: rootDraft.trinketId,
+                  entryId: rootDraft.entryId,
+                  parentEntryId,
+                  captureAttachContext: activeAttachCtx,
+                  node: savedBaselineNodeRef.current,
+                  savedAsDraft: true,
+                  updatedAt: Date.now(),
+                })
+                .catch(() => {})
+            } else if (!isInboxDraftRef.current) {
+              void draftRepo.deleteEntryDraft(draftId).catch(() => {})
+            }
+          }
           setDiscardPromptOpen(false)
           onClose()
         }}

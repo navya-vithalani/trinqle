@@ -3,6 +3,7 @@ import { Droplets, ShieldAlert, BookMarked, Sliders, Sparkles, X } from 'lucide-
 import type { Chapter } from '../../data/types'
 import { getChapterProgress } from '../../core/chapters'
 import { formatDateForUser, formatTimeByPreference, type ScheduledChapterStart } from '../../core/settings'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 interface CycleBannerData {
   dayLabel: string
@@ -14,6 +15,7 @@ interface HomeBannerCarouselProps {
   activeChapter: Chapter
   todayLogicalDate: string
   ceremonyTimeLabel?: string
+  ceremonyDue?: boolean
   previewsRemaining?: number
   isPreCloseDismissed: boolean
   isPracticeMode?: boolean
@@ -35,6 +37,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
   activeChapter,
   todayLogicalDate,
   ceremonyTimeLabel = formatTimeByPreference('09:00', '12h'),
+  ceremonyDue = false,
   previewsRemaining = 3,
   isPreCloseDismissed,
   isPracticeMode = false,
@@ -49,6 +52,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [activeSlide, setActiveSlide] = useState(0)
+  const prefersReducedMotion = usePrefersReducedMotion()
 
   const progress = getChapterProgress(activeChapter, todayLogicalDate)
   const isPastPlannedEnd = !isPracticeMode && todayLogicalDate > activeChapter.plannedEndDate
@@ -131,7 +135,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
               onClick={onOpenBuilder}
               className="px-3 py-1.5 bg-[var(--color-surface)] text-[var(--color-ink)] rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5"
             >
-              <BookMarked size={13} className="text-[var(--color-warn)]" />
+              <BookMarked size={13} className="text-[var(--color-accent)]" />
               <span>Build your storybook</span>
             </button>
             {onOpenPreview && (
@@ -139,7 +143,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                 type="button"
                 disabled={previewsRemaining <= 0}
                 onClick={onOpenPreview}
-                className="px-3 py-1.5 bg-[var(--color-surface)]/20 hover:bg-[var(--color-surface)]/30 disabled:opacity-50 text-[var(--color-on-accent,var(--color-surface))] rounded-lg text-xs font-semibold transition-colors"
+                className="px-3 py-1.5 bg-[var(--color-surface)]/20 hover:bg-[var(--color-surface)]/30 border border-current/25 disabled:opacity-50 text-[var(--color-on-warn,var(--color-on-accent,var(--color-surface)))] rounded-lg text-xs font-semibold transition-colors"
               >
                 Preview ({previewsRemaining} left)
               </button>
@@ -171,7 +175,10 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
     setActiveSlide(idx)
     const el = scrollRef.current
     if (el && typeof el.scrollTo === 'function' && el.clientWidth > 0) {
-      el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' })
+      el.scrollTo({
+        left: idx * el.clientWidth,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      })
     }
   }
 
@@ -235,7 +242,7 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[11px] font-bold text-[var(--color-ink-soft)] uppercase tracking-wider flex items-center gap-1 shrink-0">
                 {isFinalTwoDays && <ShieldAlert size={12} className="text-[var(--color-warn)]" />}
-                Day {progress.currentDayNumber}/{progress.totalDays}
+                {isPastPlannedEnd ? 'Closing today' : `Day ${progress.currentDayNumber}/${progress.totalDays}`}
               </span>
 
               <span className="font-extrabold text-sm text-[var(--color-ink)] text-center px-2 min-w-0 flex-1 break-words whitespace-normal leading-snug">
@@ -247,7 +254,11 @@ export const HomeBannerCarousel: React.FC<HomeBannerCarouselProps> = ({
                   isFinalTwoDays ? 'text-[var(--color-warn)]' : 'text-[var(--color-accent)]'
                 }`}
               >
-                {isPastPlannedEnd ? 'Ready to wrap up' : `${progress.daysRemaining} days to go`}
+                {isPastPlannedEnd
+                  ? ceremonyDue
+                    ? 'Ready to wrap up'
+                    : `at ${ceremonyTimeLabel}`
+                  : `${progress.daysRemaining} days to go`}
               </span>
             </div>
           </div>

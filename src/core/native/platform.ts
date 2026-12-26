@@ -5,6 +5,10 @@ declare global {
     TrinqleAndroidPrint?: {
       printPage?: (jobName?: string) => void
     }
+    TrinqleAndroidSecurity?: {
+      setSecureScreen?: (enabled: boolean) => void
+      clearLaunchIntent?: () => void
+    }
   }
 }
 
@@ -36,4 +40,15 @@ export function triggerPrintDocument(jobName = 'Trinqle Storybook'): void {
     return
   }
   window.print()
+}
+
+/**
+ * Clears a consumed `trinqle://capture` Android launch intent so unlocking/resuming does not replay it.
+ */
+export function clearNativeLaunchIntent(): void {
+  if (typeof window === 'undefined') return
+  const clearFn = window.TrinqleAndroidSecurity?.clearLaunchIntent
+  if (isNativeAndroid() && typeof clearFn === 'function') {
+    clearFn()
+  }
 }

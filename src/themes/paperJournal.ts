@@ -48,7 +48,7 @@ const paperJournalTokens: ThemeTokens = {
     shadowPressed: 'inset 0 1px 3px rgba(62, 48, 30, 0.14)',
   },
   type: {
-    fontBody: "'Caveat', cursive, serif",
+    fontBody: "'Patrick Hand', 'Caveat', cursive, sans-serif",
     fontDisplay: "'Caveat', cursive, serif",
     sizeS: '0.94rem',
     sizeM: '1.08rem',

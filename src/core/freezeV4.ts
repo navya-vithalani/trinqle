@@ -398,7 +398,23 @@ export function computeChapterClosingSummaryV4(params: {
     }
   }
 
-  const resolvedDays: FrozenV4DayRecord[] = chDays.map((d) => {
+  const dayByDate = new Map(chDays.map((d) => [d.date, d]))
+  const allDates = Array.from(
+    new Set([
+      ...chDays.map((d) => d.date),
+      ...chEntries.map((e) => e.date),
+      ...chCaptures.map((c) => c.date),
+    ])
+  ).sort()
+
+  const resolvedDays: FrozenV4DayRecord[] = allDates.map((date) => {
+    const existing = dayByDate.get(date)
+    const d: Day = existing ?? {
+      date,
+      chapterId: chapter.id,
+      tz: 'UTC',
+      updatedAt: Date.now(),
+    }
     const dayHighlight =
       d.highlight?.trim() ||
       buildDayHighlightSentence({

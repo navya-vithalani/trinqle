@@ -1,4 +1,7 @@
 import { LocalNotifications, type LocalNotificationSchema, Weekday } from '@capacitor/local-notifications'
+import type { TrinqleDB } from '../../data/db'
+import { db as defaultDb } from '../../data/db'
+import { SettingsRepository } from '../../data/repositories'
 import type { Chapter } from '../../data/types'
 import { getCeremonyMoment } from '../chapters'
 import { addDays } from '../logicalDay'
@@ -28,20 +31,50 @@ export const MANAGED_NOTIFICATION_IDS: number[] = [
 ]
 
 const NATIVE_NOTIF_ENABLED_STORAGE_KEY = 'trinqle_native_notifications_enabled'
+export const SETTING_NATIVE_NOTIFICATIONS_ENABLED = 'native_notifications_enabled'
 
-export function loadNativeNotificationsEnabled(): boolean {
+export async function loadNativeNotificationsEnabled(db: TrinqleDB = defaultDb): Promise<boolean> {
   try {
-    if (typeof localStorage === 'undefined') return false
-    return localStorage.getItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY) === '1'
-  } catch {
+    const repo = new SettingsRepository(db)
+    const stored = await repo.getSetting<boolean | undefined>(
+      SETTING_NATIVE_NOTIFICATIONS_ENABLED,
+      undefined
+    )
+    if (typeof stored === 'boolean') return stored
+
+    if (typeof localStorage !== 'undefined') {
+      const legacy = localStorage.getItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY)
+      if (legacy !== null) {
+        const migrated = legacy === '1'
+        await repo.setSetting(SETTING_NATIVE_NOTIFICATIONS_ENABLED, migrated)
+        localStorage.removeItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY)
+        return migrated
+      }
+    }
     return false
+  } catch {
+    try {
+      if (typeof localStorage === 'undefined') return false
+      return localStorage.getItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
   }
 }
 
-export function saveNativeNotificationsEnabled(enabled: boolean): void {
+export async function saveNativeNotificationsEnabled(
+  enabled: boolean,
+  db: TrinqleDB = defaultDb
+): Promise<void> {
   try {
-    if (typeof localStorage === 'undefined') return
-    localStorage.setItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY, enabled ? '1' : '0')
+    await new SettingsRepository(db).setSetting(SETTING_NATIVE_NOTIFICATIONS_ENABLED, enabled)
+  } catch {
+    // Fallback ignored cleanly when DB unavailable
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(NATIVE_NOTIF_ENABLED_STORAGE_KEY)
+    }
   } catch {
     // Ignore storage errors
   }
@@ -148,10 +181,12 @@ export function buildNativeNotificationSchedules(
     })
   }
 
-  // 4. Chapter ending & Closing Ceremony reminders (for active open chapter)
+  // 4. Chapter ending & Closing Ceremony reminders (only when active chapter is open)
   const plannedEndDate =
-    options?.activeChapter?.status === 'open'
-      ? options.activeChapter.plannedEndDate
+    options && 'activeChapter' in options
+      ? options.activeChapter?.status === 'open'
+        ? options.activeChapter.plannedEndDate
+        : undefined
       : prefs.chapterPlannedEndDate
 
   if (plannedEndDate && /^\d{4}-\d{2}-\d{2}$/.test(plannedEndDate)) {
@@ -290,7 +325,7 @@ export async function syncNativeLocalNotifications(
     return { success: false, scheduledCount: 0, error: 'Not running in native shell' }
   }
 
-  const enabled = options?.enabledOverride ?? loadNativeNotificationsEnabled()
+  const enabled = options?.enabledOverride ?? (await loadNativeNotificationsEnabled())
   await cancelAllManagedNativeNotifications()
 
   if (!enabled) {

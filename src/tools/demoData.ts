@@ -24,6 +24,7 @@ import {
 import { formatAutoCaptureLabel } from '../data/repositories/CaptureRepository'
 import { importStudioFile } from '../core/studioPack/importer'
 import { generateUUIDv7 } from '../core/ids'
+import { DEFAULT_APP_SETTINGS, saveAppSetting } from '../core/settings'
 import { addDays, getLocalTimeZone, logicalDateFromBoundary, parseDate } from '../core/logicalDay'
 import { resolvePicks } from '../core/timeValue'
 import { BUILTIN_STICKERS } from '../core/stickers'
@@ -138,7 +139,7 @@ export async function seedDemoDataV3(
   } else {
     openChapter = await chapterRepo.createChapter({
       startDate,
-      plannedEndDate: addDays(startDate, 27),
+      plannedEndDate: addDays(startDate, Math.max(27, Math.min(44, totalDays - 1))),
       title: 'Chapter 1: Seeded Studio',
     })
     chaptersCreated.push(openChapter)
@@ -665,6 +666,16 @@ export async function seedDemoDataV3(
 
   // Bypass closed guard only while seeding historical closed chapter days if any
   await db.runBypassingClosedGuard(seedRange)
+
+  await saveAppSetting('onboardingDone', true, db)
+  await saveAppSetting(
+    'modules',
+    {
+      ...DEFAULT_APP_SETTINGS.modules,
+      cycle: true,
+    },
+    db
+  )
 
   return {
     chaptersCount: chaptersCreated.length,

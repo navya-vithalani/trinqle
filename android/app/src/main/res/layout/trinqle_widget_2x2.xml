@@ -58,9 +58,11 @@
 
         <ImageView
             android:id="@+id/widget_character"
-            android:layout_width="86dp"
+            android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:adjustViewBounds="true"
+            android:maxWidth="112dp"
             android:contentDescription="@string/app_name"
             android:scaleType="fitCenter"
             android:src="@drawable/trinqle_char_white_cat" />

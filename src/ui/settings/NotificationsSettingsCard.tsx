@@ -186,6 +186,12 @@ export const NotificationsSettingsCard: React.FC<NotificationsSettingsCardProps>
           : 'Local reminder notifications run strictly on-device in the Trinqle Android app (completely offline, with zero remote push servers).'}
       </p>
 
+      {remindersSupported && permission === 'denied' && (
+        <p className="rounded-xl border border-[var(--color-warn)]/45 bg-[var(--color-warn)]/10 px-3 py-2 text-[11px] font-medium text-[var(--color-ink)] leading-relaxed">
+          Notifications are currently blocked by Android. Open Android Settings &gt; Apps &gt; Trinqle &gt; Notifications to allow them.
+        </p>
+      )}
+
       {errorMsg && (
         <div
           role="alert"

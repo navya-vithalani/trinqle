@@ -13,17 +13,19 @@ export interface TextRangeSelection {
 }
 
 const WHITESPACE_ONLY_RE = /^\s+$/
-const WORD_CHAR_START_RE = /^[\p{L}\p{M}\p{N}_]/u
+const WORD_CHAR_START_RE = /^(?:[\p{L}\p{M}\p{N}_]|\p{Extended_Pictographic})/u
 
 /**
  * Splits plain text into lossless word, whitespace, and punctuation tokens with exact
  * UTF-16 character offsets. Separating punctuation ensures trailing commas, periods,
- * or quotes are never glued onto word tokens or saved in tag quotes/aliases.
+ * or quotes are never glued onto word tokens or saved in tag quotes/aliases, while
+ * standalone emojis/pictographs remain tappable and taggable word tokens.
  */
 export function tokenizeTextWithOffsets(text: string): TextToken[] {
   if (!text) return []
   const tokens: TextToken[] = []
-  const re = /\s+|[\p{L}\p{M}\p{N}_]+(?:['’`-][\p{L}\p{M}\p{N}_]+)*|[^\s\p{L}\p{M}\p{N}_]+/gu
+  const re =
+    /\s+|(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)|(?:[\p{L}\p{M}\p{N}_]+(?:['’`-][\p{L}\p{M}\p{N}_]+)*)|[^\s\p{L}\p{M}\p{N}_]/gu
   let match: RegExpExecArray | null
   let idx = 0
   while ((match = re.exec(text)) !== null) {

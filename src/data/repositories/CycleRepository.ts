@@ -2,6 +2,7 @@ import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
 import type { Cycle } from '../types'
 import { generateUUIDv7 } from '../../core/ids'
+import { scheduleFullFactsRebuild } from './FactsRepository'
 
 export class CycleRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
@@ -29,6 +30,7 @@ export class CycleRepository {
       updatedAt: now,
     }
     await this.db.cycles.put(cycle)
+    scheduleFullFactsRebuild(this.db)
     return cycle
   }
 
@@ -42,6 +44,7 @@ export class CycleRepository {
       updatedAt: now,
     }
     await this.db.cycles.put(cycle)
+    scheduleFullFactsRebuild(this.db)
     return cycle
   }
 
@@ -55,12 +58,14 @@ export class CycleRepository {
       updatedAt: Date.now(),
     }
     await this.db.cycles.put(updated)
+    scheduleFullFactsRebuild(this.db)
     return updated
   }
 
   async updateCycle(cycle: Cycle): Promise<Cycle> {
     const updated = { ...cycle, updatedAt: Date.now() }
     await this.db.cycles.put(updated)
+    scheduleFullFactsRebuild(this.db)
     return updated
   }
 
@@ -69,5 +74,6 @@ export class CycleRepository {
       deletedAt: Date.now(),
       updatedAt: Date.now(),
     })
+    scheduleFullFactsRebuild(this.db)
   }
 }

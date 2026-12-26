@@ -191,38 +191,40 @@ export class SpanRepository {
     draftSpans: DraftSpanItem[]
   }): Promise<void> {
     const now = Date.now()
-    const existing = await this.getSpansForSource(params.sourceType, params.sourceId, {
-      includeRejected: true,
-    })
-    const existingById = new Map(existing.map((s) => [s.id, s]))
-    const nextIds = new Set(params.draftSpans.map((d) => d.id))
-
-    for (const old of existing) {
-      if (!nextIds.has(old.id)) {
-        await this.db.spans.update(old.id, { deletedAt: now, updatedAt: now })
-      }
-    }
-
-    for (const d of params.draftSpans) {
-      if (d.start < 0 || d.end <= d.start) continue
-      const prev = existingById.get(d.id)
-      await this.db.spans.put({
-        id: d.id,
-        sourceType: params.sourceType,
-        sourceId: params.sourceId,
-        date: params.date,
-        start: d.start,
-        end: d.end,
-        quote: d.quote,
-        itemId: d.itemId,
-        rating: d.rating,
-        auto: d.auto,
-        rejected: d.rejected,
-        practice: prev?.practice,
-        createdAt: prev?.createdAt ?? now,
-        updatedAt: now,
+    await this.db.transaction('rw', [this.db.spans, this.db.chapters], async () => {
+      const existing = await this.getSpansForSource(params.sourceType, params.sourceId, {
+        includeRejected: true,
       })
-    }
+      const existingById = new Map(existing.map((s) => [s.id, s]))
+      const nextIds = new Set(params.draftSpans.map((d) => d.id))
+
+      for (const old of existing) {
+        if (!nextIds.has(old.id)) {
+          await this.db.spans.update(old.id, { deletedAt: now, updatedAt: now })
+        }
+      }
+
+      for (const d of params.draftSpans) {
+        if (d.start < 0 || d.end <= d.start) continue
+        const prev = existingById.get(d.id)
+        await this.db.spans.put({
+          id: d.id,
+          sourceType: params.sourceType,
+          sourceId: params.sourceId,
+          date: params.date,
+          start: d.start,
+          end: d.end,
+          quote: d.quote,
+          itemId: d.itemId,
+          rating: d.rating,
+          auto: d.auto,
+          rejected: d.rejected,
+          practice: prev?.practice,
+          createdAt: prev?.createdAt ?? now,
+          updatedAt: now,
+        })
+      }
+    })
     scheduleFactsRebuildForDate(params.date, this.db)
     scheduleSearchIndexForDate(params.date, this.db)
   }

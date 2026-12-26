@@ -872,16 +872,6 @@ export const ICON_REGISTRY = {
     where: 'Jar screen header',
     details: 'Available in both Icons and Form views.',
   },
-  jar_toggle_view: {
-    id: 'jar_toggle_view',
-    area: 'journaling',
-    iconName: 'LayoutGrid',
-    label: 'Switch jar view',
-    activeLabel: 'Switch to icons view',
-    meaning: 'Toggles between Icons view and Form view for the current visit.',
-    where: 'Jar screen header',
-    details: 'Defaults to the jar setting configured in Studio.',
-  },
   time_clear: {
     id: 'time_clear',
     area: 'journaling',

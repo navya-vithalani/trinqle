@@ -17,6 +17,7 @@ import { generateUUIDv7 } from '../../core/ids'
 import type { MediaFileAdapter } from '../../core/media/mediaFileStore'
 import { addDays, listDaysBetween, logicalDateFromBoundary } from '../../core/logicalDay'
 import { LIMITS, clampText } from '../../core/limits'
+import { SETTING_DB_KEYS } from '../../core/settings'
 import { FactsRepository } from './FactsRepository'
 
 export class ChapterRepository {
@@ -52,16 +53,21 @@ export class ChapterRepository {
 
   async getChapterForDate(date: string): Promise<Chapter | undefined> {
     const chapters = await this.getAllChapters()
-    return chapters.find((ch) => {
+    const matches = chapters.filter((ch) => {
       const start = ch.startDate
       const end = ch.endDate || ch.plannedEndDate
       return date >= start && date <= end
     })
+    if (matches.length === 0) return undefined
+    return (
+      matches.find((c) => c.status === 'open') ??
+      matches.find((c) => !c.legacy && !c.imported) ??
+      matches[0]
+    )
   }
 
   async assertDateNotClosed(date: string): Promise<void> {
-    const chapter = await this.getChapterForDate(date)
-    if (chapter && chapter.status === 'closed') {
+    if (this.db.isDateClosed(date)) {
       throw new Error('Chapter is closed and write-protected')
     }
   }
@@ -98,7 +104,13 @@ export class ChapterRepository {
       updatedAt: now,
     }
 
-    await this.db.chapters.add(chapter)
+    await this.db.transaction('rw', [this.db.chapters, this.db.settings], async () => {
+      await this.db.chapters.add(chapter)
+      await this.db.settings.put({
+        key: SETTING_DB_KEYS.pendingNextChapterFromId,
+        value: null,
+      })
+    })
     return chapter
   }
 
@@ -181,7 +193,7 @@ export class ChapterRepository {
     if (!chapter) {
       throw new Error(`Chapter ${chapterId} not found`)
     }
-    const dayStartsSetting = await this.db.settings.get('dayStartsAt')
+    const dayStartsSetting = await this.db.settings.get(SETTING_DB_KEYS.dayStartsAt)
     const dayStartsAt =
       typeof dayStartsSetting?.value === 'string' ? dayStartsSetting.value : '03:00'
     const fallbackToday = logicalDateFromBoundary(new Date(), dayStartsAt)
@@ -243,7 +255,7 @@ export class ChapterRepository {
       throw new Error('Chapter is already closed')
     }
 
-    const dayStartsSetting = await this.db.settings.get('dayStartsAt')
+    const dayStartsSetting = await this.db.settings.get(SETTING_DB_KEYS.dayStartsAt)
     const dayStartsAt =
       typeof dayStartsSetting?.value === 'string' ? dayStartsSetting.value : '03:00'
     const resolvedToday = params.todayLogicalDate || logicalDateFromBoundary(new Date(), dayStartsAt)
@@ -378,10 +390,25 @@ export class ChapterRepository {
       updatedAt: now,
     }
 
-    await this.db.transaction('rw', [this.db.chapterFrozen, this.db.chapters], async () => {
+    await this.db.transaction('rw', [this.db.chapterFrozen, this.db.chapters, this.db.settings], async () => {
       // Write frozen snapshot while chapter is still open in db guard cache
       await this.db.chapterFrozen.put(frozen as unknown as ChapterFrozen)
       await this.db.chapters.put(closedChapter)
+      await this.db.settings.put({
+        key: SETTING_DB_KEYS.pendingNextChapterFromId,
+        value: closedChapter.id,
+      })
+      const notifRow = await this.db.settings.get(SETTING_DB_KEYS.notifications)
+      if (notifRow?.value && typeof notifRow.value === 'object') {
+        await this.db.settings.put({
+          key: SETTING_DB_KEYS.notifications,
+          value: {
+            ...(notifRow.value as Record<string, unknown>),
+            chapterPlannedEndDate: undefined,
+            ceremonyTargetDate: '',
+          },
+        })
+      }
     })
 
     await this.db.refreshChapterGuardCache()

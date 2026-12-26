@@ -122,24 +122,30 @@ export class CaptureRepository {
       updatedAt: Date.now(),
     }
 
-    await this.db.captures.put(capture)
-    const spanRepo = new SpanRepository(this.db)
-    if (capture.text) {
-      await spanRepo.autoTagTextForSource({
-        sourceType: 'capture',
-        sourceId: capture.id,
-        date: capture.date,
-        text: capture.text,
-      })
-    }
-    if (capture.transcript) {
-      await spanRepo.autoTagTextForSource({
-        sourceType: 'captureTranscript',
-        sourceId: capture.id,
-        date: capture.date,
-        text: capture.transcript,
-      })
-    }
+    await this.db.transaction(
+      'rw',
+      [this.db.captures, this.db.spans, this.db.libraries, this.db.items, this.db.chapters],
+      async () => {
+        await this.db.captures.put(capture)
+        const spanRepo = new SpanRepository(this.db)
+        if (capture.text) {
+          await spanRepo.autoTagTextForSource({
+            sourceType: 'capture',
+            sourceId: capture.id,
+            date: capture.date,
+            text: capture.text,
+          })
+        }
+        if (capture.transcript) {
+          await spanRepo.autoTagTextForSource({
+            sourceType: 'captureTranscript',
+            sourceId: capture.id,
+            date: capture.date,
+            text: capture.transcript,
+          })
+        }
+      }
+    )
     scheduleFactsRebuildForDate(capture.date, this.db)
     scheduleSearchIndexForDate(capture.date, this.db)
     return capture
@@ -190,55 +196,73 @@ export class CaptureRepository {
       status: patch.status ?? existing.status,
       updatedAt: Date.now(),
     }
-    await this.db.captures.put(updated)
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.captures,
+        this.db.captureLinks,
+        this.db.spans,
+        this.db.libraries,
+        this.db.items,
+        this.db.chapters,
+      ],
+      async () => {
+        await this.db.captures.put(updated)
 
-    if (patch.transcript !== undefined && (existing.transcript ?? '') !== (updated.transcript ?? '')) {
-      const spanRepo = new SpanRepository(this.db)
-      const oldText = existing.transcript ?? ''
-      const newText = updated.transcript ?? ''
-      const existingSpans = await spanRepo.getSpansForSource('captureTranscript', updated.id, {
-        includeRejected: true,
-      })
-      const spanRes = reanchorRangesOnTextEdit(oldText, newText, existingSpans)
-      if (spanRes.shifted.length > 0) {
-        await spanRepo.updateSpanPositions(spanRes.shifted)
-      }
-      if (spanRes.dropped.length > 0) {
-        await spanRepo.softDeleteSpans(spanRes.dropped.map((d) => d.id))
-      }
-
-      const links = await this.getLinksForCapture(updated.id)
-      const linkTargets = links
-        .filter((l): l is CaptureLink & { range: { start: number; end: number } } => Boolean(l.range))
-        .map((l) => ({
-          id: l.id,
-          start: l.range.start,
-          end: l.range.end,
-          quote: oldText.slice(l.range.start, l.range.end),
-        }))
-      if (linkTargets.length > 0) {
-        const linkRes = reanchorRangesOnTextEdit(oldText, newText, linkTargets)
-        const now = Date.now()
-        for (const s of linkRes.shifted) {
-          await this.db.captureLinks.update(s.id, {
-            range: { start: s.start, end: s.end },
-            updatedAt: now,
+        if (
+          patch.transcript !== undefined &&
+          (existing.transcript ?? '') !== (updated.transcript ?? '')
+        ) {
+          const spanRepo = new SpanRepository(this.db)
+          const oldText = existing.transcript ?? ''
+          const newText = updated.transcript ?? ''
+          const existingSpans = await spanRepo.getSpansForSource('captureTranscript', updated.id, {
+            includeRejected: true,
           })
-        }
-        for (const d of linkRes.dropped) {
-          await this.db.captureLinks.update(d.id, { deletedAt: now, updatedAt: now })
-        }
-      }
+          const spanRes = reanchorRangesOnTextEdit(oldText, newText, existingSpans)
+          if (spanRes.shifted.length > 0) {
+            await spanRepo.updateSpanPositions(spanRes.shifted)
+          }
+          if (spanRes.dropped.length > 0) {
+            await spanRepo.softDeleteSpans(spanRes.dropped.map((d) => d.id))
+          }
 
-      if (newText.trim()) {
-        await spanRepo.autoTagTextForSource({
-          sourceType: 'captureTranscript',
-          sourceId: updated.id,
-          date: updated.date,
-          text: newText,
-        })
+          const links = await this.getLinksForCapture(updated.id)
+          const linkTargets = links
+            .filter((l): l is CaptureLink & { range: { start: number; end: number } } =>
+              Boolean(l.range)
+            )
+            .map((l) => ({
+              id: l.id,
+              start: l.range.start,
+              end: l.range.end,
+              quote: oldText.slice(l.range.start, l.range.end),
+            }))
+          if (linkTargets.length > 0) {
+            const linkRes = reanchorRangesOnTextEdit(oldText, newText, linkTargets)
+            const now = Date.now()
+            for (const s of linkRes.shifted) {
+              await this.db.captureLinks.update(s.id, {
+                range: { start: s.start, end: s.end },
+                updatedAt: now,
+              })
+            }
+            for (const d of linkRes.dropped) {
+              await this.db.captureLinks.update(d.id, { deletedAt: now, updatedAt: now })
+            }
+          }
+
+          if (newText.trim()) {
+            await spanRepo.autoTagTextForSource({
+              sourceType: 'captureTranscript',
+              sourceId: updated.id,
+              date: updated.date,
+              text: newText,
+            })
+          }
+        }
       }
-    }
+    )
 
     scheduleFactsRebuildForDate(updated.date, this.db)
     scheduleSearchIndexForDate(updated.date, this.db)
@@ -298,58 +322,63 @@ export class CaptureRepository {
     captureId: string,
     newParentEntryId: string
   ): Promise<{ movedIds: string[]; skippedIds: string[] }> {
-    const parent = await this.db.entries.get(newParentEntryId)
-    if (!parent || parent.deletedAt) {
-      return { movedIds: [], skippedIds: [] }
-    }
-
-    const links = await this.getLinksForCapture(captureId)
-    const candidateEntryIds = Array.from(
-      new Set(links.map((l) => l.entryId).filter((id) => id !== newParentEntryId))
-    )
-
     const movedIds: string[] = []
     const skippedIds: string[] = []
     const now = Date.now()
+    let parentDate = ''
+    await this.db.transaction(
+      'rw',
+      [this.db.entries, this.db.captureLinks, this.db.chapters],
+      async () => {
+        const parent = await this.db.entries.get(newParentEntryId)
+        if (!parent || parent.deletedAt) return
+        parentDate = parent.date
 
-    const getSubtreeHeight = async (rootId: string): Promise<number> => {
-      const children = await this.db.entries.where('parentEntryId').equals(rootId).toArray()
-      const liveChildren = children.filter((c) => !c.deletedAt)
-      if (liveChildren.length === 0) return 1
-      let maxChildH = 0
-      for (const ch of liveChildren) {
-        maxChildH = Math.max(maxChildH, await getSubtreeHeight(ch.id))
+        const links = await this.getLinksForCapture(captureId)
+        const candidateEntryIds = Array.from(
+          new Set(links.map((l) => l.entryId).filter((id) => id !== newParentEntryId))
+        )
+
+        const getSubtreeHeight = async (rootId: string): Promise<number> => {
+          const children = await this.db.entries.where('parentEntryId').equals(rootId).toArray()
+          const liveChildren = children.filter((c) => !c.deletedAt)
+          if (liveChildren.length === 0) return 1
+          let maxChildH = 0
+          for (const ch of liveChildren) {
+            maxChildH = Math.max(maxChildH, await getSubtreeHeight(ch.id))
+          }
+          return 1 + maxChildH
+        }
+
+        let parentDepth = 0
+        let cursor: string | undefined = parent.id
+        while (cursor) {
+          const row: Entry | undefined = await this.db.entries.get(cursor)
+          if (!row || row.deletedAt) break
+          parentDepth += 1
+          cursor = row.parentEntryId
+        }
+
+        for (const entId of candidateEntryIds) {
+          const ent = await this.db.entries.get(entId)
+          if (!ent || ent.deletedAt || ent.parentEntryId || ent.date !== parent.date) continue
+          const subtreeHeight = await getSubtreeHeight(ent.id)
+          if (parentDepth + subtreeHeight > MAX_ENTRY_NESTING_DEPTH) {
+            skippedIds.push(ent.id)
+            continue
+          }
+          await this.db.entries.update(ent.id, {
+            parentEntryId: parent.id,
+            updatedAt: now,
+          })
+          movedIds.push(ent.id)
+        }
       }
-      return 1 + maxChildH
-    }
+    )
 
-    let parentDepth = 0
-    let cursor: string | undefined = parent.id
-    while (cursor) {
-      const row: Entry | undefined = await this.db.entries.get(cursor)
-      if (!row || row.deletedAt) break
-      parentDepth += 1
-      cursor = row.parentEntryId
-    }
-
-    for (const entId of candidateEntryIds) {
-      const ent = await this.db.entries.get(entId)
-      if (!ent || ent.deletedAt || ent.parentEntryId || ent.date !== parent.date) continue
-      const subtreeHeight = await getSubtreeHeight(ent.id)
-      if (parentDepth + subtreeHeight > MAX_ENTRY_NESTING_DEPTH) {
-        skippedIds.push(ent.id)
-        continue
-      }
-      await this.db.entries.update(ent.id, {
-        parentEntryId: parent.id,
-        updatedAt: now,
-      })
-      movedIds.push(ent.id)
-    }
-
-    if (movedIds.length > 0) {
-      scheduleFactsRebuildForDate(parent.date, this.db)
-      scheduleSearchIndexForDate(parent.date, this.db)
+    if (movedIds.length > 0 && parentDate) {
+      scheduleFactsRebuildForDate(parentDate, this.db)
+      scheduleSearchIndexForDate(parentDate, this.db)
     }
     return { movedIds, skippedIds }
   }

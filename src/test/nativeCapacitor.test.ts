@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
+import 'fake-indexeddb/auto'
+import { TrinqleDB } from '../data/db'
 import {
   NATIVE_NOTIFICATION_IDS,
   buildNativeNotificationSchedules,
+  loadNativeNotificationsEnabled,
+  saveNativeNotificationsEnabled,
 } from '../core/native/notifications'
 import { base64ToUint8Array, uint8ArrayToBase64 } from '../core/native/share'
 import { isDeviceLocalSettingKey } from '../core/settings'
@@ -56,5 +60,32 @@ describe('Native Notifications, Base64 Share & Device-Local Settings', () => {
     const b64 = uint8ArrayToBase64(sample)
     const decoded = base64ToUint8Array(b64)
     expect(Array.from(decoded)).toEqual(Array.from(sample))
+  })
+
+  it('skips chapter-ending & ceremony schedules when activeChapter is closed or missing and persists toggle in db.settings', async () => {
+    const db = new TrinqleDB(`trinqle_notif_test_${Math.random().toString(36).slice(2)}`)
+    await db.open()
+    try {
+      await saveNativeNotificationsEnabled(true, db)
+      expect(await loadNativeNotificationsEnabled(db)).toBe(true)
+      await saveNativeNotificationsEnabled(false, db)
+      expect(await loadNativeNotificationsEnabled(db)).toBe(false)
+
+      const schedulesNoChapter = buildNativeNotificationSchedules(
+        { ...DEFAULT_NOTIFICATION_PREFS, chapterEnding: true, ceremonyReminder: true },
+        { activeChapter: null, now: new Date(2026, 11, 1, 10, 0, 0) }
+      )
+      expect(schedulesNoChapter.map((s) => s.id)).not.toContain(NATIVE_NOTIFICATION_IDS.CHAPTER_ENDING_1D)
+      expect(schedulesNoChapter.map((s) => s.id)).not.toContain(NATIVE_NOTIFICATION_IDS.CEREMONY)
+
+      const schedulesClosed = buildNativeNotificationSchedules(
+        { ...DEFAULT_NOTIFICATION_PREFS, chapterEnding: true, ceremonyReminder: true },
+        { activeChapter: { status: 'closed', plannedEndDate: '2026-12-20' }, now: new Date(2026, 11, 1, 10, 0, 0) }
+      )
+      expect(schedulesClosed.map((s) => s.id)).not.toContain(NATIVE_NOTIFICATION_IDS.CHAPTER_ENDING_1D)
+      expect(schedulesClosed.map((s) => s.id)).not.toContain(NATIVE_NOTIFICATION_IDS.CEREMONY)
+    } finally {
+      await db.delete()
+    }
   })
 })

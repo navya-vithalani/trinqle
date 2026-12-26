@@ -173,8 +173,11 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
 
     const syncTypingState = () => {
       const vv = window.visualViewport
+      const keyboardHeightDelta =
+        vv && window.innerHeight > 0 ? window.innerHeight - (vv.height + vv.offsetTop) : 0
       const keyboardOpen =
-        vv && window.innerHeight > 0 ? vv.height < window.innerHeight * 0.78 : false
+        keyboardHeightDelta > 120 &&
+        Boolean(vv && vv.height < window.innerHeight * 0.78)
       const insideQuickCapture =
         typeof document !== 'undefined' &&
         Boolean(document.activeElement?.closest('[aria-label="Quick capture menu"]'))
@@ -208,8 +211,13 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
   // Re-check focus state whenever overlays or QuickCaptureSheet close without firing focusout
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    const keyboardHeightDelta =
+      vv && typeof window !== 'undefined' && window.innerHeight > 0
+        ? window.innerHeight - (vv.height + vv.offsetTop)
+        : 0
     const keyboardOpen =
-      vv && window.innerHeight > 0 ? vv.height < window.innerHeight * 0.78 : false
+      keyboardHeightDelta > 120 &&
+      Boolean(vv && window.innerHeight > 0 && vv.height < window.innerHeight * 0.78)
     const insideQuickCapture =
       typeof document !== 'undefined' &&
       Boolean(document.activeElement?.closest('[aria-label="Quick capture menu"]'))
@@ -487,7 +495,7 @@ export const CompanionCaptureButton: React.FC<CompanionCaptureButtonProps> = ({
         aria-label={getIconAriaLabel('companion_restore')}
         style={dockPosStyle}
         onClick={() => setDockedEdge(null)}
-        className={`fixed z-[65] border border-[var(--color-line)] bg-[var(--color-surface)]/95 text-[var(--color-accent)] shadow-md opacity-85 hover:opacity-100 active:scale-95 transition-all ${dockRoundedClass}`}
+        className={`fixed z-[65] min-w-[44px] min-h-[44px] inline-flex items-center justify-center border border-[var(--color-line)] bg-[var(--color-surface)]/95 text-[var(--color-accent)] shadow-md opacity-85 hover:opacity-100 active:scale-95 transition-all ${dockRoundedClass}`}
       >
         <DockArrow size={15} />
       </button>

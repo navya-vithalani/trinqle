@@ -251,7 +251,8 @@ export function validateEntryFields(params: {
       continue
     }
 
-    const effectiveVal = answers[q.id] !== undefined ? answers[q.id] : inheritedValues?.get(q.id)
+    const ownVal = answers[q.id]
+    const effectiveVal = !isAnswerMissingForQubit(q, ownVal) ? ownVal : inheritedValues?.get(q.id)
     if (isAnswerMissingForQubit(q, effectiveVal)) {
       return {
         fieldKind: 'qubit',

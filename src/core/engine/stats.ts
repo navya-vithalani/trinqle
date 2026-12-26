@@ -319,7 +319,8 @@ export function spearmanCorrelation(x: number[], y: number[]): SpearmanResult {
   if (df <= 0) {
     return { rho, tStat: 0, pValue: 1.0, n }
   }
-  const tStat = Math.abs(rho) >= 0.99999 ? 999 : (rho * Math.sqrt(df)) / Math.sqrt(1 - rho * rho)
+  const tStat =
+    Math.abs(rho) >= 0.99999 ? (rho >= 0 ? 999 : -999) : (rho * Math.sqrt(df)) / Math.sqrt(1 - rho * rho)
   const pValue = studentTTwoTailedP(tStat, df)
 
   return { rho, tStat, pValue, n }
@@ -369,8 +370,8 @@ export function detrendWeekday(
   for (let i = 0; i < dates.length; i++) {
     const val = values[i]
     if (val !== null && !isNaN(val)) {
-      const d = new Date(dates[i] + 'T00:00:00')
-      const wd = d.getDay()
+      const d = new Date(dates[i] + 'T12:00:00Z')
+      const wd = d.getUTCDay()
       weekdayBuckets[wd].push(val)
     }
   }
@@ -390,8 +391,8 @@ export function detrendWeekday(
 
   const detrendedValues = values.map((val, idx) => {
     if (val === null || isNaN(val)) return null
-    const d = new Date(dates[idx] + 'T00:00:00')
-    const wd = d.getDay()
+    const d = new Date(dates[idx] + 'T12:00:00Z')
+    const wd = d.getUTCDay()
     // Subtract weekday baseline offset: val - (weekdayMean - overallMean)
     return val - (weekdayMeans[wd] - overallMean)
   })

@@ -10,6 +10,7 @@ import {
   flushPendingFactsRebuilds,
   StudioRepository,
 } from '../data/repositories'
+import { FACTS_BUILDER_VERSION } from '../core/factsBuilder'
 import { generateV3InsightsFromFacts } from '../core/engine/v3FactsEngine'
 import {
   discardV3Insight,
@@ -465,6 +466,19 @@ describe('Facts Insights Engine & Persistence', () => {
       expect(walkItem!.sureness).toBeGreaterThan(0)
       expect(walkItem!.surprise).toBeGreaterThan(0)
       expect(walkItem!.evidenceDays.length).toBeGreaterThan(0)
+
+      // FACTS_BUILDER_VERSION is bumped to 2 and regenerating updates existing active insight in place
+      expect(FACTS_BUILDER_VERSION).toBe(2)
+      const originalId = walkItem!.insight.id
+      const originalCreatedAt = walkItem!.insight.createdAt
+      await rateV3Insight(originalId, 4, db)
+      const rerun = await generateAndSaveV3Insights({ db })
+      expect(rerun.createdCount).toBe(0)
+      const afterRerun = await loadAllV3Insights(db)
+      const preserved = afterRerun.find((item) => item.title.includes('Walked'))!
+      expect(preserved.insight.id).toBe(originalId)
+      expect(preserved.insight.createdAt).toBe(originalCreatedAt)
+      expect(preserved.insight.rating).toBe(4)
     })
   })
 })

@@ -80,6 +80,7 @@ export interface AppSettings {
   lastDataBackupAt: number | null
   onboardingDone: boolean
   firstNightPromptShown: boolean
+  pendingNextChapterFromId: string | null
   scheduledChapterStart: ScheduledChapterStart | null
   voiceMode: VoiceMode
   companionMode: CompanionMode
@@ -92,6 +93,7 @@ export interface AppSettings {
   pinLockMinutes: number
   pinFailCount: number
   pinLockedUntil: number | null
+  pinBlockScreenshots: boolean
   pinRecoveryQuestion: string | null
   pinRecoveryHash: string | null
   pinRecoverySalt: string | null
@@ -142,6 +144,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lastDataBackupAt: null,
   onboardingDone: false,
   firstNightPromptShown: false,
+  pendingNextChapterFromId: null,
   scheduledChapterStart: null,
   voiceMode: 'off',
   companionMode: 'resting',
@@ -157,6 +160,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   pinLockMinutes: 1,
   pinFailCount: 0,
   pinLockedUntil: null,
+  pinBlockScreenshots: false,
   pinRecoveryQuestion: null,
   pinRecoveryHash: null,
   pinRecoverySalt: null,
@@ -194,6 +198,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   lastDataBackupAt: 'last_data_backup_timestamp',
   onboardingDone: 'onboardingDone',
   firstNightPromptShown: 'firstNightPromptShown',
+  pendingNextChapterFromId: 'pendingNextChapterFromId',
   scheduledChapterStart: 'scheduledChapterStart',
   voiceMode: 'voiceMode',
   companionMode: 'companionMode',
@@ -205,6 +210,7 @@ export const SETTING_DB_KEYS: Record<keyof AppSettings, string> = {
   pinLockMinutes: 'pinLockMinutes',
   pinFailCount: 'pinFailCount',
   pinLockedUntil: 'pinLockedUntil',
+  pinBlockScreenshots: 'pinBlockScreenshots',
   pinRecoveryQuestion: 'pinRecoveryQuestion',
   pinRecoveryHash: 'pinRecoveryHash',
   pinRecoverySalt: 'pinRecoverySalt',
@@ -216,9 +222,11 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'pinLockMinutes',
   'pinFailCount',
   'pinLockedUntil',
+  'pinBlockScreenshots',
   'pinRecoveryQuestion',
   'pinRecoveryHash',
   'pinRecoverySalt',
+  'native_notifications_enabled',
   'native_auto_backup_enabled',
   'native_auto_backup_last_at',
   'native_auto_backup_last_date',
@@ -490,10 +498,25 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     ? rawQotdThemes.filter((t): t is string => typeof t === 'string')
     : [...DEFAULT_APP_SETTINGS.qotdThemes]
 
-  const rawNotifs = (map.get('notifications') || {}) as Partial<NotificationPrefs>
+  const rawNotifsObj =
+    map.get('notifications') && typeof map.get('notifications') === 'object' && !Array.isArray(map.get('notifications'))
+      ? (map.get('notifications') as Record<string, unknown>)
+      : {}
   const notifications: NotificationPrefs = {
-    ...DEFAULT_NOTIFICATION_PREFS,
-    ...rawNotifs,
+    dailyReminder: asBoolean(rawNotifsObj.dailyReminder, DEFAULT_NOTIFICATION_PREFS.dailyReminder),
+    dailyReminderTime: asHHMM(rawNotifsObj.dailyReminderTime, DEFAULT_NOTIFICATION_PREFS.dailyReminderTime),
+    mondayInsights: asBoolean(rawNotifsObj.mondayInsights, DEFAULT_NOTIFICATION_PREFS.mondayInsights ?? false),
+    mondayInsightsTime: asHHMM(rawNotifsObj.mondayInsightsTime, DEFAULT_NOTIFICATION_PREFS.mondayInsightsTime || '09:00'),
+    qotdReminder: asBoolean(rawNotifsObj.qotdReminder, DEFAULT_NOTIFICATION_PREFS.qotdReminder ?? true),
+    qotdReminderTime: asHHMM(rawNotifsObj.qotdReminderTime, DEFAULT_NOTIFICATION_PREFS.qotdReminderTime || '10:00'),
+    chapterEnding: asBoolean(rawNotifsObj.chapterEnding, DEFAULT_NOTIFICATION_PREFS.chapterEnding),
+    ceremonyReminder: asBoolean(rawNotifsObj.ceremonyReminder, DEFAULT_NOTIFICATION_PREFS.ceremonyReminder ?? true),
+    ceremonyTime: asHHMM(rawNotifsObj.ceremonyTime, DEFAULT_NOTIFICATION_PREFS.ceremonyTime || '09:00'),
+    ceremonyTargetDate: asNullableString(rawNotifsObj.ceremonyTargetDate, DEFAULT_NOTIFICATION_PREFS.ceremonyTargetDate ?? '') ?? '',
+    chapterPlannedEndDate:
+      typeof rawNotifsObj.chapterPlannedEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawNotifsObj.chapterPlannedEndDate)
+        ? rawNotifsObj.chapterPlannedEndDate
+        : undefined,
   }
 
   const rawHeatmapMarker = map.get('heatmapMarker')
@@ -625,6 +648,7 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
       map.get('firstNightPromptShown'),
       DEFAULT_APP_SETTINGS.firstNightPromptShown
     ),
+    pendingNextChapterFromId: asNullableString(map.get('pendingNextChapterFromId'), null),
     scheduledChapterStart,
     voiceMode,
     companionMode,
@@ -633,13 +657,21 @@ export async function loadAppSettings(db: TrinqleDB = defaultDb): Promise<AppSet
     greetingSettings,
     pinHash: asNullableString(map.get('pinHash'), null),
     pinSalt: asNullableString(map.get('pinSalt'), null),
-    pinLockMinutes:
-      typeof map.get('pinLockMinutes') === 'number'
-        ? (map.get('pinLockMinutes') as number)
-        : DEFAULT_APP_SETTINGS.pinLockMinutes,
-    pinFailCount:
-      typeof map.get('pinFailCount') === 'number' ? (map.get('pinFailCount') as number) : 0,
-    pinLockedUntil: asNullableNumber(map.get('pinLockedUntil'), null),
+    pinLockMinutes: (() => {
+      const raw = map.get('pinLockMinutes')
+      return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
+        ? Math.floor(raw)
+        : DEFAULT_APP_SETTINGS.pinLockMinutes
+    })(),
+    pinFailCount: (() => {
+      const raw = map.get('pinFailCount')
+      return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0
+    })(),
+    pinLockedUntil: (() => {
+      const raw = asNullableNumber(map.get('pinLockedUntil'), null)
+      return raw !== null && Number.isFinite(raw) && raw >= 0 ? raw : null
+    })(),
+    pinBlockScreenshots: asBoolean(map.get('pinBlockScreenshots'), false),
     pinRecoveryQuestion: asNullableString(map.get('pinRecoveryQuestion'), null),
     pinRecoveryHash: asNullableString(map.get('pinRecoveryHash'), null),
     pinRecoverySalt: asNullableString(map.get('pinRecoverySalt'), null),

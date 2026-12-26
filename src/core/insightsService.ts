@@ -156,18 +156,19 @@ export async function generateAndSaveV3Insights(
     }
   }
 
-  const [discardedSigs, knownSigs] = await Promise.all([
-    insightRepo.getDiscardedSignatures(),
-    insightRepo.getKnownSignatures(),
-  ])
+  const discardedSigs = await insightRepo.getDiscardedSignatures()
 
-  // Load text answer strings only for non-practice, non-legacy fact dates
-  const textQubitIds = new Set(qubits.filter((q) => !q.deletedAt && q.kind === 'text').map((q) => q.id))
+  // Load text answer strings only for non-practice, non-legacy fact dates using indexed qubitId lookup
+  const textQubitIds = Array.from(
+    new Set(qubits.filter((q) => !q.deletedAt && q.kind === 'text').map((q) => q.id))
+  )
   const validDatesSet = new Set(facts.map((f) => f.date))
   const textAnswers: V3TextAnswerInput[] = []
-  if (textQubitIds.size > 0) {
+  if (textQubitIds.length > 0) {
     const allAns = await db.answers
-      .filter((a) => !a.deletedAt && !a.practice && validDatesSet.has(a.date) && textQubitIds.has(a.qubitId))
+      .where('qubitId')
+      .anyOf(textQubitIds)
+      .filter((a) => !a.deletedAt && !a.practice && validDatesSet.has(a.date))
       .toArray()
     for (const a of allAns) {
       if (typeof a.value === 'string' && a.value.trim()) {
@@ -178,9 +179,11 @@ export async function generateAndSaveV3Insights(
 
   const validDays = allDays.filter((d) => !d.deletedAt && !d.practice && validDatesSet.has(d.date))
   const dayStartsAtMinutes = parseHHMMToMinutes(settings.dayStartsAt) ?? 180
+  // Strip entryRows before posting across Worker structured-clone boundary
+  const workerFacts = facts.map(({ entryRows: _omit, ...rest }) => ({ ...rest, entryRows: [] }))
 
   const output = await runV3InsightsAsync({
-    facts,
+    facts: workerFacts,
     days: validDays,
     textAnswers,
     trinkets,
@@ -200,22 +203,39 @@ export async function generateAndSaveV3Insights(
     },
   })
 
-  const knownSet = new Set(knownSigs)
-  const freshInsights = output.insights
-    .filter((c) => !knownSet.has(c.signature))
+  const discardedSet = new Set(discardedSigs)
+  const activeRecords = output.insights
+    .filter((c) => !discardedSet.has(c.signature))
     .map(candidateToInsightRecord)
 
-  if (freshInsights.length === 0) {
+  if (activeRecords.length === 0) {
     return {
       createdCount: 0,
       notice:
         output.insights.length === 0
           ? 'Keep logging a few more varied days for patterns to emerge.'
-          : 'No new patterns since your last run.',
+          : 'No active patterns found yet.',
     }
   }
 
-  await insightRepo.saveRun(
+  const existingActive = (await insightRepo.getAllInsights()).filter((i) => i.status === 'active')
+  const existingBySig = new Map(existingActive.map((i) => [i.signature, i]))
+  const hasAnyChange = activeRecords.some((rec) => {
+    const prev = existingBySig.get(rec.signature)
+    if (!prev) return true
+    const prevN = (prev.payload as { n?: unknown }).n
+    const nextN = (rec.payload as { n?: unknown }).n
+    return prev.score !== rec.score || prev.sureness !== rec.sureness || prevN !== nextN
+  })
+
+  if (!hasAnyChange) {
+    return {
+      createdCount: 0,
+      notice: 'No new patterns or updates since your last run.',
+    }
+  }
+
+  const saveRes = await insightRepo.saveRun(
     {
       at: Date.now(),
       trigger,
@@ -225,12 +245,15 @@ export async function generateAndSaveV3Insights(
       nAboveBar: output.nAboveBar,
       bar: output.bar,
     },
-    freshInsights
+    activeRecords
   )
 
   return {
-    createdCount: freshInsights.length,
-    notice: `Found ${freshInsights.length} new ${freshInsights.length === 1 ? 'insight' : 'insights'} across ${facts.length} logged days.`,
+    createdCount: saveRes.insertedCount,
+    notice:
+      saveRes.insertedCount > 0
+        ? `Found ${saveRes.insertedCount} new ${saveRes.insertedCount === 1 ? 'insight' : 'insights'} across ${facts.length} logged days.`
+        : `Updated ${saveRes.updatedCount} existing ${saveRes.updatedCount === 1 ? 'insight' : 'insights'} with latest data.`,
   }
 }
 

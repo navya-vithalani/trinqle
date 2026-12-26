@@ -10,6 +10,7 @@ import type {
 import { formatChoiceOptionLabel } from './choiceGroup'
 import { resolveCanonicalItemId } from './effectiveDating'
 import { addDays } from './logicalDay'
+import { formatDuration } from './timeValue'
 
 export type CyclePhaseName = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal'
 export type CycleRegularity = 'regular' | 'variable' | 'insufficient'
@@ -639,7 +640,8 @@ export function calculateCompletedCycleDayAverages(
 export function calculateCycleDayPatterns(
   rows: CycleRowSummary[],
   partId: string,
-  maxDays = 35
+  maxDays = 35,
+  qubit?: Qubit
 ): CycleDayPatternPoint[] {
   const buckets = new Map<number, number[]>()
   for (const r of rows) {
@@ -647,7 +649,14 @@ export function calculateCycleDayPatterns(
       if (cell.dayInCycle > maxDays) break
       const val = cell.valuesByPartId[partId]
       if (val === null || val === undefined) continue
-      const num = typeof val === 'boolean' ? (val ? 10 : 0) : val
+      const num = qubit
+        ? normalizeQubitFactValueForCycle(qubit, val)
+        : typeof val === 'boolean'
+          ? val
+            ? 10
+            : 0
+          : Math.min(10, Math.max(0, val))
+      if (num === null) continue
       const arr = buckets.get(cell.dayInCycle) || []
       arr.push(num)
       buckets.set(cell.dayInCycle, arr)
@@ -1263,7 +1272,7 @@ export function buildV3PeriodConditionalTrends(params: {
     const tr = trinketsById.get(q.trinketId)
     const trLabel = tr?.title ?? 'Cycle'
     const dayBuckets = new Map<number, number[]>()
-    const allNormVals: number[] = []
+    const rawNumericVals: number[] = []
     const cycleSet = new Set<string>()
     let sampleDays = 0
 
@@ -1274,14 +1283,14 @@ export function buildV3PeriodConditionalTrends(params: {
       if (val === null || val === undefined) continue
       sampleDays++
       cycleSet.add(info.cycleId)
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        rawNumericVals.push(val)
+      }
       const norm = normalizeQubitFactValueForCycle(q, val)
-      if (norm !== null) {
-        allNormVals.push(norm)
-        if (info.dayInCycle <= 10) {
-          const arr = dayBuckets.get(info.dayInCycle) ?? []
-          arr.push(norm)
-          dayBuckets.set(info.dayInCycle, arr)
-        }
+      if (norm !== null && info.dayInCycle <= 10) {
+        const arr = dayBuckets.get(info.dayInCycle) ?? []
+        arr.push(norm)
+        dayBuckets.set(info.dayInCycle, arr)
       }
     }
 
@@ -1313,13 +1322,25 @@ export function buildV3PeriodConditionalTrends(params: {
       })
     } else if (q.kind === 'library') {
       const counts = new Map<string, number>()
+      const targetLibId = (q.config as { libraryId?: string }).libraryId
       for (const dateStr of periodDates.keys()) {
         const f = factByDate.get(dateStr)
         if (!f) continue
-        for (const id of f.itemIds) {
+        const scopedItemIds =
+          f.entryRows && f.entryRows.length > 0
+            ? f.entryRows
+                .filter(
+                  (er) =>
+                    er.trinketId === q.trinketId &&
+                    er.values[q.id] !== null &&
+                    er.values[q.id] !== undefined
+                )
+                .flatMap((er) => er.itemIds)
+            : f.itemIds
+        for (const id of new Set(scopedItemIds)) {
           const canon = resolveCanonicalItemId(id, itemsById)
           const item = itemsById.get(canon)
-          if (item && item.libraryId === (q.config as { libraryId?: string }).libraryId) {
+          if (item && item.libraryId === targetLibId) {
             counts.set(item.name, (counts.get(item.name) ?? 0) + 1)
           }
         }
@@ -1342,11 +1363,10 @@ export function buildV3PeriodConditionalTrends(params: {
         byPeriodDay: [],
         topItems,
       })
-    } else {
-      const rawNums = allNormVals
+    } else if (q.kind === 'scale' || q.kind === 'number' || q.kind === 'time') {
       const avg =
-        rawNums.length > 0
-          ? Math.round((rawNums.reduce((a, b) => a + b, 0) / rawNums.length) * 10) / 10
+        rawNumericVals.length > 0
+          ? Math.round((rawNumericVals.reduce((a, b) => a + b, 0) / rawNumericVals.length) * 10) / 10
           : 0
       const unitSuffix =
         q.kind === 'scale'
@@ -1354,6 +1374,10 @@ export function buildV3PeriodConditionalTrends(params: {
           : (q.config as { unit?: string }).unit
             ? ` ${(q.config as { unit?: string }).unit}`
             : ''
+      const summaryLabel =
+        q.kind === 'time'
+          ? `Avg ${formatDuration(Math.round(avg))} across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`
+          : `Avg ${avg}${unitSuffix} across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`
       out.push({
         partId: q.id,
         questionLabel: trLabel,
@@ -1361,8 +1385,19 @@ export function buildV3PeriodConditionalTrends(params: {
         kind: q.kind === 'scale' ? 'scale' : 'number',
         sampleDays,
         cycleCount: cycleSet.size,
-        summaryLabel: `Avg ${avg}${unitSuffix} across ${sampleDays} period day${sampleDays === 1 ? '' : 's'}`,
+        summaryLabel,
         byPeriodDay,
+      })
+    } else {
+      out.push({
+        partId: q.id,
+        questionLabel: trLabel,
+        partLabel: q.title,
+        kind: 'text',
+        sampleDays,
+        cycleCount: cycleSet.size,
+        summaryLabel: `${sampleDays} period day${sampleDays === 1 ? '' : 's'} logged`,
+        byPeriodDay: [],
       })
     }
   }

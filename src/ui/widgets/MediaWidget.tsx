@@ -40,7 +40,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const urlRegistryRef = useRef<string[]>([])
+  const urlMapRef = useRef<Map<string, string>>(new Map())
 
   useBackLayer(sheetOpen && !cameraOpen, () => setSheetOpen(false), { scrollLock: true })
   useBackLayer(viewerIdx !== null, () => setViewerIdx(null), { scrollLock: true })
@@ -54,8 +54,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const mediaIds = useMemo(() => value?.mediaIds ?? [], [value?.mediaIds])
 
   const cleanupUrls = useCallback(() => {
-    for (const u of urlRegistryRef.current) revokeMediaUrl(u)
-    urlRegistryRef.current = []
+    for (const u of urlMapRef.current.values()) revokeMediaUrl(u)
+    urlMapRef.current.clear()
   }, [])
 
   useEffect(() => {
@@ -66,26 +66,38 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       setUrlsById({})
       return
     }
+    const activeIdSet = new Set(mediaIds)
     void new MediaRepository()
       .getByIds(mediaIds)
       .then(async (recs) => {
         if (cancelled) return
         setRecords(recs)
+
+        // Revoke only URLs whose media ID is no longer in this widget
+        for (const [cachedId, cachedUrl] of urlMapRef.current.entries()) {
+          if (!activeIdSet.has(cachedId)) {
+            revokeMediaUrl(cachedUrl)
+            urlMapRef.current.delete(cachedId)
+          }
+        }
+
         const nextUrls: Record<string, string> = {}
-        const created: string[] = []
         for (const r of recs) {
+          const existingUrl = urlMapRef.current.get(r.id)
+          if (existingUrl) {
+            nextUrls[r.id] = existingUrl
+            continue
+          }
           const u = await getMediaUrl(r.id, { preferThumb: r.kind === 'photo' })
+          if (cancelled) {
+            if (u) revokeMediaUrl(u)
+            return
+          }
           if (u) {
-            created.push(u)
+            urlMapRef.current.set(r.id, u)
             nextUrls[r.id] = u
           }
         }
-        if (cancelled) {
-          for (const u of created) revokeMediaUrl(u)
-          return
-        }
-        cleanupUrls()
-        urlRegistryRef.current = created
         setUrlsById(nextUrls)
       })
       .catch(() => {})

@@ -4,6 +4,7 @@ import {
   AnswerRepository,
   CaptureRepository,
   ChapterRepository,
+  CycleRepository,
   DayRepository,
   EntryRepository,
   LibraryRepository,
@@ -34,6 +35,8 @@ export interface DayPageMediaAsset {
   mediaId: string
   kind: MediaRecord['kind']
   url: string
+  thumbUrl?: string
+  fullUrl?: string
   caption?: string
 }
 
@@ -63,6 +66,7 @@ export interface DayPageBundle {
   itemsById: Map<string, Item>
   mediaAssetsById: Map<string, DayPageMediaAsset>
   dayStartsAt: string
+  cycleActive: boolean
 }
 
 export function getWeekStripDates(
@@ -108,6 +112,7 @@ export async function loadDayPageBundle(
     libraries,
     items,
     mediaRecords,
+    cycles,
     settings,
   ] = await Promise.all([
     new DayRepository(db).getDay(date),
@@ -122,8 +127,12 @@ export async function loadDayPageBundle(
     new LibraryRepository(db).getAllLibraries(),
     new LibraryRepository(db).getAllItems(),
     new MediaRepository(db).listAll(),
+    new CycleRepository(db).getAllCycles(),
     loadAppSettings(db),
   ])
+  const cycleActive = cycles.some(
+    (c) => !c.deletedAt && c.startDate <= date && (!c.endDate || c.endDate >= date)
+  )
 
   const liveEntries = entries.filter((e) => !e.deletedAt)
   const liveAnswers = answers.filter((a) => !a.deletedAt)
@@ -180,12 +189,21 @@ export async function loadDayPageBundle(
     for (const id of neededMediaIds) {
       const rec = mediaById.get(id)
       if (!rec) continue
-      const blob = await adapter.readFile(rec.thumbPath || rec.path).catch(() => null)
-      if (blob) {
+      const fullBlob = rec.path ? await adapter.readFile(rec.path).catch(() => null) : null
+      const thumbBlob =
+        rec.thumbPath && rec.thumbPath !== rec.path
+          ? await adapter.readFile(rec.thumbPath).catch(() => null)
+          : null
+      const fullUrl = fullBlob ? URL.createObjectURL(fullBlob) : undefined
+      const thumbUrl = thumbBlob ? URL.createObjectURL(thumbBlob) : fullUrl
+      const primaryUrl = thumbUrl || fullUrl
+      if (primaryUrl) {
         mediaAssetsById.set(id, {
           mediaId: id,
           kind: rec.kind,
-          url: URL.createObjectURL(blob),
+          url: primaryUrl,
+          thumbUrl,
+          fullUrl: fullUrl || primaryUrl,
           caption: rec.caption,
         })
       }
@@ -223,5 +241,6 @@ export async function loadDayPageBundle(
     itemsById,
     mediaAssetsById,
     dayStartsAt: settings.dayStartsAt,
+    cycleActive,
   }
 }

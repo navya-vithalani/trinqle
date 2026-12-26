@@ -1,8 +1,20 @@
 import { SplashScreen } from '@capacitor/splash-screen'
 import { StatusBar, Style } from '@capacitor/status-bar'
-import { isNativePlatform } from './platform'
+import { isNativeAndroid, isNativePlatform } from './platform'
 
 let splashHidden = false
+
+/**
+ * Toggles Android `WindowManager.LayoutParams.FLAG_SECURE` when opt-in screenshot blocking is enabled.
+ */
+export function syncNativeScreenSecurity(blockScreenshots: boolean): void {
+  if (typeof window === 'undefined' || !isNativeAndroid()) return
+  try {
+    window.TrinqleAndroidSecurity?.setSecureScreen?.(Boolean(blockScreenshots))
+  } catch {
+    // Ignore bridge unavailability
+  }
+}
 
 /**
  * Keeps Android/iOS status bar icons and background aligned with the active theme.

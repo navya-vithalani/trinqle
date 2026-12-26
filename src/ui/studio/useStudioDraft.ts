@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LibraryRepository, StudioRepository } from '../../data/repositories'
 import {
+  WORDS_LIBRARY_ID,
   type Item,
   type Jar,
   type Library,
@@ -8,9 +9,13 @@ import {
   type QubitKind,
   type Trinket,
   type TrinketShape,
+  type UnderlineStyle,
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
 import { type ColorKey } from '../../core/colors'
+import { closeActiveIntervals, reopenActiveIntervals } from '../../core/effectiveDating'
+import { LIMITS, clampText } from '../../core/limits'
+import { earliestPartialDate, normalizePartialDate } from '../../core/partialDate'
 import {
   pickRandomJarColor,
   pickRandomStudioIcon,
@@ -29,6 +34,7 @@ import {
 } from './studioDraftEngine'
 
 const MAX_UNDO_STEPS = 50
+const COALESCE_WINDOW_MS = 500
 
 interface DraftHistoryState {
   past: StudioSnapshot[]
@@ -36,7 +42,14 @@ interface DraftHistoryState {
   future: StudioSnapshot[]
 }
 
-const EMPTY_SNAPSHOT: StudioSnapshot = { jars: [], trinkets: [], qubits: [] }
+const EMPTY_SNAPSHOT: StudioSnapshot = {
+  jars: [],
+  trinkets: [],
+  qubits: [],
+  libraries: [],
+  items: [],
+  stagedMerges: [],
+}
 
 export function useStudioDraft() {
   const [original, setOriginal] = useState<StudioSnapshot>(EMPTY_SNAPSHOT)
@@ -45,8 +58,7 @@ export function useStudioDraft() {
     present: EMPTY_SNAPSHOT,
     future: [],
   })
-  const [libraries, setLibraries] = useState<Library[]>([])
-  const [itemsByLibrary, setItemsByLibrary] = useState<Record<string, Item[]>>({})
+  const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null)
   const lastJarIconRef = useRef<string | undefined>(undefined)
   const lastJarColorRef = useRef<ColorKey | undefined>(undefined)
   const lastTrinketIconRef = useRef<string | undefined>(undefined)
@@ -65,11 +77,11 @@ export function useStudioDraft() {
       const libRepo = new LibraryRepository()
       await libRepo.ensureWordsLibrary()
 
-      const [allJars, allTrinkets, allQubits, activeLibs, allItems, settings] = await Promise.all([
+      const [allJars, allTrinkets, allQubits, allLibs, allItems, settings] = await Promise.all([
         studioRepo.getJars({ includeRetired: true }),
         studioRepo.getTrinkets(undefined, { includeRetired: true }),
         studioRepo.getQubits(undefined, { includeRetired: true }),
-        libRepo.getLibraries(),
+        libRepo.getAllLibraries(),
         libRepo.getAllItems(),
         loadAppSettings(),
       ])
@@ -78,20 +90,17 @@ export function useStudioDraft() {
         jars: allJars,
         trinkets: allTrinkets,
         qubits: allQubits,
+        libraries: allLibs,
+        items: allItems,
+        stagedMerges: [],
       }
+      lastCoalesceRef.current = null
       setOriginal(cloneStudioSnapshot(snap))
       setHistory({
         past: [],
         present: cloneStudioSnapshot(snap),
         future: [],
       })
-      setLibraries(activeLibs)
-
-      const grouped: Record<string, Item[]> = {}
-      for (const it of allItems) {
-        if (!it.deletedAt) grouped[it.libraryId] = [...(grouped[it.libraryId] ?? []), it]
-      }
-      setItemsByLibrary(grouped)
       setCycleEnabled(Boolean(settings.modules.cycle))
       setEffectiveDate(logicalDateFromBoundary(new Date(), settings.dayStartsAt))
     } finally {
@@ -103,18 +112,38 @@ export function useStudioDraft() {
     void loadAll()
   }, [loadAll])
 
-  const commitChange = useCallback((updater: (cur: StudioSnapshot) => StudioSnapshot) => {
-    setHistory((h) => {
-      const next = updater(cloneStudioSnapshot(h.present))
-      return {
-        past: [...h.past.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(h.present)],
-        present: next,
-        future: [],
-      }
-    })
-  }, [])
+  const commitChange = useCallback(
+    (updater: (cur: StudioSnapshot) => StudioSnapshot, coalesceKey?: string) => {
+      const now = Date.now()
+      const prevMeta = lastCoalesceRef.current
+      const shouldCoalesce =
+        Boolean(coalesceKey) &&
+        prevMeta !== null &&
+        prevMeta.key === coalesceKey &&
+        now - prevMeta.at <= COALESCE_WINDOW_MS
+      lastCoalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null
+
+      setHistory((h) => {
+        const next = updater(cloneStudioSnapshot(h.present))
+        if (shouldCoalesce && h.past.length > 0) {
+          return {
+            past: h.past,
+            present: next,
+            future: [],
+          }
+        }
+        return {
+          past: [...h.past.slice(-(MAX_UNDO_STEPS - 1)), cloneStudioSnapshot(h.present)],
+          present: next,
+          future: [],
+        }
+      })
+    },
+    []
+  )
 
   const undo = useCallback(() => {
+    lastCoalesceRef.current = null
     setHistory((h) => {
       if (h.past.length === 0) return h
       const previous = h.past[h.past.length - 1]
@@ -127,6 +156,7 @@ export function useStudioDraft() {
   }, [])
 
   const redo = useCallback(() => {
+    lastCoalesceRef.current = null
     setHistory((h) => {
       if (h.future.length === 0) return h
       const [next, ...rest] = h.future
@@ -139,6 +169,7 @@ export function useStudioDraft() {
   }, [])
 
   const discardDraft = useCallback(() => {
+    lastCoalesceRef.current = null
     setHistory({
       past: [],
       present: cloneStudioSnapshot(original),
@@ -146,21 +177,29 @@ export function useStudioDraft() {
     })
   }, [original])
 
-  const refreshLibraries = useCallback(async () => {
-    const libRepo = new LibraryRepository()
-    const [activeLibs, allItems] = await Promise.all([
-      libRepo.getLibraries(),
-      libRepo.getAllItems(),
-    ])
-    setLibraries(activeLibs)
-    const grouped: Record<string, Item[]> = {}
-    for (const it of allItems) {
-      if (!it.deletedAt) grouped[it.libraryId] = [...(grouped[it.libraryId] ?? []), it]
-    }
-    setItemsByLibrary(grouped)
-  }, [])
-
   const present = history.present
+
+  const libraries = useMemo(
+    () => (present.libraries ?? []).filter((l) => !l.deletedAt && !l.retired),
+    [present.libraries]
+  )
+  const retiredLibraries = useMemo(
+    () => (present.libraries ?? []).filter((l) => !l.deletedAt && Boolean(l.retired)),
+    [present.libraries]
+  )
+  const allItems = useMemo(
+    () => (present.items ?? []).filter((i) => !i.deletedAt),
+    [present.items]
+  )
+  const itemsByLibrary = useMemo(() => {
+    const grouped: Record<string, Item[]> = {}
+    for (const it of present.items ?? []) {
+      if (!it.deletedAt && !it.retired) {
+        grouped[it.libraryId] = [...(grouped[it.libraryId] ?? []), it]
+      }
+    }
+    return grouped
+  }, [present.items])
 
   const diff: StudioDiffResult = useMemo(
     () => computeStudioDiff(original, present, effectiveDate),
@@ -230,6 +269,7 @@ export function useStudioDraft() {
         showWhen: input.showWhen,
         validFrom: effectiveDate,
         validTo: null,
+        activeIntervals: [{ from: effectiveDate, to: null }],
         createdAt: now,
         updatedAt: now,
       }
@@ -241,31 +281,41 @@ export function useStudioDraft() {
 
   const updateJar = useCallback(
     (jarId: string, patch: JarDraftInput) => {
-      commitChange((s) => {
-        const nextJars = s.jars.map((j) =>
-          j.id === jarId ? { ...j, ...patch, updatedAt: Date.now() } : j
-        )
-        const formJarIds = new Set(nextJars.filter((j) => j.layout === 'form').map((j) => j.id))
-        const formTrinketIds = new Set(
-          s.trinkets.filter((t) => formJarIds.has(t.jarId)).map((t) => t.id)
-        )
-        const nextTrinkets = s.trinkets.map((t) => {
-          const inFormJar = formJarIds.has(t.jarId)
-          const filteredChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
-          if ((inFormJar && t.pinToCapture) || filteredChildren.length !== t.children.length) {
-            return {
-              ...t,
-              ...(inFormJar ? { pinToCapture: false } : {}),
-              children: filteredChildren,
-              updatedAt: Date.now(),
+      const prevJar = present.jars.find((j) => j.id === jarId)
+      const isTextOnly =
+        Boolean(prevJar) &&
+        prevJar!.color === patch.color &&
+        prevJar!.icon === patch.icon &&
+        prevJar!.layout === patch.layout &&
+        JSON.stringify(prevJar!.showWhen ?? null) === JSON.stringify(patch.showWhen ?? null)
+      commitChange(
+        (s) => {
+          const nextJars = s.jars.map((j) =>
+            j.id === jarId ? { ...j, ...patch, updatedAt: Date.now() } : j
+          )
+          const formJarIds = new Set(nextJars.filter((j) => j.layout === 'form').map((j) => j.id))
+          const formTrinketIds = new Set(
+            s.trinkets.filter((t) => formJarIds.has(t.jarId)).map((t) => t.id)
+          )
+          const nextTrinkets = s.trinkets.map((t) => {
+            const inFormJar = formJarIds.has(t.jarId)
+            const filteredChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
+            if ((inFormJar && t.pinToCapture) || filteredChildren.length !== t.children.length) {
+              return {
+                ...t,
+                ...(inFormJar ? { pinToCapture: false } : {}),
+                children: filteredChildren,
+                updatedAt: Date.now(),
+              }
             }
-          }
-          return t
-        })
-        return { ...s, jars: nextJars, trinkets: nextTrinkets }
-      })
+            return t
+          })
+          return { ...s, jars: nextJars, trinkets: nextTrinkets }
+        },
+        isTextOnly ? `jar-text:${jarId}` : undefined
+      )
     },
-    [commitChange]
+    [commitChange, present.jars]
   )
 
   const reorderJars = useCallback(
@@ -281,25 +331,77 @@ export function useStudioDraft() {
 
   const retireJar = useCallback(
     (jarId: string) => {
-      const existed = original.jars.some((j) => j.id === jarId)
-      commitChange((s) => ({
-        ...s,
-        jars: existed
-          ? s.jars.map((j) => (j.id === jarId ? { ...j, validTo: effectiveDate } : j))
-          : s.jars.filter((j) => j.id !== jarId),
-      }))
+      const existedJar = original.jars.some((j) => j.id === jarId)
+      const origTrinketIds = new Set(original.trinkets.map((t) => t.id))
+      const origQubitIds = new Set(original.qubits.map((q) => q.id))
+      commitChange((s) => {
+        const retiredTrinketIds = new Set(s.trinkets.filter((t) => t.jarId === jarId).map((t) => t.id))
+        const nextJars = existedJar
+          ? s.jars.map((j) =>
+              j.id === jarId
+                ? {
+                    ...j,
+                    validTo: effectiveDate,
+                    activeIntervals: closeActiveIntervals(j.activeIntervals, j.validFrom, effectiveDate),
+                  }
+                : j
+            )
+          : s.jars.filter((j) => j.id !== jarId)
+        const nextTrinkets: Trinket[] = []
+        for (const t of s.trinkets) {
+          if (t.jarId !== jarId) {
+            nextTrinkets.push(t)
+          } else if (origTrinketIds.has(t.id)) {
+            nextTrinkets.push(
+              t.validTo
+                ? t
+                : {
+                    ...t,
+                    validTo: effectiveDate,
+                    pinToCapture: false,
+                    activeIntervals: closeActiveIntervals(t.activeIntervals, t.validFrom, effectiveDate),
+                  }
+            )
+          }
+        }
+        const nextQubits: Qubit[] = []
+        for (const q of s.qubits) {
+          if (!retiredTrinketIds.has(q.trinketId)) {
+            nextQubits.push(q)
+          } else if (origQubitIds.has(q.id)) {
+            nextQubits.push(
+              q.validTo
+                ? q
+                : {
+                    ...q,
+                    validTo: effectiveDate,
+                    activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, effectiveDate),
+                  }
+            )
+          }
+        }
+        return { ...s, jars: nextJars, trinkets: nextTrinkets, qubits: nextQubits }
+      })
     },
-    [original.jars, commitChange, effectiveDate]
+    [original.jars, original.trinkets, original.qubits, commitChange, effectiveDate]
   )
 
   const restoreJar = useCallback(
     (jarId: string) => {
       commitChange((s) => ({
         ...s,
-        jars: s.jars.map((j) => (j.id === jarId ? { ...j, validTo: null } : j)),
+        jars: s.jars.map((j) =>
+          j.id === jarId
+            ? {
+                ...j,
+                validTo: null,
+                activeIntervals: reopenActiveIntervals(j.activeIntervals, j.validFrom, j.validTo, effectiveDate),
+              }
+            : j
+        ),
       }))
     },
-    [commitChange]
+    [commitChange, effectiveDate]
   )
 
   const createTrinket = useCallback(
@@ -332,6 +434,7 @@ export function useStudioDraft() {
         suggestOnTag: true,
         validFrom: effectiveDate,
         validTo: null,
+        activeIntervals: [{ from: effectiveDate, to: null }],
         createdAt: now,
         updatedAt: now,
       }
@@ -343,36 +446,50 @@ export function useStudioDraft() {
 
   const updateTrinket = useCallback(
     (updated: Trinket) => {
-      commitChange((s) => {
-        const formJarIds = new Set(s.jars.filter((j) => j.layout === 'form').map((j) => j.id))
-        const isInFormJar = formJarIds.has(updated.jarId)
-        const formTrinketIds = new Set(
-          s.trinkets
-            .map((t) => (t.id === updated.id ? updated : t))
-            .filter((t) => formJarIds.has(t.jarId))
-            .map((t) => t.id)
-        )
-        return {
-          ...s,
-          trinkets: s.trinkets.map((t) => {
-            if (t.id === updated.id) {
-              return {
-                ...updated,
-                pinToCapture: isInFormJar ? false : updated.pinToCapture,
-                children: updated.children.filter((cid) => !formTrinketIds.has(cid) && cid !== updated.id),
-                updatedAt: Date.now(),
+      const prevTr = present.trinkets.find((t) => t.id === updated.id)
+      const titleOnly =
+        Boolean(prevTr) &&
+        prevTr!.title !== updated.title &&
+        prevTr!.jarId === updated.jarId &&
+        prevTr!.icon === updated.icon &&
+        prevTr!.shape === updated.shape &&
+        prevTr!.repeats === updated.repeats &&
+        Boolean(prevTr!.pinToCapture) === Boolean(updated.pinToCapture) &&
+        JSON.stringify(prevTr!.label) === JSON.stringify(updated.label) &&
+        JSON.stringify(prevTr!.rating) === JSON.stringify(updated.rating)
+      commitChange(
+        (s) => {
+          const formJarIds = new Set(s.jars.filter((j) => j.layout === 'form').map((j) => j.id))
+          const isInFormJar = formJarIds.has(updated.jarId)
+          const formTrinketIds = new Set(
+            s.trinkets
+              .map((t) => (t.id === updated.id ? updated : t))
+              .filter((t) => formJarIds.has(t.jarId))
+              .map((t) => t.id)
+          )
+          return {
+            ...s,
+            trinkets: s.trinkets.map((t) => {
+              if (t.id === updated.id) {
+                return {
+                  ...updated,
+                  pinToCapture: isInFormJar ? false : updated.pinToCapture,
+                  children: updated.children.filter((cid) => !formTrinketIds.has(cid) && cid !== updated.id),
+                  updatedAt: Date.now(),
+                }
               }
-            }
-            const nextChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
-            if (nextChildren.length !== t.children.length) {
-              return { ...t, children: nextChildren, updatedAt: Date.now() }
-            }
-            return t
-          }),
-        }
-      })
+              const nextChildren = t.children.filter((cid) => !formTrinketIds.has(cid))
+              if (nextChildren.length !== t.children.length) {
+                return { ...t, children: nextChildren, updatedAt: Date.now() }
+              }
+              return t
+            }),
+          }
+        },
+        titleOnly ? `trinket-title:${updated.id}` : undefined
+      )
     },
-    [commitChange]
+    [commitChange, present.trinkets]
   )
 
   const reorderTrinkets = useCallback(
@@ -391,24 +508,58 @@ export function useStudioDraft() {
   const retireTrinket = useCallback(
     (trinketId: string) => {
       const existed = original.trinkets.some((t) => t.id === trinketId)
-      commitChange((s) => ({
-        ...s,
-        trinkets: existed
-          ? s.trinkets.map((t) => (t.id === trinketId ? { ...t, validTo: effectiveDate } : t))
-          : s.trinkets.filter((t) => t.id !== trinketId),
-      }))
+      const origQubitIds = new Set(original.qubits.map((q) => q.id))
+      commitChange((s) => {
+        const nextTrinkets = existed
+          ? s.trinkets.map((t) =>
+              t.id === trinketId
+                ? {
+                    ...t,
+                    validTo: effectiveDate,
+                    pinToCapture: false,
+                    activeIntervals: closeActiveIntervals(t.activeIntervals, t.validFrom, effectiveDate),
+                  }
+                : t
+            )
+          : s.trinkets.filter((t) => t.id !== trinketId)
+        const nextQubits: Qubit[] = []
+        for (const q of s.qubits) {
+          if (q.trinketId !== trinketId) {
+            nextQubits.push(q)
+          } else if (origQubitIds.has(q.id)) {
+            nextQubits.push(
+              q.validTo
+                ? q
+                : {
+                    ...q,
+                    validTo: effectiveDate,
+                    activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, effectiveDate),
+                  }
+            )
+          }
+        }
+        return { ...s, trinkets: nextTrinkets, qubits: nextQubits }
+      })
     },
-    [original.trinkets, commitChange, effectiveDate]
+    [original.trinkets, original.qubits, commitChange, effectiveDate]
   )
 
   const restoreTrinket = useCallback(
     (trinketId: string) => {
       commitChange((s) => ({
         ...s,
-        trinkets: s.trinkets.map((t) => (t.id === trinketId ? { ...t, validTo: null } : t)),
+        trinkets: s.trinkets.map((t) =>
+          t.id === trinketId
+            ? {
+                ...t,
+                validTo: null,
+                activeIntervals: reopenActiveIntervals(t.activeIntervals, t.validFrom, t.validTo, effectiveDate),
+              }
+            : t
+        ),
       }))
     },
-    [commitChange]
+    [commitChange, effectiveDate]
   )
 
   const createQubit = useCallback(
@@ -440,6 +591,7 @@ export function useStudioDraft() {
         showOnCycle: false,
         validFrom: effectiveDate,
         validTo: null,
+        activeIntervals: [{ from: effectiveDate, to: null }],
         createdAt: now,
         updatedAt: now,
       }
@@ -451,14 +603,24 @@ export function useStudioDraft() {
 
   const updateQubit = useCallback(
     (updated: Qubit) => {
-      commitChange((s) => ({
-        ...s,
-        qubits: s.qubits.map((q) =>
-          q.id === updated.id ? { ...updated, updatedAt: Date.now() } : q
-        ),
-      }))
+      const prevQ = present.qubits.find((q) => q.id === updated.id)
+      const textOnly =
+        Boolean(prevQ) &&
+        prevQ!.kind === updated.kind &&
+        prevQ!.level === updated.level &&
+        prevQ!.inherit === updated.inherit &&
+        JSON.stringify(prevQ!.showWhen ?? null) === JSON.stringify(updated.showWhen ?? null)
+      commitChange(
+        (s) => ({
+          ...s,
+          qubits: s.qubits.map((q) =>
+            q.id === updated.id ? { ...updated, updatedAt: Date.now() } : q
+          ),
+        }),
+        textOnly ? `qubit-text:${updated.id}` : undefined
+      )
     },
-    [commitChange]
+    [commitChange, present.qubits]
   )
 
   const reorderQubits = useCallback(
@@ -480,7 +642,15 @@ export function useStudioDraft() {
       commitChange((s) => ({
         ...s,
         qubits: existed
-          ? s.qubits.map((q) => (q.id === qubitId ? { ...q, validTo: effectiveDate } : q))
+          ? s.qubits.map((q) =>
+              q.id === qubitId
+                ? {
+                    ...q,
+                    validTo: effectiveDate,
+                    activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, effectiveDate),
+                  }
+                : q
+            )
           : s.qubits.filter((q) => q.id !== qubitId),
       }))
     },
@@ -515,6 +685,7 @@ export function useStudioDraft() {
           showOnCycle: target.showOnCycle,
           validFrom: effectiveDate,
           validTo: null,
+          activeIntervals: [{ from: effectiveDate, to: null }],
           createdAt: now,
           updatedAt: now,
         }
@@ -560,44 +731,55 @@ export function useStudioDraft() {
       }
     ) => {
       const now = Date.now()
-      commitChange((s) => ({
-        ...s,
-        qubits: s.qubits.map((q) => {
-          const cfg = q.config as {
-            noOnSavedDay?: boolean
-            unansweredOnSavedDay?: 'null' | 'no' | 'yes'
-            choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' }
-          }
-          if (q.validTo || q.deletedAt || cfg?.choice?.groupId !== groupId) return q
-          const nextMode = patch.mode ?? cfg.choice.mode
-          let nextUnanswered = patch.unansweredOnSavedDay ?? cfg.unansweredOnSavedDay
-          if (nextMode === 'single' && nextUnanswered === 'yes') {
-            nextUnanswered = 'no'
-          }
-          return {
-            ...q,
-            level: patch.level ?? q.level,
-            ...(patch.inherit !== undefined ? { inherit: patch.inherit } : {}),
-            ...(patch.showOnCycle !== undefined ? { showOnCycle: patch.showOnCycle } : {}),
-            ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
-            config: {
-              ...cfg,
-              ...(nextUnanswered !== undefined
-                ? {
-                    unansweredOnSavedDay: nextUnanswered,
-                    noOnSavedDay: nextUnanswered !== 'null',
-                  }
-                : {}),
-              choice: {
-                ...cfg.choice,
-                ...(patch.groupTitle !== undefined ? { groupTitle: patch.groupTitle } : {}),
-                ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
+      const groupTitleOnly =
+        patch.groupTitle !== undefined &&
+        patch.mode === undefined &&
+        patch.level === undefined &&
+        patch.inherit === undefined &&
+        patch.showOnCycle === undefined &&
+        !('showWhen' in patch) &&
+        patch.unansweredOnSavedDay === undefined
+      commitChange(
+        (s) => ({
+          ...s,
+          qubits: s.qubits.map((q) => {
+            const cfg = q.config as {
+              noOnSavedDay?: boolean
+              unansweredOnSavedDay?: 'null' | 'no' | 'yes'
+              choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' }
+            }
+            if (q.validTo || q.deletedAt || cfg?.choice?.groupId !== groupId) return q
+            const nextMode = patch.mode ?? cfg.choice.mode
+            let nextUnanswered = patch.unansweredOnSavedDay ?? cfg.unansweredOnSavedDay
+            if (nextMode === 'single' && nextUnanswered === 'yes') {
+              nextUnanswered = 'no'
+            }
+            return {
+              ...q,
+              level: patch.level ?? q.level,
+              ...(patch.inherit !== undefined ? { inherit: patch.inherit } : {}),
+              ...(patch.showOnCycle !== undefined ? { showOnCycle: patch.showOnCycle } : {}),
+              ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
+              config: {
+                ...cfg,
+                ...(nextUnanswered !== undefined
+                  ? {
+                      unansweredOnSavedDay: nextUnanswered,
+                      noOnSavedDay: nextUnanswered !== 'null',
+                    }
+                  : {}),
+                choice: {
+                  ...cfg.choice,
+                  ...(patch.groupTitle !== undefined ? { groupTitle: patch.groupTitle } : {}),
+                  ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
+                },
               },
-            },
-            updatedAt: now,
-          }
+              updatedAt: now,
+            }
+          }),
         }),
-      }))
+        groupTitleOnly ? `choice-title:${groupId}` : undefined
+      )
     },
     [commitChange]
   )
@@ -605,10 +787,13 @@ export function useStudioDraft() {
   const updateChoiceOptionTitle = useCallback(
     (optionId: string, title: string) => {
       const now = Date.now()
-      commitChange((s) => ({
-        ...s,
-        qubits: s.qubits.map((q) => (q.id === optionId ? { ...q, title, updatedAt: now } : q)),
-      }))
+      commitChange(
+        (s) => ({
+          ...s,
+          qubits: s.qubits.map((q) => (q.id === optionId ? { ...q, title, updatedAt: now } : q)),
+        }),
+        `choice-opt:${optionId}`
+      )
     },
     [commitChange]
   )
@@ -642,6 +827,7 @@ export function useStudioDraft() {
           ...(ref.showWhen ? { showWhen: ref.showWhen } : {}),
           validFrom: effectiveDate,
           validTo: null,
+          activeIntervals: [{ from: effectiveDate, to: null }],
           createdAt: now,
           updatedAt: now,
         }
@@ -715,7 +901,11 @@ export function useStudioDraft() {
           const cid = (q.config as { choice?: { groupId: string } })?.choice?.groupId
           if (cid === groupId) {
             if (origIds.has(q.id)) {
-              next.push({ ...q, validTo: effectiveDate })
+              next.push({
+                ...q,
+                validTo: effectiveDate,
+                activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, effectiveDate),
+              })
             }
           } else {
             next.push(q)
@@ -731,8 +921,231 @@ export function useStudioDraft() {
     (qubitId: string) => {
       commitChange((s) => ({
         ...s,
-        qubits: s.qubits.map((q) => (q.id === qubitId ? { ...q, validTo: null } : q)),
+        qubits: s.qubits.map((q) =>
+          q.id === qubitId
+            ? {
+                ...q,
+                validTo: null,
+                activeIntervals: reopenActiveIntervals(q.activeIntervals, q.validFrom, q.validTo, effectiveDate),
+              }
+            : q
+        ),
       }))
+    },
+    [commitChange, effectiveDate]
+  )
+
+  // --- Staged Libraries & Items ---
+
+  const createLibrary = useCallback(
+    (input: {
+      name: string
+      color?: ColorKey
+      underline?: UnderlineStyle
+      autoTag?: boolean
+    }): Library => {
+      const now = Date.now()
+      const created: Library = {
+        id: generateUUIDv7(now),
+        name: clampText(input.name.trim() || 'New library', LIMITS.LIBRARY_NAME),
+        color: input.color ?? 'teal',
+        underline: input.underline ?? 'solid',
+        autoTag: input.autoTag ?? true,
+        sinceOnEntryCreate: true,
+        sinceOnManagerCreate: true,
+        createdAt: now,
+        updatedAt: now,
+      }
+      commitChange((s) => ({ ...s, libraries: [...(s.libraries ?? []), created] }))
+      return created
+    },
+    [commitChange]
+  )
+
+  const updateLibrary = useCallback(
+    (libraryId: string, patch: Partial<Library>) => {
+      const prevLib = (present.libraries ?? []).find((l) => l.id === libraryId)
+      const isNameOnly =
+        Boolean(prevLib) &&
+        patch.name !== undefined &&
+        patch.color === undefined &&
+        patch.underline === undefined &&
+        patch.autoTag === undefined
+      commitChange(
+        (s) => ({
+          ...s,
+          libraries: (s.libraries ?? []).map((l) =>
+            l.id === libraryId
+              ? {
+                  ...l,
+                  ...patch,
+                  name:
+                    patch.name !== undefined
+                      ? clampText(patch.name, LIMITS.LIBRARY_NAME)
+                      : l.name,
+                  updatedAt: Date.now(),
+                }
+              : l
+          ),
+        }),
+        isNameOnly ? `lib-name:${libraryId}` : undefined
+      )
+    },
+    [commitChange, present.libraries]
+  )
+
+  const retireLibrary = useCallback(
+    (libraryId: string) => {
+      if (libraryId === WORDS_LIBRARY_ID) return
+      const existed = (original.libraries ?? []).some((l) => l.id === libraryId)
+      commitChange((s) => ({
+        ...s,
+        libraries: existed
+          ? (s.libraries ?? []).map((l) =>
+              l.id === libraryId ? { ...l, retired: true, updatedAt: Date.now() } : l
+            )
+          : (s.libraries ?? []).filter((l) => l.id !== libraryId),
+      }))
+    },
+    [original.libraries, commitChange]
+  )
+
+  const restoreLibrary = useCallback(
+    (libraryId: string) => {
+      commitChange((s) => ({
+        ...s,
+        libraries: (s.libraries ?? []).map((l) =>
+          l.id === libraryId ? { ...l, retired: false, updatedAt: Date.now() } : l
+        ),
+      }))
+    },
+    [commitChange]
+  )
+
+  const createItem = useCallback(
+    (libraryId: string, name: string, aliases: string[] = []): Item => {
+      const now = Date.now()
+      const lib = (present.libraries ?? []).find((l) => l.id === libraryId)
+      const shouldSince = lib ? lib.sinceOnManagerCreate !== false : true
+      const created: Item = {
+        id: generateUUIDv7(now),
+        libraryId,
+        name: clampText(name.trim(), LIMITS.LIBRARY_ITEM_NAME),
+        aliases: aliases.map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME)).filter(Boolean),
+        ...(shouldSince ? { since: effectiveDate } : {}),
+        createdAt: now,
+        updatedAt: now,
+      }
+      commitChange((s) => ({ ...s, items: [...(s.items ?? []), created] }))
+      return created
+    },
+    [present.libraries, effectiveDate, commitChange]
+  )
+
+  const updateItem = useCallback(
+    (itemId: string, patch: { name?: string; aliases?: string[]; since?: string | null }) => {
+      commitChange((s) => ({
+        ...s,
+        items: (s.items ?? []).map((it) => {
+          if (it.id !== itemId) return it
+          const next: Item = {
+            ...it,
+            ...(patch.name !== undefined
+              ? { name: clampText(patch.name.trim(), LIMITS.LIBRARY_ITEM_NAME) }
+              : {}),
+            ...(patch.aliases !== undefined
+              ? {
+                  aliases: Array.from(
+                    new Set(
+                      patch.aliases
+                        .map((a) => clampText(a.trim(), LIMITS.LIBRARY_ITEM_NAME))
+                        .filter(Boolean)
+                    )
+                  ),
+                }
+              : {}),
+            updatedAt: Date.now(),
+          }
+          if (patch.since === null || patch.since === '') {
+            delete next.since
+          } else if (patch.since !== undefined) {
+            const norm = normalizePartialDate(patch.since)
+            if (norm) next.since = norm
+          }
+          return next
+        }),
+      }))
+    },
+    [commitChange]
+  )
+
+  const retireItem = useCallback(
+    (itemId: string) => {
+      const existed = (original.items ?? []).some((i) => i.id === itemId)
+      commitChange((s) => ({
+        ...s,
+        items: existed
+          ? (s.items ?? []).map((i) =>
+              i.id === itemId ? { ...i, retired: true, updatedAt: Date.now() } : i
+            )
+          : (s.items ?? []).filter((i) => i.id !== itemId),
+      }))
+    },
+    [original.items, commitChange]
+  )
+
+  const restoreItem = useCallback(
+    (itemId: string) => {
+      commitChange((s) => ({
+        ...s,
+        items: (s.items ?? []).map((i) =>
+          i.id === itemId
+            ? { ...i, retired: false, mergedInto: undefined, updatedAt: Date.now() }
+            : i
+        ),
+      }))
+    },
+    [commitChange]
+  )
+
+  const stageMergeItems = useCallback(
+    (libraryId: string, sourceItemId: string, targetItemId: string) => {
+      if (!sourceItemId || !targetItemId || sourceItemId === targetItemId) return
+      const now = Date.now()
+      commitChange((s) => {
+        const itemsList = s.items ?? []
+        const source = itemsList.find((i) => i.id === sourceItemId)
+        const target = itemsList.find((i) => i.id === targetItemId)
+        if (!source || !target) return s
+        const mergedAliases = Array.from(
+          new Set([
+            ...(target.aliases || []),
+            ...(source.aliases || []),
+            ...(source.name.toLowerCase() !== target.name.toLowerCase() ? [source.name] : []),
+          ])
+        )
+        const mergedSince = earliestPartialDate(target.since, source.since)
+        const nextItems = itemsList.map((it) => {
+          if (it.id === sourceItemId) {
+            return { ...it, mergedInto: targetItemId, retired: true, updatedAt: now }
+          }
+          if (it.id === targetItemId) {
+            const updatedTarget: Item = { ...it, aliases: mergedAliases, updatedAt: now }
+            if (mergedSince) updatedTarget.since = mergedSince
+            else delete updatedTarget.since
+            return updatedTarget
+          }
+          return it
+        })
+        return {
+          ...s,
+          items: nextItems,
+          stagedMerges: [
+            ...(s.stagedMerges ?? []),
+            { id: generateUUIDv7(now), libraryId, sourceItemId, targetItemId },
+          ],
+        }
+      })
     },
     [commitChange]
   )
@@ -740,7 +1153,11 @@ export function useStudioDraft() {
   const applySave = useCallback(async () => {
     setSaving(true)
     try {
-      await commitStudioDraft(original, present, effectiveDate)
+      const freshSettings = await loadAppSettings().catch(() => null)
+      const commitDate = freshSettings
+        ? logicalDateFromBoundary(new Date(), freshSettings.dayStartsAt)
+        : effectiveDate
+      await commitStudioDraft(original, present, commitDate)
       await loadAll()
     } finally {
       setSaving(false)
@@ -760,6 +1177,8 @@ export function useStudioDraft() {
     retiredTrinkets,
     retiredQubits,
     libraries,
+    retiredLibraries,
+    allItems,
     itemsByLibrary,
     cycleEnabled,
     canUndo: history.past.length > 0,
@@ -770,7 +1189,6 @@ export function useStudioDraft() {
     redo,
     discardDraft,
     reload: loadAll,
-    refreshLibraries,
     createJar,
     updateJar,
     reorderJars,
@@ -793,6 +1211,15 @@ export function useStudioDraft() {
     removeChoiceOption,
     reorderChoiceOptions,
     retireChoiceGroup,
+    createLibrary,
+    updateLibrary,
+    retireLibrary,
+    restoreLibrary,
+    createItem,
+    updateItem,
+    retireItem,
+    restoreItem,
+    stageMergeItems,
     applySave,
   }
 }

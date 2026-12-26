@@ -16,6 +16,7 @@ interface UnsavedEntryChangesDialogProps {
   hasChildren: boolean
   rootDraft: EntryDraftNode | null
   initialMediaIds: Set<string>
+  sessionMediaIds?: Set<string>
   onSave: () => void
   onSaveDraft: () => void
   onDiscardClose: () => void
@@ -28,6 +29,7 @@ export const UnsavedEntryChangesDialog: React.FC<UnsavedEntryChangesDialogProps>
   hasChildren,
   rootDraft,
   initialMediaIds,
+  sessionMediaIds,
   onSave,
   onSaveDraft,
   onDiscardClose,
@@ -65,10 +67,15 @@ export const UnsavedEntryChangesDialog: React.FC<UnsavedEntryChangesDialogProps>
           <button
             type="button"
             onClick={() => {
+              const candidateIds = new Set<string>(sessionMediaIds ?? [])
               if (rootDraft) {
-                const currentIds = collectDraftNodeMediaIds(rootDraft)
+                for (const id of collectDraftNodeMediaIds(rootDraft)) {
+                  candidateIds.add(id)
+                }
+              }
+              if (candidateIds.size > 0) {
                 const mediaRepo = new MediaRepository()
-                for (const addedId of currentIds) {
+                for (const addedId of candidateIds) {
                   if (!initialMediaIds.has(addedId)) {
                     void mediaRepo
                       .isMediaReferenced(addedId)

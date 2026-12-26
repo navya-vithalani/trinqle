@@ -112,8 +112,9 @@ describe('Theme System', () => {
 
     expect(paperJournalTheme.tokens.type.fontDisplay).toContain('Caveat')
     expect(paperJournalTheme.tokens.type.fontBody).toContain('Caveat')
+    expect(paperJournalTheme.tokens.type.fontBody).toContain('Patrick Hand')
     expect(paperJournalTheme.book?.pagePatternCss).toContain('feTurbulence')
-    expect(getThemeEmbeddedFontFamilies(paperJournalTheme)).toEqual(['Caveat'])
+    expect(getThemeEmbeddedFontFamilies(paperJournalTheme)).toEqual(['Caveat', 'Patrick Hand'])
 
     expect(midnightTheme.tokens.color.bg).toBe('#000000')
     expect(midnightTheme.tokens.color.surface).toBe('#0d0d10')

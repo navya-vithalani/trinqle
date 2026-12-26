@@ -21,6 +21,7 @@ import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
 import { OldDataNoticeModal } from './components/OldDataNoticeModal'
 import { OnboardingModal } from './onboarding/OnboardingModal'
 import { syncNativeWidget } from '../core/native/widget'
+import { clearNativeLaunchIntent } from '../core/native/platform'
 import { parseTrinqleDeepLink } from '../core/native/deepLink'
 import { syncNativeNotificationsOnBoot } from '../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../core/greetings'
@@ -33,6 +34,7 @@ import type { OpenEntryFromCaptureRequest } from './inbox/CaptureStructuringScre
 import type { AnswerValue, Chapter, ChapterFrozen, Cycle, EntryDraftPayload } from '../data/types'
 import { isCeremonyDue, isRealChapter } from '../core/chapters'
 import type { ShowWhenContext } from '../core/showWhen'
+import type { AssembledBook } from '../core/book'
 
 const DashboardScreen = lazy(() =>
   import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
@@ -104,6 +106,18 @@ import {
 import { parseHHMMToMinutes } from '../core/timeValue'
 
 const VALID_TABS: TabId[] = ['home', 'dashboard', 'insights', 'archive', 'profile']
+
+/**
+ * Registers a temporary Back layer while a lazy-loaded modal/screen chunk is suspended
+ * so pressing Back during chunk download closes cleanly instead of exiting the screen.
+ */
+const LazyLayerBackGuard: React.FC<{ onCancel: () => void; children: React.ReactNode }> = ({
+  onCancel,
+  children,
+}) => {
+  useBackLayer(true, onCancel)
+  return <>{children}</>
+}
 
 function getInitialTabFromUrl(): TabId {
   if (typeof window === 'undefined') return 'home'
@@ -189,6 +203,10 @@ export const App: React.FC = () => {
   const [frozenViewerReq, setFrozenViewerReq] = useState<{
     chapterId: string
     frozen: ChapterFrozen
+  } | null>(null)
+  const [liveViewerReq, setLiveViewerReq] = useState<{
+    chapterId: string
+    assembled: AssembledBook
   } | null>(null)
   const autoCeremonyPromptedRef = useRef<Set<string>>(new Set())
   const [pendingPeriodAction, setPendingPeriodAction] = useState<boolean>(
@@ -416,14 +434,15 @@ export const App: React.FC = () => {
           autoCeremonyPromptedRef.current.add(activeOpen.id)
           setCeremonyForced(true)
           setCeremonyChapter(activeOpen)
-        } else if (!activeOpen && appSettings.onboardingDone) {
-          const closedReal = chaptersList
-            .filter((c) => isRealChapter(c) && c.status === 'closed')
-            .sort((a, b) => (a.endDate || a.plannedEndDate).localeCompare(b.endDate || b.plannedEndDate))
-          const latestClosedReal = closedReal[closedReal.length - 1]
-          if (latestClosedReal) {
+        } else if (!activeOpen && appSettings.onboardingDone && appSettings.pendingNextChapterFromId) {
+          const pendingClosed = chaptersList.find(
+            (c) => c.id === appSettings.pendingNextChapterFromId && isRealChapter(c) && c.status === 'closed'
+          )
+          if (pendingClosed) {
             setCeremonyForced(true)
-            setCeremonyChapter(latestClosedReal)
+            setCeremonyChapter(pendingClosed)
+          } else {
+            void saveAppSetting('pendingNextChapterFromId', null)
           }
         }
       })
@@ -439,6 +458,7 @@ export const App: React.FC = () => {
     appSettings.onboardingDone,
     appSettings.ceremonyTime,
     appSettings.dayStartsAt,
+    appSettings.pendingNextChapterFromId,
   ])
 
   const buildShowWhenCtxForDate = useCallback(
@@ -604,6 +624,7 @@ export const App: React.FC = () => {
       const parsed = parseTrinqleDeepLink(url)
       if (parsed?.route === 'capture') {
         setPendingCaptureRoute(true)
+        clearNativeLaunchIntent()
       }
     }
     void CapacitorApp.getLaunchUrl()
@@ -624,18 +645,7 @@ export const App: React.FC = () => {
   }, [pendingCaptureRoute, settingsLoaded, isLocked])
 
   useBackLayer(isLocked && Boolean(appSettings.pinHash), () => {}, { blockBack: true })
-  useBackLayer(
-    activeTab !== 'home' &&
-      !isLocked &&
-      !isSettingsOpen &&
-      !isCyclePageOpen &&
-      !studioOverlay &&
-      !inboxOverlay &&
-      !standaloneEntryReq &&
-      !dayReviewReq &&
-      !oldDataNoticeOpen,
-    handleTabBack
-  )
+  useBackLayer(activeTab !== 'home' && !isLocked && !oldDataNoticeOpen, handleTabBack)
   useBackLayer(Boolean(studioOverlay), () => {
     setStudioOverlay(null)
     setRefreshTick((t) => t + 1)
@@ -901,6 +911,11 @@ export const App: React.FC = () => {
                         )
                         setCeremonyChapter(ch)
                       }}
+                      onOpenPreviewStorybook={async (ch) => {
+                        const { assembleV4BookFromLive } = await import('../core/bookV4')
+                        const res = await assembleV4BookFromLive(ch.id)
+                        setLiveViewerReq({ chapterId: ch.id, assembled: res.assembled })
+                      }}
                     />
                   )}
 
@@ -933,6 +948,7 @@ export const App: React.FC = () => {
 
                   {activeTab === 'profile' && (
                     <ProfileScreen
+                      refreshKey={refreshTick}
                       onOpenSettings={() => setIsSettingsOpen(true)}
                       onSettingsChanged={refreshSettings}
                       onOpenStudio={(opts) => setStudioOverlay(opts ?? {})}
@@ -1042,7 +1058,15 @@ export const App: React.FC = () => {
         />
 
         {historyTrinketId && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <LazyLayerBackGuard onCancel={() => setHistoryTrinketId(null)}>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                  Loading…
+                </div>
+              </LazyLayerBackGuard>
+            }
+          >
             <TrinketHistoryModal
               isOpen={Boolean(historyTrinketId)}
               trinketId={historyTrinketId}
@@ -1053,7 +1077,15 @@ export const App: React.FC = () => {
         )}
 
         {dayPageDate && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <LazyLayerBackGuard onCancel={() => setDayPageDate(null)}>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                  Loading…
+                </div>
+              </LazyLayerBackGuard>
+            }
+          >
             <DayPageModal
               isOpen={Boolean(dayPageDate)}
               date={dayPageDate}
@@ -1065,14 +1097,21 @@ export const App: React.FC = () => {
         )}
 
         {inboxOverlay && (
-          <div className="fixed inset-0 z-[45] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
+          <div className="fixed inset-0 z-[60] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
             <div className="w-full max-w-[440px] h-full theme-canvas-bg overflow-y-auto shadow-2xl">
               <ErrorBoundary compact fallbackLabel="Unable to open Inbox">
                 <Suspense
                   fallback={
-                    <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
-                      Loading…
-                    </div>
+                    <LazyLayerBackGuard
+                      onCancel={() => {
+                        setInboxOverlay(null)
+                        setRefreshTick((t) => t + 1)
+                      }}
+                    >
+                      <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                        Loading…
+                      </div>
+                    </LazyLayerBackGuard>
                   }
                 >
                   <InboxScreen
@@ -1139,9 +1178,11 @@ export const App: React.FC = () => {
             <ErrorBoundary compact fallbackLabel="Unable to open check-in jar">
               <Suspense
                 fallback={
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
-                    Loading…
-                  </div>
+                  <LazyLayerBackGuard onCancel={() => setStandaloneJarReq(null)}>
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                      Loading…
+                    </div>
+                  </LazyLayerBackGuard>
                 }
               >
                 <JarModal
@@ -1155,6 +1196,9 @@ export const App: React.FC = () => {
                     setStandaloneJarReq(null)
                     setRefreshTick((t) => t + 1)
                   }}
+                  onSelectJar={(nextJarId) =>
+                    setStandaloneJarReq((cur) => (cur ? { ...cur, jarId: nextJarId } : null))
+                  }
                   onChanged={() => {
                     setRefreshTick((t) => t + 1)
                   }}
@@ -1175,6 +1219,7 @@ export const App: React.FC = () => {
           appSettings={appSettings}
           onComplete={(action) => {
             void refreshSettings()
+            setActiveTab('home')
             setRefreshTick((t) => t + 1)
             if (action?.openStudio || action?.openGallery) {
               setStudioOverlay({
@@ -1186,11 +1231,11 @@ export const App: React.FC = () => {
         />
 
         {ceremonyChapter && (
-          <div className="relative z-40">
+          <div className={`relative ${ceremonyForced ? 'z-[65]' : 'z-[55]'}`}>
             <ErrorBoundary compact fallbackLabel="Unable to open Closing Ceremony">
               <Suspense
                 fallback={
-                  <div className="fixed inset-0 z-40 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                  <div className={`fixed inset-0 ${ceremonyForced ? 'z-[65]' : 'z-[55]'} flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]`}>
                     Loading…
                   </div>
                 }
@@ -1217,6 +1262,7 @@ export const App: React.FC = () => {
                     }
                     setCeremonyRefreshTick((t) => t + 1)
                     setRefreshTick((t) => t + 1)
+                    void refreshSettings()
                   }}
                 />
               </Suspense>
@@ -1225,9 +1271,17 @@ export const App: React.FC = () => {
         )}
 
         {ceremonyBuilderChapter && (
-          <div className="relative z-50">
+          <div className="relative z-[72]">
             <ErrorBoundary compact fallbackLabel="Unable to open Storybook Builder">
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <LazyLayerBackGuard onCancel={() => setCeremonyBuilderChapter(null)}>
+                    <div className="fixed inset-0 z-[72] flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                      Loading…
+                    </div>
+                  </LazyLayerBackGuard>
+                }
+              >
                 <StorybookBuilderModal
                   isOpen
                   chapter={ceremonyBuilderChapter}
@@ -1249,20 +1303,31 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {frozenViewerReq && (
-          <div className="relative z-[60]">
+        {(frozenViewerReq || liveViewerReq) && (
+          <div className="relative z-[74]">
             <ErrorBoundary compact fallbackLabel="Unable to open Storybook">
               <Suspense
                 fallback={
-                  <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
-                    Loading…
-                  </div>
+                  <LazyLayerBackGuard
+                    onCancel={() => {
+                      setFrozenViewerReq(null)
+                      setLiveViewerReq(null)
+                    }}
+                  >
+                    <div className="fixed inset-0 z-[74] flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
+                      Loading…
+                    </div>
+                  </LazyLayerBackGuard>
                 }
               >
                 <BookViewer
-                  chapterId={frozenViewerReq.chapterId}
-                  frozen={frozenViewerReq.frozen as never}
-                  onClose={() => setFrozenViewerReq(null)}
+                  chapterId={(frozenViewerReq ?? liveViewerReq)!.chapterId}
+                  frozen={frozenViewerReq?.frozen as never}
+                  liveAssembled={liveViewerReq?.assembled}
+                  onClose={() => {
+                    setFrozenViewerReq(null)
+                    setLiveViewerReq(null)
+                  }}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -1270,13 +1335,15 @@ export const App: React.FC = () => {
         )}
 
         {dayReviewReq && (
-          <div className="relative z-50">
+          <div className={`relative ${ceremonyChapter ? 'z-[68]' : 'z-50'}`}>
             <ErrorBoundary compact fallbackLabel="Unable to open Day Review">
               <Suspense
                 fallback={
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]">
-                    Loading…
-                  </div>
+                  <LazyLayerBackGuard onCancel={() => setDayReviewReq(null)}>
+                    <div className={`fixed inset-0 ${ceremonyChapter ? 'z-[68]' : 'z-50'} flex items-center justify-center bg-[var(--color-ink)]/45 text-xs text-[var(--color-surface)]`}>
+                      Loading…
+                    </div>
+                  </LazyLayerBackGuard>
                 }
               >
                 <DayReviewModal
@@ -1306,14 +1373,16 @@ export const App: React.FC = () => {
         )}
 
         {voiceSettingsOverlayOpen && (
-          <div className="fixed inset-0 z-[85] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
+          <div className="fixed inset-0 z-[90] flex justify-center bg-[var(--color-ink)]/40 backdrop-blur-xs">
             <div className="w-full max-w-[440px] h-full theme-canvas-bg overflow-y-auto shadow-2xl">
               <ErrorBoundary compact fallbackLabel="Unable to open voice settings">
                 <Suspense
                   fallback={
-                    <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
-                      Loading…
-                    </div>
+                    <LazyLayerBackGuard onCancel={() => setVoiceSettingsOverlayOpen(false)}>
+                      <div className="min-h-screen flex items-center justify-center text-xs text-[var(--color-ink-soft)]">
+                        Loading…
+                      </div>
+                    </LazyLayerBackGuard>
                   }
                 >
                   <SettingsScreen

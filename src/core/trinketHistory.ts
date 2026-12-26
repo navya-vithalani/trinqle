@@ -2,6 +2,7 @@ import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import {
   ChapterRepository,
+  CycleRepository,
   DayRepository,
   LibraryRepository,
   StudioRepository,
@@ -10,15 +11,20 @@ import {
   resolveYesNoDefaultBoolean,
   type Answer,
   type AnswerValue,
+  type Chapter,
+  type Cycle,
   type Entry,
   type Item,
   type LinkAnswerValue,
+  type NumberQubitConfig,
   type Qubit,
   type Span,
   type Trinket,
 } from '../data/types'
-import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
+import { resolveCanonicalItemId } from './effectiveDating'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from './inheritance'
+import { loadAppSettings } from './settings'
+import { isQubitVisible } from './showWhen'
 import { deriveTimeValue, parseLocalDateTime, type TimeValue } from './timeValue'
 
 export type TimeOfDayPeriod = 'all' | 'morning' | 'afternoon' | 'evening' | 'night'
@@ -87,6 +93,9 @@ export function buildTrinketHistoryRecords(params: {
   itemsById: Map<string, Item>
   savedDates: Set<string>
   spansBySourceKey: Map<string, Span[]>
+  chapters?: Chapter[]
+  cycles?: Cycle[]
+  dayStartsAt?: string
 }): TrinketHistoryRecord[] {
   const {
     trinket,
@@ -99,6 +108,9 @@ export function buildTrinketHistoryRecords(params: {
     itemsById,
     savedDates,
     spansBySourceKey,
+    chapters = [],
+    cycles = [],
+    dayStartsAt = '03:00',
   } = params
 
   const sorted = [...entries]
@@ -136,13 +148,33 @@ export function buildTrinketHistoryRecords(params: {
 
     const ownAnswers = answersByEntryId.get(entry.id) ?? []
     const ownByQubit = new Map(ownAnswers.map((a) => [a.qubitId, a]))
+    const chForDay = chapters.find(
+      (c) => !c.deletedAt && entry.date >= c.startDate && entry.date <= (c.endDate || c.plannedEndDate)
+    )
+    const cycleActiveOnDay = cycles.some(
+      (cy) => !cy.deletedAt && entry.date >= cy.startDate && (!cy.endDate || entry.date <= cy.endDate)
+    )
 
     for (const q of trinketQubits) {
       let val = resolved.get(q.id)?.value
-      if (val === undefined && q.kind === 'yesno' && daySaved && isActiveOnDate(q, entry.date)) {
-        const defaultVal = resolveYesNoDefaultBoolean(q.config)
-        if (defaultVal !== null) {
-          val = defaultVal
+      const visibleOnEntry = isQubitVisible(q, {
+        date: entry.date,
+        dayStartsAt,
+        cycleActive: cycleActiveOnDay,
+        chapterBounds: chForDay
+          ? { startDate: chForDay.startDate, endDate: chForDay.endDate || chForDay.plannedEndDate }
+          : undefined,
+        answers: ownAnswers,
+        ignoreTimeWindow: true,
+      })
+      if (val === undefined && daySaved && visibleOnEntry) {
+        if (q.kind === 'yesno') {
+          const defaultVal = resolveYesNoDefaultBoolean(q.config)
+          if (defaultVal !== null) {
+            val = defaultVal
+          }
+        } else if (q.kind === 'number' && (q.config as NumberQubitConfig).zeroOnSavedDay) {
+          val = 0
         }
       }
       effectiveValues[q.id] = val
@@ -181,16 +213,17 @@ export async function loadTrinketHistoryData(
   trinketId: string,
   db: TrinqleDB = defaultDb
 ): Promise<LoadedTrinketHistory> {
-  const [openChapter, trinkets, allQubits, items, days, allEntries, allAnswers, allSpans] =
+  const [openChapter, allChapters, trinkets, allQubits, items, days, cycles, settings, directEntries] =
     await Promise.all([
       new ChapterRepository(db).getOpenChapter(),
+      new ChapterRepository(db).getAllChapters(),
       new StudioRepository(db).getTrinkets(undefined, { includeRetired: true }),
       new StudioRepository(db).getQubits(undefined, { includeRetired: true }),
       new LibraryRepository(db).getAllItems(),
       new DayRepository(db).getAllDays(),
-      db.entries.filter((e) => !e.deletedAt).toArray(),
-      db.answers.filter((a) => !a.deletedAt).toArray(),
-      db.spans.filter((s) => !s.deletedAt && !s.rejected).toArray(),
+      new CycleRepository(db).getAllCycles(),
+      loadAppSettings(db),
+      db.entries.where('trinketId').equals(trinketId).filter((e) => !e.deletedAt).toArray(),
     ])
 
   const practiceMode = !openChapter
@@ -207,9 +240,53 @@ export async function loadTrinketHistoryData(
     }
   }
 
-  const scopedEntries = allEntries.filter((e) => Boolean(e.practice) === practiceMode)
-  const scopedAnswers = allAnswers.filter((a) => Boolean(a.practice) === practiceMode)
-  const scopedSpans = allSpans.filter((s) => Boolean(s.practice) === practiceMode)
+  const scopedDirectEntries = directEntries.filter((e) => Boolean(e.practice) === practiceMode)
+  const scopedEntryMap = new Map<string, Entry>(scopedDirectEntries.map((e) => [e.id, e]))
+
+  let frontier = scopedDirectEntries
+    .map((e) => e.parentEntryId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0 && !scopedEntryMap.has(id))
+  while (frontier.length > 0) {
+    const parents = await db.entries
+      .where('id')
+      .anyOf(Array.from(new Set(frontier)))
+      .filter((e) => !e.deletedAt && Boolean(e.practice) === practiceMode)
+      .toArray()
+    frontier = []
+    for (const p of parents) {
+      if (!scopedEntryMap.has(p.id)) {
+        scopedEntryMap.set(p.id, p)
+        if (p.parentEntryId && !scopedEntryMap.has(p.parentEntryId)) {
+          frontier.push(p.parentEntryId)
+        }
+      }
+    }
+  }
+
+  const scopedEntries = Array.from(scopedEntryMap.values())
+  const relevantEntryIds = Array.from(scopedEntryMap.keys())
+  const scopedAnswers =
+    relevantEntryIds.length > 0
+      ? await db.answers
+          .where('entryId')
+          .anyOf(relevantEntryIds)
+          .filter((a) => !a.deletedAt && Boolean(a.practice) === practiceMode)
+          .toArray()
+      : []
+
+  const spanKeys: [Span['sourceType'], string][] = [
+    ...relevantEntryIds.map((id) => ['entryLabel', id] as [Span['sourceType'], string]),
+    ...scopedAnswers.map((a) => ['answer', a.id] as [Span['sourceType'], string]),
+  ]
+  const scopedSpans =
+    spanKeys.length > 0
+      ? await db.spans
+          .where('[sourceType+sourceId]')
+          .anyOf(spanKeys)
+          .filter((s) => !s.deletedAt && !s.rejected && Boolean(s.practice) === practiceMode)
+          .toArray()
+      : []
+
   const savedDates = new Set(
     days.filter((d) => !d.deletedAt && Boolean(d.practice) === practiceMode && Boolean(d.savedAt)).map((d) => d.date)
   )
@@ -245,6 +322,9 @@ export async function loadTrinketHistoryData(
     itemsById,
     savedDates,
     spansBySourceKey,
+    chapters: allChapters.filter((c) => !c.legacy && !c.imported),
+    cycles,
+    dayStartsAt: settings.dayStartsAt,
   })
 
   const usedItemIds = new Set<string>()

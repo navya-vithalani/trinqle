@@ -93,7 +93,7 @@ export const V4OverviewBody: React.FC<{
 
       {d.overviewStats.jarCounts.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {d.overviewStats.jarCounts.slice(0, 6).map((jc) => (
+          {d.overviewStats.jarCounts.map((jc) => (
             <span
               key={jc.jarId}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/[0.04] text-[9px] font-bold"
@@ -211,7 +211,7 @@ export const V4MomentsBody: React.FC<{
             </div>
           )}
 
-          {item.answerSummaries.slice(0, 3).map((ans, idx) => (
+          {item.answerSummaries.map((ans, idx) => (
             <div key={`${item.id}-ans-${idx}`} className="text-[10px] leading-snug">
               <span className="font-semibold" style={{ color: inkSoft }}>
                 {ans.label}:{' '}
@@ -545,11 +545,12 @@ export const V4InsightsBody: React.FC<{
               <Sparkles size={11} />
               <span>{String(payload.headline ?? ins.kind)}</span>
             </p>
-            {Array.isArray(payload.facts) && payload.facts[0] ? (
-              <p className="text-[10px] leading-snug" style={{ color: inkSoft }}>
-                {String(payload.facts[0])}
-              </p>
-            ) : null}
+            {Array.isArray(payload.facts) &&
+              payload.facts.map((fact, idx) => (
+                <p key={`${ins.id}-f-${idx}`} className="text-[10px] leading-snug" style={{ color: inkSoft }}>
+                  {String(fact)}
+                </p>
+              ))}
           </div>
         )
       })}
@@ -566,17 +567,41 @@ export const V4PhotosBody: React.FC<{
     <div className="space-y-2.5">
       {media.map((m) => {
         const src = m.dataUrl || m.thumbDataUrl
+        const isAudio = m.kind === 'audio'
+        const isVideo = m.kind === 'video'
+        const hasVideoSrc = Boolean(m.dataUrl && m.dataUrl.startsWith('data:video/'))
         return (
           <figure key={m.id} className="p-2 rounded-xl bg-black/[0.04] space-y-1">
-            {src && (
-              <div className="w-full h-36 rounded-lg overflow-hidden">
-                <img
-                  src={src}
-                  alt={m.caption || 'Chapter memory'}
+            {isAudio ? (
+              <div className="p-2 rounded-lg bg-black/[0.05] text-[10px] space-y-1">
+                <span className="font-bold block">Voice note</span>
+                {m.dataUrl && m.dataUrl.startsWith('data:audio/') && (
+                  <audio controls src={m.dataUrl} className="w-full h-7" />
+                )}
+              </div>
+            ) : isVideo && hasVideoSrc ? (
+              <div className="w-full h-36 rounded-lg overflow-hidden bg-black/10">
+                <video
+                  controls
+                  src={m.dataUrl}
+                  poster={m.thumbDataUrl}
                   className="w-full h-full object-cover"
                 />
               </div>
-            )}
+            ) : src ? (
+              <div className="relative w-full h-36 rounded-lg overflow-hidden">
+                <img
+                  src={src}
+                  alt={m.caption || (isVideo ? 'Video still' : 'Chapter memory')}
+                  className="w-full h-full object-cover"
+                />
+                {isVideo && (
+                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[var(--color-ink)]/75 text-[var(--color-on-ink,var(--color-surface))] text-[9px] font-bold">
+                    Video
+                  </span>
+                )}
+              </div>
+            ) : null}
             {m.caption && (
               <figcaption className="text-[10px] text-center" style={{ color: inkSoft }}>
                 {m.caption}

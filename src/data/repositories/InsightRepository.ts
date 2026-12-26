@@ -7,12 +7,13 @@ export class InsightRepository {
   constructor(private db: TrinqleDB = defaultDb) {}
 
   /**
-   * Saves a full insight generation run and all its scored insights.
+   * Saves a full insight generation run, updating existing active insights with matching
+   * signatures in place (preserving user rating and createdAt) and inserting new insights.
    */
   async saveRun(
     runData: Omit<Run, 'id' | 'createdAt' | 'updatedAt'>,
     insightsData: Array<Omit<Insight, 'id' | 'createdAt' | 'updatedAt'>>
-  ): Promise<{ run: Run; insights: Insight[] }> {
+  ): Promise<{ run: Run; insights: Insight[]; updatedCount: number; insertedCount: number }> {
     const now = Date.now()
     const runId = generateUUIDv7(now)
 
@@ -23,22 +24,60 @@ export class InsightRepository {
       updatedAt: now,
     }
 
-    const newInsights: Insight[] = insightsData.map((ins) => ({
-      ...ins,
-      id: generateUUIDv7(),
-      runId,
-      createdAt: now,
-      updatedAt: now,
-    }))
+    const savedInsights: Insight[] = []
+    let updatedCount = 0
+    let insertedCount = 0
 
     await this.db.transaction('rw', [this.db.runs, this.db.insights], async () => {
       await this.db.runs.add(newRun)
-      if (newInsights.length > 0) {
-        await this.db.insights.bulkAdd(newInsights)
+      if (insightsData.length > 0) {
+        const existingAll = await this.db.insights.filter((i) => !i.deletedAt).toArray()
+        const activeBySig = new Map<string, Insight>()
+        for (const row of existingAll) {
+          if (row.status === 'active' && !activeBySig.has(row.signature)) {
+            activeBySig.set(row.signature, row)
+          }
+        }
+
+        const toAdd: Insight[] = []
+        const toPut: Insight[] = []
+        for (const ins of insightsData) {
+          const existing = activeBySig.get(ins.signature)
+          if (existing) {
+            const refreshed: Insight = {
+              ...existing,
+              runId,
+              kind: ins.kind,
+              tier: ins.tier,
+              payload: ins.payload,
+              sureness: ins.sureness,
+              surprise: ins.surprise,
+              score: ins.score,
+              updatedAt: now,
+            }
+            toPut.push(refreshed)
+            savedInsights.push(refreshed)
+            updatedCount++
+          } else {
+            const created: Insight = {
+              ...ins,
+              id: generateUUIDv7(),
+              runId,
+              createdAt: now,
+              updatedAt: now,
+            }
+            toAdd.push(created)
+            savedInsights.push(created)
+            insertedCount++
+          }
+        }
+
+        if (toPut.length > 0) await this.db.insights.bulkPut(toPut)
+        if (toAdd.length > 0) await this.db.insights.bulkAdd(toAdd)
       }
     })
 
-    return { run: newRun, insights: newInsights }
+    return { run: newRun, insights: savedInsights, updatedCount, insertedCount }
   }
 
   /**

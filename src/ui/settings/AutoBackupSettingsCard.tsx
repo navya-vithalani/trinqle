@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { FolderArchive, RefreshCw, RotateCcw } from 'lucide-react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { FolderArchive, RefreshCw, RotateCcw, Upload } from 'lucide-react'
+import { restoreBackupV5Zip } from '../../core/backupV5'
 import {
   getNativeAutoBackupStatus,
   listNativeAutoBackups,
@@ -24,6 +25,7 @@ export const AutoBackupSettingsCard: React.FC<AutoBackupSettingsCardProps> = ({
   const [files, setFiles] = useState<Array<{ name: string; mtime?: number; size?: number }>>([])
   const [busy, setBusy] = useState(false)
   const [pendingFilename, setPendingFilename] = useState<string | null>(null)
+  const zipInputRef = useRef<HTMLInputElement | null>(null)
 
   useBackLayer(pendingFilename !== null, () => setPendingFilename(null), { scrollLock: true })
 
@@ -109,7 +111,7 @@ export const AutoBackupSettingsCard: React.FC<AutoBackupSettingsCardProps> = ({
         <p className="text-[11px] font-semibold text-[var(--color-danger)]">{status.lastError}</p>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={busy}
@@ -119,6 +121,39 @@ export const AutoBackupSettingsCard: React.FC<AutoBackupSettingsCardProps> = ({
           <RefreshCw size={12} />
           <span>{busy ? 'Working...' : 'Back up now'}</span>
         </button>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => zipInputRef.current?.click()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-50"
+        >
+          <Upload size={12} />
+          <span>Restore ZIP file...</span>
+        </button>
+
+        <input
+          ref={zipInputRef}
+          type="file"
+          accept=".zip,application/zip"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (!file) return
+            setBusy(true)
+            try {
+              const bytes = new Uint8Array(await file.arrayBuffer())
+              await restoreBackupV5Zip(bytes)
+              onDataMutated?.()
+              showToast(`Restored ${file.name}`)
+            } catch (err: unknown) {
+              showToast(err instanceof Error ? err.message : 'Restore failed')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        />
       </div>
 
       {files.length > 0 && (
@@ -149,13 +184,13 @@ export const AutoBackupSettingsCard: React.FC<AutoBackupSettingsCardProps> = ({
       )}
 
       {pendingFilename && (
-        <div
-          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm auto-backup restore"
-        >
-          <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm auto-backup restore"
+            className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl"
+          >
             <h3 className="text-sm font-bold text-[var(--color-ink)]">Restore auto-backup?</h3>
             <p className="text-xs text-[var(--color-ink-soft)] leading-relaxed">
               Replaces current local data with{' '}

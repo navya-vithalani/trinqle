@@ -428,13 +428,13 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
   )
 
   return (
-    <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Check voice and capture"
-    >
-      <div className="w-full max-w-[440px] max-h-[90vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Check voice and capture"
+        className="w-full max-w-[440px] max-h-[90dvh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col overflow-hidden"
+      >
         <header className="px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Stethoscope size={16} className="text-[var(--color-accent)]" />
@@ -562,7 +562,7 @@ export const CaptureDiagnosticsModal: React.FC<CaptureDiagnosticsModalProps> = (
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
                 <Video size={14} className="text-[var(--color-accent)]" />
-                <span>Video (20s limit)</span>
+                <span>Video ({DEFAULT_VIDEO_MAX_SECONDS}s limit)</span>
               </div>
               {videoRecording && (
                 <span className="text-[11px] font-extrabold text-[var(--color-danger)] tabular-nums">

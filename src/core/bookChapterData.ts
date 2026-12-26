@@ -440,6 +440,20 @@ async function assetUrlToSvgText(url: string | undefined): Promise<string | unde
   }
 }
 
+async function assetUrlToDataUrl(url: string | undefined): Promise<string | undefined> {
+  if (!url) return undefined
+  if (url.startsWith('data:')) return url
+  if (typeof fetch !== 'function') return url
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return url
+    const blob = await res.blob()
+    return await blobToDataUrl(blob)
+  } catch {
+    return url
+  }
+}
+
 /**
  * Loads everything required to render or export a chapter's Storybook and Daily Forms:
  * supports schema-4 frozen chapters, open v3 chapters (live assembly), and schema-3 legacy books.
@@ -527,9 +541,34 @@ export async function loadChapterExportPayload(
     })
   }
 
+  const assetUrlCache = new Map<string, Promise<string | undefined>>()
+  const cachedAssetDataUrl = (url: string | undefined) => {
+    if (!url) return Promise.resolve(undefined)
+    let p = assetUrlCache.get(url)
+    if (!p) {
+      p = assetUrlToDataUrl(url)
+      assetUrlCache.set(url, p)
+    }
+    return p
+  }
+  await Promise.all(
+    dailyEntries.map(async (entry) => {
+      const [stickerData, faceData] = await Promise.all([
+        cachedAssetDataUrl(entry.stickerUrl),
+        cachedAssetDataUrl(entry.ratingFaceUrl),
+      ])
+      if (stickerData) entry.stickerUrl = stickerData
+      if (faceData) entry.ratingFaceUrl = faceData
+    })
+  )
+
   const charMeta = getCharacter(assembled.characterId)
-  const characterSvgText = await assetUrlToSvgText(charMeta.svg)
-  const characterSideSvgText = characterSvgText
+  const [characterSvgText, characterSideSvgText] = await Promise.all([
+    assetUrlToSvgText(charMeta.svg),
+    charMeta.sideSvg && charMeta.sideSvg !== charMeta.svg
+      ? assetUrlToSvgText(charMeta.sideSvg)
+      : Promise.resolve(undefined),
+  ])
 
   return {
     chapter: chapter as unknown as Chapter,
@@ -538,7 +577,7 @@ export async function loadChapterExportPayload(
     assembled,
     photoDataUrls,
     characterSvgText,
-    characterSideSvgText,
+    characterSideSvgText: characterSideSvgText || characterSvgText,
     dailyEntries,
   }
 }

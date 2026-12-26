@@ -13,9 +13,34 @@ const SESSION_ID = `trinqle_${Date.now()}_${Math.random().toString(36).slice(2, 
 let nextSeq = 1
 const stack: BackLayerEntry[] = []
 let pendingUiBackPops = 0
+let queuedBackSteps = 0
+let backFlushScheduled = false
 let listenerInstalled = false
 let nativeBackListenerInstalled = false
 let rootBackHandler: (() => void) | null = null
+
+function scheduleUiHistoryBack(steps = 1): void {
+  if (typeof window === 'undefined' || (!window.history?.go && !window.history?.back)) return
+  queuedBackSteps += steps
+  if (backFlushScheduled) return
+  backFlushScheduled = true
+  queueMicrotask(() => {
+    backFlushScheduled = false
+    const toPop = queuedBackSteps
+    queuedBackSteps = 0
+    if (toPop <= 0) return
+    pendingUiBackPops += 1
+    try {
+      if (toPop > 1 && typeof window.history.go === 'function') {
+        window.history.go(-toPop)
+      } else {
+        window.history.back()
+      }
+    } catch {
+      pendingUiBackPops = Math.max(0, pendingUiBackPops - 1)
+    }
+  })
+}
 
 function getCurrentHistorySeq(): number {
   if (typeof window === 'undefined' || !window.history) return 0
@@ -169,15 +194,10 @@ export function removeBackLayerFromUi(id: string, _seq?: number): void {
 
   if (
     typeof window !== 'undefined' &&
-    window.history?.back &&
+    typeof window.history?.back === 'function' &&
     getCurrentHistorySeq() === entry.seq
   ) {
-    pendingUiBackPops++
-    try {
-      window.history.back()
-    } catch {
-      pendingUiBackPops = Math.max(0, pendingUiBackPops - 1)
-    }
+    scheduleUiHistoryBack(1)
   }
 }
 
@@ -189,5 +209,7 @@ export function getActiveBackLayerCount(): number {
 export function resetBackStackForTests(): void {
   stack.length = 0
   pendingUiBackPops = 0
+  queuedBackSteps = 0
+  backFlushScheduled = false
   rootBackHandler = null
 }

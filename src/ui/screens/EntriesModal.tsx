@@ -9,20 +9,18 @@ import {
 } from '../../data/repositories'
 import type {
   Answer,
-  AnswerValue,
   Entry,
   Item,
   Library,
-  MediaAnswerValue,
   Qubit,
   Span,
   Trinket,
 } from '../../data/types'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
+import { formatAnswerPreview, formatEpochClockTime } from '../../core/answerPreview'
 import {
   deriveTimeValue,
-  formatTimeValueDisplay,
   getDateTimeLogicalOffsetMinutes,
   type TimeValue,
 } from '../../core/timeValue'
@@ -33,10 +31,10 @@ import {
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { isQubitVisible, type ShowWhenContext } from '../../core/showWhen'
-import { formatTimeByPreference } from '../../core/settings'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
 import { ScaleWidget } from '../widgets/ScaleWidget'
 import type { OpenEntryRequest } from './EntryModal'
 
@@ -52,38 +50,9 @@ interface EntriesModalProps {
   onOpenHistory?: (trinketId: string) => void
 }
 
-function formatEpochClock(epochMs: number, timeFormat: '12h' | '24h'): string {
-  const d = new Date(epochMs)
-  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  return formatTimeByPreference(hhmm, timeFormat)
-}
-
-function formatSummaryValue(
-  qubit: Qubit,
-  value: AnswerValue,
-  itemsById: Map<string, Item>,
-  timeFormat: '12h' | '24h'
-): string {
-  if (value === undefined || value === null) return '—'
-  if (qubit.kind === 'yesno') return value ? 'Yes' : 'No'
-  if (qubit.kind === 'scale') return `${String(value)} / 10`
-  if (qubit.kind === 'number') return String(value)
-  if (qubit.kind === 'library') {
-    const ids = Array.isArray(value) ? value : [String(value)]
-    return ids.map((id) => itemsById.get(String(id))?.name || String(id)).join(', ')
-  }
-  if (qubit.kind === 'time') {
-    return formatTimeValueDisplay(value as TimeValue, timeFormat) || '—'
-  }
-  if (qubit.kind === 'media' && typeof value === 'object' && 'mediaIds' in value) {
-    const mv = value as MediaAnswerValue
-    return `${mv.mediaIds.length} media item${mv.mediaIds.length === 1 ? '' : 's'}`
-  }
-  if (qubit.kind === 'link' && typeof value === 'object' && 'url' in value) {
-    const link = value as { url: string; title?: string }
-    return link.title || link.url
-  }
-  return String(value)
+function isInteractiveEntriesSwipeTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return Boolean(target.closest('button, input, textarea, select, a, audio, video, [data-no-card-swipe]'))
 }
 
 export const EntriesModal: React.FC<EntriesModalProps> = ({
@@ -98,6 +67,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   onOpenHistory,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
+  const { maxModalHeight } = useVisualViewportInset(isOpen)
   const [trinket, setTrinket] = useState<Trinket | null>(null)
   const [allTrinkets, setAllTrinkets] = useState<Trinket[]>([])
   const [qubits, setQubits] = useState<Qubit[]>([])
@@ -155,6 +125,10 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
       spMap.set(key, [...(spMap.get(key) ?? []), sp])
     }
     setSpansBySourceKey(spMap)
+  }, [isOpen, date, trinketId])
+
+  useEffect(() => {
+    setActiveIdx(0)
   }, [isOpen, date, trinketId])
 
   useEffect(() => {
@@ -226,13 +200,14 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   if (!isOpen) return null
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${trinket?.title ?? 'Entries'} swipe viewer`}
-    >
-      <div className="w-full max-w-md max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${trinket?.title ?? 'Entries'} swipe viewer`}
+        className="w-full max-w-md max-h-[92dvh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl"
+        style={{ maxHeight: maxModalHeight }}
+      >
         {/* Fixed Header */}
         <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
           <div className="min-w-0">
@@ -298,6 +273,10 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
         <div
           className="flex-1 min-h-0 overflow-y-auto px-4 py-3 touch-pan-y"
           onPointerDown={(e) => {
+            if (isInteractiveEntriesSwipeTarget(e.target)) {
+              pointerStartRef.current = null
+              return
+            }
             pointerStartRef.current = { x: e.clientX, y: e.clientY }
           }}
           onPointerUp={(e) => {
@@ -310,6 +289,9 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
               if (dx < 0 && safeIdx < orderedCards.length - 1) setActiveIdx(safeIdx + 1)
               else if (dx > 0 && safeIdx > 0) setActiveIdx(safeIdx - 1)
             }
+          }}
+          onPointerCancel={() => {
+            pointerStartRef.current = null
           }}
         >
           {activeCard ? (
@@ -331,9 +313,9 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                     )}
                   </h3>
                   <p className="text-[11px] font-medium text-[var(--color-ink-soft)]">
-                    Logged {formatEpochClock(activeCard.entry.createdAt, timeFormat)}
+                    Logged {formatEpochClockTime(activeCard.entry.createdAt, timeFormat)}
                     {Math.abs(activeCard.entry.updatedAt - activeCard.entry.createdAt) >= 60_000
-                      ? ` · Edited ${formatEpochClock(activeCard.entry.updatedAt, timeFormat)}`
+                      ? ` · Edited ${formatEpochClockTime(activeCard.entry.updatedAt, timeFormat)}`
                       : ''}
                   </p>
                   {activeCard.entry.parentEntryId && (
@@ -427,10 +409,13 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                       const ownAns = (answersByEntryId.get(activeCard.entry.id) ?? []).find(
                         (a) => a.qubitId === q.id
                       )
-                      const valueText =
-                        resolved.value !== undefined
-                          ? formatSummaryValue(q, resolved.value, itemsById, timeFormat)
-                          : '—'
+                      const valueText = formatAnswerPreview({
+                        qubit: q,
+                        value: resolved.value,
+                        itemsById,
+                        timeFormat,
+                        emptyText: '—',
+                      }).text
                       return (
                         <div
                           key={q.id}

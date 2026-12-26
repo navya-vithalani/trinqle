@@ -1,6 +1,7 @@
 import type { BookRenderedPage, BookTextChunk, BookTocEntry } from './book'
 import { compileChartSpec, type ChartDatasetInput, type CompiledChartModel } from './charts/compiler'
 import { loadChapterExportPayload, type ChapterExportPayload } from './bookChapterData'
+import { sanitizeSvg } from '../characters/sanitizer'
 import { buildEmbeddedThemeFontCss } from './exportFonts'
 import { buildStorybookCss, escapeHtml, serializeForInlineScript } from './bookHtmlStyles'
 import { isCompiledChartModel, renderCompiledChartSvg, renderFrozenSnapshotChart } from './bookHtmlCharts'
@@ -165,12 +166,19 @@ function renderBookPageInner(
       coverPhotoId?: string
       coverDataUrl?: string
     }
+    const fallbackCoverPhoto =
+      payload.photos.find((p) => p.isCover) || payload.photos[0]
     const coverUrl =
       data.coverDataUrl ||
-      (data.coverPhotoId ? payload.photoDataUrls[data.coverPhotoId] : undefined)
-    const mascotHtml = payload.characterSvgText
-      ? `<div class="mascot-stage" role="button" tabindex="0" aria-label="Tap companion" title="Tap mascot">${payload.characterSvgText}</div>`
-      : ''
+      (data.coverPhotoId ? payload.photoDataUrls[data.coverPhotoId] : undefined) ||
+      (fallbackCoverPhoto ? payload.photoDataUrls[fallbackCoverPhoto.id] : undefined)
+    const cleanFrontMascot = payload.characterSvgText
+      ? sanitizeSvg(payload.characterSvgText)
+      : null
+    const mascotHtml =
+      cleanFrontMascot?.valid && cleanFrontMascot.cleanSvg
+        ? `<div class="mascot-stage" role="button" tabindex="0" aria-label="Tap companion" title="Tap mascot">${cleanFrontMascot.cleanSvg}</div>`
+        : ''
     return `<article class="book-sheet book-cover" style="${coverStyle}">
       <div class="cover-top">
         <span class="pill-badge">CHAPTER STORYBOOK</span>
@@ -191,11 +199,11 @@ function renderBookPageInner(
       closingQuote?: { text: string; name: string; date: string }
       backCoverText?: string
     }
+    const rawSideSvg = payload.characterSideSvgText || payload.characterSvgText
+    const cleanSideMascot = rawSideSvg ? sanitizeSvg(rawSideSvg) : null
     const mascotHtml =
-      payload.characterSideSvgText || payload.characterSvgText
-        ? `<div class="mascot-stage mascot-small" role="button" tabindex="0" aria-label="Tap companion">${
-            payload.characterSideSvgText || payload.characterSvgText
-          }</div>`
+      cleanSideMascot?.valid && cleanSideMascot.cleanSvg
+        ? `<div class="mascot-stage mascot-small" role="button" tabindex="0" aria-label="Tap companion">${cleanSideMascot.cleanSvg}</div>`
         : ''
     return `<article class="book-sheet book-back" style="${coverStyle}">
       <div class="back-quotes">
@@ -302,7 +310,10 @@ function renderBookPageInner(
       .map((item) => {
         let model: CompiledChartModel | null = null
         let snapshot: FrozenChartModel | null = null
-        if (isCompiledChartModel(item.data)) {
+        const frozenInner = (item.data as FrozenChartModel | undefined)?.model
+        if (isCompiledChartModel(frozenInner)) {
+          model = frozenInner
+        } else if (isCompiledChartModel(item.data)) {
           model = item.data
         } else if (dataset && item.data && typeof item.data === 'object' && 'chartType' in item.data) {
           model = compileChartSpec(item.data as never, dataset)
@@ -399,7 +410,7 @@ function renderBookPageInner(
         .map(
           (ins) => `<div class="entry-card">
           <div class="entry-meta">${escapeHtml(ins.payload.headline)}</div>
-          ${ins.payload.facts.slice(0, 3).map((f) => `<p class="small">• ${escapeHtml(f)}</p>`).join('')}
+          ${ins.payload.facts.map((f) => `<p class="small">• ${escapeHtml(f)}</p>`).join('')}
         </div>`
         )
         .join('')
@@ -410,7 +421,7 @@ function renderBookPageInner(
       days?: FrozenDayIdentifierStrip[]
       dayStrip?: FrozenDayIdentifierStrip[]
     }
-    const list = (data.days || data.dayStrip || []).slice(0, 4)
+    const list = data.days || data.dayStrip || []
     const bestSet = new Set(data.bestWorstPicks?.best || [])
     bodyHtml = `<div class="bw-list">${list
       .map((it) => {
@@ -471,7 +482,6 @@ function renderBookPageInner(
           )
           .join('')
         const ansHtml = item.answerSummaries
-          .slice(0, 3)
           .map((a) => `<p class="small"><span class="muted">${escapeHtml(a.label)}:</span> ${escapeHtml(a.valueText)}</p>`)
           .join('')
         return `<div class="entry-card">
@@ -581,13 +591,39 @@ function renderBookPageInner(
         const min = vals.length ? Math.min(...vals, 0) : 0
         const max = vals.length ? Math.max(...vals, min + 1) : 10
         const span = max - min || 1
-        const svg =
-          valid.length === 0
-            ? '<p class="muted small">No values recorded.</p>'
-            : `<svg viewBox="0 0 260 66" class="chart-svg"><polyline fill="none" stroke="${escapeHtml(accent)}" stroke-width="2.2" points="${valid
-                .map((p, idx) => `${Math.round(12 + (idx / Math.max(1, valid.length - 1)) * 236)},${Math.round(54 - (((p.value as number) - min) / span) * 42)}`)
-                .join(' ')}" /></svg>`
-        return `<div class="chart-card"><div class="chart-head"><span class="chart-title">${escapeHtml(ch.title)}</span>${ch.summary.mean !== undefined ? `<span class="tiny muted">avg ${ch.summary.mean}</span>` : ''}</div>${svg}</div>`
+        let svg = '<p class="muted small">No values recorded.</p>'
+        if (valid.length > 0) {
+          if (ch.kind === 'bar') {
+            const barWidth = Math.max(4, Math.min(18, Math.floor(236 / valid.length) - 2))
+            const bars = valid
+              .map((p, idx) => {
+                const v = p.value as number
+                const h = Math.max(3, Math.round(((v - min) / span) * 44))
+                const x = Math.round(12 + (idx / Math.max(1, valid.length)) * 236)
+                const y = 56 - h
+                const tip = `${formatDateForUser(p.date, { includeYear: false })}: ${Math.round(v * 100) / 100}`
+                return `<rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="2" fill="${escapeHtml(accent)}" tabindex="0" data-tip="${escapeHtml(tip)}" />`
+              })
+              .join('')
+            svg = `<svg viewBox="0 0 260 66" class="chart-svg">${bars}</svg>`
+          } else {
+            const pts = valid.map((p, idx) => {
+              const v = p.value as number
+              const x = Math.round(12 + (idx / Math.max(1, valid.length - 1)) * 236)
+              const y = Math.round(54 - ((v - min) / span) * 42)
+              return { x, y, v, date: p.date }
+            })
+            const polyline = pts.map((pt) => `${pt.x},${pt.y}`).join(' ')
+            const dots = pts
+              .map((pt) => {
+                const tip = `${formatDateForUser(pt.date, { includeYear: false })}: ${Math.round(pt.v * 100) / 100}`
+                return `<circle cx="${pt.x}" cy="${pt.y}" r="3.2" fill="${escapeHtml(accent)}" tabindex="0" data-tip="${escapeHtml(tip)}" />`
+              })
+              .join('')
+            svg = `<svg viewBox="0 0 260 66" class="chart-svg"><polyline fill="none" stroke="${escapeHtml(accent)}" stroke-width="2.2" points="${polyline}" />${dots}</svg>`
+          }
+        }
+        return `<div class="chart-card" data-chart-card><div class="chart-head"><span class="chart-title">${escapeHtml(ch.title)}</span>${ch.summary.mean !== undefined ? `<span class="tiny muted">avg ${ch.summary.mean}</span>` : ''}</div>${svg}<div class="chart-tip" data-chart-tip>Hover or tap points for values</div></div>`
       })
       .join('')
   } else if (page.section === 'v4_insights') {
@@ -595,7 +631,10 @@ function renderBookPageInner(
     bodyHtml = insights
       .map((ins) => {
         const pl = ins.payload as { headline?: unknown; facts?: unknown[] }
-        return `<div class="entry-card"><div class="entry-meta">${escapeHtml(String(pl.headline ?? ins.kind))}</div>${Array.isArray(pl.facts) && pl.facts[0] ? `<p class="small">${escapeHtml(String(pl.facts[0]))}</p>` : ''}</div>`
+        const factsHtml = Array.isArray(pl.facts)
+          ? pl.facts.map((f) => `<p class="small">• ${escapeHtml(String(f))}</p>`).join('')
+          : ''
+        return `<div class="entry-card"><div class="entry-meta">${escapeHtml(String(pl.headline ?? ins.kind))}</div>${factsHtml}</div>`
       })
       .join('')
   } else if (page.section === 'v4_photos') {
@@ -622,9 +661,10 @@ function renderBookPageInner(
 export async function generateStorybookHtml(payload: ChapterExportPayload): Promise<string> {
   const { assembled, chartDataset, dailyEntries } = payload
   const fontCss = await buildEmbeddedThemeFontCss(assembled.theme)
-  const css = buildStorybookCss(payload, fontCss)
+  const css = buildStorybookCss(payload, fontCss).replace(/<\/style/gi, '<\\/style')
 
   const pageHtmlList = assembled.pages.map((p) => renderBookPageInner(p, payload, chartDataset))
+  const pageSections = assembled.pages.map((p) => p.section)
 
   const c = assembled.theme.tokens.color
   const palette = [
@@ -640,6 +680,7 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 
   const bootstrapData = serializeForInlineScript({
     pages: pageHtmlList,
+    pageSections,
     dailyEntries,
     palette,
   })
@@ -705,6 +746,7 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
 (function() {
   var DATA = ${bootstrapData};
   var pages = DATA.pages || [];
+  var pageSections = DATA.pageSections || [];
   var entries = DATA.dailyEntries || [];
   var palette = DATA.palette && DATA.palette.length ? DATA.palette : ['var(--accent)'];
   var mode = 'book';
@@ -750,7 +792,21 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
     }
     var slots = [];
     if (pages.length > 0) slots.push({ left: pages[0], right: null, startIdx: 0, endIdx: 0, label: 'Cover' });
-    for (var i = 1; i < pages.length - 1; i += 2) {
+    var i = 1;
+    while (i < pages.length - 1) {
+      var isCurBestWorst = pageSections[i] === 'best_worst';
+      var isNextBestWorst = i + 1 < pages.length - 1 && pageSections[i + 1] === 'best_worst';
+      if (!isCurBestWorst && isNextBestWorst) {
+        slots.push({
+          left: pages[i],
+          right: null,
+          startIdx: i,
+          endIdx: i,
+          label: 'Page ' + i
+        });
+        i += 1;
+        continue;
+      }
       var rightPage = i + 1 < pages.length - 1 ? pages[i + 1] : null;
       slots.push({
         left: pages[i],
@@ -759,6 +815,7 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
         endIdx: rightPage ? i + 1 : i,
         label: 'Pages ' + i + (rightPage ? '-' + (i + 1) : '')
       });
+      i += rightPage ? 2 : 1;
     }
     if (pages.length > 1) {
       var last = pages.length - 1;
@@ -943,10 +1000,6 @@ export async function generateStorybookHtml(payload: ChapterExportPayload): Prom
       });
       html += '</div>';
     });
-
-    if (entry.qotd) {
-      html += '<div class="qotd-box"><p class="rv-block-title">Question of the Day</p><p class="small" style="font-weight:700;margin-bottom:4px;">' + esc(entry.qotd.promptText) + '</p><p class="entry-text">' + esc(entry.qotd.answer) + '</p></div>';
-    }
 
     html += '</article>';
     dailyCardMount.innerHTML = html;

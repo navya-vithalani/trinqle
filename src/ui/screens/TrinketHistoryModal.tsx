@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Bookmark, Calendar, Filter, RotateCcw, Star, X } from 'lucide-react'
 import type { Qubit, YesNoQubitConfig } from '../../data/types'
+import { formatAnswerPreview } from '../../core/answerPreview'
 import { formatChoiceOptionLabel } from '../../core/choiceGroup'
 import {
   filterTrinketHistoryRecords,
@@ -12,7 +13,6 @@ import {
   type TrinketHistoryFilter,
 } from '../../core/trinketHistory'
 import { formatDateForUser } from '../../core/settings'
-import { formatTimeValueDisplay, type TimeValue } from '../../core/timeValue'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 
@@ -29,27 +29,13 @@ function formatQubitAnswerPreview(
   itemsById: LoadedTrinketHistory['itemsById'],
   timeFormat: '12h' | '24h'
 ): string {
-  if (val === undefined || val === null) return ''
-  if (q.kind === 'yesno') return val ? 'Yes' : 'No'
-  if (q.kind === 'scale') return `${String(val)}/10`
-  if (q.kind === 'number') {
-    const unit = (q.config as { unit?: string }).unit
-    return unit ? `${String(val)} ${unit}` : String(val)
-  }
-  if (q.kind === 'time') return formatTimeValueDisplay(val as TimeValue, timeFormat)
-  if (q.kind === 'library') {
-    const ids = Array.isArray(val) ? val : [String(val)]
-    return ids.map((id) => itemsById.get(String(id))?.name || String(id)).join(', ')
-  }
-  if (q.kind === 'link' && typeof val === 'object' && 'url' in val) {
-    const link = val as { url: string; title?: string }
-    return link.title || link.url
-  }
-  if (q.kind === 'media' && typeof val === 'object' && 'mediaIds' in val) {
-    const n = (val as { mediaIds: string[] }).mediaIds.length
-    return `${n} media`
-  }
-  return String(val)
+  return formatAnswerPreview({
+    qubit: q,
+    value: val as never,
+    itemsById,
+    timeFormat,
+    scaleDelimiter: '/',
+  }).text
 }
 
 function countActiveFilters(f: TrinketHistoryFilter): number {
@@ -85,6 +71,7 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
   const [loading, setLoading] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filter, setFilter] = useState<TrinketHistoryFilter>({})
+  const [visibleLimit, setVisibleLimit] = useState(50)
 
   useBackLayer(isOpen, onClose, { scrollLock: true })
 
@@ -93,6 +80,7 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
     let cancelled = false
     setLoading(true)
     setFilter({})
+    setVisibleLimit(50)
     void loadTrinketHistoryData(trinketId)
       .then((loaded) => {
         if (!cancelled) setData(loaded)
@@ -139,7 +127,7 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`History for ${data?.trinket?.title ?? 'trinket'}`}
-        className="w-full max-w-[440px] max-h-[92vh] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-line)] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-[440px] max-h-[92dvh] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-line)] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
       >
         {/* Header */}
         <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
@@ -192,8 +180,8 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
               {summary.distinctDays} {summary.distinctDays === 1 ? 'day' : 'days'}
             </span>
             {summary.avgRating !== null && (
-              <span className="px-2 py-0.5 rounded-full bg-[var(--color-warn)]/12 border border-[var(--color-warn)]/40 font-bold text-[var(--color-warn)] inline-flex items-center gap-1">
-                <Star size={11} fill="currentColor" /> Avg {summary.avgRating}/10
+              <span className="px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/45 font-bold text-[var(--color-ink)] inline-flex items-center gap-1">
+                <Star size={11} className="text-[var(--color-star,var(--color-warn))]" fill="currentColor" /> Avg {summary.avgRating}/10
               </span>
             )}
             {summary.qubitStats.map((qs) => (
@@ -506,7 +494,7 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
               </p>
             </div>
           ) : (
-            filteredRecords.map((rec) => (
+            filteredRecords.slice(0, visibleLimit).map((rec) => (
               <button
                 key={rec.entry.id}
                 type="button"
@@ -572,6 +560,15 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
                 )}
               </button>
             ))
+          )}
+          {!loading && filteredRecords.length > visibleLimit && (
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((n) => n + 50)}
+              className="w-full py-2.5 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)] hover:border-[var(--color-accent)] transition-colors"
+            >
+              Show more ({filteredRecords.length - visibleLimit} remaining)
+            </button>
           )}
         </div>
       </div>

@@ -44,13 +44,13 @@ export const HomeBackupReminderModal: React.FC<HomeBackupReminderModalProps> = (
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Backup overdue"
-    >
-      <div className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-warn)]/60 bg-[var(--color-surface)] p-4 space-y-3.5 shadow-2xl">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Backup overdue"
+        className="w-full max-w-sm rounded-[var(--radius-l)] border-2 border-[var(--color-warn)]/60 bg-[var(--color-surface)] p-4 space-y-3.5 shadow-2xl"
+      >
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--color-line)]">
           <div className="flex items-center gap-2">
             <HardDrive size={16} className="text-[var(--color-warn)]" />

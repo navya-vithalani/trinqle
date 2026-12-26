@@ -32,8 +32,9 @@ import {
   restoreNativeAutoBackupFile,
 } from '../../core/native/autoBackup'
 import { isNativePlatform } from '../../core/native/platform'
+import { syncNativeNotificationsOnBoot } from '../../core/notifications/client'
 import { importStudioFile } from '../../core/studioPack/importer'
-import { StudioRepository } from '../../data/repositories'
+import { ChapterRepository, StudioRepository } from '../../data/repositories'
 import type { Jar, Trinket } from '../../data/types'
 import { PreferenceTimeInput } from '../components/PreferenceTimeInput'
 import { StudioGalleryModal } from '../studio/StudioGalleryModal'
@@ -116,7 +117,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }, [isOpen, step, themeId])
 
   useEffect(() => {
-    if (!isOpen || sandboxMode || !isNativePlatform()) return
+    if (!isOpen) return
+    setStep(0)
+    setStudioStatus(null)
+    setTimeErr(null)
+    setFinishing(false)
+    if (sandboxMode || !isNativePlatform()) return
     void listNativeAutoBackups()
       .then((list) => setNativeAutoBackups(list))
       .catch(() => {})
@@ -287,6 +293,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         }
       }
       await saveAppSetting('onboardingDone', true)
+      const openCh = await new ChapterRepository().getOpenChapter().catch(() => undefined)
+      void syncNativeNotificationsOnBoot({
+        activeChapter: openCh ?? null,
+        ceremonyTime: appSettings.ceremonyTime,
+        formWindowEnd: dayStartsAt,
+        dayReviewStart,
+        dayReviewAlwaysOpen,
+      }).catch(() => {})
       onComplete(followAction)
     } finally {
       setFinishing(false)
@@ -309,13 +323,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-bg)]/95 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Welcome to Trinqle"
-    >
-      <div className="w-full max-w-md rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-bg)]/95 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Welcome to Trinqle"
+        className="w-full max-w-md rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden"
+      >
         {/* Progress Header */}
         <header className="px-5 pt-4 pb-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] space-y-2.5">
           <div className="flex items-center justify-between gap-2">

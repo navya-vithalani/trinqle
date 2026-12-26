@@ -15,6 +15,7 @@ import { BackupDataCard } from '../profile/BackupDataCard'
 import { StudioScreen } from '../studio/StudioScreen'
 
 interface ProfileScreenProps {
+  refreshKey?: number
   onOpenSettings?: () => void
   onSettingsChanged?: () => void
   initialOpenStudio?: boolean
@@ -22,6 +23,7 @@ interface ProfileScreenProps {
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
+  refreshKey = 0,
   onOpenSettings,
   onSettingsChanged,
   initialOpenStudio = false,
@@ -37,10 +39,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [studioInitialImport, setStudioInitialImport] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const saveNameTimerRef = useRef<number | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     setToastMessage(msg)
-    window.setTimeout(() => setToastMessage(null), 2800)
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null
+      setToastMessage(null)
+    }, 2800)
   }, [])
 
   const loadProfileData = useCallback(async () => {
@@ -70,12 +77,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   useEffect(() => {
     void loadProfileData()
+  }, [loadProfileData, refreshKey])
+
+  useEffect(() => {
     return () => {
       if (saveNameTimerRef.current !== null) {
         window.clearTimeout(saveNameTimerRef.current)
       }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
     }
-  }, [loadProfileData])
+  }, [])
 
   const persistUserName = async (val: string) => {
     const trimmed = val.trim().slice(0, LIMITS.USER_NAME)

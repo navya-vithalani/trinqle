@@ -308,6 +308,7 @@ export const WordRangeSelector: React.FC<WordRangeSelectorProps> = ({
                 onPointerMove={handlePointerMoveWord}
                 onPointerUp={cancelLongPress}
                 onPointerCancel={cancelLongPress}
+                onContextMenu={(e) => e.preventDefault()}
                 style={style}
                 className={`inline rounded px-0.5 py-0.5 transition-colors touch-pan-y ${
                   isSelected
@@ -323,6 +324,12 @@ export const WordRangeSelector: React.FC<WordRangeSelectorProps> = ({
           })
         )}
       </div>
+
+      {!disabled && anchorTokenIdx !== null && selectedRange && (
+        <p className="text-[10px] text-[var(--color-ink-soft)] px-1">
+          Tap another word to extend selection, or choose an action below.
+        </p>
+      )}
 
       {showSummaryPills && brackets.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

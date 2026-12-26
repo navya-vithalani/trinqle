@@ -711,6 +711,56 @@ export function toLogicalDayOffsetMinutes(
   return forwardOffset
 }
 
+function circularClockDistanceMinutes(a: number, b: number): number {
+  const diff = Math.abs((((a - b) % 1440) + 1440) % 1440)
+  return Math.min(diff, 1440 - diff)
+}
+
+function isClockInWindowWithTolerance(clockMin: number, winStart: number, winEnd: number, tolMin: number): boolean {
+  const c = ((clockMin % 1440) + 1440) % 1440
+  const s = ((winStart % 1440) + 1440) % 1440
+  const e = ((winEnd % 1440) + 1440) % 1440
+  const span = ((e - s) % 1440 + 1440) % 1440
+  const pos = ((c - s) % 1440 + 1440) % 1440
+  if (pos <= span) return true
+  return circularClockDistanceMinutes(c, s) <= tolMin || circularClockDistanceMinutes(c, e) <= tolMin
+}
+
+/**
+ * Evaluates whether a logged time start/end offset meets a `window` target (`{ start, end, toleranceMin }`).
+ * - Range logs compare both start and end clocks against target start/end within `toleranceMin`.
+ * - Point logs check whether the logged clock falls inside `[target.start, target.end]` +/- `toleranceMin`.
+ */
+export function evaluateWindowTarget(params: {
+  startOffsetMin: number | null | undefined
+  endOffsetMin?: number | null
+  windowStart: string
+  windowEnd: string
+  toleranceMin?: number
+  dayStartsAtMinutes?: number
+}): boolean | null {
+  if (typeof params.startOffsetMin !== 'number' || !Number.isFinite(params.startOffsetMin)) {
+    return null
+  }
+  const targetStart = parseHHMMToMinutes(params.windowStart)
+  const targetEnd = parseHHMMToMinutes(params.windowEnd)
+  if (targetStart === null || targetEnd === null) return null
+
+  const boundary = ((Math.round(params.dayStartsAtMinutes ?? 180) % 1440) + 1440) % 1440
+  const tol = Math.max(0, Math.round(params.toleranceMin ?? 0))
+  const startClock = ((Math.round(params.startOffsetMin) + boundary) % 1440 + 1440) % 1440
+
+  if (typeof params.endOffsetMin === 'number' && Number.isFinite(params.endOffsetMin)) {
+    const endClock = ((Math.round(params.endOffsetMin) + boundary) % 1440 + 1440) % 1440
+    return (
+      circularClockDistanceMinutes(startClock, targetStart) <= tol &&
+      circularClockDistanceMinutes(endClock, targetEnd) <= tol
+    )
+  }
+
+  return isClockInWindowWithTolerance(startClock, targetStart, targetEnd, tol)
+}
+
 function parseClockOrDtToMinutes(val: unknown): number | null {
   if (typeof val !== 'string') return null
   const dt = parseLocalDateTime(val)

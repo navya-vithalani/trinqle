@@ -33,6 +33,7 @@ export interface SearchQueryOptions {
   exactPhrase?: boolean
   sortBy?: 'newest' | 'bestMatch'
   includePractice?: boolean
+  legacyFilter?: 'all' | 'exclude_legacy' | 'only_legacy'
 }
 
 export interface SearchHitResult {
@@ -540,34 +541,44 @@ export async function searchJournalWithIndex(
 
   const ctx = await loadSearchBuildContext(db)
   const candidateDates = Array.from(new Set(candidateDocs.map((d) => d.date)))
-  const [daysList, entriesList, capturesList, answersList, spansList, legacyChapters] = await Promise.all([
+  const [daysList, entriesList, capturesList, answersList, spansList, archivedChapters] = await Promise.all([
     db.days.where('date').anyOf(candidateDates).toArray(),
     db.entries.where('date').anyOf(candidateDates).toArray(),
     db.captures.where('date').anyOf(candidateDates).toArray(),
     db.answers.where('date').anyOf(candidateDates).toArray(),
     db.spans.where('date').anyOf(candidateDates).toArray(),
-    db.chapters.filter((c) => !c.deletedAt && Boolean(c.legacy)).toArray(),
+    db.chapters.filter((c) => !c.deletedAt && (Boolean(c.legacy) || Boolean(c.imported))).toArray(),
   ])
 
   const includePractice = Boolean(options.includePractice)
-  const legacyRanges = legacyChapters.map((c) => ({
+  const legacyFilter = options.legacyFilter ?? 'all'
+  const legacyRanges = archivedChapters.map((c) => ({
     start: c.startDate,
     end: c.endDate || c.plannedEndDate,
   }))
-  const legacyChapterIds = new Set(legacyChapters.map((c) => c.id))
-  const isLegacyDate = (dateStr: string, day?: Day) =>
+  const legacyChapterIds = new Set(archivedChapters.map((c) => c.id))
+  const isImportedOrLegacyDate = (dateStr: string, day?: Day) =>
     (day?.chapterId ? legacyChapterIds.has(day.chapterId) : false) ||
     legacyRanges.some((r) => dateStr >= r.start && dateStr <= r.end)
+  const matchesLegacyFilter = (dateStr: string, day?: Day) => {
+    if (legacyFilter === 'all') return true
+    const inArchived = isImportedOrLegacyDate(dateStr, day)
+    return legacyFilter === 'only_legacy' ? inArchived : !inArchived
+  }
   const dayByDate = new Map(
     daysList
-      .filter((d) => !d.deletedAt && !isLegacyDate(d.date, d) && Boolean(d.practice) === includePractice)
+      .filter((d) => !d.deletedAt && matchesLegacyFilter(d.date, d) && Boolean(d.practice) === includePractice)
       .map((d) => [d.date, d])
   )
   const entriesById = new Map(
-    entriesList.filter((e) => !e.deletedAt && Boolean(e.practice) === includePractice).map((e) => [e.id, e])
+    entriesList
+      .filter((e) => !e.deletedAt && matchesLegacyFilter(e.date, dayByDate.get(e.date)) && Boolean(e.practice) === includePractice)
+      .map((e) => [e.id, e])
   )
   const capturesById = new Map(
-    capturesList.filter((c) => !c.deletedAt && Boolean(c.practice) === includePractice).map((c) => [c.id, c])
+    capturesList
+      .filter((c) => !c.deletedAt && matchesLegacyFilter(c.date, dayByDate.get(c.date)) && Boolean(c.practice) === includePractice)
+      .map((c) => [c.id, c])
   )
 
   const answersByEntry = new Map<string, Answer[]>()
@@ -610,7 +621,7 @@ export async function searchJournalWithIndex(
 
   const rawDayByDate = new Map(daysList.filter((d) => !d.deletedAt).map((d) => [d.date, d]))
   for (const doc of candidateDocs) {
-    if (isLegacyDate(doc.date, rawDayByDate.get(doc.date))) continue
+    if (!matchesLegacyFilter(doc.date, rawDayByDate.get(doc.date))) continue
     const day = dayByDate.get(doc.date)
 
     if (doc.kind === 'day') {

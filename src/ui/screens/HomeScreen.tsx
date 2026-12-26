@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -30,15 +30,15 @@ import {
 import type { Chapter, Cycle, Day, Entry, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getBackupStatus, type BackupStatusInfo } from '../../core/backupV5'
-import { getChapterProgress } from '../../core/chapters'
+import { getChapterProgress, isCeremonyDue } from '../../core/chapters'
 import { getColorSwatch } from '../../core/colors'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { describeShowWhenRule, isJarActiveNow, type ShowWhenContext } from '../../core/showWhen'
+import { syncChapterPlannedEndDate } from '../../core/notifications/client'
 import { buildGreetingContext, evaluateGreetings } from '../../core/greetings'
 import { addDays, isDayReviewWindowOpen, logicalDateFromBoundary } from '../../core/logicalDay'
 import { formatDateForUser, formatTimeByPreference, type AppSettings } from '../../core/settings'
 import { BUILTIN_STICKERS, loadCustomStickerItems, type StickerItem } from '../../core/stickers'
-import { StorybookBuilderModal } from '../book/StorybookBuilderModal'
 import { ChapterDetailsModal } from '../components/ChapterDetailsModal'
 import { PracticeModeModal } from '../components/PracticeModeModal'
 import {
@@ -51,7 +51,13 @@ import { CharacterStage } from '../components/CharacterStage'
 import { BasicCalendarCard } from '../home/BasicCalendarCard'
 import { HomeBackupBar } from '../home/HomeBackupBar'
 import { HomeBannerCarousel } from '../home/HomeBannerCarousel'
-import { JarModal } from './JarModal'
+
+const JarModal = lazy(() =>
+  import('./JarModal').then((m) => ({ default: m.JarModal }))
+)
+const StorybookBuilderModal = lazy(() =>
+  import('../book/StorybookBuilderModal').then((m) => ({ default: m.StorybookBuilderModal }))
+)
 
 interface HomeScreenProps {
   appSettings: AppSettings
@@ -64,6 +70,7 @@ interface HomeScreenProps {
   onOpenSettings?: () => void
   onOpenDashboard?: () => void
   onOpenClosingCeremony?: (chapter: Chapter) => void
+  onOpenPreviewStorybook?: (chapter: Chapter) => Promise<void> | void
 }
 
 interface SortableHomeJarTileProps {
@@ -144,6 +151,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenSettings,
   onOpenDashboard,
   onOpenClosingCeremony,
+  onOpenPreviewStorybook,
 }) => {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
@@ -169,6 +177,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [builderOpen, setBuilderOpen] = useState(false)
   const [practiceToast, setPracticeToast] = useState<string | null>(null)
   const [preCloseDismissed, setPreCloseDismissed] = useState(false)
+  const [previewsUsed, setPreviewsUsed] = useState(0)
   const [greetingText, setGreetingText] = useState('')
   const [inactiveJarPrompt, setInactiveJarPrompt] = useState<Jar | null>(null)
   const [inactiveDayReviewPromptOpen, setInactiveDayReviewPromptOpen] = useState(false)
@@ -225,7 +234,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         dayRepo.getDay(todayDate),
         buildGreetingContext(new Date()).catch(() => null),
         captureRepo.listCaptures({ status: 'inbox' }).catch(() => []),
-        draftRepo.listEntryDrafts().catch(() => []),
+        draftRepo.listEntryDrafts({ savedOnly: true }).catch(() => []),
         draftRepo.listJarDrafts({ savedOnly: true }).catch(() => []),
         getBackupStatus().catch(() => null),
         loadCustomStickerItems().catch(() => []),
@@ -234,6 +243,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       const activeCh = allChapters.find((c) => !c.deletedAt && c.status === 'open')
       setClosedChapters(allChapters.filter((c) => !c.deletedAt && c.status === 'closed'))
+      if (activeCh && typeof localStorage !== 'undefined') {
+        const stored = Number(localStorage.getItem(`trinqle_previews_${activeCh.id}`) ?? '0')
+        setPreviewsUsed(Number.isFinite(stored) && stored > 0 ? stored : 0)
+      } else {
+        setPreviewsUsed(0)
+      }
       setJars(activeJars)
       setTrinkets(activeTrinkets)
       setEntriesOnDate(dayEntries)
@@ -375,6 +390,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [openChapter, todayDate, appSettings.themeId, appSettings.characterId]
   )
   const chapterProgress = getChapterProgress(displayChapter, todayDate)
+  const ceremonyDueNow = openChapter
+    ? isCeremonyDue(openChapter, new Date(), appSettings.ceremonyTime, appSettings.dayStartsAt)
+    : false
+  const previewsRemaining = Math.max(0, 3 - previewsUsed)
   const ceremonyTimeLabel = formatTimeByPreference(
     appSettings.ceremonyTime || '09:00',
     appSettings.timeFormat
@@ -403,6 +422,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           activeChapter={displayChapter}
           todayLogicalDate={todayDate}
           ceremonyTimeLabel={ceremonyTimeLabel}
+          ceremonyDue={ceremonyDueNow}
+          previewsRemaining={previewsRemaining}
           isPreCloseDismissed={preCloseDismissed}
           isPracticeMode={!openChapter}
           scheduledChapterStart={appSettings.scheduledChapterStart}
@@ -419,6 +440,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onOpenChapterDetails={() => setChapterDetailsOpen(true)}
           onOpenPracticeDetails={() => setPracticeModalOpen(true)}
           onOpenBuilder={() => setBuilderOpen(true)}
+          onOpenPreview={
+            openChapter && onOpenPreviewStorybook
+              ? () => {
+                  if (previewsRemaining <= 0) return
+                  const nextUsed = previewsUsed + 1
+                  setPreviewsUsed(nextUsed)
+                  try {
+                    localStorage.setItem(`trinqle_previews_${openChapter.id}`, String(nextUsed))
+                  } catch {
+                    // Ignore storage quota issues
+                  }
+                  void onOpenPreviewStorybook(openChapter)
+                }
+              : undefined
+          }
           onOpenCyclePopup={onOpenCyclePopup}
         />
       </section>
@@ -766,19 +802,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}
-      <JarModal
-        isOpen={Boolean(openJarId)}
-        jarId={openJarId}
-        date={todayDate}
-        dayBoundaryMinutes={dayBoundaryMinutes}
-        showWhenCtx={showWhenCtx}
-        onClose={() => {
-          setOpenJarId(null)
-          void loadHome()
-        }}
-        onSelectJar={(nextJarId) => setOpenJarId(nextJarId)}
-        onChanged={() => void loadHome()}
-      />
+      {openJarId && (
+        <Suspense fallback={null}>
+          <JarModal
+            isOpen
+            jarId={openJarId}
+            date={todayDate}
+            dayBoundaryMinutes={dayBoundaryMinutes}
+            showWhenCtx={showWhenCtx}
+            onClose={() => {
+              setOpenJarId(null)
+              void loadHome()
+            }}
+            onSelectJar={(nextJarId) => setOpenJarId(nextJarId)}
+            onChanged={() => void loadHome()}
+          />
+        </Suspense>
+      )}
 
       <ChapterDetailsModal
         isOpen={chapterDetailsOpen}
@@ -796,6 +836,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             plannedEndDate: updates.plannedEndDate ?? openChapter.plannedEndDate,
           })
           setOpenChapter(updated)
+          void syncChapterPlannedEndDate(updated.plannedEndDate).catch(() => {})
         }}
         onOpenStorybookBuilder={() => setBuilderOpen(true)}
         onOpenClosingCeremony={
@@ -805,11 +846,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         }
       />
 
-      <StorybookBuilderModal
-        isOpen={builderOpen}
-        chapter={displayChapter}
-        onClose={() => setBuilderOpen(false)}
-      />
+      {builderOpen && (
+        <Suspense fallback={null}>
+          <StorybookBuilderModal
+            isOpen
+            chapter={displayChapter}
+            onClose={() => setBuilderOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <PracticeModeModal
         isOpen={practiceModalOpen}

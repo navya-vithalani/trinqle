@@ -72,6 +72,11 @@ class DeviceSpeechPlugin : Plugin() {
 
         bridge.executeOnMainThread {
             try {
+                val previous = activeCall
+                if (previous != null) {
+                    activeCall = null
+                    previous.reject("Replaced by a newer speech request.", "cancelled")
+                }
                 cleanupRecognizer()
 
                 val rec: SpeechRecognizer = if (
@@ -141,8 +146,12 @@ class DeviceSpeechPlugin : Plugin() {
                         val (code, msg) = when (error) {
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                                 "permission_denied" to "Microphone permission was denied for device speech."
-                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                            SpeechRecognizer.ERROR_AUDIO ->
+                                "permission_denied" to "Microphone audio input was busy or unavailable."
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
                                 "network" to "Device speech needs an offline language pack or brief network connection."
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                                "busy" to "Speech recognizer is currently busy. Please try again."
                             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                                 "language_unavailable" to "System offline speech language pack is not installed yet."
                             else -> "unknown" to "Device speech could not process that recording (code $error)."

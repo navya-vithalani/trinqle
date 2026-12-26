@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ChapterRepository, DraftRepository, EntryRepository, StudioRepository } from '../../data/repositories'
 import type { Entry, EntryDraftPayload, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
@@ -7,11 +8,18 @@ import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { JarFormView, type JarFormViewHandle } from './JarFormView'
-import { EntryModal, type OpenEntryRequest } from './EntryModal'
+import type { OpenEntryRequest } from './EntryModal'
 import { EntriesModal } from './EntriesModal'
-import { TrinketHistoryModal } from './TrinketHistoryModal'
+
+const EntryModal = lazy(() =>
+  import('./EntryModal').then((m) => ({ default: m.EntryModal }))
+)
+const TrinketHistoryModal = lazy(() =>
+  import('./TrinketHistoryModal').then((m) => ({ default: m.TrinketHistoryModal }))
+)
 
 interface JarModalProps {
   isOpen: boolean
@@ -33,13 +41,18 @@ export const JarModal: React.FC<JarModalProps> = ({
   readOnly = false,
   showWhenCtx,
   onClose,
+  onSelectJar,
   onChanged,
 }) => {
   const [themeId] = useSetting('themeId')
+  const { maxModalHeight } = useVisualViewportInset(isOpen)
   const [jars, setJars] = useState<Jar[]>([])
   const [trinkets, setTrinkets] = useState<Trinket[]>([])
   const [entriesOnDate, setEntriesOnDate] = useState<Entry[]>([])
   const [entryDraftsOnDate, setEntryDraftsOnDate] = useState<EntryDraftPayload[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [formDirty, setFormDirty] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
@@ -52,22 +65,30 @@ export const JarModal: React.FC<JarModalProps> = ({
 
   const loadData = useCallback(async () => {
     if (!isOpen || !jarId) return
-    const studioRepo = new StudioRepository()
-    const entryRepo = new EntryRepository()
-    const chapterRepo = new ChapterRepository()
-    const draftRepo = new DraftRepository()
-    const [allJars, jarTrinkets, dayEntries, openChapter, allEntryDrafts] = await Promise.all([
-      studioRepo.getJars(),
-      studioRepo.getTrinkets(jarId),
-      entryRepo.getEntriesForDate(date),
-      chapterRepo.getOpenChapter(),
-      draftRepo.listEntryDrafts().catch(() => []),
-    ])
-    setJars(allJars)
-    setTrinkets(jarTrinkets)
-    setEntriesOnDate(dayEntries)
-    setEntryDraftsOnDate(allEntryDrafts.filter((d) => d.date === date && !d.parentEntryId))
-    setIsPracticeMode(!openChapter)
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const studioRepo = new StudioRepository()
+      const entryRepo = new EntryRepository()
+      const chapterRepo = new ChapterRepository()
+      const draftRepo = new DraftRepository()
+      const [allJars, jarTrinkets, dayEntries, openChapter, allEntryDrafts] = await Promise.all([
+        studioRepo.getJars(),
+        studioRepo.getTrinkets(jarId),
+        entryRepo.getEntriesForDate(date),
+        chapterRepo.getOpenChapter(),
+        draftRepo.listEntryDrafts().catch(() => []),
+      ])
+      setJars(allJars)
+      setTrinkets(jarTrinkets)
+      setEntriesOnDate(dayEntries)
+      setEntryDraftsOnDate(allEntryDrafts.filter((d) => d.date === date && !d.parentEntryId))
+      setIsPracticeMode(!openChapter)
+    } catch (err: unknown) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to load jar')
+    } finally {
+      setLoading(false)
+    }
   }, [isOpen, jarId, date])
 
   useEffect(() => {
@@ -109,29 +130,47 @@ export const JarModal: React.FC<JarModalProps> = ({
   if (!isOpen || !jarId) return null
 
   const handlePromptSaveAndProceed = async () => {
-    const ok = await formHandleRef.current?.saveJar()
-    const fn = pendingNav
-    setPendingNav(null)
-    if (ok !== false) {
-      fn?.()
+    if (saving) return
+    setSaving(true)
+    try {
+      const ok = await formHandleRef.current?.saveJar()
+      const fn = pendingNav
+      setPendingNav(null)
+      if (ok !== false) {
+        fn?.()
+      }
+    } finally {
+      setSaving(false)
     }
   }
 
   const handlePromptSaveDraftAndProceed = async () => {
-    const ok = await formHandleRef.current?.saveDraft()
-    const fn = pendingNav
-    setPendingNav(null)
-    if (ok !== false) {
-      onChanged?.()
-      fn?.()
+    if (saving) return
+    setSaving(true)
+    try {
+      const ok = await formHandleRef.current?.saveDraft()
+      const fn = pendingNav
+      setPendingNav(null)
+      if (ok !== false) {
+        onChanged?.()
+        fn?.()
+      }
+    } finally {
+      setSaving(false)
     }
   }
 
   const handlePromptDiscardAndProceed = async () => {
-    await formHandleRef.current?.discardDraft()
-    const fn = pendingNav
-    setPendingNav(null)
-    fn?.()
+    if (saving) return
+    setSaving(true)
+    try {
+      await formHandleRef.current?.discardDraft()
+      const fn = pendingNav
+      setPendingNav(null)
+      fn?.()
+    } finally {
+      setSaving(false)
+    }
   }
 
   const jarSwatch = jar ? getColorSwatch(jar.color) : undefined
@@ -140,13 +179,14 @@ export const JarModal: React.FC<JarModalProps> = ({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-        role="dialog"
-        aria-modal="true"
-        aria-label={jar ? `${jar.title} jar modal` : 'Jar modal'}
-      >
-        <div className="w-full max-w-md h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl">
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={jar ? `${jar.title} jar modal` : 'Jar modal'}
+          className="w-full max-w-md h-[92dvh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl"
+          style={{ maxHeight: maxModalHeight }}
+        >
           {/* Fixed Header */}
           <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)]">
             <div className="flex items-center gap-2 min-w-0">
@@ -179,6 +219,34 @@ export const JarModal: React.FC<JarModalProps> = ({
               </div>
             </div>
 
+            {onSelectJar && jars.length > 1 && jarIdx >= 0 && (
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-icon-id="jar_prev"
+                  aria-label="Previous jar"
+                  onClick={() => {
+                    const prevIdx = (jarIdx - 1 + jars.length) % jars.length
+                    guardedNavigate(() => onSelectJar(jars[prevIdx].id))
+                  }}
+                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  data-icon-id="jar_next"
+                  aria-label="Next jar"
+                  onClick={() => {
+                    const nextIdx = (jarIdx + 1) % jars.length
+                    guardedNavigate(() => onSelectJar(jars[nextIdx].id))
+                  }}
+                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </header>
 
           {jar?.description?.trim() && (
@@ -195,14 +263,25 @@ export const JarModal: React.FC<JarModalProps> = ({
 
           {/* Scrollable Body */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 touch-pan-y">
-            {!jar ? (
+            {loadError ? (
+              <div className="py-10 text-center space-y-2">
+                <p className="text-xs font-semibold text-[var(--color-danger)]">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] text-xs font-bold text-[var(--color-ink)]"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : !jar ? (
               <div className="py-12 text-center text-xs text-[var(--color-ink-soft)]">
-                Loading jar...
+                {loading || jars.length === 0 ? 'Loading jar...' : 'Jar not found.'}
               </div>
             ) : !isFormLayout ? (
               visibleTrinkets.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[var(--color-line)] p-6 text-center text-xs text-[var(--color-ink-soft)]">
-                  No trinkets active in {jar.title} right now.
+                  No trinkets active in {jar?.title ?? 'this jar'} right now.
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-1">
@@ -308,12 +387,18 @@ export const JarModal: React.FC<JarModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={readOnly}
+                  disabled={readOnly || saving}
                   onClick={async () => {
-                    const ok = await formHandleRef.current?.saveDraft()
-                    if (ok) {
-                      onChanged?.()
-                      onClose()
+                    if (saving) return
+                    setSaving(true)
+                    try {
+                      const ok = await formHandleRef.current?.saveDraft()
+                      if (ok) {
+                        onChanged?.()
+                        onClose()
+                      }
+                    } finally {
+                      setSaving(false)
                     }
                   }}
                   className="px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] disabled:opacity-45"
@@ -322,11 +407,19 @@ export const JarModal: React.FC<JarModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={readOnly}
-                  onClick={() => void formHandleRef.current?.saveJar()}
+                  disabled={readOnly || saving}
+                  onClick={async () => {
+                    if (saving) return
+                    setSaving(true)
+                    try {
+                      await formHandleRef.current?.saveJar()
+                    } finally {
+                      setSaving(false)
+                    }
+                  }}
                   className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45 transition-opacity"
                 >
-                  Save
+                  {saving ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </footer>
@@ -345,13 +438,13 @@ export const JarModal: React.FC<JarModalProps> = ({
 
         {/* Form-View Unsaved Changes Prompt */}
         {pendingNav && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Unsaved form changes"
-          >
-            <div className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved form changes"
+              className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl"
+            >
               <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved jar changes</h3>
               <p className="text-xs text-[var(--color-ink-soft)]">
                 Save your Form View edits in {jar?.title ?? 'this jar'} before leaving?
@@ -410,30 +503,38 @@ export const JarModal: React.FC<JarModalProps> = ({
         }}
       />
 
-      <TrinketHistoryModal
-        isOpen={Boolean(activeHistoryTrinketId)}
-        trinketId={activeHistoryTrinketId}
-        onClose={() => setActiveHistoryTrinketId(null)}
-      />
+      {activeHistoryTrinketId && (
+        <Suspense fallback={null}>
+          <TrinketHistoryModal
+            isOpen
+            trinketId={activeHistoryTrinketId}
+            onClose={() => setActiveHistoryTrinketId(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Layered Entry Modal */}
-      <EntryModal
-        isOpen={Boolean(activeEntryReq)}
-        date={activeEntryReq?.date ?? date}
-        trinketId={activeEntryReq?.trinketId ?? ''}
-        entryId={activeEntryReq?.entryId}
-        parentEntryId={activeEntryReq?.parentEntryId}
-        resumeDraft={activeEntryReq?.resumeDraft}
-        readOnly={readOnly}
-        showWhenCtx={showWhenCtx}
-        onClose={() => setActiveEntryReq(null)}
-        onSaved={(msg) => {
-          setToastMsg(msg)
-          void loadData()
-          onChanged?.()
-        }}
-        onOpenLinkedEntry={(req) => setActiveEntryReq(req)}
-      />
+      {activeEntryReq && (
+        <Suspense fallback={null}>
+          <EntryModal
+            isOpen
+            date={activeEntryReq.date}
+            trinketId={activeEntryReq.trinketId}
+            entryId={activeEntryReq.entryId}
+            parentEntryId={activeEntryReq.parentEntryId}
+            resumeDraft={activeEntryReq.resumeDraft}
+            readOnly={readOnly}
+            showWhenCtx={showWhenCtx}
+            onClose={() => setActiveEntryReq(null)}
+            onSaved={(msg) => {
+              setToastMsg(msg)
+              void loadData()
+              onChanged?.()
+            }}
+            onOpenLinkedEntry={(req) => setActiveEntryReq(req)}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

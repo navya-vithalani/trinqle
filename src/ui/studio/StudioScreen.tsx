@@ -28,13 +28,11 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { LibraryRepository } from '../../data/repositories'
 import type { Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import {
-  findChoiceTitleValidationError,
   reorderQubitsWithChoiceBlock,
 } from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
@@ -106,6 +104,36 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setSelectedJarId(draft.activeJars[0].id)
     }
   }, [draft.activeJars, selectedJarId])
+
+  // Clear dangling selection/creation state after Undo, Redo, or Discard
+  useEffect(() => {
+    if (editingJarId && !draft.activeJars.some((j) => j.id === editingJarId)) {
+      setEditingJarId(null)
+    }
+    if (selectedTrinketId && !draft.activeTrinkets.some((t) => t.id === selectedTrinketId)) {
+      setSelectedTrinketId(null)
+    }
+    if (selectedQubitId && !draft.activeQubits.some((q) => q.id === selectedQubitId)) {
+      setSelectedQubitId(null)
+    }
+    if (creatingItem) {
+      const exists =
+        creatingItem.kind === 'jar'
+          ? draft.activeJars.some((j) => j.id === creatingItem.id)
+          : creatingItem.kind === 'trinket'
+            ? draft.activeTrinkets.some((t) => t.id === creatingItem.id)
+            : draft.activeQubits.some((q) => q.id === creatingItem.id)
+      if (!exists) setCreatingItem(null)
+    }
+  }, [
+    draft.activeJars,
+    draft.activeTrinkets,
+    draft.activeQubits,
+    editingJarId,
+    selectedTrinketId,
+    selectedQubitId,
+    creatingItem,
+  ])
 
   useEffect(() => {
     if (!banner) return
@@ -181,16 +209,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     handleExitToProfile()
   }
 
-  useBackLayer(
-    Boolean(onBack) &&
-      !importModalOpen &&
-      !galleryModalOpen &&
-      !summaryModalOpen &&
-      !discardConfirmOpen &&
-      !unsavedExitOpen,
-    handleRequestBack,
-    { scrollLock: false }
-  )
+  useBackLayer(Boolean(onBack), handleRequestBack, { scrollLock: false })
   useBackLayer(discardConfirmOpen, () => setDiscardConfirmOpen(false), { scrollLock: true })
   useBackLayer(unsavedExitOpen, () => setUnsavedExitOpen(false), { scrollLock: true })
 
@@ -232,11 +251,17 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   }
 
   const openSaveSummary = () => {
-    const choiceIssue = findChoiceTitleValidationError(draft.activeQubits)
-    if (choiceIssue) {
-      setErrorBanner(choiceIssue.message)
-      if (choiceIssue.firstOptionId) {
-        setSelectedQubitId(choiceIssue.firstOptionId)
+    const errors = draft.diff.validationErrors ?? []
+    if (errors.length > 0) {
+      setErrorBanner(errors[0])
+      const badQubit = draft.activeQubits.find(
+        (q) => q.kind === 'library' && !(q.config as { libraryId?: string }).libraryId
+      )
+      if (badQubit) {
+        const tr = draft.activeTrinkets.find((t) => t.id === badQubit.trinketId)
+        if (tr) setSelectedJarId(tr.jarId)
+        setSelectedQubitId(badQubit.id)
+        setIsEditMode(true)
       }
       return
     }
@@ -290,7 +315,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     (draft.diff.jarLayoutWarnings?.length ?? 0)
 
   return (
-    <div className={`space-y-3 ${sheetOpen ? 'pb-80' : 'pb-6'}`}>
+    <div className={`space-y-3 pt-[env(safe-area-inset-top)] ${sheetOpen ? 'pb-80' : 'pb-6'}`}>
       {/* Top Studio Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -833,7 +858,22 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
           {/* LIBRARIES TAB */}
           {tab === 'libraries' && (
-            <LibraryManagerView readOnly={!isEditMode} onChanged={draft.refreshLibraries} />
+            <LibraryManagerView
+              readOnly={!isEditMode}
+              stagedLibraries={draft.libraries}
+              stagedRetiredLibraries={draft.retiredLibraries}
+              stagedItems={draft.allItems}
+              stagedEffectiveDate={draft.effectiveDate}
+              onStageCreateLibrary={draft.createLibrary}
+              onStageUpdateLibrary={draft.updateLibrary}
+              onStageRetireLibrary={draft.retireLibrary}
+              onStageRestoreLibrary={draft.restoreLibrary}
+              onStageCreateItem={draft.createItem}
+              onStageUpdateItem={draft.updateItem}
+              onStageRetireItem={draft.retireItem}
+              onStageRestoreItem={draft.restoreItem}
+              onStageMergeItems={draft.stageMergeItems}
+            />
           )}
         </>
       )}
@@ -913,8 +953,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           setTab('libraries')
         }}
         onCreateLibrary={async (name) => {
-          const lib = await new LibraryRepository().createLibrary({ name })
-          await draft.refreshLibraries()
+          const lib = draft.createLibrary({ name })
           return lib
         }}
         onChange={draft.updateQubit}
@@ -1032,13 +1071,13 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
       {/* Discard Edit Confirmation */}
       {discardConfirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Discard studio edits confirmation"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-xs rounded-[var(--radius-xl)] bg-[var(--color-surface)] border border-[var(--color-line)] p-5 shadow-2xl space-y-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Discard studio edits confirmation"
+            className="w-full max-w-xs rounded-[var(--radius-xl)] bg-[var(--color-surface)] border border-[var(--color-line)] p-5 shadow-2xl space-y-3"
+          >
             <h3 className="text-sm font-bold text-[var(--color-ink)]">Discard studio edits?</h3>
             <p className="text-xs text-[var(--color-ink-soft)]">
               {draft.diff.hasChanges
@@ -1067,13 +1106,13 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
       {/* Unsaved Exit Prompt */}
       {unsavedExitOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Unsaved studio changes"
-        >
-          <div className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Unsaved studio changes"
+            className="w-full max-w-xs rounded-3xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl"
+          >
             <h3 className="text-sm font-bold text-[var(--color-ink)]">Unsaved studio draft</h3>
             <p className="text-xs text-[var(--color-ink-soft)]">
               Review &amp; save your pending edits, or discard before leaving?

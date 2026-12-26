@@ -62,15 +62,19 @@ export class EntryLinkRepository {
 
       if (existing) {
         if (cleanLabel !== undefined && cleanLabel !== existing.label) {
-          const updated: EntryLink = {
-            ...existing,
-            label: cleanLabel,
-            updatedAt: Date.now(),
+          if (!this.db.isDateClosed(existing.fromDate)) {
+            const updated: EntryLink = {
+              ...existing,
+              label: cleanLabel,
+              updatedAt: Date.now(),
+            }
+            await this.db.entryLinks.put(updated)
+            return updated
           }
-          await this.db.entryLinks.put(updated)
-          return updated
+          // Existing link lives in a closed chapter; fall through to create a fresh outgoing link from the open entry
+        } else {
+          return existing
         }
-        return existing
       }
     } else if (params.sourceId) {
       const sameSpan = outgoing.find(

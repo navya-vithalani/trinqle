@@ -84,9 +84,9 @@ export async function exportStudioFile(
   db: TrinqleDB = defaultDb,
   meta?: StudioImportFile['meta']
 ): Promise<StudioImportFile> {
-  const [libs, items, jars, trinkets, qubits, aliasesRow, dayStartsRow, revFromRow, revToRow, revAlwaysRow] =
+  const [allLibs, items, jars, trinkets, qubits, aliasesRow, dayStartsRow, revFromRow, revToRow, revAlwaysRow] =
     await Promise.all([
-      db.libraries.filter((l) => !l.deletedAt && !l.retired && l.id !== WORDS_LIBRARY_ID).toArray(),
+      db.libraries.filter((l) => !l.deletedAt && l.id !== WORDS_LIBRARY_ID).toArray(),
       db.items.filter((i) => !i.deletedAt && !i.retired).toArray(),
       db.jars.orderBy('order').filter((j) => !j.deletedAt && !j.validTo).toArray(),
       db.trinkets.orderBy('order').filter((t) => !t.deletedAt && !t.validTo).toArray(),
@@ -97,6 +97,20 @@ export async function exportStudioFile(
       db.settings.get('day_review_end'),
       db.settings.get('day_review_always_open'),
     ])
+
+  const referencedLibIds = new Set<string>()
+  for (const tr of trinkets) {
+    if (tr.label.mode === 'library' && tr.label.libraryId) {
+      referencedLibIds.add(tr.label.libraryId)
+    }
+  }
+  for (const q of qubits) {
+    if (q.kind === 'library') {
+      const libId = (q.config as LibraryQubitConfig).libraryId
+      if (libId) referencedLibIds.add(libId)
+    }
+  }
+  const libs = allLibs.filter((l) => !l.retired || referencedLibIds.has(l.id))
 
   const usedLibKeys = new Set<string>()
   const libKeyById = new Map<string, string>()
@@ -125,6 +139,7 @@ export async function exportStudioFile(
       ...(lib.sinceOnManagerCreate !== undefined
         ? { sinceOnManagerCreate: lib.sinceOnManagerCreate }
         : {}),
+      ...(lib.retired ? { retired: true } : {}),
       items: (itemsByLib.get(lib.id) ?? []).map((it) => ({
         name: it.name,
         aliases: [...(it.aliases ?? [])],
@@ -186,14 +201,19 @@ export async function exportStudioFile(
         isValidStudioKey(member.importKey.slice(knownPrefixWithSep.length))
       ) {
         const candidate = member.importKey.slice(knownPrefixWithSep.length)
-        if (!usedOptionKeys.has(candidate)) {
+        const candExpanded = `${groupKey}__${candidate}`
+        if (!usedOptionKeys.has(candidate) && !usedQubitKeys.has(candExpanded)) {
           usedOptionKeys.add(candidate)
           optKey = candidate
         } else {
-          optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+          do {
+            optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+          } while (usedQubitKeys.has(`${groupKey}__${optKey}`))
         }
       } else {
-        optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+        do {
+          optKey = slugifyKey(member.title, 'option', usedOptionKeys, true)
+        } while (usedQubitKeys.has(`${groupKey}__${optKey}`))
       }
       choiceOptionKeyByQubitId.set(member.id, optKey)
       const expandedKey = `${groupKey}__${optKey}`
@@ -230,6 +250,12 @@ export async function exportStudioFile(
               config: {
                 mode: item.meta.mode,
                 display: item.meta.display,
+                unansweredOnSavedDay:
+                  ((first.config as Record<string, unknown>).unansweredOnSavedDay as
+                    | 'no'
+                    | 'null'
+                    | undefined) ??
+                  ((first.config as Record<string, unknown>).noOnSavedDay === false ? 'null' : 'no'),
                 options: item.options.map((m) => ({
                   key: choiceOptionKeyByQubitId.get(m.id) || 'option',
                   title: m.title,

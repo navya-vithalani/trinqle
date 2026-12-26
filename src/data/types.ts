@@ -14,9 +14,15 @@ export interface BaseRecord {
   deletedAt?: number
 }
 
+export interface EffectiveInterval {
+  from: string // YYYY-MM-DD
+  to?: string | null // YYYY-MM-DD (exclusive end date when retired)
+}
+
 export interface EffectiveDatedRecord extends BaseRecord {
   validFrom: string // YYYY-MM-DD
   validTo?: string | null // YYYY-MM-DD (exclusive end date when retired)
+  activeIntervals?: EffectiveInterval[]
 }
 
 export type UnderlineStyle = 'solid' | 'dotted' | 'dashed' | 'wavy' | 'double'
@@ -457,6 +463,7 @@ export interface Chapter extends BaseRecord {
   endDate?: string
   status: ChapterStatus
   legacy?: boolean
+  imported?: boolean
   themeId: string
   characterId: string
   bookThemeId?: string
@@ -759,6 +766,8 @@ export interface EntryDraftPayload {
   parentEntryId?: string
   captureAttachContext?: CaptureAttachContext
   node: EntryDraftNodeSnapshot
+  savedAsDraft?: boolean
+  savedBaselineNode?: EntryDraftNodeSnapshot
   updatedAt: number
 }
 
@@ -767,6 +776,7 @@ export interface JarFormDraft {
   jarId: string
   date: string
   entries: JarFormDraftEntry[]
+  savedBaselineEntries?: JarFormDraftEntry[]
   entryDraft?: EntryDraftPayload
   savedAsDraft?: boolean
   updatedAt: number
@@ -869,6 +879,7 @@ export interface StudioImportLibrary {
   autoTag?: boolean
   sinceOnEntryCreate?: boolean
   sinceOnManagerCreate?: boolean
+  retired?: boolean
   items?: Array<{ name: string; aliases?: string[]; since?: string }>
 }
 

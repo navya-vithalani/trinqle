@@ -17,6 +17,7 @@ import type {
 } from '../../data/types'
 import { ChapterRepository } from '../../data/repositories/ChapterRepository'
 import { BookPickRepository } from '../../data/repositories/V2Repositories'
+import { BOOK_PICK_MAX } from '../../core/bookPicks'
 import { toggleV4BookPick } from '../../core/bookV4'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -144,7 +145,12 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
           blob: compressed.blob,
           isCover: false,
         })
-        await toggleV4BookPick({ chapterId: chapter.id, type: 'photo', ref: photoRow.id, max: 12 })
+        await toggleV4BookPick({
+          chapterId: chapter.id,
+          type: 'photo',
+          ref: photoRow.id,
+          max: BOOK_PICK_MAX.photo,
+        })
       }
       await onPhotosChanged()
       await onPicksChanged()
@@ -370,7 +376,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     key={d.date}
                     type="button"
                     disabled={busy}
-                    onClick={() => void runToggle('day', d.date, 10)}
+                    onClick={() => void runToggle('day', d.date, BOOK_PICK_MAX.highlight)}
                     className={`w-full text-left p-3 rounded-xl border-2 flex items-start justify-between gap-2 ${
                       selected
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8'
@@ -417,7 +423,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     key={c.id}
                     type="button"
                     disabled={busy}
-                    onClick={() => void runToggle('chart', specRef, 8)}
+                    onClick={() => void runToggle('chart', specRef, BOOK_PICK_MAX.chart)}
                     className={`w-full text-left p-3 rounded-xl border-2 flex items-center justify-between gap-2 ${
                       selected
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8'
@@ -453,7 +459,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     key={ins.id}
                     type="button"
                     disabled={busy}
-                    onClick={() => void runToggle('insight', ins.id, 8)}
+                    onClick={() => void runToggle('insight', ins.id, BOOK_PICK_MAX.insight)}
                     className={`w-full text-left p-3 rounded-xl border-2 flex items-start justify-between gap-2 ${
                       selected
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8'
@@ -514,7 +520,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void runToggle('photo', photo.id, 12)}
+                        onClick={() => void runToggle('photo', photo.id, BOOK_PICK_MAX.photo)}
                         className="flex-1 text-left flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]"
                       >
                         <span
@@ -548,7 +554,7 @@ export const StorybookPickModal: React.FC<StorybookPickModalProps> = ({
                     key={med.id}
                     type="button"
                     disabled={busy}
-                    onClick={() => void runToggle('photo', med.id, 12)}
+                    onClick={() => void runToggle('photo', med.id, BOOK_PICK_MAX.photo)}
                     className={`w-full text-left p-2.5 rounded-xl border-2 flex items-center justify-between gap-2 ${
                       selected
                         ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8'

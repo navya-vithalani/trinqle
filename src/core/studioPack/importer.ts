@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import {
+  MAX_PINNED_CAPTURE_TRINKETS,
   type ChoiceGroupMeta,
   type Jar,
   type JarLayout,
@@ -124,7 +125,8 @@ function normalizeQubitKind(rawKind: string): Qubit['kind'] {
 function mapQubitConfig(
   rawKind: string,
   rawConfig: Record<string, unknown> | undefined,
-  libraryIdByKey: Map<string, string>
+  libraryIdByKey: Map<string, string>,
+  formatVersion = 1
 ): QubitConfig {
   const kind = normalizeQubitKind(rawKind)
   const cfg = { ...(rawConfig ?? {}) }
@@ -170,7 +172,12 @@ function mapQubitConfig(
   }
   if (kind === 'time') {
     const out: Record<string, unknown> = {
-      anchor: cfg.anchor === 'startsOnDay' || cfg.anchor === 'endsOnDay' ? cfg.anchor : 'startsOnDay',
+      anchor:
+        cfg.anchor === 'startsOnDay' || cfg.anchor === 'endsOnDay'
+          ? cfg.anchor
+          : formatVersion >= 2
+            ? 'endsOnDay'
+            : 'startsOnDay',
     }
     if (cfg.tracking !== undefined) out.tracking = cfg.tracking
     return out
@@ -282,6 +289,8 @@ async function loadExistingByImportKey(db: TrinqleDB) {
     jarByKey: new Map(jars.filter((j) => j.importKey).map((j) => [j.importKey!, j])),
     trinketByKey: new Map(trinkets.filter((t) => t.importKey).map((t) => [t.importKey!, t])),
     qubitByKey: new Map(qubits.filter((q) => q.importKey).map((q) => [q.importKey!, q])),
+    allTrinkets: trinkets,
+    allQubits: qubits,
     maxJarOrder: jars.reduce((m, j) => Math.max(m, j.order), 0),
   }
 }
@@ -383,7 +392,7 @@ export async function previewStudioImport(
         if (!qMatch) {
           counts.qubitsAdded++
         } else if (mode === 'update') {
-          const mappedCfg = mapQubitConfig(q.kind, q.config, libIdByKey)
+          const mappedCfg = mapQubitConfig(q.kind, q.config, libIdByKey, file.formatVersion ?? 1)
           const err = checkQubitUpdateCompatibility(
             qMatch,
             normalizeQubitKind(q.kind),
@@ -400,6 +409,43 @@ export async function previewStudioImport(
       })
     })
   })
+
+  // Enforce global MAX_PINNED_CAPTURE_TRINKETS across existing + incoming trinkets
+  const finalPinnedIds = new Set<string>(
+    existing.allTrinkets
+      .filter((t) => !t.validTo && t.pinToCapture)
+      .map((t) => t.id)
+  )
+  for (const jarSpec of file.jars ?? []) {
+    const isForm = normalizeJarLayout(jarSpec, existing.jarByKey.get(jarSpec.key)?.layout ?? 'tiles') === 'form'
+    for (const trSpec of jarSpec.trinkets) {
+      const existingTr = existing.trinketByKey.get(trSpec.key)
+      const nextPin = isForm ? false : Boolean(trSpec.pinToCapture)
+      if (existingTr) {
+        if (mode === 'update' && !existingTr.validTo) {
+          if (nextPin) finalPinnedIds.add(existingTr.id)
+          else finalPinnedIds.delete(existingTr.id)
+        }
+      } else if (nextPin) {
+        finalPinnedIds.add(`new:${trSpec.key}`)
+      }
+    }
+  }
+  if (finalPinnedIds.size > MAX_PINNED_CAPTURE_TRINKETS) {
+    return {
+      valid: false,
+      errors: [
+        ...validation.errors,
+        {
+          path: '$.jars',
+          message: `Exceeds limit of ${MAX_PINNED_CAPTURE_TRINKETS} Quick Capture trinkets across Studio (${finalPinnedIds.size} total)`,
+        },
+      ],
+      warnings: validation.warnings,
+      counts,
+      qubitErrors,
+    }
+  }
 
   return {
     valid: true,
@@ -460,7 +506,7 @@ export async function importStudioFile(
               ...(libSpec.sinceOnManagerCreate !== undefined
                 ? { sinceOnManagerCreate: libSpec.sinceOnManagerCreate }
                 : {}),
-              retired: false,
+              retired: matchedLib.retired ?? libSpec.retired ?? false,
               updatedAt: now,
             }
             await db.libraries.put(updatedLib)
@@ -479,6 +525,7 @@ export async function importStudioFile(
             ...(libSpec.sinceOnManagerCreate !== undefined
               ? { sinceOnManagerCreate: libSpec.sinceOnManagerCreate }
               : {}),
+            ...(libSpec.retired ? { retired: true } : {}),
             importKey: libSpec.key,
             createdAt: now,
             updatedAt: now,
@@ -586,7 +633,7 @@ export async function importStudioFile(
               color: jarSpec.color,
               layout: resolvedLayout,
               showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey),
-              validTo: null,
+              validTo: existingJar.validTo ?? null,
               updatedAt: now,
             }
             await db.jars.put(updatedJar)
@@ -660,7 +707,7 @@ export async function importStudioFile(
                 tagLabel: trSpec.tagLabel ?? existingTr.tagLabel ?? true,
                 pinToCapture: sanitizedPin,
                 showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey),
-                validTo: null,
+                validTo: existingTr.validTo ?? null,
                 updatedAt: now,
               }
               await db.trinkets.put(updatedTr)
@@ -708,13 +755,43 @@ export async function importStudioFile(
                 mode: parsedChoice.mode,
                 display: parsedChoice.display,
               }
+              const choiceRaw = (qSpec.config ?? {}) as Record<string, unknown>
+              const choiceUnanswered =
+                choiceRaw.unansweredOnSavedDay === 'null' ||
+                choiceRaw.unansweredOnSavedDay === 'no' ||
+                choiceRaw.unansweredOnSavedDay === 'yes'
+                  ? choiceRaw.unansweredOnSavedDay
+                  : 'no'
+              const incomingOptionKeys = new Set(parsedChoice.options.map((o) => o.expandedKey))
+              if (mode === 'update') {
+                for (const prevQ of existing.allQubits) {
+                  if (
+                    prevQ.kind === 'yesno' &&
+                    (prevQ.config as YesNoQubitConfig).choice?.groupId === groupId &&
+                    !prevQ.validTo &&
+                    (!prevQ.importKey || !incomingOptionKeys.has(prevQ.importKey))
+                  ) {
+                    const closedIntervals = prevQ.activeIntervals
+                      ? prevQ.activeIntervals.map((iv, idx, arr) =>
+                          idx === arr.length - 1 && !iv.to ? { ...iv, to: effectiveDate } : iv
+                        )
+                      : [{ from: prevQ.validFrom, to: effectiveDate }]
+                    await db.qubits.put({
+                      ...prevQ,
+                      validTo: effectiveDate,
+                      activeIntervals: closedIntervals,
+                      updatedAt: now,
+                    })
+                  }
+                }
+              }
               for (const opt of parsedChoice.options) {
                 qubitOrder++
                 const existingQ = existing.qubitByKey.get(opt.expandedKey)
                 const qubitId = qubitIdByKey.get(opt.expandedKey)!
                 const choiceConfig: YesNoQubitConfig = {
-                  noOnSavedDay: true,
-                  unansweredOnSavedDay: 'no',
+                  noOnSavedDay: choiceUnanswered !== 'null',
+                  unansweredOnSavedDay: choiceUnanswered,
                   choice: choiceMeta,
                 }
                 if (existingQ) {
@@ -737,7 +814,7 @@ export async function importStudioFile(
                       showInCalendar: qSpec.showInCalendar,
                       showOnCycle: qSpec.showOnCycle,
                       showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
-                      validTo: null,
+                      validTo: existingQ.validTo ?? null,
                       updatedAt: now,
                     })
                   }
@@ -769,7 +846,12 @@ export async function importStudioFile(
             const existingQ = existing.qubitByKey.get(qSpec.key)
             const qubitId = qubitIdByKey.get(qSpec.key)!
             const normalizedKind = normalizeQubitKind(qSpec.kind)
-            const mappedConfig = mapQubitConfig(qSpec.kind, qSpec.config, libIdByKey)
+            const mappedConfig = mapQubitConfig(
+              qSpec.kind,
+              qSpec.config,
+              libIdByKey,
+              file.formatVersion ?? 1
+            )
             const defaultInherit = normalizedKind === 'time' || normalizedKind === 'library'
 
             if (existingQ) {
@@ -790,7 +872,7 @@ export async function importStudioFile(
                   showInCalendar: qSpec.showInCalendar,
                   showOnCycle: qSpec.showOnCycle,
                   showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
-                  validTo: null,
+                  validTo: existingQ.validTo ?? null,
                   updatedAt: now,
                 }
                 await db.qubits.put(updatedQ)

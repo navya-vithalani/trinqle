@@ -1,5 +1,6 @@
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { isNativePlatform } from '../native/platform'
+import { base64ToUint8Array, blobToBase64 } from '../binary'
 
 export interface MediaFileAdapter {
   writeFile(path: string, blob: Blob): Promise<void>
@@ -18,40 +19,7 @@ export function normalizeMediaPath(relPath: string): string {
   return clean
 }
 
-export function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (typeof FileReader !== 'undefined') {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const result = String(reader.result || '')
-        const commaIdx = result.indexOf(',')
-        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result)
-      }
-      reader.onerror = () => reject(reader.error ?? new Error('Failed to encode blob as base64'))
-      reader.readAsDataURL(blob)
-      return
-    }
-    blob
-      .arrayBuffer()
-      .then((buf) => {
-        const bytes = new Uint8Array(buf)
-        let bin = ''
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
-        resolve(btoa(bin))
-      })
-      .catch(reject)
-  })
-}
-
-export function base64ToUint8Array(base64: string): Uint8Array {
-  const clean = base64.includes(',') ? base64.slice(base64.indexOf(',') + 1) : base64
-  const binary = atob(clean)
-  const out = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) {
-    out[i] = binary.charCodeAt(i)
-  }
-  return out
-}
+export { base64ToUint8Array, blobToBase64 }
 
 /**
  * In-memory media file store for unit tests and SSR environments.
@@ -110,54 +78,66 @@ function openBlobDatabase(dbName = MEDIA_BLOB_DB_NAME): Promise<IDBDatabase> {
  * in a dedicated IndexedDB store (`trinqle_media_blobs`).
  */
 export class WebIndexedDbMediaFileAdapter implements MediaFileAdapter {
+  private dbPromise: Promise<IDBDatabase> | null = null
+
   constructor(private dbName = MEDIA_BLOB_DB_NAME) {}
+
+  private getDb(): Promise<IDBDatabase> {
+    if (!this.dbPromise) {
+      this.dbPromise = openBlobDatabase(this.dbName)
+        .then((idb) => {
+          const reset = () => {
+            this.dbPromise = null
+          }
+          idb.onclose = reset
+          idb.onversionchange = () => {
+            reset()
+            idb.close()
+          }
+          return idb
+        })
+        .catch((err) => {
+          this.dbPromise = null
+          throw err
+        })
+    }
+    return this.dbPromise
+  }
 
   async writeFile(path: string, blob: Blob): Promise<void> {
     const key = normalizeMediaPath(path)
-    const idb = await openBlobDatabase(this.dbName)
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
-        tx.objectStore(MEDIA_BLOB_STORE).put({ path: key, blob, updatedAt: Date.now() })
-        tx.oncomplete = () => resolve()
-        tx.onerror = () => reject(tx.error ?? new Error('Failed writing media blob'))
-      })
-    } finally {
-      idb.close()
-    }
+    const idb = await this.getDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
+      tx.objectStore(MEDIA_BLOB_STORE).put({ path: key, blob, updatedAt: Date.now() })
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Failed writing media blob'))
+    })
   }
 
   async readFile(path: string): Promise<Blob | null> {
     const key = normalizeMediaPath(path)
-    const idb = await openBlobDatabase(this.dbName)
-    try {
-      return await new Promise<Blob | null>((resolve, reject) => {
-        const tx = idb.transaction(MEDIA_BLOB_STORE, 'readonly')
-        const req = tx.objectStore(MEDIA_BLOB_STORE).get(key)
-        req.onsuccess = () => {
-          const rec = req.result as { blob?: Blob } | undefined
-          resolve(rec?.blob ?? null)
-        }
-        req.onerror = () => reject(req.error ?? new Error('Failed reading media blob'))
-      })
-    } finally {
-      idb.close()
-    }
+    const idb = await this.getDb()
+    return await new Promise<Blob | null>((resolve, reject) => {
+      const tx = idb.transaction(MEDIA_BLOB_STORE, 'readonly')
+      const req = tx.objectStore(MEDIA_BLOB_STORE).get(key)
+      req.onsuccess = () => {
+        const rec = req.result as { blob?: Blob } | undefined
+        resolve(rec?.blob ?? null)
+      }
+      req.onerror = () => reject(req.error ?? new Error('Failed reading media blob'))
+    })
   }
 
   async deleteFile(path: string): Promise<void> {
     const key = normalizeMediaPath(path)
-    const idb = await openBlobDatabase(this.dbName)
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
-        tx.objectStore(MEDIA_BLOB_STORE).delete(key)
-        tx.oncomplete = () => resolve()
-        tx.onerror = () => reject(tx.error ?? new Error('Failed deleting media blob'))
-      })
-    } finally {
-      idb.close()
-    }
+    const idb = await this.getDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
+      tx.objectStore(MEDIA_BLOB_STORE).delete(key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Failed deleting media blob'))
+    })
   }
 
   async exists(path: string): Promise<boolean> {
@@ -166,34 +146,26 @@ export class WebIndexedDbMediaFileAdapter implements MediaFileAdapter {
   }
 
   async listPaths(): Promise<string[]> {
-    const idb = await openBlobDatabase(this.dbName)
-    try {
-      return await new Promise<string[]>((resolve, reject) => {
-        const tx = idb.transaction(MEDIA_BLOB_STORE, 'readonly')
-        const req = tx.objectStore(MEDIA_BLOB_STORE).getAllKeys()
-        req.onsuccess = () => {
-          const keys = (req.result ?? []).map(String).sort()
-          resolve(keys)
-        }
-        req.onerror = () => reject(req.error ?? new Error('Failed listing media blobs'))
-      })
-    } finally {
-      idb.close()
-    }
+    const idb = await this.getDb()
+    return await new Promise<string[]>((resolve, reject) => {
+      const tx = idb.transaction(MEDIA_BLOB_STORE, 'readonly')
+      const req = tx.objectStore(MEDIA_BLOB_STORE).getAllKeys()
+      req.onsuccess = () => {
+        const keys = (req.result ?? []).map(String).sort()
+        resolve(keys)
+      }
+      req.onerror = () => reject(req.error ?? new Error('Failed listing media blobs'))
+    })
   }
 
   async clearAll(): Promise<void> {
-    const idb = await openBlobDatabase(this.dbName)
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
-        tx.objectStore(MEDIA_BLOB_STORE).clear()
-        tx.oncomplete = () => resolve()
-        tx.onerror = () => reject(tx.error ?? new Error('Failed clearing media blobs'))
-      })
-    } finally {
-      idb.close()
-    }
+    const idb = await this.getDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(MEDIA_BLOB_STORE, 'readwrite')
+      tx.objectStore(MEDIA_BLOB_STORE).clear()
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Failed clearing media blobs'))
+    })
   }
 }
 

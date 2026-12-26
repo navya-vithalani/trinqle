@@ -238,7 +238,7 @@ const CompiledBookChartVisual: React.FC<{
   }
 
   if (model.kind === 'library_part') {
-    const bars = model.items.slice(0, 6)
+    const bars = model.items
     const maxCount = Math.max(1, ...bars.map((b) => b.count))
     return (
       <div className="space-y-1">
@@ -386,7 +386,7 @@ const LegacyFrozenChart: React.FC<{ model: FrozenChartModel; inkSoft: string }> 
   if (model.type === 'library_frequency' && Array.isArray(first?.topItems)) {
     return (
       <div className="space-y-1">
-        {(first.topItems as Array<{ name: string; count: number }>).slice(0, 4).map((item) => (
+        {(first.topItems as Array<{ name: string; count: number }>).map((item) => (
           <div key={item.name} className="flex justify-between gap-2 text-[10px]">
             <span className="break-words whitespace-normal">{item.name}</span>
             <span>{item.count}</span>
@@ -544,11 +544,11 @@ export const InsightsBody: React.FC<{
             <Sparkles size={11} />
             <span>{ins.payload.headline}</span>
           </div>
-          {ins.payload.facts[0] && (
-            <p className="text-[11px] leading-snug" style={{ color: inkSoft }}>
-              {ins.payload.facts[0]}
+          {ins.payload.facts.map((fact, fIdx) => (
+            <p key={`${ins.id}-f-${fIdx}`} className="text-[11px] leading-snug" style={{ color: inkSoft }}>
+              {fact}
             </p>
-          )}
+          ))}
           {ins.payload.highlightPhrase && (
             <p className="text-[10px] italic" style={{ color: accent }}>
               <MessageCircleHeart size={10} className="inline mr-1" />
@@ -576,7 +576,7 @@ export const BestWorstBody: React.FC<{
     days?: FrozenDayIdentifierStrip[]
     dayStrip?: FrozenDayIdentifierStrip[]
   }
-  const list = (data.days || data.dayStrip || []).slice(0, 4)
+  const list = data.days || data.dayStrip || []
   const bestSet = new Set(data.bestWorstPicks?.best || [])
   const goodDays = list.filter((d) => bestSet.has(d.date))
   const badDays = list.filter((d) => !bestSet.has(d.date))

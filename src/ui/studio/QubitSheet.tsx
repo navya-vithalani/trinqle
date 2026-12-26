@@ -273,6 +273,10 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
       if ('showWhen' in fields) {
         onUpdateChoiceGroup(choiceMeta.groupId, { showWhen: fields.showWhen })
       }
+      if (fields.config && 'unansweredOnSavedDay' in fields.config) {
+        const uMode = (fields.config as YesNoQubitConfig).unansweredOnSavedDay
+        if (uMode) onUpdateChoiceGroup(choiceMeta.groupId, { unansweredOnSavedDay: uMode })
+      }
       return
     }
     onChange({ ...qubit, ...fields })
@@ -626,6 +630,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                   onChange={(e) => patchConfig({ libraryId: e.target.value })}
                   className="flex-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
                 >
+                  {!libCfg.libraryId && <option value="">Select a library...</option>}
                   {libraries.map((lib) => (
                     <option key={lib.id} value={lib.id}>
                       {lib.name} ({itemsByLibrary[lib.id]?.length ?? 0})
@@ -653,6 +658,12 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                   <BookOpen size={12} />
                 </button>
               </div>
+
+              {!libCfg.libraryId && (
+                <p role="alert" className="text-[11px] font-semibold text-[var(--color-danger)]">
+                  Select or create a library before saving this qubit.
+                </p>
+              )}
 
               {creatingLib && (
                 <div className="flex items-center gap-1.5">

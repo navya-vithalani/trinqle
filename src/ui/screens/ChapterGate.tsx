@@ -173,9 +173,10 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
       })
       return
     }
-    if (step === 'complete' && closedChapter) return
     void loadSummary()
-  }, [isOpen, refreshToken, chapter, loadSummary, step, closedChapter, initNextChapterDefaults])
+    // Omit step/closedChapter/callbacks so freezing -> step === 'complete' does not re-fetch open-chapter summary
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, refreshToken, chapter.id, chapter.status])
 
   useEffect(() => {
     if (!isOpen) {
@@ -707,6 +708,21 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                   >
                     {isStartingNext ? 'Starting...' : 'Start Next Chapter'}
                   </button>
+                  {forced && (
+                    <button
+                      type="button"
+                      disabled={isStartingNext}
+                      onClick={() => {
+                        void saveAppSetting('pendingNextChapterFromId', null).then(() => {
+                          void onChapterClosed(undefined)
+                          onClose()
+                        })
+                      }}
+                      className="w-full py-2 px-4 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink-soft)]"
+                    >
+                      Take a break in Practice Mode
+                    </button>
+                  )}
                 </div>
               )}
             </div>

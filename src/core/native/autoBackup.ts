@@ -5,7 +5,7 @@ import { SettingsRepository } from '../../data/repositories'
 import { buildBackupV5ZipBytes, restoreBackupV5Zip } from '../backupV5'
 import { daysBetween } from '../cycle'
 import { logicalDateFromBoundary } from '../logicalDay'
-import { base64ToUint8Array } from '../media/mediaFileStore'
+import { base64ToUint8Array, uint8ToBase64 } from '../binary'
 import { loadAppSettings } from '../settings'
 import { isNativePlatform } from './platform'
 
@@ -29,14 +29,17 @@ export interface NativeAutoBackupStatus {
   folderLabel: string
 }
 
-function uint8ToBase64(bytes: Uint8Array): string {
-  const CHUNK_SIZE = 0x8000
-  const parts: string[] = []
-  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-    const slice = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length))
-    parts.push(String.fromCharCode(...slice))
+async function ensureLegacyDocumentsStoragePermission(): Promise<void> {
+  try {
+    const fnCheck = Filesystem.checkPermissions
+    if (typeof fnCheck !== 'function') return
+    const status = await fnCheck.call(Filesystem)
+    if (status?.publicStorage === 'prompt' || status?.publicStorage === 'prompt-with-rationale') {
+      await Filesystem.requestPermissions?.()
+    }
+  } catch {
+    // Scoped Storage on Android 11+ or test environments may omit publicStorage prompt
   }
-  return btoa(parts.join(''))
 }
 
 async function pruneOldAutoBackups(keepLatest = NATIVE_AUTO_BACKUP_RETENTION): Promise<void> {
@@ -86,12 +89,13 @@ export async function listNativeAutoBackups(): Promise<
 > {
   if (!isNativePlatform()) return []
   try {
+    await ensureLegacyDocumentsStoragePermission()
     const res = await Filesystem.readdir({
       directory: Directory.Documents,
       path: NATIVE_AUTO_BACKUP_DIR,
     })
     return res.files
-      .filter((f) => f.name.endsWith('.zip'))
+      .filter((f) => f.name.startsWith('trinqle-auto-') && f.name.endsWith('.zip'))
       .map((f) => ({ name: f.name, mtime: f.mtime, size: f.size }))
       .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
   } catch {
@@ -153,16 +157,19 @@ export async function runNativeAutoBackup(
     if (daysElapsed === 0) {
       return { backedUp: false, skippedReason: 'Already backed up today' }
     }
-    if (appSettings.backupSchedule === 'weekly' && daysElapsed < 7) {
-      return { backedUp: false, skippedReason: 'Weekly auto-backup not due yet' }
-    }
-    if (appSettings.backupSchedule === 'monthly' && daysElapsed < 30) {
-      return { backedUp: false, skippedReason: 'Monthly auto-backup not due yet' }
+    if (daysElapsed > 0) {
+      if (appSettings.backupSchedule === 'weekly' && daysElapsed < 7) {
+        return { backedUp: false, skippedReason: 'Weekly auto-backup not due yet' }
+      }
+      if (appSettings.backupSchedule === 'monthly' && daysElapsed < 30) {
+        return { backedUp: false, skippedReason: 'Monthly auto-backup not due yet' }
+      }
     }
   }
 
   const filename = `trinqle-auto-${dateSlug}.zip`
   try {
+    await ensureLegacyDocumentsStoragePermission()
     const built = await buildBackupV5ZipBytes({
       includeMedia: false,
       db,

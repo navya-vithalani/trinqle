@@ -5,6 +5,10 @@ import { DEFAULT_APP_SETTINGS, SETTING_DB_KEYS } from '../core/settings'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from '../core/media'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from '../core/snapshots'
 import { deleteOldV2Data } from '../core/legacyCleanup'
+import { cancelPendingFactsRebuilds } from './repositories/FactsRepository'
+import { cancelPendingSearchIndexRebuilds } from './repositories/SearchIndexRepository'
+import { cancelAllManagedNativeNotifications } from '../core/native/notifications'
+import { syncNativeScreenSecurity } from '../core/native/chrome'
 
 function clearTrinqleLocalStorage(): void {
   try {
@@ -18,7 +22,7 @@ function clearTrinqleLocalStorage(): void {
     const keysToRemove: string[] = []
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i)
-      if (k && k.startsWith('trinqle_') && k !== 'trinqle_dev_mode') {
+      if (k && k.startsWith('trinqle_')) {
         keysToRemove.push(k)
       }
     }
@@ -33,23 +37,50 @@ function clearTrinqleLocalStorage(): void {
 export async function deleteAllData(
   confirmation: string,
   db: TrinqleDB = defaultDb,
-  options: { fileAdapter?: MediaFileAdapter; snapshotsDb?: SnapshotsDB; skipSnapshot?: boolean } = {}
+  options: {
+    fileAdapter?: MediaFileAdapter
+    snapshotsDb?: SnapshotsDB
+    skipSnapshot?: boolean
+    wipeSnapshots?: boolean
+  } = {}
 ): Promise<void> {
   if (confirmation !== 'DELETE') {
     throw new Error('Confirmation string must be "DELETE"')
   }
 
-  if (!options.skipSnapshot) {
-    await createSafetySnapshot('before_delete_all', 'Before Delete All Data', {
-      db,
-      snapshotsDb: options.snapshotsDb ?? defaultSnapshotsDb,
-    })
+  const snapshotsDb = options.snapshotsDb ?? defaultSnapshotsDb
+
+  if (options.wipeSnapshots) {
+    await snapshotsDb.snapshots.clear().catch(() => {})
+  } else if (!options.skipSnapshot) {
+    try {
+      await createSafetySnapshot('before_delete_all', 'Before Delete All Data', {
+        db,
+        snapshotsDb,
+      })
+    } catch {
+      // Do not block user data erasure when storage quota is exhausted
+      await snapshotsDb.snapshots
+        .where('reason')
+        .equals('weekly_auto')
+        .delete()
+        .catch(() => {})
+      await createSafetySnapshot('before_delete_all', 'Before Delete All Data', {
+        db,
+        snapshotsDb,
+      }).catch(() => {})
+    }
   }
+
+  cancelPendingFactsRebuilds(db)
+  cancelPendingSearchIndexRebuilds(db)
+  await cancelAllManagedNativeNotifications().catch(() => {})
+  syncNativeScreenSecurity(false)
 
   const fileAdapter = options.fileAdapter ?? getDefaultMediaFileAdapter()
   await fileAdapter.clearAll?.()
   await db.deleteAllData()
-  await deleteOldV2Data({ snapshotsDb: options.snapshotsDb ?? defaultSnapshotsDb }).catch(() => {})
+  await deleteOldV2Data({ snapshotsDb }).catch(() => {})
   clearTrinqleLocalStorage()
 
   const now = Date.now()

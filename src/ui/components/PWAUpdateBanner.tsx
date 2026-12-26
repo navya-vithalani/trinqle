@@ -11,10 +11,25 @@ export const PWAUpdateBanner: React.FC = () => {
       return
     }
 
+    let updateIntervalId: number | undefined
+    let onVisChange: (() => void) | undefined
+
     // Dynamic import to prevent crash if virtual module is unavailable in dev/test
     import('virtual:pwa-register')
       .then(({ registerSW }) => {
         const updateSW = registerSW({
+          onRegisteredSW(_swUrl, registration) {
+            if (!registration) return
+            updateIntervalId = window.setInterval(() => {
+              void registration.update().catch(() => {})
+            }, 30 * 60 * 1000)
+            onVisChange = () => {
+              if (document.visibilityState === 'visible') {
+                void registration.update().catch(() => {})
+              }
+            }
+            document.addEventListener('visibilitychange', onVisChange)
+          },
           onNeedRefresh() {
             setNeedRefresh(true)
           },
@@ -29,6 +44,11 @@ export const PWAUpdateBanner: React.FC = () => {
       .catch(() => {
         // PWA virtual module not present in dev mode
       })
+
+    return () => {
+      if (updateIntervalId !== undefined) window.clearInterval(updateIntervalId)
+      if (onVisChange) document.removeEventListener('visibilitychange', onVisChange)
+    }
   }, [])
 
   if (!needRefresh) return null

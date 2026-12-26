@@ -179,7 +179,9 @@ export const CycleDetailModal: React.FC<CycleDetailModalProps> = ({
                             ? v
                               ? 'Y'
                               : 'N'
-                            : v.toFixed(0)
+                            : Number.isInteger(v)
+                              ? String(v)
+                              : v.toFixed(1)
                       return (
                         <td
                           key={cell.date}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Pencil, Sparkles } from 'lucide-react'
 import type { Cycle, FactRow, Item, Qubit, Trinket } from '../../data/types'
 import { CycleRepository } from '../../data/repositories'
@@ -46,9 +46,19 @@ function describeArc(cx: number, cy: number, r: number, startAngle: number, endA
 
 export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) => {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
   const showToast = (msg: string) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     setToastMessage(msg)
-    setTimeout(() => setToastMessage((cur) => (cur === msg ? null : cur)), 2400)
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null
+      setToastMessage((cur) => (cur === msg ? null : cur))
+    }, 2400)
   }
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [facts, setFacts] = useState<FactRow[]>([])
@@ -526,7 +536,8 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
           ) : (
             <div className="space-y-3">
               {targetedInsights.map((ins) => {
-                const patternPts = calculateCycleDayPatterns(rows, ins.partId, 28)
+                const targetQubit = qubits.find((q) => q.id === ins.partId)
+                const patternPts = calculateCycleDayPatterns(rows, ins.partId, 28, targetQubit)
                 return (
                   <div
                     key={ins.partId}

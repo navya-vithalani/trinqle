@@ -6,6 +6,7 @@ import {
   type AnswerValue,
   type Capture,
   type Chapter,
+  type Cycle,
   type Day,
   type Entry,
   type FactRow,
@@ -26,10 +27,11 @@ import { deriveTimeValue, getDateTimeLogicalOffsetMinutes, parseHHMMToMinutes, t
 /**
  * Increment whenever FactRow derivation changes so startup rebuilds stale cached rows.
  */
-export const FACTS_BUILDER_VERSION = 1
+export const FACTS_BUILDER_VERSION = 2
 
 export interface FactsBuildContext {
   chapters: Chapter[]
+  cycles: Cycle[]
   jars: Jar[]
   jarsById: Map<string, Jar>
   trinkets: Trinket[]
@@ -98,8 +100,9 @@ export function mergeTimeIntervals(intervals: FactTimeInterval[]): FactTimeInter
 }
 
 export async function loadFactsBuildContext(db: TrinqleDB): Promise<FactsBuildContext> {
-  const [chaptersRaw, jarsRaw, trinketsRaw, qubitsRaw, itemsRaw, dayStartRec] = await Promise.all([
+  const [chaptersRaw, cyclesRaw, jarsRaw, trinketsRaw, qubitsRaw, itemsRaw, dayStartRec] = await Promise.all([
     db.chapters.filter((c) => !c.deletedAt).toArray(),
+    db.cycles.filter((c) => !c.deletedAt).toArray(),
     db.jars.filter((j) => !j.deletedAt).toArray(),
     db.trinkets.filter((t) => !t.deletedAt).toArray(),
     db.qubits.filter((q) => !q.deletedAt).toArray(),
@@ -108,6 +111,7 @@ export async function loadFactsBuildContext(db: TrinqleDB): Promise<FactsBuildCo
   ])
 
   const chapters = chaptersRaw.sort((a, b) => a.startDate.localeCompare(b.startDate))
+  const cycles = cyclesRaw.sort((a, b) => a.startDate.localeCompare(b.startDate))
   const jarsById = new Map(jarsRaw.map((j) => [j.id, j]))
   const trinketsById = new Map(trinketsRaw.map((t) => [t.id, t]))
   const qubitsById = new Map(qubitsRaw.map((q) => [q.id, q]))
@@ -126,6 +130,7 @@ export async function loadFactsBuildContext(db: TrinqleDB): Promise<FactsBuildCo
 
   return {
     chapters,
+    cycles,
     jars: jarsRaw,
     jarsById,
     trinkets: trinketsRaw,
@@ -229,10 +234,15 @@ export function buildFactRowForDate(
   const ownAnswerIds = new Set(liveOwnAnswers.map((a) => a.id))
   const captureIds = new Set(captures.map((c) => c.id))
 
+  const cycleActive = (ctx.cycles ?? []).some(
+    (c) => !c.deletedAt && c.startDate <= date && (!c.endDate || c.endDate >= date)
+  )
+
   const baseShowWhenCtx: ShowWhenContext = {
     date,
     ignoreTimeWindow: true,
     answers: liveOwnAnswers,
+    cycleActive,
     chapterBounds,
     dayStartsAt: undefined,
   }
@@ -488,7 +498,9 @@ export function buildFactRowForDate(
     }
 
     const trQubits = (ctx.qubitsByTrinketId.get(t.id) ?? []).filter(
-      (q) => !q.validFrom || date >= q.validFrom
+      (q) =>
+        isActiveOnDate(q, date) ||
+        tRows.some((r) => r.values[q.id] !== null && r.values[q.id] !== undefined)
     )
 
     for (const q of trQubits) {

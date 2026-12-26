@@ -160,8 +160,8 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            data-icon-id="jar_prev"
-            aria-label={getIconAriaLabel('jar_prev')}
+            data-icon-id="home_prev_month"
+            aria-label={getIconAriaLabel('home_prev_month')}
             onClick={() => stepMonth(-1)}
             className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
           >
@@ -169,8 +169,8 @@ export const BasicCalendarCard: React.FC<BasicCalendarCardProps> = ({
           </button>
           <button
             type="button"
-            data-icon-id="jar_next"
-            aria-label={getIconAriaLabel('jar_next')}
+            data-icon-id="home_next_month"
+            aria-label={getIconAriaLabel('home_next_month')}
             onClick={() => stepMonth(1)}
             className="p-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
           >

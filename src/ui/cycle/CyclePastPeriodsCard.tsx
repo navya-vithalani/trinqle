@@ -168,7 +168,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                 ))}
               </div>
 
-              {displayedByRow.map(({ row, cells }) => {
+              {displayedByRow.map(({ row, cells }, rowIdx) => {
                 const rowWidth = cells.length * cellW
                 const polyPoints = cells
                   .map((cell, idx) => {
@@ -179,7 +179,7 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
                   })
                   .filter(Boolean)
                   .join(' ')
-                const averagePoints = !row.cycle.endDate
+                const averagePoints = rowIdx === 0
                   ? calculateCompletedCycleDayAverages(rows, row.cycle.id)
                   : []
                 const averageByDay = new Map(

@@ -4,8 +4,10 @@ import {
   createSecretCredential,
   isValidPin,
   normalizeRecoveryAnswer,
-  verifySecretCredential,
+  verifySecretWithThrottle,
 } from '../../core/pinLock'
+import { isNativeAndroid } from '../../core/native/platform'
+import { syncNativeScreenSecurity } from '../../core/native/chrome'
 import { updateAppSettings } from '../../core/settings'
 import { useSetting } from '../hooks/useSetting'
 
@@ -17,6 +19,7 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
   const [pinHash] = useSetting('pinHash')
   const [pinSalt] = useSetting('pinSalt')
   const [pinLockMinutes, setPinLockMinutes] = useSetting('pinLockMinutes')
+  const [pinBlockScreenshots, setPinBlockScreenshots] = useSetting('pinBlockScreenshots')
   const [pinRecoveryQuestion] = useSetting('pinRecoveryQuestion')
   const [pinRecoveryHash] = useSetting('pinRecoveryHash')
   const [pinRecoverySalt] = useSetting('pinRecoverySalt')
@@ -50,9 +53,16 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
   const savePin = async () => {
     setPinError('')
-    if (hasPin && !(await verifySecretCredential(currentPin, pinHash, pinSalt))) {
-      setPinError('Current PIN is incorrect.')
-      return
+    if (hasPin) {
+      const check = await verifySecretWithThrottle(currentPin, 'pin')
+      if (!check.ok) {
+        setPinError(
+          check.lockedOut
+            ? `Too many incorrect tries. Try again in ${Math.ceil(check.remainingMs / 1000)}s.`
+            : 'Current PIN is incorrect.'
+        )
+        return
+      }
     }
     if (!isValidPin(newPin) || newPin !== confirmPin) {
       setPinError('Enter the same 4–8 digit PIN twice.')
@@ -71,8 +81,13 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
   const disablePin = async () => {
     setPinError('')
-    if (!(await verifySecretCredential(currentPin, pinHash, pinSalt))) {
-      setPinError('Current PIN is incorrect.')
+    const check = await verifySecretWithThrottle(currentPin, 'pin')
+    if (!check.ok) {
+      setPinError(
+        check.lockedOut
+          ? `Too many incorrect tries. Try again in ${Math.ceil(check.remainingMs / 1000)}s.`
+          : 'Current PIN is incorrect.'
+      )
       return
     }
     await updateAppSettings({
@@ -80,10 +95,12 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
       pinSalt: null,
       pinFailCount: 0,
       pinLockedUntil: null,
+      pinBlockScreenshots: false,
       pinRecoveryQuestion: null,
       pinRecoveryHash: null,
       pinRecoverySalt: null,
     })
+    syncNativeScreenSecurity(false)
     setAnswer('')
     setRecoveryError('')
     resetForm()
@@ -92,9 +109,16 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
   const saveRecovery = async () => {
     setRecoveryError('')
-    if (hasPin && !(await verifySecretCredential(recoveryCurrentPin, pinHash, pinSalt))) {
-      setRecoveryError('Enter your current PIN before changing recovery settings.')
-      return
+    if (hasPin) {
+      const check = await verifySecretWithThrottle(recoveryCurrentPin, 'pin')
+      if (!check.ok) {
+        setRecoveryError(
+          check.lockedOut
+            ? `Too many incorrect tries. Try again in ${Math.ceil(check.remainingMs / 1000)}s.`
+            : 'Enter your current PIN before changing recovery settings.'
+        )
+        return
+      }
     }
     const normalized = normalizeRecoveryAnswer(answer)
     if (!question.trim()) {
@@ -176,6 +200,27 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
               ))}
             </select>
           </label>
+
+          {isNativeAndroid() && (
+            <label className="flex items-center justify-between gap-3 text-xs pt-1">
+              <span className="text-[var(--color-ink)]">
+                Block screenshots while PIN is on
+                <span className="block text-[10px] text-[var(--color-ink-soft)]">
+                  Hides app preview in Android recents and disables screenshots.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={Boolean(pinBlockScreenshots)}
+                onChange={async (event) => {
+                  const next = event.target.checked
+                  await setPinBlockScreenshots(next)
+                  syncNativeScreenSecurity(next)
+                }}
+                className="h-4 w-4 accent-[var(--color-accent)] shrink-0"
+              />
+            </label>
+          )}
 
           <div className="space-y-2 border-t border-[var(--color-line)] pt-3">
             <div className="flex items-center justify-between gap-2">

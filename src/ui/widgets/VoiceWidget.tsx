@@ -50,11 +50,11 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const sessionRef = useRef<AudioRecordingSession | null>(null)
-  const urlListRef = useRef<string[]>([])
+  const urlMapRef = useRef<Map<string, string>>(new Map())
 
   const cleanupUrls = useCallback(() => {
-    for (const u of urlListRef.current) revokeMediaUrl(u)
-    urlListRef.current = []
+    for (const u of urlMapRef.current.values()) revokeMediaUrl(u)
+    urlMapRef.current.clear()
   }, [])
 
   useEffect(() => {
@@ -65,26 +65,37 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
       setUrlsById({})
       return
     }
+    const activeIdSet = new Set(mediaIds)
     void new MediaRepository()
       .getByIds(mediaIds)
       .then(async (recs) => {
         if (cancelled) return
         setRecords(recs)
+
+        for (const [cachedId, cachedUrl] of urlMapRef.current.entries()) {
+          if (!activeIdSet.has(cachedId)) {
+            revokeMediaUrl(cachedUrl)
+            urlMapRef.current.delete(cachedId)
+          }
+        }
+
         const nextUrls: Record<string, string> = {}
-        const created: string[] = []
         for (const r of recs) {
+          const existingUrl = urlMapRef.current.get(r.id)
+          if (existingUrl) {
+            nextUrls[r.id] = existingUrl
+            continue
+          }
           const u = await getMediaUrl(r.id)
+          if (cancelled) {
+            if (u) revokeMediaUrl(u)
+            return
+          }
           if (u) {
-            created.push(u)
+            urlMapRef.current.set(r.id, u)
             nextUrls[r.id] = u
           }
         }
-        if (cancelled) {
-          for (const u of created) revokeMediaUrl(u)
-          return
-        }
-        cleanupUrls()
-        urlListRef.current = created
         setUrlsById(nextUrls)
       })
       .catch(() => {})
@@ -132,7 +143,11 @@ export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
           sessionRef.current = null
           setRecording(false)
           setDbLevel(0)
-          await persistAudioBlob(res.blob, res.mimeType, res.durationMs)
+          try {
+            await persistAudioBlob(res.blob, res.mimeType, res.durationMs)
+          } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'Unable to save audio clip.')
+          }
         },
         onError: (err) => {
           sessionRef.current = null

@@ -21,6 +21,7 @@ import {
 } from '../../core/book'
 import type { ChartDatasetInput } from '../../core/charts/compiler'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { BookExportActions } from './BookExportActions'
 import { BookPageContent } from './BookPageContent'
 
@@ -77,13 +78,7 @@ export const BookViewer: React.FC<BookViewerProps> = ({
       : false
   )
 
-  const osReducedMotion = useMemo(
-    () =>
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    []
-  )
+  const osReducedMotion = usePrefersReducedMotion()
   const reducedMotion = mode === 'print' || osReducedMotion
 
   // Track responsive portrait (1-page) vs landscape/wide (2-page spread)

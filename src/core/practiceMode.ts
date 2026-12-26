@@ -213,7 +213,8 @@ export async function scheduleChapterStart(
 }
 
 /**
- * Clears all practice data and creates the new open chapter immediately.
+ * Clears practice data strictly before `params.startDate`, promotes any same-day (`>= startDate`)
+ * practice records into real Chapter 1 data, and creates the open chapter.
  */
 export async function startChapterAndClearPractice(
   params: {
@@ -230,7 +231,12 @@ export async function startChapterAndClearPractice(
   const lengthDays = clampChapterLength(params.lengthDays ?? DEFAULT_CHAPTER_DAYS)
   const plannedEndDate = addDays(params.startDate, lengthDays - 1)
 
-  await clearPracticeData({ db, fileAdapter: params.fileAdapter })
+  await clearPracticeData({
+    db,
+    fileAdapter: params.fileAdapter,
+    beforeDate: params.startDate,
+  })
+
   const chapterRepo = new ChapterRepository(db)
   const chapter = await chapterRepo.createChapter({
     startDate: params.startDate,
@@ -238,8 +244,67 @@ export async function startChapterAndClearPractice(
     title: params.title,
     openingQuote: buildOpeningQuote(params.openingQuoteText, params.openingQuoteAuthor, params.startDate),
   })
+
+  await db.transaction(
+    'rw',
+    [
+      db.days,
+      db.entries,
+      db.entryLinks,
+      db.answers,
+      db.answerLinks,
+      db.captures,
+      db.captureLinks,
+      db.spans,
+      db.media,
+      db.chapters,
+    ],
+    async () => {
+      const promote = <T extends { practice?: boolean }>(rows: T[]): T[] =>
+        rows.map((r) => {
+          const next = { ...r }
+          delete next.practice
+          return next
+        })
+      const [pDays, pEntries, pAnswers, pAnswerLinks, pCaptures, pCaptureLinks, pSpans, pEntryLinks, pMedia] =
+        await Promise.all([
+          db.days.filter((d) => Boolean(d.practice) && d.date >= params.startDate).toArray(),
+          db.entries.filter((e) => Boolean(e.practice) && e.date >= params.startDate).toArray(),
+          db.answers.filter((a) => Boolean(a.practice) && a.date >= params.startDate).toArray(),
+          db.answerLinks.filter((l) => Boolean(l.practice) && l.date >= params.startDate).toArray(),
+          db.captures.filter((c) => Boolean(c.practice) && c.date >= params.startDate).toArray(),
+          db.captureLinks.filter((l) => Boolean(l.practice) && (!l.date || l.date >= params.startDate)).toArray(),
+          db.spans.filter((s) => Boolean(s.practice) && s.date >= params.startDate).toArray(),
+          db.entryLinks.filter((l) => Boolean(l.practice) && l.fromDate >= params.startDate).toArray(),
+          db.media.filter((m) => Boolean(m.practice)).toArray(),
+        ])
+      if (pDays.length > 0) await db.days.bulkPut(promote(pDays))
+      if (pEntries.length > 0) await db.entries.bulkPut(promote(pEntries))
+      if (pAnswers.length > 0) await db.answers.bulkPut(promote(pAnswers))
+      if (pAnswerLinks.length > 0) await db.answerLinks.bulkPut(promote(pAnswerLinks))
+      if (pCaptures.length > 0) await db.captures.bulkPut(promote(pCaptures))
+      if (pCaptureLinks.length > 0) await db.captureLinks.bulkPut(promote(pCaptureLinks))
+      if (pSpans.length > 0) await db.spans.bulkPut(promote(pSpans))
+      if (pEntryLinks.length > 0) await db.entryLinks.bulkPut(promote(pEntryLinks))
+      if (pMedia.length > 0) await db.media.bulkPut(promote(pMedia))
+    }
+  )
+
+  await new FactsRepository(db).rebuildAllFacts()
+  await new SearchIndexRepository(db).rebuildAll()
   await saveAppSetting('scheduledChapterStart', null, db)
   await db.refreshChapterGuardCache()
+
+  const settings = await loadAppSettings(db).catch(() => null)
+  if (settings) {
+    const { syncChapterCeremonySchedule } = await import('./notifications/client')
+    await syncChapterCeremonySchedule({
+      plannedEndDate: chapter.plannedEndDate,
+      ceremonyTime: settings.ceremonyTime,
+      dayChangeTime: settings.dayStartsAt,
+      ceremonyReminder: settings.ceremonyReminder,
+    }).catch(() => {})
+  }
   return chapter
 }
 
@@ -272,9 +337,13 @@ export async function syncPracticeAndScheduledChapter(
   const settings = await loadAppSettings(db)
   const sched = settings.scheduledChapterStart
   if (sched && sched.startDate <= todayLogicalDate) {
+    const lengthDays = clampChapterLength(sched.lengthDays)
+    const candidateEnd = addDays(sched.startDate, lengthDays - 1)
+    const effectiveStartDate =
+      candidateEnd <= todayLogicalDate ? todayLogicalDate : sched.startDate
     const activatedChapter = await startChapterAndClearPractice({
-      startDate: sched.startDate,
-      lengthDays: sched.lengthDays,
+      startDate: effectiveStartDate,
+      lengthDays,
       title: sched.title,
       openingQuoteText: sched.openingQuoteText,
       openingQuoteAuthor: sched.openingQuoteAuthor,

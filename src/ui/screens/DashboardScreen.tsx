@@ -62,7 +62,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [starredOnly, setStarredOnly] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(
-    () => new Set(['overview', 'time', 'ratings', 'numbers', 'habits', 'libraries'])
+    () => new Set(['overview'])
   )
   const [viewFocus, setViewFocus] = useState<'questions' | 'libraries'>('questions')
   const [notice, setNotice] = useState<string | null>(null)
@@ -95,22 +95,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const toggleCategory = (catId: string) => {
     setSelectedCategories((prev) => {
+      if (catId === 'overview') {
+        return new Set(['overview'])
+      }
       const next = new Set(prev)
+      next.delete('overview')
       if (next.has(catId)) {
-        if (next.size > 1) next.delete(catId)
+        next.delete(catId)
       } else {
         next.add(catId)
       }
-      return next
+      return next.size === 0 ? new Set(['overview']) : next
     })
   }
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
+    const showAll = selectedCategories.has('overview')
     return cards.filter((c) => {
       if (c.viewFocus !== viewFocus) return false
       if (starredOnly && !c.starred) return false
-      if (viewFocus === 'questions') {
+      if (viewFocus === 'questions' && !showAll) {
         if (!c.categories.some((cat) => selectedCategories.has(cat))) return false
       }
       if (q) {

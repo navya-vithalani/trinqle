@@ -124,8 +124,22 @@ export function startDeviceSpeechListening(
         return (res?.text ?? '').trim()
       } catch (err: unknown) {
         if (err instanceof VoiceProviderError) throw err
+        const rawCode =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code ?? '')
+            : ''
+        const mappedCode =
+          rawCode === 'permission_denied' ||
+          rawCode === 'network' ||
+          rawCode === 'language_unavailable' ||
+          rawCode === 'cancelled' ||
+          rawCode === 'unsupported'
+            ? rawCode
+            : rawCode === 'busy'
+              ? 'busy'
+              : 'unknown'
         const msg = err instanceof Error ? err.message : 'Device speech failed.'
-        throw new VoiceProviderError('unknown', msg)
+        throw new VoiceProviderError(mappedCode, msg)
       } finally {
         void listenerHandle?.remove?.()
       }

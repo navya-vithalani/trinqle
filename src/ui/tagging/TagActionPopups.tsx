@@ -178,6 +178,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
     setRating(undefined)
     setShowRating(focusRatingFirst)
     setAddAlias(false)
+    setSaving(false)
   }, [isOpen, libraries, focusRatingFirst])
 
   if (!isOpen) return null
@@ -349,13 +350,25 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                 )}
               </div>
               {(showRating || rating !== undefined) && (
-                <ScaleWidget
-                  compact
-                  label="Tag rating"
-                  value={rating}
-                  config={{ display: tagRatingDisplay }}
-                  onChange={setRating}
-                />
+                <>
+                  <ScaleWidget
+                    compact
+                    label="Tag rating"
+                    value={rating}
+                    config={{ display: tagRatingDisplay }}
+                    onChange={setRating}
+                  />
+                  {!pickedItem && !exactCreateName && (
+                    <p className="text-[10px] text-[var(--color-ink-soft)]">
+                      Select an existing item below or type a name to attach this rating.
+                    </p>
+                  )}
+                  {!pickedItem && exactCreateName && !exactNameMatch && (
+                    <p className="text-[10px] text-[var(--color-ink-soft)]">
+                      Pick a library item below or tap &ldquo;Create item &amp; tag&rdquo; to save this rating.
+                    </p>
+                  )}
+                </>
               )}
             </div>
 

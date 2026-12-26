@@ -351,4 +351,20 @@ describe('Text Tokenization, Auto-Tagging, Re-anchoring, Spans & Shortcuts', () 
     await entryRepo.softDeleteEntry(entry.id)
     expect(await spanRepo.getSpansForSource('answer', ans.id)).toEqual([])
   })
+
+  it('tokenizes Extended_Pictographic pictographs as tappable words and keeps re-anchoring surrogate-pair safe', () => {
+    const runner = String.fromCodePoint(0x1f3c3)
+    const text = `Ran ${runner} today`
+    const tokens = tokenizeTextWithOffsets(text)
+    const emojiToken = tokens.find((t) => t.text === runner)
+    expect(emojiToken?.kind).toBe('word')
+
+    const tagStart = text.indexOf('today')
+    const editedText = `Ran fast ${runner} today`
+    const anchored = reanchorRangesOnTextEdit(text, editedText, [
+      { id: 's-today', start: tagStart, end: tagStart + 5, quote: 'today' },
+    ])
+    expect(anchored.shifted).toHaveLength(1)
+    expect(editedText.slice(anchored.shifted[0].start, anchored.shifted[0].end)).toBe('today')
+  })
 })

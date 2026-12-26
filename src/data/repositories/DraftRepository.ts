@@ -25,6 +25,7 @@ function isEmptyAnswer(val: AnswerValue | undefined): boolean {
   if (typeof val === 'object') {
     if ('mediaIds' in val) return val.mediaIds.length === 0
     if ('url' in val) return val.url.trim().length === 0
+    return !val.start && !val.end && val.durationMin === undefined
   }
   return false
 }
@@ -67,15 +68,27 @@ export class DraftRepository {
     await this.db.drafts.delete(key)
   }
 
-  async listEntryDrafts(): Promise<EntryDraftPayload[]> {
+  async listEntryDrafts(options: { savedOnly?: boolean } = {}): Promise<EntryDraftPayload[]> {
     const rows = await this.db.drafts.orderBy('updatedAt').reverse().toArray()
     return rows
-      .filter((r) => r.jarId.startsWith(ENTRY_DRAFT_PREFIX) && Boolean(r.entryDraft))
+      .filter(
+        (r) =>
+          r.jarId.startsWith(ENTRY_DRAFT_PREFIX) &&
+          Boolean(r.entryDraft) &&
+          (!options.savedOnly || r.entryDraft!.savedAsDraft !== false)
+      )
       .map((r) => r.entryDraft!)
   }
 
-  async getEntryDraftCount(): Promise<number> {
-    return this.db.drafts.filter((r) => r.jarId.startsWith(ENTRY_DRAFT_PREFIX) && Boolean(r.entryDraft)).count()
+  async getEntryDraftCount(options: { savedOnly?: boolean } = {}): Promise<number> {
+    return this.db.drafts
+      .filter(
+        (r) =>
+          r.jarId.startsWith(ENTRY_DRAFT_PREFIX) &&
+          Boolean(r.entryDraft) &&
+          (!options.savedOnly || r.entryDraft!.savedAsDraft !== false)
+      )
+      .count()
   }
 
   async getDraft(jarId: string, date: string): Promise<JarFormDraft | undefined> {
@@ -98,7 +111,7 @@ export class DraftRepository {
     jarId: string,
     date: string,
     entries: JarFormDraftEntry[],
-    options: { savedAsDraft?: boolean } = {}
+    options: { savedAsDraft?: boolean; savedBaselineEntries?: JarFormDraftEntry[] } = {}
   ): Promise<JarFormDraft> {
     const id = DraftRepository.makeDraftId(jarId, date)
     const draft: JarFormDraft = {
@@ -106,6 +119,7 @@ export class DraftRepository {
       jarId,
       date,
       entries,
+      ...(options.savedBaselineEntries ? { savedBaselineEntries: options.savedBaselineEntries } : {}),
       ...(options.savedAsDraft ? { savedAsDraft: true } : {}),
       updatedAt: Date.now(),
     }

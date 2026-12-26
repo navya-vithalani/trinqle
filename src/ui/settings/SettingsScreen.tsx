@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { isDevToolsEnabled, toggleDevToolsMode } from '../../core/devFlag'
 import { isNativePlatform } from '../../core/native/platform'
@@ -64,9 +64,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     return () => window.clearTimeout(timer)
   }, [initialSection])
 
+  const toastTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
   const showToast = (msg: string) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     setToastMessage(msg)
-    window.setTimeout(() => setToastMessage(null), 2800)
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null
+      setToastMessage(null)
+    }, 2800)
   }
 
   return (

@@ -9,12 +9,19 @@ import {
   type Sticker,
 } from '../data/types'
 import { createCompressedZipArchiveAsync, iterateZipArchiveAsync, type ZipFileInput } from './zip'
+import { blobToUint8Array, isBlobLike } from './binary'
 import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
 import { formatDate } from './logicalDay'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './snapshots'
-import { FactsRepository } from '../data/repositories/FactsRepository'
-import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
+import {
+  cancelPendingFactsRebuilds,
+  FactsRepository,
+} from '../data/repositories/FactsRepository'
+import {
+  cancelPendingSearchIndexRebuilds,
+  SearchIndexRepository,
+} from '../data/repositories/SearchIndexRepository'
 
 export const BACKUP_V5_FORMAT = 'trinqle-backup'
 export const BACKUP_V5_VERSION = 5
@@ -131,35 +138,6 @@ function extForMime(mime: string | undefined, fallback = '.bin'): string {
   if (clean === 'audio/ogg') return '.ogg'
   if (clean === 'audio/mp4') return '.m4a'
   return fallback
-}
-
-function isBlobLike(val: unknown): val is Blob {
-  if (!val || typeof val !== 'object') return false
-  if (typeof Blob !== 'undefined' && val instanceof Blob) return true
-  const tag = Object.prototype.toString.call(val)
-  if (tag === '[object Blob]' || tag === '[object File]') return true
-  const candidate = val as { size?: unknown; type?: unknown; arrayBuffer?: unknown; slice?: unknown }
-  return (
-    typeof candidate.size === 'number' &&
-    typeof candidate.type === 'string' &&
-    (typeof candidate.arrayBuffer === 'function' || typeof candidate.slice === 'function')
-  )
-}
-
-async function blobToUint8Array(blob: Blob): Promise<Uint8Array> {
-  if (typeof blob.arrayBuffer === 'function') {
-    const ab = await blob.arrayBuffer()
-    return new Uint8Array(ab)
-  }
-  if (typeof FileReader !== 'undefined') {
-    return await new Promise<Uint8Array>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
-      reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob bytes'))
-      reader.readAsArrayBuffer(blob)
-    })
-  }
-  return new Uint8Array(await new Response(blob).arrayBuffer())
 }
 
 /**
@@ -397,10 +375,14 @@ export async function exportBackupV5Blob(options: {
     fileAdapter: options.fileAdapter,
     stampLastBackupAt: true,
   })
-  const copy = new Uint8Array(res.bytes.byteLength)
-  copy.set(res.bytes)
+  const ab =
+    res.bytes.byteOffset === 0 &&
+    res.bytes.byteLength === res.bytes.buffer.byteLength &&
+    res.bytes.buffer instanceof ArrayBuffer
+      ? res.bytes.buffer
+      : res.bytes.slice().buffer
   return {
-    blob: new Blob([copy.buffer], { type: 'application/zip' }),
+    blob: new Blob([ab], { type: 'application/zip' }),
     filename: res.filename,
     manifest: res.manifest,
     missingMediaFiles: res.missingMediaFiles,
@@ -501,6 +483,48 @@ export async function restoreBackupV5Zip(
   if (!manifest) {
     throw new Error('Invalid backup archive: missing manifest.json.')
   }
+  const verifiedManifest = manifest as BackupV5Manifest
+  const counts = verifiedManifest.counts as Partial<Record<BackupTableName, number>> | undefined
+  if (!parsedTables.has('settings') && !parsedTables.has('chapters') && !parsedTables.has('jars')) {
+    throw new Error('Invalid backup archive: missing core data tables.')
+  }
+  if (counts) {
+    for (const tableName of BACKUP_TABLES) {
+      const expected = counts[tableName]
+      if (typeof expected === 'number' && expected > 0) {
+        const rows = parsedTables.get(tableName)
+        if (!rows) {
+          throw new Error(`Incomplete backup archive: missing data/${tableName}.json.`)
+        }
+        if (tableName !== 'settings' && rows.length !== expected) {
+          throw new Error(
+            `Backup count mismatch for ${tableName}: expected ${expected}, found ${rows.length}.`
+          )
+        }
+      }
+    }
+  }
+
+  if (verifiedManifest.kind === 'full' && typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+    try {
+      const est = await navigator.storage.estimate()
+      let incomingBytes = 0
+      for (const b of pendingMediaWrites.values()) incomingBytes += b.size
+      for (const b of pendingEmbeddedBlobs.values()) incomingBytes += b.size
+      if (
+        typeof est.quota === 'number' &&
+        typeof est.usage === 'number' &&
+        est.quota > 0 &&
+        est.usage + incomingBytes > est.quota * 0.98
+      ) {
+        throw new Error('Not enough device storage space to restore this full backup.')
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('Not enough device storage')) {
+        throw err
+      }
+    }
+  }
 
   if (!options.skipSnapshot) {
     await createSafetySnapshot(
@@ -538,12 +562,15 @@ export async function restoreBackupV5Zip(
       }
     } else if (isBlobLike(row.blob)) {
       hydratedChapterPhotos.push(row as unknown as ChapterPhoto)
+    } else {
+      missingMediaPaths.push(`chapterPhotos/${String(row.id || 'unknown')}`)
     }
   }
   parsedTables.set('chapterPhotos', hydratedChapterPhotos)
 
   const rawStickers = (parsedTables.get('stickers') ?? []) as Array<Record<string, unknown>>
-  const hydratedStickers: Sticker[] = rawStickers.map((row) => {
+  const hydratedStickers: Sticker[] = []
+  for (const row of rawStickers) {
     const blobPath = typeof row.__blobPath === 'string' ? row.__blobPath : undefined
     const blobMime = typeof row.__blobMime === 'string' ? row.__blobMime : undefined
     const { __blobPath: _p, __blobMime: _m, ...rest } = row
@@ -554,25 +581,29 @@ export async function restoreBackupV5Zip(
           blobMime && rawBlob.type !== blobMime
             ? new Blob([rawBlob], { type: blobMime })
             : rawBlob
-        return { ...(rest as unknown as Sticker), blob: typedBlob }
+        hydratedStickers.push({ ...(rest as unknown as Sticker), blob: typedBlob })
+      } else {
+        missingMediaPaths.push(blobPath)
       }
-      missingMediaPaths.push(blobPath)
-      return rest as unknown as Sticker
+      continue
     }
     if (typeof row.blob === 'string' || isBlobLike(row.blob)) {
-      return row as unknown as Sticker
+      hydratedStickers.push(row as unknown as Sticker)
+      continue
     }
-    const { blob: _emptyObj, ...cleanSticker } = row
-    return cleanSticker as unknown as Sticker
-  })
+    missingMediaPaths.push(`stickers/${String(row.id || 'unknown')}`)
+  }
   parsedTables.set('stickers', hydratedStickers)
 
   let existingMediaPaths: string[] = []
-  if ((manifest as BackupV5Manifest).kind === 'full') {
+  if (verifiedManifest.kind === 'full') {
     existingMediaPaths = await fileAdapter.listPaths().catch(() => [])
     for (const rec of mediaRecords) {
       if (!rec.deletedAt && rec.path && !pendingMediaWrites.has(rec.path)) {
         missingMediaPaths.push(rec.path)
+      }
+      if (!rec.deletedAt && rec.thumbPath && !pendingMediaWrites.has(rec.thumbPath)) {
+        missingMediaPaths.push(rec.thumbPath)
       }
     }
   } else {
@@ -580,11 +611,14 @@ export async function restoreBackupV5Zip(
       if (!rec.deletedAt && rec.path && !(await fileAdapter.exists(rec.path))) {
         missingMediaPaths.push(rec.path)
       }
+      if (!rec.deletedAt && rec.thumbPath && !(await fileAdapter.exists(rec.thumbPath))) {
+        missingMediaPaths.push(rec.thumbPath)
+      }
     }
   }
 
   let migrationSummary: DataV2MigrationSummary | undefined
-  if ((manifest as BackupV5Manifest).formatVersion === BACKUP_V5_VERSION) {
+  if (verifiedManifest.formatVersion === BACKUP_V5_VERSION) {
     const migrated = migrateV1ToV2Records({
       jars: (parsedTables.get('jars') ?? []) as Record<string, unknown>[],
       trinkets: (parsedTables.get('trinkets') ?? []) as Record<string, unknown>[],
@@ -602,9 +636,32 @@ export async function restoreBackupV5Zip(
     console.info('[Trinqle backup v5->v7 migration]', migrationSummary)
   }
 
-  // Restore all primary tables atomically inside a single Dexie rw transaction and bypass guard,
-  // then prune stale pre-restore media paths only after commit succeeds.
-  await db.runBypassingClosedGuard(async () => {
+  // Write new UUID-keyed media blobs before DB commit so write failures roll back cleanly without losing existing DB.
+  const existingPathSet = new Set(existingMediaPaths)
+  const newlyWrittenMediaPaths: string[] = []
+  if (verifiedManifest.kind === 'full') {
+    try {
+      for (const [path, blob] of pendingMediaWrites.entries()) {
+        await fileAdapter.writeFile(path, blob)
+        if (!existingPathSet.has(path)) {
+          newlyWrittenMediaPaths.push(path)
+        }
+        if (!path.startsWith('media/thumbs/')) {
+          restoredMediaCount += 1
+        }
+      }
+    } catch (err) {
+      for (const p of newlyWrittenMediaPaths) {
+        await fileAdapter.deleteFile(p).catch(() => {})
+      }
+      throw err
+    }
+  }
+
+  cancelPendingFactsRebuilds(db)
+  cancelPendingSearchIndexRebuilds(db)
+
+  try {
     const importedSettings = ((parsedTables.get('settings') ?? []) as Setting[]).filter(
       (s) => !isDeviceLocalSettingKey(s.key)
     )
@@ -688,6 +745,7 @@ export async function restoreBackupV5Zip(
     }
 
     await db.transaction('rw', db.tables, async () => {
+      db.bypassClosedGuardForCurrentTx()
       for (const table of db.tables) {
         await table.clear()
       }
@@ -721,15 +779,15 @@ export async function restoreBackupV5Zip(
         Array.from(mergedSettings.entries()).map(([key, value]) => ({ key, value }))
       )
     })
-  })
-
-  if ((manifest as BackupV5Manifest).kind === 'full') {
-    for (const [path, blob] of pendingMediaWrites.entries()) {
-      await fileAdapter.writeFile(path, blob)
-      if (!path.startsWith('media/thumbs/')) {
-        restoredMediaCount += 1
-      }
+    await db.refreshChapterGuardCache()
+  } catch (err) {
+    for (const p of newlyWrittenMediaPaths) {
+      await fileAdapter.deleteFile(p).catch(() => {})
     }
+    throw err
+  }
+
+  if (verifiedManifest.kind === 'full') {
     for (const oldPath of existingMediaPaths) {
       if (!pendingMediaWrites.has(oldPath)) {
         await fileAdapter.deleteFile(oldPath).catch(() => {})
@@ -741,7 +799,7 @@ export async function restoreBackupV5Zip(
   await new SearchIndexRepository(db).rebuildAll()
 
   return {
-    manifest,
+    manifest: verifiedManifest,
     restoredMediaCount,
     missingMediaPaths,
     ...(migrationSummary ? { migrationSummary } : {}),

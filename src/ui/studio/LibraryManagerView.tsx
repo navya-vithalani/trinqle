@@ -24,6 +24,27 @@ interface LibraryManagerViewProps {
   onChanged?: () => void
   initialLibraryId?: string
   readOnly?: boolean
+  stagedLibraries?: Library[]
+  stagedRetiredLibraries?: Library[]
+  stagedItems?: Item[]
+  stagedEffectiveDate?: string
+  onStageCreateLibrary?: (input: {
+    name: string
+    color?: ColorKey
+    underline?: UnderlineStyle
+    autoTag?: boolean
+  }) => Library
+  onStageUpdateLibrary?: (libraryId: string, patch: Partial<Library>) => void
+  onStageRetireLibrary?: (libraryId: string) => void
+  onStageRestoreLibrary?: (libraryId: string) => void
+  onStageCreateItem?: (libraryId: string, name: string, aliases?: string[]) => Item
+  onStageUpdateItem?: (
+    itemId: string,
+    patch: { name?: string; aliases?: string[]; since?: string | null }
+  ) => void
+  onStageRetireItem?: (itemId: string) => void
+  onStageRestoreItem?: (itemId: string) => void
+  onStageMergeItems?: (libraryId: string, sourceItemId: string, targetItemId: string) => void
 }
 
 const UNDERLINE_STYLES: UnderlineStyle[] = ['solid', 'dotted', 'dashed', 'wavy', 'double']
@@ -32,13 +53,43 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   onChanged,
   initialLibraryId,
   readOnly = false,
+  stagedLibraries,
+  stagedRetiredLibraries,
+  stagedItems,
+  stagedEffectiveDate,
+  onStageCreateLibrary,
+  onStageUpdateLibrary,
+  onStageRetireLibrary,
+  onStageRestoreLibrary,
+  onStageCreateItem,
+  onStageUpdateItem,
+  onStageRetireItem,
+  onStageRestoreItem,
+  onStageMergeItems,
 }) => {
-  const [libraries, setLibraries] = useState<Library[]>([])
-  const [retiredLibraries, setRetiredLibraries] = useState<Library[]>([])
+  const isStaged = Boolean(stagedLibraries && stagedItems && onStageCreateLibrary)
+  const [standaloneLibraries, setStandaloneLibraries] = useState<Library[]>([])
+  const [standaloneRetiredLibraries, setStandaloneRetiredLibraries] = useState<Library[]>([])
   const [selectedLibId, setSelectedLibId] = useState<string>(initialLibraryId ?? WORDS_LIBRARY_ID)
-  const [items, setItems] = useState<Item[]>([])
-  const [retiredItems, setRetiredItems] = useState<Item[]>([])
+  const [standaloneItems, setStandaloneItems] = useState<Item[]>([])
+  const [standaloneRetiredItems, setStandaloneRetiredItems] = useState<Item[]>([])
   const [usageCounts, setUsageCounts] = useState<Record<string, number>>({})
+
+  const libraries = isStaged ? stagedLibraries! : standaloneLibraries
+  const retiredLibraries = isStaged ? stagedRetiredLibraries ?? [] : standaloneRetiredLibraries
+  const resolvedSelectedLibId = libraries.some((l) => l.id === selectedLibId)
+    ? selectedLibId
+    : libraries[0]?.id ?? WORDS_LIBRARY_ID
+  const items = isStaged
+    ? (stagedItems ?? []).filter(
+        (i) => !i.deletedAt && !i.retired && i.libraryId === resolvedSelectedLibId
+      )
+    : standaloneItems
+  const retiredItems = isStaged
+    ? (stagedItems ?? []).filter(
+        (i) => !i.deletedAt && Boolean(i.retired) && i.libraryId === resolvedSelectedLibId
+      )
+    : standaloneRetiredItems
 
   // Add New Library modal
   const [addModalOpen, setAddModalOpen] = useState(false)
@@ -69,18 +120,27 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const loadData = useCallback(async () => {
     const repo = new LibraryRepository()
-    await repo.ensureWordsLibrary()
-    const [activeLibs, retLibs, appSettings] = await Promise.all([
-      repo.getLibraries(),
-      repo.getRetiredLibraries(),
-      loadAppSettings().catch(() => null),
-    ])
-    if (appSettings) {
+    const appSettings = await loadAppSettings().catch(() => null)
+    if (stagedEffectiveDate) {
+      setTodayLogicalDate(stagedEffectiveDate)
+    } else if (appSettings) {
       setTodayLogicalDate(logicalDateFromBoundary(new Date(), appSettings.dayStartsAt))
+    }
+    if (appSettings) {
       setDateFormat(appSettings.dateFormat)
     }
-    setLibraries(activeLibs)
-    setRetiredLibraries(retLibs)
+    if (isStaged) {
+      const counts = await repo.getItemUsageCounts(resolvedSelectedLibId).catch(() => ({}))
+      setUsageCounts(counts)
+      return
+    }
+    await repo.ensureWordsLibrary()
+    const [activeLibs, retLibs] = await Promise.all([
+      repo.getLibraries(),
+      repo.getRetiredLibraries(),
+    ])
+    setStandaloneLibraries(activeLibs)
+    setStandaloneRetiredLibraries(retLibs)
 
     const resolvedId = activeLibs.some((l) => l.id === selectedLibId)
       ? selectedLibId
@@ -92,16 +152,16 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       repo.getRetiredItems(resolvedId),
       repo.getItemUsageCounts(resolvedId),
     ])
-    setItems(activeItems)
-    setRetiredItems(retItems)
+    setStandaloneItems(activeItems)
+    setStandaloneRetiredItems(retItems)
     setUsageCounts(counts)
-  }, [selectedLibId])
+  }, [isStaged, resolvedSelectedLibId, selectedLibId, stagedEffectiveDate])
 
   useEffect(() => {
     void loadData()
   }, [loadData])
 
-  const selectedLib = libraries.find((l) => l.id === selectedLibId)
+  const selectedLib = libraries.find((l) => l.id === resolvedSelectedLibId)
 
   useEffect(() => {
     setSelectedLibNameDraft(selectedLib?.name ?? '')
@@ -121,6 +181,20 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   const handleCreateLibrary = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newLibName.trim()) return
+    if (isStaged && onStageCreateLibrary) {
+      const created = onStageCreateLibrary({
+        name: newLibName.trim(),
+        color: newLibColor,
+        underline: newLibUnderline,
+        autoTag: newLibAutoTag,
+      })
+      setNewLibName('')
+      setAddModalOpen(false)
+      setSelectedLibId(created.id)
+      setStatusMsg(`Staged library "${created.name}" (Save in Studio to apply).`)
+      onChanged?.()
+      return
+    }
     const repo = new LibraryRepository()
     const created = await repo.createLibrary({
       name: newLibName.trim(),
@@ -138,6 +212,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const handleUpdateSelectedLibrary = async (patch: Partial<Library>) => {
     if (!selectedLib) return
+    if (isStaged && onStageUpdateLibrary) {
+      onStageUpdateLibrary(selectedLib.id, patch)
+      onChanged?.()
+      return
+    }
     const repo = new LibraryRepository()
     await repo.updateLibrary(selectedLib.id, patch)
     await loadData()
@@ -146,6 +225,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const handleRetireLibrary = async (lib: Library) => {
     if (lib.id === WORDS_LIBRARY_ID) return
+    if (isStaged && onStageRetireLibrary) {
+      onStageRetireLibrary(lib.id)
+      setStatusMsg(`Staged retirement for library "${lib.name}".`)
+      onChanged?.()
+      return
+    }
     const repo = new LibraryRepository()
     await repo.retireLibrary(lib.id)
     setStatusMsg(`Retired library "${lib.name}". Past tags stay intact.`)
@@ -154,6 +239,12 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   }
 
   const handleRestoreLibrary = async (lib: Library) => {
+    if (isStaged && onStageRestoreLibrary) {
+      onStageRestoreLibrary(lib.id)
+      setStatusMsg(`Staged restore for library "${lib.name}".`)
+      onChanged?.()
+      return
+    }
     const repo = new LibraryRepository()
     await repo.restoreLibrary(lib.id)
     setStatusMsg(`Restored library "${lib.name}".`)
@@ -170,11 +261,19 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
       setStatusMsg(`"${duplicate.name}" already exists in ${selectedLib.name}.`)
       return
     }
-    const repo = new LibraryRepository()
     const aliases = newItemAliases
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
+    if (isStaged && onStageCreateItem) {
+      onStageCreateItem(selectedLib.id, newItemName.trim(), aliases)
+      setNewItemName('')
+      setNewItemAliases('')
+      setStatusMsg('Item staged (Save in Studio to apply).')
+      onChanged?.()
+      return
+    }
+    const repo = new LibraryRepository()
     await repo.createItem(selectedLib.id, newItemName.trim(), {
       aliases,
       source: 'manager',
@@ -188,7 +287,6 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
   }
 
   const handleSaveItemEdit = async (itemId: string) => {
-    const repo = new LibraryRepository()
     const nextName = editingItemName.trim()
     if (nextName) {
       const duplicate = items.find(
@@ -198,12 +296,25 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
         setStatusMsg(`"${duplicate.name}" already exists. Use Merge to combine items.`)
         return
       }
-      await repo.renameItem(itemId, nextName)
     }
     const aliases = editingItemAliases
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
+    if (isStaged && onStageUpdateItem) {
+      onStageUpdateItem(itemId, {
+        ...(nextName ? { name: nextName } : {}),
+        aliases,
+        since: editingItemSince.trim() ? editingItemSince.trim() : null,
+      })
+      setEditingItemId(null)
+      onChanged?.()
+      return
+    }
+    const repo = new LibraryRepository()
+    if (nextName) {
+      await repo.renameItem(itemId, nextName)
+    }
     await repo.updateItemAliases(itemId, aliases)
     await repo.updateItemSince(itemId, editingItemSince.trim() ? editingItemSince.trim() : null)
     setEditingItemId(null)
@@ -213,6 +324,14 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const handleConfirmMerge = async () => {
     if (!selectedLib || !mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId) return
+    if (isStaged && onStageMergeItems) {
+      onStageMergeItems(selectedLib.id, mergeSourceId, mergeTargetId)
+      setMergeSourceId(null)
+      setMergeTargetId('')
+      setStatusMsg('Merge staged (Save in Studio to combine items).')
+      onChanged?.()
+      return
+    }
     const repo = new LibraryRepository()
     await repo.mergeItems(selectedLib.id, mergeSourceId, mergeTargetId)
     setMergeSourceId(null)
@@ -617,6 +736,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                             data-icon-id="studio_retire"
                             aria-label={getIconAriaLabel('studio_retire', { subject: item.name })}
                             onClick={async () => {
+                              if (isStaged && onStageRetireItem) {
+                                onStageRetireItem(item.id)
+                                onChanged?.()
+                                return
+                              }
                               const repo = new LibraryRepository()
                               await repo.retireItem(item.id)
                               await loadData()
@@ -692,6 +816,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                   <button
                     type="button"
                     onClick={async () => {
+                      if (isStaged && onStageRestoreItem) {
+                        onStageRestoreItem(it.id)
+                        onChanged?.()
+                        return
+                      }
                       const repo = new LibraryRepository()
                       await repo.restoreItem(it.id)
                       await loadData()

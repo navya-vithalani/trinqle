@@ -32,6 +32,7 @@ import {
 } from '../../core/studioDefaults'
 import { LIMITS, clampText } from '../../core/limits'
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../../core/choiceGroup'
+import { closeActiveIntervals, reopenActiveIntervals } from '../../core/effectiveDating'
 
 export class QubitMeaningChangeError extends Error {
   readonly code = 'QUBIT_MEANING_CHANGE'
@@ -48,6 +49,33 @@ export class StudioRepository {
     const rec = await this.db.settings.get(SETTING_DB_KEYS.dayStartsAt)
     const boundary = typeof rec?.value === 'string' ? rec.value : '03:00'
     return logicalDateFromBoundary(new Date(), boundary)
+  }
+
+  /**
+   * Executes a multi-table Studio save/library commit inside one atomic Dexie transaction.
+   */
+  async runAtomicTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    await this.db.refreshChapterGuardCache()
+    return this.db.transaction(
+      'rw',
+      [
+        this.db.libraries,
+        this.db.items,
+        this.db.jars,
+        this.db.trinkets,
+        this.db.qubits,
+        this.db.drafts,
+        this.db.answerLinks,
+        this.db.answers,
+        this.db.entries,
+        this.db.entryLinks,
+        this.db.spans,
+        this.db.days,
+        this.db.chapters,
+        this.db.settings,
+      ],
+      fn
+    )
   }
 
   // --- JARS ---
@@ -104,6 +132,7 @@ export class StudioRepository {
       importKey: params.importKey,
       validFrom,
       validTo: null,
+      activeIntervals: [{ from: validFrom, to: null }],
       createdAt: now,
       updatedAt: now,
     }
@@ -192,12 +221,51 @@ export class StudioRepository {
 
   async retireJar(jarId: string, validTo?: string): Promise<void> {
     const endDate = validTo || (await this.getLogicalTodayStr())
-    await this.db.jars.update(jarId, { validTo: endDate, updatedAt: Date.now() })
+    const now = Date.now()
+    await this.db.transaction('rw', [this.db.jars, this.db.trinkets, this.db.qubits], async () => {
+      const jar = await this.db.jars.get(jarId)
+      if (!jar || jar.deletedAt) return
+      await this.db.jars.put({
+        ...jar,
+        validTo: endDate,
+        activeIntervals: closeActiveIntervals(jar.activeIntervals, jar.validFrom, endDate),
+        updatedAt: now,
+      })
+      const childTrinkets = await this.db.trinkets.where('jarId').equals(jarId).toArray()
+      for (const tr of childTrinkets) {
+        if (tr.deletedAt || tr.validTo) continue
+        await this.db.trinkets.put({
+          ...tr,
+          validTo: endDate,
+          activeIntervals: closeActiveIntervals(tr.activeIntervals, tr.validFrom, endDate),
+          pinToCapture: false,
+          updatedAt: now,
+        })
+        const childQubits = await this.db.qubits.where('trinketId').equals(tr.id).toArray()
+        for (const q of childQubits) {
+          if (q.deletedAt || q.validTo) continue
+          await this.db.qubits.put({
+            ...q,
+            validTo: endDate,
+            activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, endDate),
+            updatedAt: now,
+          })
+        }
+      }
+    })
     scheduleFullFactsRebuild(this.db)
   }
 
-  async restoreJar(jarId: string): Promise<void> {
-    await this.db.jars.update(jarId, { validTo: null, updatedAt: Date.now() })
+  async restoreJar(jarId: string, reopenDate?: string): Promise<void> {
+    const effDate = reopenDate || (await this.getLogicalTodayStr())
+    const jar = await this.db.jars.get(jarId)
+    if (!jar || jar.deletedAt) return
+    await this.db.jars.put({
+      ...jar,
+      validTo: null,
+      activeIntervals: reopenActiveIntervals(jar.activeIntervals, jar.validFrom, jar.validTo, effDate),
+      updatedAt: Date.now(),
+    })
     scheduleFullFactsRebuild(this.db)
   }
 
@@ -323,6 +391,7 @@ export class StudioRepository {
       importKey: params.importKey,
       validFrom,
       validTo: null,
+      activeIntervals: [{ from: validFrom, to: null }],
       createdAt: now,
       updatedAt: now,
     }
@@ -421,16 +490,41 @@ export class StudioRepository {
 
   async retireTrinket(trinketId: string, validTo?: string): Promise<void> {
     const endDate = validTo || (await this.getLogicalTodayStr())
-    await this.db.trinkets.update(trinketId, {
-      validTo: endDate,
-      pinToCapture: false,
-      updatedAt: Date.now(),
+    const now = Date.now()
+    await this.db.transaction('rw', [this.db.trinkets, this.db.qubits], async () => {
+      const tr = await this.db.trinkets.get(trinketId)
+      if (!tr || tr.deletedAt) return
+      await this.db.trinkets.put({
+        ...tr,
+        validTo: endDate,
+        activeIntervals: closeActiveIntervals(tr.activeIntervals, tr.validFrom, endDate),
+        pinToCapture: false,
+        updatedAt: now,
+      })
+      const childQubits = await this.db.qubits.where('trinketId').equals(trinketId).toArray()
+      for (const q of childQubits) {
+        if (q.deletedAt || q.validTo) continue
+        await this.db.qubits.put({
+          ...q,
+          validTo: endDate,
+          activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, endDate),
+          updatedAt: now,
+        })
+      }
     })
     scheduleFullFactsRebuild(this.db)
   }
 
-  async restoreTrinket(trinketId: string): Promise<void> {
-    await this.db.trinkets.update(trinketId, { validTo: null, updatedAt: Date.now() })
+  async restoreTrinket(trinketId: string, reopenDate?: string): Promise<void> {
+    const effDate = reopenDate || (await this.getLogicalTodayStr())
+    const tr = await this.db.trinkets.get(trinketId)
+    if (!tr || tr.deletedAt) return
+    await this.db.trinkets.put({
+      ...tr,
+      validTo: null,
+      activeIntervals: reopenActiveIntervals(tr.activeIntervals, tr.validFrom, tr.validTo, effDate),
+      updatedAt: Date.now(),
+    })
     scheduleFullFactsRebuild(this.db)
   }
 
@@ -533,6 +627,7 @@ export class StudioRepository {
       importKey: params.importKey,
       validFrom,
       validTo: null,
+      activeIntervals: [{ from: validFrom, to: null }],
       createdAt: now,
       updatedAt: now,
     }
@@ -628,6 +723,7 @@ export class StudioRepository {
     const retired: Qubit = {
       ...oldQubit,
       validTo: effDate,
+      activeIntervals: closeActiveIntervals(oldQubit.activeIntervals, oldQubit.validFrom, effDate),
       importKey: undefined,
       updatedAt: now,
     }
@@ -645,6 +741,7 @@ export class StudioRepository {
       showWhen: replacement.showWhen,
       validFrom: effDate,
       validTo: null,
+      activeIntervals: [{ from: effDate, to: null }],
       createdAt: now,
       updatedAt: now,
     }
@@ -686,12 +783,27 @@ export class StudioRepository {
 
   async retireQubit(qubitId: string, validTo?: string): Promise<void> {
     const endDate = validTo || (await this.getLogicalTodayStr())
-    await this.db.qubits.update(qubitId, { validTo: endDate, updatedAt: Date.now() })
+    const q = await this.db.qubits.get(qubitId)
+    if (!q || q.deletedAt) return
+    await this.db.qubits.put({
+      ...q,
+      validTo: endDate,
+      activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, endDate),
+      updatedAt: Date.now(),
+    })
     scheduleFullFactsRebuild(this.db)
   }
 
-  async restoreQubit(qubitId: string): Promise<void> {
-    await this.db.qubits.update(qubitId, { validTo: null, updatedAt: Date.now() })
+  async restoreQubit(qubitId: string, reopenDate?: string): Promise<void> {
+    const effDate = reopenDate || (await this.getLogicalTodayStr())
+    const q = await this.db.qubits.get(qubitId)
+    if (!q || q.deletedAt) return
+    await this.db.qubits.put({
+      ...q,
+      validTo: null,
+      activeIntervals: reopenActiveIntervals(q.activeIntervals, q.validFrom, q.validTo, effDate),
+      updatedAt: Date.now(),
+    })
     scheduleFullFactsRebuild(this.db)
   }
 
@@ -751,6 +863,7 @@ export class StudioRepository {
         ...(opt.importKey ? { importKey: opt.importKey } : {}),
         validFrom,
         validTo: null,
+        activeIntervals: [{ from: validFrom, to: null }],
         createdAt: now,
         updatedAt: now,
       }))
@@ -862,6 +975,7 @@ export class StudioRepository {
         ...(option.importKey ? { importKey: option.importKey } : {}),
         validFrom,
         validTo: null,
+        activeIntervals: [{ from: validFrom, to: null }],
         createdAt: now,
         updatedAt: now,
       }
@@ -899,7 +1013,12 @@ export class StudioRepository {
         await this.db.qubits.update(qubitId, { deletedAt: now, importKey: undefined, updatedAt: now })
         outcome = 'deleted'
       } else {
-        await this.db.qubits.update(qubitId, { validTo: endDate, updatedAt: now })
+        await this.db.qubits.put({
+          ...target,
+          validTo: endDate,
+          activeIntervals: closeActiveIntervals(target.activeIntervals, target.validFrom, endDate),
+          updatedAt: now,
+        })
         outcome = 'retired'
       }
     })

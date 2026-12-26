@@ -50,6 +50,8 @@ import {
 } from '../../data/types'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
+import { formatAnswerPreview } from '../../core/answerPreview'
+import { runNativeAutoBackup } from '../../core/native/autoBackup'
 import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { buildDayHighlightSentence } from '../../core/highlights'
@@ -57,7 +59,6 @@ import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../co
 import { isActiveOnDate } from '../../core/effectiveDating'
 import {
   deriveTimeValue,
-  formatTimeValueDisplay,
   getDateTimeLogicalOffsetMinutes,
   type TimeValue,
 } from '../../core/timeValue'
@@ -70,6 +71,7 @@ import { buildDisplayQubitItems, resolveChoiceGroupSelection } from '../../core/
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
+import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
 import { StickerPickerModal } from '../dialogs/StickerPickerModal'
 import {
   DayColourPickerModal,
@@ -110,39 +112,14 @@ function formatReadableValue(
   itemsById: Map<string, Item>,
   timeFormat: '12h' | '24h',
   isSaved: boolean
-): { text: string; isDefaultNo?: boolean } {
-  if (val === undefined || val === null) {
-    if (isSaved && qubit.kind === 'yesno') {
-      const defBool = resolveYesNoDefaultBoolean(qubit.config)
-      if (defBool === false) return { text: 'No (unanswered)', isDefaultNo: true }
-      if (defBool === true) return { text: 'Yes (unanswered)', isDefaultNo: true }
-    }
-    return { text: '' }
-  }
-  if (qubit.kind === 'yesno') return { text: val ? 'Yes' : 'No' }
-  if (qubit.kind === 'scale') return { text: `${String(val)} / 10` }
-  if (qubit.kind === 'number') {
-    const unit = (qubit.config as { unit?: string }).unit
-    return { text: unit ? `${String(val)} ${unit}` : String(val) }
-  }
-  if (qubit.kind === 'library') {
-    const ids = Array.isArray(val) ? val : [String(val)]
-    return {
-      text: ids.map((id) => itemsById.get(String(id))?.name || String(id)).join(', '),
-    }
-  }
-  if (qubit.kind === 'time') {
-    return { text: formatTimeValueDisplay(val as TimeValue, timeFormat) }
-  }
-  if (qubit.kind === 'media' && typeof val === 'object' && 'mediaIds' in val) {
-    const n = (val as { mediaIds: string[] }).mediaIds.length
-    return { text: `${n} media item${n === 1 ? '' : 's'}` }
-  }
-  if (qubit.kind === 'link' && typeof val === 'object' && 'url' in val) {
-    const l = val as { url: string; title?: string }
-    return { text: l.title || l.url }
-  }
-  return { text: String(val) }
+): { text: string; isDefaultValue?: boolean; isDefaultNo?: boolean; isDefaultYes?: boolean } {
+  return formatAnswerPreview({
+    qubit,
+    value: val,
+    itemsById,
+    timeFormat,
+    isSaved,
+  })
 }
 
 export const DayReviewModal: React.FC<DayReviewModalProps> = ({
@@ -162,6 +139,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const [timeFormat] = useSetting('timeFormat')
   const [dayIdentifiers] = useSetting('dayIdentifiers')
   const [dayStartsAt] = useSetting('dayStartsAt')
+  const { maxModalHeight } = useVisualViewportInset(isOpen)
 
   const [step, setStep] = useState<number>(initialStep ?? (readOnly ? 4 : 0))
   const [dayTitle, setDayTitle] = useState('')
@@ -194,6 +172,8 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
   const [wordSearch, setWordSearch] = useState('')
   const [saving, setSaving] = useState(false)
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+  const loadedHighlightDateRef = React.useRef<string>('')
+  const highlightEditedInSessionRef = React.useRef(false)
 
   const isHeaderDirty =
     !readOnly &&
@@ -261,7 +241,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       entryRepo.getEntriesForDate(date),
       answerRepo.getAnswersForDate(date),
       capRepo.listCaptures({ date }),
-      draftRepo.listEntryDrafts(),
+      draftRepo.listEntryDrafts({ savedOnly: true }),
       libRepo.getAllItems(),
       libRepo.getAllLibraries(),
       new SpanRepository().getSpansForDate(date),
@@ -269,16 +249,30 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       loadCustomStickerItems().catch(() => []),
     ])
 
-    // Load Jar form drafts for this date and capture links for this date's captures
+    // Load Jar form drafts for this date and capture links across both date's captures and entries
     const jDrafts = (
       await Promise.all(
         allJars.map((j) => draftRepo.getDraft(j.id, date).catch(() => undefined))
       )
-    ).filter((d): d is JarFormDraft => Boolean(d && d.entries.length > 0))
+    ).filter((d): d is JarFormDraft => Boolean(d && d.entries.length > 0 && d.savedAsDraft))
 
-    const cLinks = (
-      await Promise.all(dayCaptures.map((c) => capRepo.getLinksForCapture(c.id)))
-    ).flat()
+    const [capSideLinks, entrySideLinks] = await Promise.all([
+      Promise.all(dayCaptures.map((c) => capRepo.getLinksForCapture(c.id))),
+      Promise.all(dayEntries.map((e) => capRepo.getLinksForEntry(e.id))),
+    ])
+    const linkById = new Map<string, CaptureLink>()
+    for (const l of [...capSideLinks.flat(), ...entrySideLinks.flat()]) {
+      linkById.set(l.id, l)
+    }
+    const cLinks = Array.from(linkById.values())
+
+    const knownCapIds = new Set(dayCaptures.map((c) => c.id))
+    const crossDayCapIds = Array.from(
+      new Set(cLinks.map((l) => l.captureId).filter((cid) => !knownCapIds.has(cid)))
+    )
+    const crossDayCaps = (
+      await Promise.all(crossDayCapIds.map((cid) => capRepo.getCaptureById(cid)))
+    ).filter((c): c is Capture => Boolean(c && !c.deletedAt))
 
     setExistingDay(dayRec ?? null)
     setChapterId(dayRec?.chapterId ?? chForDate?.id)
@@ -287,14 +281,35 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
     setStickerId(dayRec?.stickerId)
     setWordItemId(dayRec?.wordItemId ?? '')
     setColorKey(dayRec?.colorKey)
-    setCustomHighlight(dayRec?.highlight)
-    setEditingHighlight(false)
+    if (loadedHighlightDateRef.current !== date) {
+      loadedHighlightDateRef.current = date
+      highlightEditedInSessionRef.current = false
+      const itemsMapForHl = new Map(allItems.map((i) => [i.id, i]))
+      const trMapForHl = new Map(allTrinkets.map((t) => [t.id, t]))
+      const computedOnLoad = buildDayHighlightSentence({
+        date,
+        entries: dayEntries,
+        captures: dayCaptures,
+        trinketsById: trMapForHl,
+        itemsById: itemsMapForHl,
+        answers: dayAnswers,
+        qubits: allQubits,
+        dayStartsAt,
+      })
+      const persistedHl = dayRec?.highlight
+      setCustomHighlight(
+        persistedHl && persistedHl !== computedOnLoad ? persistedHl : undefined
+      )
+      setEditingHighlight(false)
+    } else if (!highlightEditedInSessionRef.current) {
+      setCustomHighlight(undefined)
+    }
     setJars(allJars)
     setTrinkets(allTrinkets)
     setQubits(allQubits)
     setEntries(dayEntries)
     setAnswers(dayAnswers)
-    setCaptures(dayCaptures)
+    setCaptures([...dayCaptures, ...crossDayCaps])
     setCaptureLinks(cLinks)
     setEntryDrafts(allEntryDrafts.filter((d) => d.date === date))
     setJarDrafts(jDrafts)
@@ -302,7 +317,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
     setLibraries(allLibs)
     setSpans(daySpans)
     setAllStickers([...BUILTIN_STICKERS, ...customStickers])
-  }, [isOpen, date])
+  }, [isOpen, date, dayStartsAt])
 
   useEffect(() => {
     void loadDayData()
@@ -395,28 +410,58 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
     })
   }, [trinkets, jarsById, entries, date, dateShowWhenCtx])
 
-  const hasUnansweredDefaultNoYesNo = useMemo(() => {
+  const unansweredYesNoDefaults = useMemo(() => {
+    let hasNo = false
+    let hasYes = false
+    const qById = new Map(qubits.map((q) => [q.id, q]))
+    const tById = new Map(trinkets.map((t) => [t.id, t]))
+    const iById = new Map(items.map((i) => [i.id, i]))
+    const eById = new Map(entries.map((e) => [e.id, e]))
     for (const e of entries) {
       if (e.deletedAt) continue
-      const tr = trinketsById.get(e.trinketId)
+      const tr = tById.get(e.trinketId)
       if (!tr) continue
-      const entAns = answersByEntryId.get(e.id) ?? []
-      const trQubits = qubits.filter(
-        (q) => q.trinketId === tr.id && isQubitVisible(q, { ...dateShowWhenCtx, answers: entAns })
+      const trQubitsAll = qubits.filter((q) => q.trinketId === tr.id && !q.deletedAt)
+      const effective = resolveEffectiveAnswersForEntry({
+        entry: e,
+        qubits: trQubitsAll,
+        entriesById: eById,
+        answersByEntryId,
+        qubitsById: qById,
+        trinketsById: tById,
+        itemsById: iById,
+      })
+      const effectiveAnswersList: Answer[] = []
+      for (const [qId, eff] of effective.entries()) {
+        if (eff.value !== undefined) {
+          effectiveAnswersList.push({
+            id: `${e.id}_${qId}`,
+            entryId: e.id,
+            trinketId: e.trinketId,
+            qubitId: qId,
+            date: e.date,
+            value: eff.value,
+            createdAt: 0,
+            updatedAt: 0,
+          })
+        }
+      }
+      const trQubits = trQubitsAll.filter((q) =>
+        isQubitVisible(q, { ...dateShowWhenCtx, answers: effectiveAnswersList })
       )
-      const ansByQ = new Map(entAns.map((a) => [a.qubitId, a.value]))
       for (const q of trQubits) {
-        if (
-          q.kind === 'yesno' &&
-          resolveYesNoDefaultBoolean(q.config) !== null &&
-          isAnswerMissingForQubit(q, ansByQ.get(q.id))
-        ) {
-          return true
+        if (q.kind !== 'yesno') continue
+        const defVal = resolveYesNoDefaultBoolean(q.config)
+        if (defVal === null) continue
+        const effVal = effective.get(q.id)?.value
+        if (isAnswerMissingForQubit(q, effVal)) {
+          if (defVal === false) hasNo = true
+          if (defVal === true) hasYes = true
         }
       }
     }
-    return false
-  }, [entries, trinketsById, qubits, dateShowWhenCtx, answersByEntryId])
+    return { hasNo, hasYes }
+  }, [entries, trinkets, qubits, items, dateShowWhenCtx, answersByEntryId])
 
   const highlightSentence = useMemo(
     () =>
@@ -453,6 +498,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
       stickerId,
       wordItemId: wordItemId || undefined,
       colorKey,
+      ...(customHighlight !== undefined ? { highlight: customHighlight.trim() || undefined } : {}),
       updatedAt: Date.now(),
     })
   }
@@ -483,6 +529,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         editedAt: existingDay?.savedAt ? now : existingDay?.editedAt,
         updatedAt: now,
       })
+      void runNativeAutoBackup({ trigger: 'day_saved' }).catch(() => {})
       onSaved?.(`Saved ${formatDateForUser(date)}`)
       onClose()
     } finally {
@@ -579,7 +626,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
               const sel = resolveChoiceGroupSelection(
                 item.options,
                 (id) => effective.get(id)?.value,
-                { isSaved: isAlreadySaved }
+                { isSaved: true }
               )
               if (!sel) return null
               const inheritedFrom = sel.selectedOptions
@@ -608,7 +655,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
               eff?.value,
               itemsById,
               timeFormat,
-              isAlreadySaved
+              true
             )
             if (!formatted.text) return null
             return (
@@ -616,7 +663,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                 <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
                 <span
                   className={`break-words whitespace-normal ${
-                    eff?.inheritedFrom || formatted.isDefaultNo
+                    eff?.inheritedFrom || formatted.isDefaultValue
                       ? 'text-[var(--color-ink-soft)] italic'
                       : 'text-[var(--color-ink)]'
                   }`}
@@ -660,16 +707,15 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Day Review for ${formatDateForUser(date)}`}
-      >
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-5 bg-[var(--color-ink)]/55 backdrop-blur-xs">
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Day Review for ${formatDateForUser(date)}`}
           className={`w-full max-w-md ${
-            step === 0 ? 'max-h-[86vh]' : 'h-[92vh]'
+            step === 0 ? 'max-h-[86dvh]' : 'h-[92dvh]'
           } bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] flex flex-col overflow-hidden shadow-2xl`}
+          style={{ maxHeight: maxModalHeight }}
         >
           {/* Top Header + Progress Bar (Progress bar starts at Step 1; Intro stays separate & uncluttered) */}
           <header className="shrink-0 px-4 pt-3 pb-2.5 border-b-2 border-[var(--color-line)] bg-[var(--color-bg)] space-y-2.5">
@@ -1078,9 +1124,24 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-soft)]">
                     Saved Entries &amp; Captures
                   </h3>
-                  {hasUnansweredDefaultNoYesNo && (
+                  {(unansweredYesNoDefaults.hasNo || unansweredYesNoDefaults.hasYes) && (
                     <p className="rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-2 text-[11px] font-semibold text-[var(--color-ink)]">
-                      Unanswered Yes/No questions on existing entries will be marked <strong>No</strong> when you save the day.
+                      {unansweredYesNoDefaults.hasNo && unansweredYesNoDefaults.hasYes ? (
+                        <>
+                          Unanswered Yes/No questions with configured defaults will be marked{' '}
+                          <strong>No</strong> or <strong>Yes</strong> when you save the day.
+                        </>
+                      ) : unansweredYesNoDefaults.hasYes ? (
+                        <>
+                          Unanswered Yes/No questions on existing entries will be marked{' '}
+                          <strong>Yes</strong> when you save the day.
+                        </>
+                      ) : (
+                        <>
+                          Unanswered Yes/No questions on existing entries will be marked{' '}
+                          <strong>No</strong> when you save the day.
+                        </>
+                      )}
                     </p>
                   )}
                 </div>
@@ -1299,7 +1360,10 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                               aria-label="Edit highlight sentence"
                               maxLength={LIMITS.LONG_TEXT}
                               value={customHighlight ?? highlightSentence ?? ''}
-                              onChange={(e) => setCustomHighlight(e.target.value)}
+                              onChange={(e) => {
+                                highlightEditedInSessionRef.current = true
+                                setCustomHighlight(e.target.value)
+                              }}
                               className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
                             />
                           ) : (
@@ -1317,10 +1381,11 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                             >
                               {editingHighlight ? 'Done' : 'Edit text'}
                             </button>
-                            {customHighlight !== undefined && highlightSentence && (
+                            {customHighlight !== undefined && (
                               <button
                                 type="button"
                                 onClick={() => {
+                                  highlightEditedInSessionRef.current = false
                                   setCustomHighlight(undefined)
                                   setEditingHighlight(false)
                                 }}

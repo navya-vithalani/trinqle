@@ -324,4 +324,38 @@ describe('Dashboard Compiler, Chart Visual Components & Explore', () => {
     expect(card.visual.kind === 'yesno' && card.visual.longestStreak).toBe(2)
     expect(card.visual.kind === 'yesno' && card.visual.currentStreak).toBe(1)
   })
+
+  it('emits both start-time and duration cards for range Time qubits on Dashboard', async () => {
+    await new ChapterRepository(db).createChapter({
+      startDate: '2026-10-01',
+      plannedEndDate: '2026-10-28',
+    })
+    const studio = new StudioRepository(db)
+    const entries = new EntryRepository(db)
+    const answers = new AnswerRepository(db)
+
+    const jar = await studio.createJar({ title: 'Rest', validFrom: '2026-10-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Sleep', validFrom: '2026-10-01' })
+    const qSleep = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'time',
+      title: 'Sleep',
+      config: { mode: 'range' },
+      validFrom: '2026-10-01',
+    })
+
+    const e = await entries.createEntry({ date: '2026-10-02', trinketId: tr.id })
+    await answers.setAnswer(e.id, qSleep.id, {
+      start: '2026-10-01T23:00',
+      end: '2026-10-02T07:00',
+    })
+    await flushPendingFactsRebuilds(db)
+
+    const snap = await loadDashboardSnapshot('2026-10-02', db)
+    const sleepCards = snap.cards.filter((c) => c.qubitId === qSleep.id)
+    expect(sleepCards.map((c) => c.chartKey)).toEqual([
+      `v3:qubit:${qSleep.id}`,
+      `v3:qubit:${qSleep.id}:start`,
+    ])
+  })
 })

@@ -398,7 +398,11 @@ export const BookPageContent: React.FC<BookPageContentProps> = ({
         </span>
       </header>
 
-      <div className="relative z-10 flex-1 min-h-0 pr-0.5 space-y-2.5 overflow-hidden">
+      <div
+        className={`relative z-10 flex-1 min-h-0 pr-0.5 space-y-2.5 ${
+          isPrintMode ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+      >
         {Boolean((page.data as { statNote?: string } | undefined)?.statNote) && (
           <div
             className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/[0.05] inline-block max-w-full break-words whitespace-normal"

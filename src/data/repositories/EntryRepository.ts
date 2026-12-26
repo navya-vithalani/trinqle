@@ -139,45 +139,50 @@ export class EntryRepository {
     rating?: number
     starred?: boolean
   }): Promise<Entry> {
-    const trinket = await this.db.trinkets.get(params.trinketId)
-    if (!trinket || trinket.deletedAt) {
-      throw new Error(`Trinket ${params.trinketId} not found`)
-    }
+    let created!: Entry
+    await this.runWriteTransaction(async () => {
+      const trinket = await this.db.trinkets.get(params.trinketId)
+      if (!trinket || trinket.deletedAt) {
+        throw new Error(`Trinket ${params.trinketId} not found`)
+      }
 
-    const existingSameDate = await this.getEntriesForTrinketAndDate(params.date, params.trinketId)
-    if (!trinket.repeats && existingSameDate.length > 0) {
-      throw new Error(`Non-repeating trinket "${trinket.title}" already has an entry on ${params.date}`)
-    }
+      const existingSameDate = await this.getEntriesForTrinketAndDate(params.date, params.trinketId)
+      if (!trinket.repeats && existingSameDate.length > 0) {
+        throw new Error(
+          `Non-repeating trinket "${trinket.title}" already has an entry on ${params.date}`
+        )
+      }
 
-    if (params.parentEntryId) {
-      await this.validateParentForNewChild(params.parentEntryId, params.date, params.id)
-    }
+      if (params.parentEntryId) {
+        await this.validateParentForNewChild(params.parentEntryId, params.date, params.id)
+      }
 
-    const nextInstance = existingSameDate.reduce((max, e) => Math.max(max, e.instance), 0) + 1
-    const now = Date.now()
-    const entry: Entry = {
-      id: params.id || generateUUIDv7(now),
-      date: params.date,
-      trinketId: params.trinketId,
-      instance: nextInstance,
-      ...(params.at ? { at: params.at } : {}),
-      ...(params.source ? { source: params.source } : {}),
-      ...(params.externalId ? { externalId: params.externalId } : {}),
-      parentEntryId: params.parentEntryId,
-      label: sanitizeLabel(params.label),
-      labelMeta: params.labelMeta,
-      rating:
-        typeof params.rating === 'number' && Number.isFinite(params.rating)
-          ? Math.min(10, Math.max(0, params.rating))
-          : undefined,
-      starred: Boolean(params.starred),
-      createdAt: now,
-      updatedAt: now,
-    }
-    await this.db.entries.put(entry)
-    scheduleFactsRebuildForDate(entry.date, this.db)
-    scheduleSearchIndexForDate(entry.date, this.db)
-    return entry
+      const nextInstance = existingSameDate.reduce((max, e) => Math.max(max, e.instance), 0) + 1
+      const now = Date.now()
+      created = {
+        id: params.id || generateUUIDv7(now),
+        date: params.date,
+        trinketId: params.trinketId,
+        instance: nextInstance,
+        ...(params.at ? { at: params.at } : {}),
+        ...(params.source ? { source: params.source } : {}),
+        ...(params.externalId ? { externalId: params.externalId } : {}),
+        parentEntryId: params.parentEntryId,
+        label: sanitizeLabel(params.label),
+        labelMeta: params.labelMeta,
+        rating:
+          typeof params.rating === 'number' && Number.isFinite(params.rating)
+            ? Math.min(10, Math.max(0, params.rating))
+            : undefined,
+        starred: Boolean(params.starred),
+        createdAt: now,
+        updatedAt: now,
+      }
+      await this.db.entries.put(created)
+    })
+    scheduleFactsRebuildForDate(created.date, this.db)
+    scheduleSearchIndexForDate(created.date, this.db)
+    return created
   }
 
   async updateEntry(

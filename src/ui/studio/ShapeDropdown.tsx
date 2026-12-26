@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { DEFAULT_TRINKET_SHAPE, TRINKET_SHAPES, type TrinketShape } from '../../data/types'
 import { TRINKET_SHAPE_LABELS } from '../../core/appIconShape'
 import type { ColorKey } from '../../core/colors'
@@ -23,18 +23,30 @@ export const ShapeDropdown: React.FC<ShapeDropdownProps> = ({
   label = 'Trinket shape',
 }) => {
   const [open, setOpen] = useState(false)
-  const [panelTop, setPanelTop] = useState<number | null>(null)
+  const [panelPos, setPanelPos] = useState<{ top: number; right: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   useBackLayer(open, () => setOpen(false), { scrollLock: false })
+
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('scroll', close, true)
+    return () => window.removeEventListener('scroll', close, true)
+  }, [open])
 
   const activeShape = value ?? DEFAULT_TRINKET_SHAPE
 
   const toggleOpen = () => {
     if (!open && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect()
-      if (rect.bottom > 0) setPanelTop(Math.round(rect.bottom + 6))
-      else setPanelTop(null)
+      const panelHeight = 196
+      const fitsBelow = rect.bottom + 6 + panelHeight <= window.innerHeight - 12
+      const top = fitsBelow
+        ? Math.round(rect.bottom + 6)
+        : Math.max(12, Math.round(rect.top - panelHeight - 6))
+      const right = Math.max(12, Math.round(window.innerWidth - rect.right))
+      setPanelPos({ top, right })
     }
     setOpen((p) => !p)
   }
@@ -64,8 +76,8 @@ export const ShapeDropdown: React.FC<ShapeDropdownProps> = ({
           <div
             role="listbox"
             aria-label={label}
-            style={panelTop !== null ? { top: `${panelTop}px` } : undefined}
-            className="fixed right-4 z-[66] w-48 rounded-2xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-2.5 shadow-xl grid grid-cols-4 gap-2 max-h-48 overflow-y-auto"
+            style={panelPos ? { top: `${panelPos.top}px`, right: `${panelPos.right}px` } : undefined}
+            className="fixed z-[66] w-48 rounded-2xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-2.5 shadow-xl grid grid-cols-4 gap-2 max-h-48 overflow-y-auto"
           >
             {TRINKET_SHAPES.map((shapeKey) => {
               const selected = shapeKey === activeShape

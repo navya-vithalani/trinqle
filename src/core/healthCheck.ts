@@ -2,7 +2,7 @@ import { db as defaultDb, type TrinqleDB } from '../data/db'
 import { isStoragePersisted } from '../data/db'
 import { MediaRepository } from '../data/repositories'
 import { getBackupStatus, type BackupStatusInfo } from './backupV5'
-import { detectOrphanMedia, getDefaultMediaFileAdapter, hardDeleteMedia, type MediaFileAdapter } from './media'
+import { deleteMedia, detectOrphanMedia, getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './snapshots'
 
 export interface HealthIssueItem {
@@ -294,42 +294,41 @@ export async function fixDataHealthIssues(
   const now = Date.now()
   let cleanedCount = 0
 
-  await db.runBypassingClosedGuard(async () => {
-    await db.transaction(
-      'rw',
-      [db.entries, db.answers, db.answerLinks, db.captureLinks, db.entryLinks, db.spans, db.chapters],
-      async () => {
-        for (const id of report.orphanEntryIds) {
-          await db.entries.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
-        for (const id of report.orphanAnswerIds) {
-          await db.answers.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
-        for (const id of report.orphanAnswerLinkIds) {
-          await db.answerLinks.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
-        for (const id of report.orphanCaptureLinkIds) {
-          await db.captureLinks.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
-        for (const id of report.orphanEntryLinkIds) {
-          await db.entryLinks.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
-        for (const id of report.orphanSpanIds ?? []) {
-          await db.spans.update(id, { deletedAt: now, updatedAt: now })
-          cleanedCount += 1
-        }
+  await db.transaction(
+    'rw',
+    [db.entries, db.answers, db.answerLinks, db.captureLinks, db.entryLinks, db.spans, db.chapters],
+    async () => {
+      db.bypassClosedGuardForCurrentTx()
+      for (const id of report.orphanEntryIds) {
+        await db.entries.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
       }
-    )
-  })
+      for (const id of report.orphanAnswerIds) {
+        await db.answers.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
+      }
+      for (const id of report.orphanAnswerLinkIds) {
+        await db.answerLinks.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
+      }
+      for (const id of report.orphanCaptureLinkIds) {
+        await db.captureLinks.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
+      }
+      for (const id of report.orphanEntryLinkIds) {
+        await db.entryLinks.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
+      }
+      for (const id of report.orphanSpanIds ?? []) {
+        await db.spans.update(id, { deletedAt: now, updatedAt: now })
+        cleanedCount += 1
+      }
+    }
+  )
 
   for (const id of report.unreferencedMediaIds) {
-    await hardDeleteMedia(id, { db, fileAdapter })
-    cleanedCount += 1
+    const res = await deleteMedia(id, { db, fileAdapter, hard: true })
+    if (res.deleted) cleanedCount += 1
   }
   for (const p of report.untrackedMediaPaths) {
     await fileAdapter.deleteFile(p).catch(() => {})

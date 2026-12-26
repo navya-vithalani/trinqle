@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { isActiveOnDate, filterActiveItems } from '../core/effectiveDating'
+import {
+  closeActiveIntervals,
+  filterActiveItems,
+  isActiveOnDate,
+  reopenActiveIntervals,
+} from '../core/effectiveDating'
 
 describe('Effective Dating Helpers', () => {
   it('handles items with no validity bounds', () => {
@@ -42,5 +47,20 @@ describe('Effective Dating Helpers', () => {
 
     const activeAtFeb20 = filterActiveItems(items, '2026-02-20')
     expect(activeAtFeb20.map((i) => i.id)).toEqual(['2', '3'])
+  })
+
+  it('preserves historical retired gap days across closeActiveIntervals and reopenActiveIntervals', () => {
+    const initial = [{ from: '2026-01-01', to: null }]
+    const retired = closeActiveIntervals(initial, '2026-01-01', '2026-02-01')
+    const reopened = reopenActiveIntervals(retired, '2026-01-01', '2026-02-01', '2026-03-01')
+
+    const item = {
+      validFrom: '2026-01-01',
+      validTo: null,
+      activeIntervals: reopened,
+    }
+    expect(isActiveOnDate(item, '2026-01-15')).toBe(true)
+    expect(isActiveOnDate(item, '2026-02-15')).toBe(false)
+    expect(isActiveOnDate(item, '2026-03-05')).toBe(true)
   })
 })

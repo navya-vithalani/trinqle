@@ -56,18 +56,22 @@ export class SnapshotsDB extends Dexie {
 
 export const defaultSnapshotsDb = new SnapshotsDB()
 
-async function pruneSnapshots(snapshotDb: SnapshotsDB): Promise<void> {
+async function pruneSnapshots(
+  snapshotDb: SnapshotsDB,
+  maxSafety = MAX_SAFETY_SNAPSHOTS,
+  maxWeekly = MAX_WEEKLY_SNAPSHOTS
+): Promise<void> {
   const ordered = await snapshotDb.snapshots.orderBy('createdAt').reverse().toArray()
   const v3Only = ordered.filter((s) => isSupportedSnapshotVersion(s.formatVersion))
   const weekly = v3Only.filter((s) => s.reason === 'weekly_auto')
   const safety = v3Only.filter((s) => s.reason !== 'weekly_auto')
 
   const staleIds: string[] = []
-  if (weekly.length > MAX_WEEKLY_SNAPSHOTS) {
-    staleIds.push(...weekly.slice(MAX_WEEKLY_SNAPSHOTS).map((s) => s.id))
+  if (weekly.length > maxWeekly) {
+    staleIds.push(...weekly.slice(maxWeekly).map((s) => s.id))
   }
-  if (safety.length > MAX_SAFETY_SNAPSHOTS) {
-    staleIds.push(...safety.slice(MAX_SAFETY_SNAPSHOTS).map((s) => s.id))
+  if (safety.length > maxSafety) {
+    staleIds.push(...safety.slice(maxSafety).map((s) => s.id))
   }
   if (staleIds.length > 0) {
     await snapshotDb.snapshots.bulkDelete(staleIds)
@@ -124,6 +128,7 @@ export async function createSafetySnapshot(
     payload: built.bytes,
   }
 
+  await pruneSnapshots(snapshotDb, Math.max(0, MAX_SAFETY_SNAPSHOTS - 1), Math.max(0, MAX_WEEKLY_SNAPSHOTS - 1))
   await snapshotDb.snapshots.put(record)
   await pruneSnapshots(snapshotDb)
 

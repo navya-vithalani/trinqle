@@ -244,10 +244,11 @@ export function composeRoughStretchPhrasing(
   avgVal: number,
   medianVal: number,
   isLow: boolean,
-  unit?: string
+  unit?: string,
+  fmtOpts?: PhrasingFormatOptions
 ): PhrasingResult {
-  const avgStr = formatValue(avgVal, unit)
-  const medStr = formatValue(medianVal, unit)
+  const avgStr = formatValue(avgVal, unit, fmtOpts)
+  const medStr = formatValue(medianVal, unit, fmtOpts)
 
   const headline = `${daysCount}-day ${isLow ? 'rough' : 'peak'} stretch for ${metricLabel} (${startDate} to ${endDate})`
   const facts = [

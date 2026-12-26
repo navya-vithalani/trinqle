@@ -14,7 +14,7 @@ export function getChapterDisplayTitle(title?: string): string {
 }
 
 export function isRealChapter(chapter: Chapter): boolean {
-  return !chapter.deletedAt && !chapter.legacy
+  return !chapter.deletedAt && !chapter.legacy && !chapter.imported
 }
 
 export function hasHadRealChapter(chapters: Chapter[]): boolean {

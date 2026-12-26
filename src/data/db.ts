@@ -83,13 +83,26 @@ export class TrinqleDB extends Dexie {
   searchIndex!: Table<SearchIndexDoc, string>
 
   private closedChaptersCache = new Map<string, ClosedChapterSpan>()
+  private openChaptersCache = new Map<string, ClosedChapterSpan>()
   private openChapterIds = new Set<string>()
   private realChapterIds = new Set<string>()
   private bypassClosedGuardDepth = 0
+  private bypassTransactions = new WeakSet<object>()
   lastV2MigrationSummary?: DataV2MigrationSummary
 
   private get isBypassingClosedGuard(): boolean {
+    const tx = Dexie.currentTransaction
+    if (tx && this.bypassTransactions.has(tx)) {
+      return true
+    }
     return this.bypassClosedGuardDepth > 0
+  }
+
+  bypassClosedGuardForCurrentTx(): void {
+    const tx = Dexie.currentTransaction
+    if (tx) {
+      this.bypassTransactions.add(tx)
+    }
   }
 
   private get isPreFirstChapterPractice(): boolean {
@@ -169,6 +182,8 @@ export class TrinqleDB extends Dexie {
           if (result.changedQubits.length > 0) await tx.table('qubits').bulkPut(result.changedQubits)
           if (result.changedAnswers.length > 0) await tx.table('answers').bulkPut(result.changedAnswers)
           if (result.changedEntries.length > 0) await tx.table('entries').bulkPut(result.changedEntries)
+          await tx.table('facts').clear()
+          await tx.table('searchIndex').clear()
           await tx.table('settings').put(result.schemaSetting)
           this.lastV2MigrationSummary = result.summary
           console.info('[Trinqle Dexie v2 upgrade]', result.summary)
@@ -198,9 +213,20 @@ export class TrinqleDB extends Dexie {
       }
     })
 
+    const isDateCoveredByOpenChapter = (date: string): boolean => {
+      for (const span of this.openChaptersCache.values()) {
+        if (date >= span.startDate && date <= span.endDate) return true
+      }
+      return false
+    }
+
     const assertDateOpen = (date?: string) => {
       if (this.isBypassingClosedGuard || !date) return
+      const inOpen = isDateCoveredByOpenChapter(date)
       for (const span of this.closedChaptersCache.values()) {
+        if (inOpen && (span as ClosedChapterSpan & { isImportedOrLegacy?: boolean }).isImportedOrLegacy) {
+          continue
+        }
         if (date >= span.startDate && date <= span.endDate) {
           throw new Error('Chapter is closed and write-protected')
         }
@@ -226,7 +252,7 @@ export class TrinqleDB extends Dexie {
       if (!this.isBypassingClosedGuard && this.closedChaptersCache.has(obj.id)) {
         throw new Error('Chapter is closed and write-protected')
       }
-      if (!obj.deletedAt && !obj.legacy) {
+      if (!obj.deletedAt && !obj.legacy && !obj.imported) {
         this.realChapterIds.add(obj.id)
       }
       if (obj.status === 'closed' && !obj.deletedAt) {
@@ -234,10 +260,17 @@ export class TrinqleDB extends Dexie {
           id: obj.id,
           startDate: obj.startDate,
           endDate: obj.endDate || obj.plannedEndDate,
-        })
+          ...(obj.legacy || obj.imported ? { isImportedOrLegacy: true } : {}),
+        } as ClosedChapterSpan)
         this.openChapterIds.delete(obj.id)
+        this.openChaptersCache.delete(obj.id)
       } else if (obj.status === 'open' && !obj.deletedAt) {
         this.openChapterIds.add(obj.id)
+        this.openChaptersCache.set(obj.id, {
+          id: obj.id,
+          startDate: obj.startDate,
+          endDate: obj.endDate || obj.plannedEndDate,
+        })
       }
     })
 
@@ -247,7 +280,7 @@ export class TrinqleDB extends Dexie {
       }
       const id = String(primKey)
       const next = { ...obj, ...mods } as Chapter
-      if (!next.deletedAt && !next.legacy) {
+      if (!next.deletedAt && !next.legacy && !next.imported) {
         this.realChapterIds.add(id)
       } else {
         this.realChapterIds.delete(id)
@@ -257,14 +290,22 @@ export class TrinqleDB extends Dexie {
           id,
           startDate: next.startDate,
           endDate: next.endDate || next.plannedEndDate,
-        })
+          ...(next.legacy || next.imported ? { isImportedOrLegacy: true } : {}),
+        } as ClosedChapterSpan)
         this.openChapterIds.delete(id)
+        this.openChaptersCache.delete(id)
       } else {
         this.closedChaptersCache.delete(id)
         if (next.status === 'open' && !next.deletedAt) {
           this.openChapterIds.add(id)
+          this.openChaptersCache.set(id, {
+            id,
+            startDate: next.startDate,
+            endDate: next.endDate || next.plannedEndDate,
+          })
         } else {
           this.openChapterIds.delete(id)
+          this.openChaptersCache.delete(id)
         }
       }
     })
@@ -275,6 +316,7 @@ export class TrinqleDB extends Dexie {
       }
       const id = String(primKey)
       this.closedChaptersCache.delete(id)
+      this.openChaptersCache.delete(id)
       this.openChapterIds.delete(id)
       this.realChapterIds.delete(id)
     })
@@ -431,7 +473,17 @@ export class TrinqleDB extends Dexie {
 
   isDateClosed(date: string): boolean {
     if (!date) return false
+    let inOpen = false
+    for (const span of this.openChaptersCache.values()) {
+      if (date >= span.startDate && date <= span.endDate) {
+        inOpen = true
+        break
+      }
+    }
     for (const span of this.closedChaptersCache.values()) {
+      if (inOpen && (span as ClosedChapterSpan & { isImportedOrLegacy?: boolean }).isImportedOrLegacy) {
+        continue
+      }
       if (date >= span.startDate && date <= span.endDate) {
         return true
       }
@@ -442,11 +494,12 @@ export class TrinqleDB extends Dexie {
   async refreshChapterGuardCache(): Promise<void> {
     const allChapters = await this.chapters.toArray()
     this.closedChaptersCache.clear()
+    this.openChaptersCache.clear()
     this.openChapterIds.clear()
     this.realChapterIds.clear()
     for (const ch of allChapters) {
       if (ch.deletedAt) continue
-      if (!ch.legacy) {
+      if (!ch.legacy && !ch.imported) {
         this.realChapterIds.add(ch.id)
       }
       if (ch.status === 'closed') {
@@ -454,9 +507,15 @@ export class TrinqleDB extends Dexie {
           id: ch.id,
           startDate: ch.startDate,
           endDate: ch.endDate || ch.plannedEndDate,
-        })
+          ...(ch.legacy || ch.imported ? { isImportedOrLegacy: true } : {}),
+        } as ClosedChapterSpan)
       } else if (ch.status === 'open') {
         this.openChapterIds.add(ch.id)
+        this.openChaptersCache.set(ch.id, {
+          id: ch.id,
+          startDate: ch.startDate,
+          endDate: ch.endDate || ch.plannedEndDate,
+        })
       }
     }
   }
@@ -467,7 +526,9 @@ export class TrinqleDB extends Dexie {
 
   override delete(options?: { disableAutoOpen: boolean }) {
     this.closedChaptersCache.clear()
+    this.openChaptersCache.clear()
     this.openChapterIds.clear()
+    this.realChapterIds.clear()
     return options !== undefined ? super.delete(options) : super.delete()
   }
 

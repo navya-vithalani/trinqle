@@ -150,7 +150,7 @@ async function generateAndroidSplashes(resDir, trimmedArtworkBuf) {
         width: spec.width,
         height: spec.height,
         channels: 4,
-        background: spec.night ? '#261b21' : '#fff3f6',
+        background: spec.night ? '#261b21' : '#faf5eb',
       },
     })
       .composite([{ input: artPng, gravity: 'center' }])

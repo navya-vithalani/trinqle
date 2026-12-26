@@ -25,6 +25,7 @@ import { buildDisplayQubitItems, resolveChoiceGroupSelection } from '../../core/
 import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
 import { formatDateForUser } from '../../core/settings'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
+import { isQubitVisible } from '../../core/showWhen'
 import { formatTimeValueDisplay, type TimeValue } from '../../core/timeValue'
 import { PhotoViewer, type PhotoViewerItem } from '../components/PhotoViewer'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -74,14 +75,18 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
       .then((loaded) => {
         if (cancelled) {
           for (const asset of loaded.mediaAssetsById.values()) {
-            if (asset.url.startsWith('blob:')) URL.revokeObjectURL(asset.url)
+            for (const u of [asset.url, asset.thumbUrl, asset.fullUrl]) {
+              if (u && u.startsWith('blob:')) URL.revokeObjectURL(u)
+            }
           }
           return
         }
         for (const u of urlsRef.current) {
           if (u.startsWith('blob:')) URL.revokeObjectURL(u)
         }
-        urlsRef.current = Array.from(loaded.mediaAssetsById.values()).map((a) => a.url)
+        urlsRef.current = Array.from(loaded.mediaAssetsById.values()).flatMap((a) =>
+          [a.url, a.thumbUrl, a.fullUrl].filter((u): u is string => Boolean(u))
+        )
         setBundle(loaded)
       })
       .finally(() => {
@@ -111,7 +116,12 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     const items: PhotoViewerItem[] = []
     for (const asset of bundle.mediaAssetsById.values()) {
       if (asset.kind === 'photo') {
-        items.push({ id: asset.mediaId, url: asset.url, caption: asset.caption, date: bundle.date })
+        items.push({
+          id: asset.mediaId,
+          url: asset.fullUrl || asset.url,
+          caption: asset.caption,
+          date: bundle.date,
+        })
       }
     }
     return items
@@ -127,10 +137,11 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     q: Qubit,
     val: AnswerValue | undefined,
     entryId: string,
-    inheritedLabel?: string
+    inheritedLabel?: string,
+    qubitVisibleOnDay = true
   ): React.ReactNode => {
     if (val === undefined || val === null) {
-      if (bundle?.day?.savedAt && q.kind === 'yesno') {
+      if (bundle?.day?.savedAt && q.kind === 'yesno' && qubitVisibleOnDay) {
         const defBool = resolveYesNoDefaultBoolean(q.config)
         if (defBool === false) {
           return <span className="italic text-[var(--color-ink-soft)]">No (unanswered)</span>
@@ -165,7 +176,7 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
         </a>
       )
     }
-    if (q.kind === 'media' && typeof val === 'object' && 'mediaIds' in val && bundle) {
+    if ((q.kind === 'media' || q.kind === 'voice') && typeof val === 'object' && 'mediaIds' in val && bundle) {
       const mv = val as MediaAnswerValue
       return (
         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -182,17 +193,23 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
                   className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--color-line)]"
                   aria-label="Inspect photo"
                 >
-                  <img src={asset.url} alt="" className="w-full h-full object-cover" />
+                  <img src={asset.thumbUrl || asset.url} alt="" className="w-full h-full object-cover" />
                 </button>
               )
             }
             if (asset.kind === 'audio') {
               return (
-                <audio key={mId} controls src={asset.url} className="h-8 max-w-full" />
+                <audio key={mId} controls src={asset.fullUrl || asset.url} className="h-8 max-w-full" />
               )
             }
             return (
-              <video key={mId} controls src={asset.url} className="w-28 h-20 rounded-xl object-cover" />
+              <video
+                key={mId}
+                controls
+                src={asset.fullUrl || asset.url}
+                poster={asset.thumbUrl}
+                className="w-28 h-20 rounded-xl object-cover"
+              />
             )
           })}
         </div>
@@ -278,9 +295,26 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
 
         <div className="space-y-1">
           {buildDisplayQubitItems(qubits).map((item) => {
+            const showCtx = {
+              date: bundle.date,
+              dayStartsAt: bundle.dayStartsAt,
+              cycleActive: bundle.cycleActive,
+              chapterBounds: bundle.chapter
+                ? {
+                    startDate: bundle.chapter.startDate,
+                    endDate: bundle.chapter.endDate || bundle.chapter.plannedEndDate,
+                  }
+                : undefined,
+              answers: entAns,
+              ignoreTimeWindow: true,
+            }
             if (item.type === 'choiceGroup') {
+              const visibleOptions = item.options.filter(
+                (o) => effective.get(o.id)?.value !== undefined || isQubitVisible(o, showCtx)
+              )
+              if (visibleOptions.length === 0) return null
               const sel = resolveChoiceGroupSelection(
-                item.options,
+                visibleOptions,
                 (id) => effective.get(id)?.value,
                 { isSaved: Boolean(bundle?.day?.savedAt) }
               )
@@ -307,7 +341,8 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
             }
             const q = item.qubit
             const eff = effective.get(q.id)
-            const rendered = renderAnswerValue(q, eff?.value, entry.id, eff?.inheritedFrom?.label)
+            const qVisible = isQubitVisible(q, showCtx)
+            const rendered = renderAnswerValue(q, eff?.value, entry.id, eff?.inheritedFrom?.label, qVisible)
             if (!rendered && !entAns.some((a) => a.qubitId === q.id)) return null
             if (!rendered) return null
             return (
@@ -569,14 +604,19 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
                                 className="w-24 h-20 rounded-xl overflow-hidden border border-[var(--color-line)]"
                                 aria-label="Inspect capture photo"
                               >
-                                <img src={asset.url} alt="" className="w-full h-full object-cover" />
+                                <img src={asset.thumbUrl || asset.url} alt="" className="w-full h-full object-cover" />
                               </button>
                             )}
                             {asset && asset.kind === 'audio' && (
-                              <audio controls src={asset.url} className="h-8 w-full" />
+                              <audio controls src={asset.fullUrl || asset.url} className="h-8 w-full" />
                             )}
                             {asset && asset.kind === 'video' && (
-                              <video controls src={asset.url} className="w-40 h-28 rounded-xl object-cover" />
+                              <video
+                                controls
+                                src={asset.fullUrl || asset.url}
+                                poster={asset.thumbUrl}
+                                className="w-40 h-28 rounded-xl object-cover"
+                              />
                             )}
                           </div>
                         )

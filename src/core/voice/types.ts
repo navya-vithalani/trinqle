@@ -4,6 +4,7 @@ export type VoiceProviderErrorCode =
   | 'permission_denied'
   | 'network'
   | 'language_unavailable'
+  | 'busy'
   | 'unsupported'
   | 'cancelled'
   | 'unknown'

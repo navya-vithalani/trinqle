@@ -9,6 +9,12 @@
 -keep class com.sqeptix.trinqle.MainActivity$TrinqlePrintBridge {
     public *;
 }
+-keep class com.sqeptix.trinqle.MainActivity$TrinqleSecurityBridge {
+    public *;
+}
+-keep class * extends com.getcapacitor.Plugin {
+    *;
+}
 -keep class com.sqeptix.trinqle.widget.** {
     *;
 }

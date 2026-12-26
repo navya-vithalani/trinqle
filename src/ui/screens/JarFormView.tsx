@@ -19,7 +19,7 @@ import type {
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
 import { validateEntryFields } from '../../core/entryValidation'
-import { pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
+import { ensureQotdAutofillItemPersisted, pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
@@ -48,9 +48,9 @@ interface JarFormViewProps {
 }
 
 function isInteractiveSwipeTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
+  if (!(target instanceof Element)) return false
   return Boolean(
-    target.closest('input, textarea, select, button, a, svg, [data-no-card-swipe]')
+    target.closest('input, textarea, select, button, a, [role="button"], [data-no-card-swipe]')
   )
 }
 
@@ -122,6 +122,10 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   const pulseTimerRef = useRef<number | null>(null)
   const jarRef = useRef(jar)
   jarRef.current = jar
+  const hasSavedInboxDraftRef = useRef(false)
+  const savedBaselineEntriesRef = useRef<JarFormDraftEntry[] | null>(null)
+  const stagedQotdItemsRef = useRef<Map<string, { libraryId: string; item: Item }>>(new Map())
+  const needsAutoDraftSaveRef = useRef(false)
 
   const clearPulse = useCallback(() => {
     setPulsingKey(null)
@@ -201,13 +205,20 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
     )
 
     if (existingDraft && existingDraft.entries.length > 0 && !readOnly) {
+      hasSavedInboxDraftRef.current = Boolean(existingDraft.savedAsDraft)
+      savedBaselineEntriesRef.current = existingDraft.savedAsDraft
+        ? (existingDraft.savedBaselineEntries ?? existingDraft.entries)
+        : null
       const reconciled: JarFormDraftEntry[] = []
       const seenEntryIds = new Set<string>()
       const coveredTrinkets = new Set<string>()
 
       for (const draftItem of existingDraft.entries) {
         const trinket = visibleTrinketById.get(draftItem.trinketId)
-        if (!trinket) continue
+        if (!trinket) {
+          reconciled.push(draftItem)
+          continue
+        }
 
         if (draftItem.entryId) {
           const liveEntry = dayEntryById.get(draftItem.entryId)
@@ -349,11 +360,18 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             rerollCount: 0,
             qubits: qMap.get(t.id) ?? [],
             itemsById: itemsMap,
+            persistNewItem: false,
           })
           const initAns: Record<string, AnswerValue> = {}
           if (picked.autofillItem && picked.autofillQubitId) {
             itemsMap.set(picked.autofillItem.id, picked.autofillItem)
             setItemsById(new Map(itemsMap))
+            if (picked.stagedNewItem) {
+              stagedQotdItemsRef.current.set(picked.autofillItem.id, {
+                libraryId: picked.autofillItem.libraryId,
+                item: picked.autofillItem,
+              })
+            }
             initAns[picked.autofillQubitId] = picked.autofillItem.id
           }
           built.push({
@@ -372,27 +390,38 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         }
     }
 
+    hasSavedInboxDraftRef.current = false
+    savedBaselineEntriesRef.current = null
     setDraftEntries(built)
     setRestoredFromCrashDraft(false)
     markDirty(false)
   }, [jar.id, date, readOnly, showWhenCtx, markDirty])
 
   useEffect(() => {
+    needsAutoDraftSaveRef.current = false
     void loadForm()
   }, [loadForm])
+
+  useEffect(() => {
+    if (readOnly || !needsAutoDraftSaveRef.current) return
+    needsAutoDraftSaveRef.current = false
+    void new DraftRepository()
+      .saveDraft(jar.id, date, draftEntries, {
+        savedAsDraft: hasSavedInboxDraftRef.current,
+        savedBaselineEntries: savedBaselineEntriesRef.current ?? undefined,
+      })
+      .catch(() => {})
+  }, [draftEntries, jar.id, date, readOnly])
 
   const updateEntriesAndAutoSaveDraft = useCallback(
     (updater: (prev: JarFormDraftEntry[]) => JarFormDraftEntry[]) => {
       if (readOnly) return
       clearPulse()
-      setDraftEntries((prev) => {
-        const next = updater(prev)
-        void new DraftRepository().saveDraft(jar.id, date, next)
-        return next
-      })
+      needsAutoDraftSaveRef.current = true
+      setDraftEntries((prev) => updater(prev))
       markDirty(true)
     },
-    [jar.id, date, readOnly, markDirty, clearPulse]
+    [readOnly, markDirty, clearPulse]
   )
 
   const commitValidatedEntries = useCallback(
@@ -448,7 +477,44 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         }
       }
 
-      await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, entriesToCommit)
+      // Persist any staged QOTD Theme items only when the Jar form is actually saved
+      const persistedEntries: JarFormDraftEntry[] = []
+      const itemIdReplacement = new Map<string, string>()
+      for (const entryCard of entriesToCommit) {
+        if (entryCard.deleted) {
+          persistedEntries.push(entryCard)
+          continue
+        }
+        let nextAnswers = entryCard.answers
+        let answersMutated = false
+        for (const [qId, val] of Object.entries(entryCard.answers)) {
+          if (typeof val !== 'string') continue
+          const staged = stagedQotdItemsRef.current.get(val)
+          if (!staged) continue
+          let persistedId = itemIdReplacement.get(val)
+          if (!persistedId) {
+            const created = await ensureQotdAutofillItemPersisted({
+              libraryId: staged.libraryId,
+              item: staged.item,
+              date,
+            })
+            persistedId = created.id
+            itemIdReplacement.set(val, persistedId)
+          }
+          if (!answersMutated) {
+            nextAnswers = { ...entryCard.answers }
+            answersMutated = true
+          }
+          nextAnswers[qId] = persistedId
+        }
+        persistedEntries.push(answersMutated ? { ...entryCard, answers: nextAnswers } : entryCard)
+      }
+
+      await new DraftRepository().saveJarFormDraftAtomic(jar.id, date, persistedEntries)
+      stagedQotdItemsRef.current.clear()
+      hasSavedInboxDraftRef.current = false
+      savedBaselineEntriesRef.current = null
+      needsAutoDraftSaveRef.current = false
       clearPulse()
       markDirty(false)
       setRestoredFromCrashDraft(false)
@@ -582,6 +648,9 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
 
   const handleSaveDraft = useCallback(async (): Promise<boolean> => {
     if (readOnly) return false
+    needsAutoDraftSaveRef.current = false
+    hasSavedInboxDraftRef.current = true
+    savedBaselineEntriesRef.current = draftEntries
     await new DraftRepository().saveDraft(jar.id, date, draftEntries, { savedAsDraft: true })
     clearPulse()
     markDirty(false)
@@ -591,7 +660,15 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
   }, [readOnly, jar.id, date, draftEntries, clearPulse, markDirty, onDraftSaved])
 
   const handleDiscardDraft = useCallback(async () => {
-    await new DraftRepository().deleteDraft(jar.id, date)
+    needsAutoDraftSaveRef.current = false
+    const draftRepo = new DraftRepository()
+    if (hasSavedInboxDraftRef.current && savedBaselineEntriesRef.current) {
+      await draftRepo.saveDraft(jar.id, date, savedBaselineEntriesRef.current, {
+        savedAsDraft: true,
+      })
+    } else {
+      await draftRepo.deleteDraft(jar.id, date)
+    }
     clearPulse()
     setRestoredFromCrashDraft(false)
     markDirty(false)
@@ -911,9 +988,10 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                     placeholder={`Untitled ${trinket.title.toLowerCase()}...`}
                                     onChange={(e) =>
                                       patchCard(card.localId, {
-                                        label: e.target.value.trim()
-                                          ? { text: e.target.value }
-                                          : undefined,
+                                        label:
+                                          e.target.value.length > 0
+                                            ? { text: e.target.value }
+                                            : undefined,
                                       })
                                     }
                                     className={`w-full border-0 border-b-2 focus:border-[var(--color-accent)] focus:outline-none bg-transparent px-0 py-1 text-base font-bold text-[var(--color-ink)] placeholder:font-semibold placeholder:text-[var(--color-ink-soft)]/55 ${
@@ -941,8 +1019,15 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                           qubits: qubitsByTrinket.get(trinket.id) ?? [],
                                           itemsById,
                                           excludeEntryId: card.entryId,
+                                          persistNewItem: false,
                                         }).then((picked) => {
                                           if (picked.autofillItem) {
+                                            if (picked.stagedNewItem) {
+                                              stagedQotdItemsRef.current.set(picked.autofillItem.id, {
+                                                libraryId: picked.autofillItem.libraryId,
+                                                item: picked.autofillItem,
+                                              })
+                                            }
                                             setItemsById((prev) => {
                                               const next = new Map(prev)
                                               next.set(picked.autofillItem!.id, picked.autofillItem!)

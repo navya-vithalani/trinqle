@@ -7,6 +7,7 @@ import type {
   Qubit,
   Trinket,
 } from '../data/types'
+import { resolveCanonicalItemId } from './effectiveDating'
 
 export interface InheritedSourceInfo {
   entryId: string
@@ -42,7 +43,8 @@ export function getEntryDisplayLabel(
       return entry.label.text.trim()
     }
     if ('itemId' in entry.label && entry.label.itemId) {
-      const item = itemsById.get(entry.label.itemId)
+      const canonId = resolveCanonicalItemId(entry.label.itemId, itemsById)
+      const item = itemsById.get(canonId) || itemsById.get(entry.label.itemId)
       if (item) return item.name
     }
   }

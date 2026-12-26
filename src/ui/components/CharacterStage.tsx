@@ -78,6 +78,7 @@ interface CharacterStageProps {
   characterName?: string
   greetingText?: string
   ambientMood?: 'normal' | 'sleepy' | 'excited'
+  compact?: boolean
   onStageClick?: (anchor?: { x: number; y: number }) => void
 }
 
@@ -86,6 +87,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
   characterName,
   greetingText,
   ambientMood = 'normal',
+  compact = false,
   onStageClick,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -192,7 +194,11 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
         borderColor: stageBorder,
         borderStyle: stageTheme.borderStyle,
       }}
-      className="sticker-card p-5 flex flex-col items-center justify-center min-h-[220px] cursor-pointer select-none relative overflow-hidden border-[3px]"
+      className={
+        compact
+          ? 'rounded-2xl p-2 flex flex-col items-center justify-center cursor-pointer select-none relative overflow-hidden border-2'
+          : 'sticker-card p-5 flex flex-col items-center justify-center min-h-[220px] cursor-pointer select-none relative overflow-hidden border-[3px]'
+      }
     >
       <StagePatternBackdrop
         patternId={`stage-pattern-${character.id}`}
@@ -201,7 +207,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
       />
 
       {/* Multi-view badge and view switcher button */}
-      {character.hasMultiView && sideSvgContent && (
+      {!compact && character.hasMultiView && sideSvgContent && (
         <button
           type="button"
           onClick={handleToggleView}
@@ -214,7 +220,7 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
       )}
 
       {/* Speech Bubble Greeting */}
-      {greetingText && (
+      {!compact && greetingText && (
         <div className="relative z-10 mb-3 max-w-[280px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] shadow-sm px-3.5 py-2 rounded-[var(--radius-m)] text-center text-xs font-semibold text-[var(--color-ink)] animate-in fade-in zoom-in-95 duration-200">
           <div className="flex items-center justify-center space-x-1.5 mb-0.5">
             <Sparkles size={11} className="text-[var(--color-accent)] shrink-0" />
@@ -232,18 +238,18 @@ export const CharacterStage: React.FC<CharacterStageProps> = ({
       {currentSvg ? (
         <div
           ref={containerRef}
-          className="relative z-10 w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
+          className={`relative z-10 ${compact ? 'w-16 h-16' : 'w-28 h-28'} flex items-center justify-center transition-transform active:scale-95`}
           dangerouslySetInnerHTML={{ __html: currentSvg }}
         />
       ) : (
         <div
           ref={containerRef}
-          className="relative z-10 w-28 h-28 flex items-center justify-center transition-transform active:scale-95"
+          className={`relative z-10 ${compact ? 'w-16 h-16' : 'w-28 h-28'} flex items-center justify-center transition-transform active:scale-95`}
         >
           <img
             src={activeView === 'side' && character.sideSvg ? character.sideSvg : character.svg}
             alt={character.name}
-            className="w-24 h-24 object-contain"
+            className={compact ? 'w-14 h-14 object-contain' : 'w-24 h-24 object-contain'}
           />
         </div>
       )}

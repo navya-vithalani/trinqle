@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { COLOR_SWATCHES, getColorSwatch, type ColorKey } from '../../core/colors'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -23,18 +23,30 @@ export const ColorDropdown: React.FC<ColorDropdownProps> = ({
   iconOnly = false,
 }) => {
   const [open, setOpen] = useState(false)
-  const [panelTop, setPanelTop] = useState<number | null>(null)
+  const [panelPos, setPanelPos] = useState<{ top: number; right: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   useBackLayer(open, () => setOpen(false), { scrollLock: false })
+
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('scroll', close, true)
+    return () => window.removeEventListener('scroll', close, true)
+  }, [open])
 
   const activeSwatch = getColorSwatch(value) ?? COLOR_SWATCHES[0]
 
   const toggleOpen = () => {
     if (!open && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect()
-      if (rect.bottom > 0) setPanelTop(Math.round(rect.bottom + 6))
-      else setPanelTop(null)
+      const panelHeight = 196
+      const fitsBelow = rect.bottom + 6 + panelHeight <= window.innerHeight - 12
+      const top = fitsBelow
+        ? Math.round(rect.bottom + 6)
+        : Math.max(12, Math.round(rect.top - panelHeight - 6))
+      const right = Math.max(12, Math.round(window.innerWidth - rect.right))
+      setPanelPos({ top, right })
     }
     setOpen((p) => !p)
   }
@@ -85,9 +97,9 @@ export const ColorDropdown: React.FC<ColorDropdownProps> = ({
           <div
             role="listbox"
             aria-label={label}
-            style={iconOnly && panelTop !== null ? { top: `${panelTop}px` } : undefined}
+            style={iconOnly && panelPos ? { top: `${panelPos.top}px`, right: `${panelPos.right}px` } : undefined}
             className={`z-[66] rounded-2xl border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-2.5 shadow-xl grid grid-cols-4 gap-2 max-h-48 overflow-y-auto ${
-              iconOnly ? 'fixed right-4 w-44' : 'absolute left-0 mt-1 w-44'
+              iconOnly ? 'fixed w-44' : 'absolute left-0 mt-1 w-44'
             }`}
           >
             {COLOR_SWATCHES.map((sw) => {

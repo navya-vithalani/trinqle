@@ -37,6 +37,7 @@ export interface TextFieldTaggingProps {
   onAddToQubit?: (tag: TextTagHighlight, opt: AddToQubitOption) => Promise<void> | void
   onTagToEntryShortcut?: (tag: TextTagHighlight, shortcut: TagToEntryShortcut) => Promise<void> | void
   onReanchorText?: (previousText: string, nextText: string) => void
+  onUndoTextRestore?: (restoredText: string) => void
 }
 
 interface TextWidgetProps {

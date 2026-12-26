@@ -4,9 +4,8 @@ import type { AppSettings } from '../../core/settings'
 import { triggerHapticIfEnabled, updateAppSettings } from '../../core/settings'
 import {
   createSecretCredential,
-  getThrottleDelayMs,
   normalizeRecoveryAnswer,
-  verifySecretCredential,
+  verifySecretWithThrottle,
 } from '../../core/pinLock'
 import { deleteAllData } from '../../data/reset'
 import { CharacterStage } from '../components/CharacterStage'
@@ -42,29 +41,24 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     return () => window.clearTimeout(timer)
   }, [remainingMs])
 
-  const recordFailure = async () => {
-    const count = settings.pinFailCount + 1
-    const delay = getThrottleDelayMs(count)
-    await updateAppSettings({
-      pinFailCount: count,
-      pinLockedUntil: delay > 0 ? Date.now() + delay : null,
-    })
-  }
-
   const handlePinSubmit = async (event?: React.FormEvent) => {
     event?.preventDefault()
     if (busy || remainingMs > 0 || pin.length < 4) return
     setBusy(true)
     setError('')
     try {
-      if (await verifySecretCredential(pin, settings.pinHash, settings.pinSalt)) {
-        await updateAppSettings({ pinFailCount: 0, pinLockedUntil: null })
+      const res = await verifySecretWithThrottle(pin, 'pin')
+      if (res.ok) {
         setPin('')
         onUnlock()
       } else {
-        await recordFailure()
         setPin('')
-        setError('That PIN did not match. Try again.')
+        setNow(Date.now())
+        setError(
+          res.lockedOut
+            ? `Too many tries. Try again in ${Math.ceil(res.remainingMs / 1000)} seconds.`
+            : 'That PIN did not match. Try again.'
+        )
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify PIN right now.')
@@ -84,22 +78,20 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     setBusy(true)
     setError('')
     try {
-      if (
-        await verifySecretCredential(
-          normalized,
-          settings.pinRecoveryHash,
-          settings.pinRecoverySalt
-        )
-      ) {
-        await updateAppSettings({ pinFailCount: 0, pinLockedUntil: null })
+      const res = await verifySecretWithThrottle(normalized, 'recovery')
+      if (res.ok) {
         setAnswer('')
         setPin('')
         setNewPin('')
         setMode('reset-pin')
       } else {
-        await recordFailure()
         setAnswer('')
-        setError('That answer did not match. Try again.')
+        setNow(Date.now())
+        setError(
+          res.lockedOut
+            ? `Too many tries. Try again in ${Math.ceil(res.remainingMs / 1000)} seconds.`
+            : 'That answer did not match. Try again.'
+        )
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to check recovery answer right now.')
@@ -138,7 +130,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
     if (resetConfirmText.trim() !== 'RESET' || resetBusy) return
     setResetBusy(true)
     try {
-      await deleteAllData('DELETE')
+      await deleteAllData('DELETE', undefined, { skipSnapshot: true, wipeSnapshots: true })
       window.location.reload()
     } catch (err) {
       setResetBusy(false)
@@ -245,6 +237,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
               key={key}
               type="button"
               disabled={disabled || (key === 'Backspace' && activeValue.length === 0) || (key === 'Clear' && activeValue.length === 0)}
+              data-icon-id={
+                key === 'Backspace' ? 'pin_delete_digit' : key === 'Clear' ? 'pin_clear_digits' : undefined
+              }
               aria-label={key === 'Backspace' ? 'Delete digit' : key === 'Clear' ? 'Clear PIN' : `Digit ${key}`}
               onClick={() => handleKeypadPress(key, activeValue, setValue)}
               className={`h-12 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] font-bold transition-transform active:scale-95 disabled:opacity-40 flex items-center justify-center ${
@@ -264,8 +259,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
   return (
     <main className="min-h-screen flex items-center justify-center p-4 bg-[var(--color-bg)]">
       <section className="w-full max-w-sm sticker-card p-5 space-y-4 text-center">
-        <div className="mx-auto w-24">
-          <CharacterStage characterId={settings.characterId} ambientMood="sleepy" />
+        <div className="mx-auto w-20">
+          <CharacterStage characterId={settings.characterId} ambientMood="sleepy" compact />
         </div>
 
         <div className="space-y-1">
@@ -407,13 +402,13 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ settings, onUnlock
       </section>
 
       {resetModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm app data reset"
-        >
-          <div className="w-full max-w-sm bg-[var(--color-surface)] border-2 border-[var(--color-danger)]/50 rounded-[var(--radius-l)] p-5 space-y-3 shadow-2xl text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm app data reset"
+            className="w-full max-w-sm bg-[var(--color-surface)] border-2 border-[var(--color-danger)]/50 rounded-[var(--radius-l)] p-5 space-y-3 shadow-2xl text-left"
+          >
             <h2 className="text-sm font-extrabold text-[var(--color-danger)]">
               Erase all local data?
             </h2>

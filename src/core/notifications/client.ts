@@ -40,7 +40,7 @@ export async function getRemindersStatus(): Promise<{
     }
   }
   const permission = await getNativeNotificationPermission()
-  const enabled = loadNativeNotificationsEnabled() && permission === 'granted'
+  const enabled = (await loadNativeNotificationsEnabled()) && permission === 'granted'
   return {
     mode: 'native',
     supported: true,
@@ -116,7 +116,7 @@ export async function enableDeviceReminders(
 
   const permission = await requestNativeNotificationPermission()
   if (permission !== 'granted') {
-    saveNativeNotificationsEnabled(false)
+    await saveNativeNotificationsEnabled(false)
     return {
       success: false,
       permission,
@@ -124,7 +124,7 @@ export async function enableDeviceReminders(
     }
   }
 
-  saveNativeNotificationsEnabled(true)
+  await saveNativeNotificationsEnabled(true)
   await saveNotificationPrefs(resolvedPrefs)
   const syncRes = await syncNativeLocalNotifications(resolvedPrefs, {
     ceremonyTime: options?.ceremonyTime || resolvedPrefs.ceremonyTime,
@@ -144,7 +144,7 @@ export async function disableDeviceReminders(): Promise<{ success: boolean; erro
   if (!isNativePlatform()) {
     return { success: true }
   }
-  saveNativeNotificationsEnabled(false)
+  await saveNativeNotificationsEnabled(false)
   await cancelAllManagedNativeNotifications()
   return { success: true }
 }
@@ -163,7 +163,7 @@ export async function syncDevicePrefs(
 ): Promise<{ success: boolean; error?: string }> {
   await saveNotificationPrefs(prefs)
 
-  if (!isNativePlatform() || !loadNativeNotificationsEnabled()) {
+  if (!isNativePlatform() || !(await loadNativeNotificationsEnabled())) {
     return { success: true }
   }
 
@@ -213,7 +213,7 @@ export async function syncChapterPlannedEndDate(plannedEndDate?: string): Promis
   }
   await saveNotificationPrefs(updated)
 
-  if (isNativePlatform() && loadNativeNotificationsEnabled()) {
+  if (isNativePlatform() && (await loadNativeNotificationsEnabled())) {
     await syncNativeLocalNotifications(updated).catch(() => {})
   }
 }
@@ -260,7 +260,7 @@ export async function syncChapterCeremonySchedule(params: {
   }
   await saveNotificationPrefs(updated)
 
-  if (isNativePlatform() && loadNativeNotificationsEnabled()) {
+  if (isNativePlatform() && (await loadNativeNotificationsEnabled())) {
     await syncNativeLocalNotifications(updated, {
       ceremonyTime: nextCeremonyTime,
       formWindowEnd: params.dayChangeTime,
@@ -281,7 +281,7 @@ export async function syncNativeNotificationsOnBoot(options?: {
 }): Promise<void> {
   if (!isNativeAndroid()) return
   await ensureNativeNotificationChannel()
-  if (!loadNativeNotificationsEnabled()) return
+  if (!(await loadNativeNotificationsEnabled())) return
   const prefs = await loadNotificationPrefs()
   await syncNativeLocalNotifications(prefs, options)
 }

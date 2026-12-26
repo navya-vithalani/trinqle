@@ -338,7 +338,7 @@ html[data-theme="comic"] body {
   box-shadow: var(--shadow-pressed);
 }
 
-[data-theme="comic"] [role="dialog"] {
+[data-theme="comic"] [role="dialog"]:not(.fixed.inset-0) {
   border: 2.5px solid #111111 !important;
   box-shadow: 5px 5px 0px #111111 !important;
   background-image: radial-gradient(rgba(29, 78, 216, 0.045) 1px, transparent 1px);
@@ -379,7 +379,7 @@ html[data-theme="pixel"] body {
   box-shadow: var(--shadow-pressed);
 }
 
-[data-theme="pixel"] [role="dialog"] {
+[data-theme="pixel"] [role="dialog"]:not(.fixed.inset-0) {
   border: 3px solid #2d2640 !important;
   border-radius: 0px !important;
   box-shadow: 5px 5px 0px #2d2640 !important;
@@ -452,7 +452,7 @@ html[data-theme="paper-journal"] body,
    ========================================================================== */
 [data-theme="midnight"] .sticker-card,
 [data-theme="midnight"] .sticker-button,
-[data-theme="midnight"] [role="dialog"] {
+[data-theme="midnight"] [role="dialog"]:not(.fixed.inset-0) {
   box-shadow: none !important;
 }
 
@@ -632,7 +632,15 @@ html[data-theme="paper-journal"] body,
     print-color-adjust: exact !important;
   }
 
+  html,
   body {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: auto !important;
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;

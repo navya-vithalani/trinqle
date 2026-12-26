@@ -1,6 +1,7 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import type {
+  Answer,
   Chapter,
   ChapterFrozen,
   ChapterPhoto,
@@ -53,8 +54,10 @@ export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<Arch
     allChapters,
     rawDays,
     allEntries,
+    allAnswers,
     allCaptures,
     allTrinkets,
+    allQubits,
     allItems,
     allMedia,
     allChapterPhotos,
@@ -63,8 +66,10 @@ export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<Arch
     db.chapters.orderBy('startDate').toArray(),
     db.days.filter((d) => !d.deletedAt && !d.practice).toArray(),
     db.entries.filter((e) => !e.deletedAt && !e.practice).toArray(),
+    db.answers.filter((a) => !a.deletedAt && !a.practice).toArray(),
     db.captures.filter((c) => !c.deletedAt && !c.practice).toArray(),
     db.trinkets.filter((t) => !t.deletedAt).toArray(),
+    db.qubits.filter((q) => !q.deletedAt).toArray(),
     db.items.filter((i) => !i.deletedAt).toArray(),
     db.media.filter((m) => !m.deletedAt && !m.practice && m.kind === 'photo').toArray(),
     db.chapterPhotos.filter((p) => !p.deletedAt).toArray(),
@@ -91,6 +96,10 @@ export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<Arch
   for (const e of allEntries) {
     entriesByDate.set(e.date, [...(entriesByDate.get(e.date) ?? []), e])
   }
+  const answersByDate = new Map<string, Answer[]>()
+  for (const a of allAnswers) {
+    answersByDate.set(a.date, [...(answersByDate.get(a.date) ?? []), a])
+  }
   const capturesByDate = new Map<string, typeof allCaptures>()
   for (const c of allCaptures) {
     capturesByDate.set(c.date, [...(capturesByDate.get(c.date) ?? []), c])
@@ -112,6 +121,9 @@ export async function loadArchiveBundle(db: TrinqleDB = defaultDb): Promise<Arch
         captures: capturesByDate.get(day.date) ?? [],
         trinketsById,
         itemsById,
+        answers: answersByDate.get(day.date) ?? [],
+        qubits: allQubits,
+        dayStartsAt: boundary,
       }) ||
       ''
     return {

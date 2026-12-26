@@ -25,6 +25,7 @@ import {
 import type { MediaAllows } from '../../data/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 const LONG_PRESS_MS = 360
 
@@ -55,11 +56,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   isOpen,
   onClose,
@@ -82,7 +78,9 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   const [recording, setRecording] = useState(false)
   const [remainingSec, setRemainingSec] = useState(maxVideoSeconds)
   const [busy, setBusy] = useState(false)
+  const [micMutedFallback, setMicMutedFallback] = useState(false)
   const [preview, setPreview] = useState<CapturedPreview | null>(null)
+  const reducedMotion = usePrefersReducedMotion()
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -200,8 +198,10 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
         } else {
           try {
             stream = await openStreamImpl({ facingMode, audio: true })
+            if (!cancelled) setMicMutedFallback(false)
           } catch {
             stream = await openStreamImpl({ facingMode, audio: false })
+            if (!cancelled) setMicMutedFallback(true)
           }
         }
         if (cancelled) {
@@ -537,6 +537,13 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
   }
 
+  const handleRetakePreview = () => {
+    const kind = preview?.kind ?? 'photo'
+    revokePreviewUrl()
+    setPreview(null)
+    onDiscardCapture?.(kind)
+  }
+
   const handleDiscardTestCapture = () => {
     const kind = preview?.kind ?? 'photo'
     revokePreviewUrl()
@@ -545,16 +552,14 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     handleClose()
   }
 
-  const reducedMotion = prefersReducedMotion()
-
   return (
-    <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-3 bg-black/75 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Camera screen"
-    >
-      <div className="w-full max-w-[440px] max-h-[92vh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[95] flex items-center justify-center p-3 bg-black/75 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Camera screen"
+        className="w-full max-w-[440px] max-h-[92dvh] bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] shadow-2xl flex flex-col overflow-hidden"
+      >
         <header className="px-4 py-3 border-b border-[var(--color-line)] bg-[var(--color-bg)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Camera size={16} className="text-[var(--color-accent)]" />
@@ -651,6 +656,14 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
             </div>
 
             <div className="flex flex-col items-center gap-2 pb-1">
+              {micMutedFallback && allowVideo && (
+                <p
+                  role="status"
+                  className="w-full px-3 py-1 rounded-[var(--radius-pill)] border border-[var(--color-warn)]/45 bg-[var(--color-warn)]/12 text-[11px] font-semibold text-[var(--color-ink)] text-center"
+                >
+                  Microphone unavailable — video will record without audio.
+                </p>
+              )}
               <p className="text-[11px] text-[var(--color-ink-soft)] text-center">
                 {recording
                   ? `Recording video (${remainingSec}s left of ${maxVideoSeconds}s)${allowPhoto ? ' — release to finish' : ''}`
@@ -734,7 +747,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={handleDiscardTestCapture}
+                  onClick={handleRetakePreview}
                   className="min-h-[48px] px-4 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink-soft)] inline-flex items-center justify-center gap-1.5"
                 >
                   <Trash2 size={14} />

@@ -147,6 +147,25 @@ export const StorybookBuilderModal: React.FC<StorybookBuilderModalProps> = ({
     setBookThemeId(chapter.bookThemeId || chapter.themeId)
     setCharacterId(chapter.characterId)
     setBackCoverText(chapter.backCoverText || '')
+    setActivePages(
+      (chapter.bookPageList as V4BookSectionKind[] | undefined)?.length
+        ? (chapter.bookPageList as V4BookSectionKind[]).filter(
+            (s) => s !== 'cover' && s !== 'overview' && s !== 'back_cover'
+          )
+        : DEFAULT_V4_BOOK_SECTIONS.filter(
+            (s) => s !== 'cover' && s !== 'overview' && s !== 'back_cover'
+          )
+    )
+    setExcludedPages(
+      DEFAULT_V4_BOOK_SECTIONS.filter(
+        (s) =>
+          s !== 'cover' &&
+          s !== 'overview' &&
+          s !== 'back_cover' &&
+          Boolean(chapter.bookPageList?.length) &&
+          !chapter.bookPageList?.includes(s)
+      )
+    )
     void reloadContext()
   }, [isOpen, chapter, reloadContext])
 

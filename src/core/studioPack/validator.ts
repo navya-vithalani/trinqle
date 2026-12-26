@@ -162,6 +162,10 @@ function validateShowWhen(
       }
       if (r.answer.op !== 'eq' && r.answer.op !== 'truthy' && r.answer.op !== 'in') {
         errors.push({ path: `${path}.answer.op`, message: 'answer.op must be eq, truthy, or in' })
+      } else if (r.answer.op === 'eq' && r.answer.value === undefined) {
+        errors.push({ path: `${path}.answer.value`, message: 'answer.op "eq" requires a value' })
+      } else if (r.answer.op === 'in' && !Array.isArray(r.answer.value)) {
+        errors.push({ path: `${path}.answer.value`, message: 'answer.op "in" requires an array value' })
       }
     }
   }
@@ -284,6 +288,12 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           errors.push({
             path: `${p}.sinceOnManagerCreate`,
             message: 'sinceOnManagerCreate must be a boolean',
+          })
+        }
+        if ((lib as { retired?: unknown }).retired !== undefined && typeof (lib as { retired?: unknown }).retired !== 'boolean') {
+          errors.push({
+            path: `${p}.retired`,
+            message: 'retired must be a boolean',
           })
         }
         if (lib.items !== undefined) {
@@ -623,6 +633,12 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     message: `Unknown libraryKey "${String(cfg.libraryKey)}"`,
                   })
                 }
+                if (cfg.multi !== undefined && typeof cfg.multi !== 'boolean') {
+                  errors.push({ path: `${qp}.config.multi`, message: 'library multi must be a boolean' })
+                }
+                if (cfg.creatable !== undefined && typeof cfg.creatable !== 'boolean') {
+                  errors.push({ path: `${qp}.config.creatable`, message: 'library creatable must be a boolean' })
+                }
               } else if (qKindStr === 'yesno') {
                 if (cfg.noOnSavedDay !== undefined && typeof cfg.noOnSavedDay !== 'boolean') {
                   errors.push({
@@ -641,12 +657,30 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     message: 'unansweredOnSavedDay must be null, no, or yes',
                   })
                 }
+                if (cfg.tracking !== undefined) {
+                  const t = cfg.tracking as Record<string, unknown>
+                  if (!isPlainObject(t) || t.mode !== 'yesno' || (t.want !== 'yes' && t.want !== 'no')) {
+                    errors.push({ path: `${qp}.config.tracking`, message: 'Invalid yes/no tracking rule' })
+                  }
+                }
               } else if (qKindStr === 'scale') {
                 if (typeof cfg.display !== 'string' || !VALID_SCALE_DISPLAYS.has(cfg.display)) {
                   errors.push({
                     path: `${qp}.config.display`,
                     message: 'Scale display must be stars, slider, blocks, or triangles',
                   })
+                }
+                if (cfg.tracking !== undefined) {
+                  const t = cfg.tracking as Record<string, unknown>
+                  if (
+                    !isPlainObject(t) ||
+                    t.mode !== 'compare' ||
+                    (t.op !== 'gte' && t.op !== 'lte' && t.op !== 'eq') ||
+                    typeof t.value !== 'number' ||
+                    !Number.isFinite(t.value)
+                  ) {
+                    errors.push({ path: `${qp}.config.tracking`, message: 'Invalid scale tracking rule' })
+                  }
                 }
               } else if (qKindStr === 'media' || qKindStr === 'video') {
                 if (
@@ -678,6 +712,37 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     message: 'Number aggregate must be sum, avg, or last',
                   })
                 }
+                if (cfg.min !== undefined && (typeof cfg.min !== 'number' || !Number.isFinite(cfg.min))) {
+                  errors.push({ path: `${qp}.config.min`, message: 'Number min must be a finite number' })
+                }
+                if (cfg.max !== undefined && (typeof cfg.max !== 'number' || !Number.isFinite(cfg.max))) {
+                  errors.push({ path: `${qp}.config.max`, message: 'Number max must be a finite number' })
+                }
+                if (
+                  typeof cfg.min === 'number' &&
+                  typeof cfg.max === 'number' &&
+                  cfg.min > cfg.max
+                ) {
+                  errors.push({ path: `${qp}.config`, message: 'Number min cannot exceed max' })
+                }
+                if (
+                  cfg.step !== undefined &&
+                  (typeof cfg.step !== 'number' || !Number.isFinite(cfg.step) || cfg.step <= 0)
+                ) {
+                  errors.push({ path: `${qp}.config.step`, message: 'Number step must be > 0' })
+                }
+                if (cfg.tracking !== undefined) {
+                  const t = cfg.tracking as Record<string, unknown>
+                  if (
+                    !isPlainObject(t) ||
+                    t.mode !== 'compare' ||
+                    (t.op !== 'gte' && t.op !== 'lte' && t.op !== 'eq') ||
+                    typeof t.value !== 'number' ||
+                    !Number.isFinite(t.value)
+                  ) {
+                    errors.push({ path: `${qp}.config.tracking`, message: 'Invalid number tracking rule' })
+                  }
+                }
               } else if (q.kind === 'time') {
                 if (cfg.mode !== undefined) {
                   warnings.push({
@@ -705,6 +770,34 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     path: `${qp}.config.anchor`,
                     message: 'Time anchor must be startsOnDay or endsOnDay',
                   })
+                }
+                if (cfg.tracking !== undefined) {
+                  const t = cfg.tracking as Record<string, unknown>
+                  if (!isPlainObject(t)) {
+                    errors.push({ path: `${qp}.config.tracking`, message: 'Invalid time tracking rule' })
+                  } else if (t.mode === 'duration') {
+                    if (
+                      (t.op !== 'gte' && t.op !== 'lte' && t.op !== 'eq') ||
+                      typeof t.minutes !== 'number' ||
+                      !Number.isFinite(t.minutes) ||
+                      t.minutes < 0
+                    ) {
+                      errors.push({ path: `${qp}.config.tracking`, message: 'Invalid duration tracking rule' })
+                    }
+                  } else if (t.mode === 'window') {
+                    if (
+                      typeof t.start !== 'string' ||
+                      !HHMM_RE.test(t.start) ||
+                      typeof t.end !== 'string' ||
+                      !HHMM_RE.test(t.end) ||
+                      (t.toleranceMin !== undefined &&
+                        (typeof t.toleranceMin !== 'number' || !Number.isFinite(t.toleranceMin) || t.toleranceMin < 0))
+                    ) {
+                      errors.push({ path: `${qp}.config.tracking`, message: 'Invalid window tracking rule' })
+                    }
+                  } else {
+                    errors.push({ path: `${qp}.config.tracking`, message: 'Time tracking mode must be duration or window' })
+                  }
                 }
               }
             })

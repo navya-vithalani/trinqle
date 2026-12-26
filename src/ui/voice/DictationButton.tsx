@@ -9,6 +9,7 @@ import {
 } from '../../core/voice'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useSetting } from '../hooks/useSetting'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 
 export type DictationUiState =
   | 'idle'
@@ -42,11 +43,6 @@ function formatElapsedMmSs(ms: number): string {
   return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export const DictationButton: React.FC<DictationButtonProps> = ({
   targetRef,
   value,
@@ -74,6 +70,8 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
     end: null,
   })
   const mountedRef = useRef(true)
+  const valueRef = useRef(value)
+  valueRef.current = value
 
   const clearTickTimer = () => {
     if (tickTimerRef.current !== null) {
@@ -94,13 +92,14 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
 
   const captureSelection = () => {
     const el = targetRef?.current
+    const fallbackLen = valueRef.current.length
     if (el) {
       selectionRef.current = {
-        start: el.selectionStart,
-        end: el.selectionEnd,
+        start: el.selectionStart ?? fallbackLen,
+        end: el.selectionEnd ?? fallbackLen,
       }
     } else {
-      selectionRef.current = { start: value.length, end: value.length }
+      selectionRef.current = { start: fallbackLen, end: fallbackLen }
     }
   }
 
@@ -117,7 +116,7 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
 
   const commitTranscript = (transcriptText: string) => {
     const inserted = insertTranscriptIntoText({
-      currentValue: value,
+      currentValue: valueRef.current,
       transcript: transcriptText,
       multiline,
       selectionStart: selectionRef.current.start,
@@ -237,7 +236,7 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
     announce('Recording cancelled')
   }
 
-  const reduceMotion = prefersReducedMotion()
+  const reduceMotion = usePrefersReducedMotion()
 
   return (
     <div className="inline-flex flex-col items-end gap-1.5">
@@ -257,6 +256,7 @@ export const DictationButton: React.FC<DictationButtonProps> = ({
             data-icon-id="voice_dictate"
             disabled={disabled}
             aria-label={getIconAriaLabel('voice_dictate')}
+            onPointerDown={captureSelection}
             onClick={() => void beginRecording()}
             className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] active:scale-95 disabled:opacity-45"
           >

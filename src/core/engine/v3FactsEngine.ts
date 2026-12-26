@@ -14,6 +14,7 @@ import { calculateAdaptiveBaseline, calculateCycleStats, daysBetween } from '../
 import { formatChoiceOptionLabel } from '../choiceGroup'
 import { resolveCanonicalItemId, isActiveOnDate } from '../effectiveDating'
 import { addDays } from '../logicalDay'
+import { evaluateWindowTarget } from '../timeValue'
 import {
   composeAnomalyOutlierPhrasing,
   composeBinaryDriverPhrasing,
@@ -296,9 +297,11 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       }
     } else if (q.kind === 'text') {
       const vals = facts.map((f) => {
-        if (!isActiveOnDate(q, f.date)) return null
+        if (!isActiveOnDate(tr, f.date) || !isActiveOnDate(q, f.date)) return null
         const v = f.metrics[mKey]
-        return v === true ? true : v === false ? false : f.saved ? false : null
+        if (v === true) return true
+        if (v === false) return false
+        return null
       })
       if (vals.some((v) => v === true)) {
         binaryDrivers.push({ key: mKey, label: `${label} note`, kind: 'text', values: vals })
@@ -342,12 +345,20 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
   }
   for (const [itemId, dSet] of itemDatesMap.entries()) {
     if (dSet.size < 3) continue
-    const itemName = itemsById.get(itemId)?.name || itemId
+    const item = itemsById.get(itemId)
+    const itemName = item?.name || itemId
+    const earliestSeen = Array.from(dSet).sort()[0]
+    const minEligibleDate =
+      item?.since && /^\d{4}-\d{2}-\d{2}$/.test(item.since) && item.since < earliestSeen
+        ? item.since
+        : earliestSeen
     binaryDrivers.push({
       key: `item:${itemId}`,
       label: itemName,
       kind: 'item',
-      values: facts.map((f) => (dSet.has(f.date) ? true : f.saved ? false : null)),
+      values: facts.map((f) =>
+        dSet.has(f.date) ? true : f.saved && f.date >= minEligibleDate ? false : null
+      ),
     })
   }
 
@@ -407,7 +418,20 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
           const mwu = mannWhitneyU(g1, g0)
           const rawMean1 = mean(raw1)
           const rawMean0 = mean(raw0)
-          const direction = mwu.cliffsDelta > 0 ? 'positive' : mwu.cliffsDelta < 0 ? 'negative' : 'neutral'
+          const rawDiff = rawMean1 - rawMean0
+          if (mwu.cliffsDelta !== 0 && rawDiff !== 0 && Math.sign(mwu.cliffsDelta) !== Math.sign(rawDiff)) {
+            continue
+          }
+          const direction =
+            mwu.cliffsDelta > 0
+              ? 'positive'
+              : mwu.cliffsDelta < 0
+                ? 'negative'
+                : rawDiff > 0
+                  ? 'positive'
+                  : rawDiff < 0
+                    ? 'negative'
+                    : 'neutral'
           const signature = `bin|${driver.key}|${outcome.key}|lag:${lag}|${direction}`
           if (discardedSet.has(signature)) continue
 
@@ -571,7 +595,16 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
         testsEvaluated++
         const mwu = mannWhitneyU(wVals, otherVals)
         const diff = mwu.mean1 - mwu.mean0
-        const dir = diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral'
+        const dir =
+          mwu.cliffsDelta > 0
+            ? 'positive'
+            : mwu.cliffsDelta < 0
+              ? 'negative'
+              : diff > 0
+                ? 'positive'
+                : diff < 0
+                  ? 'negative'
+                  : 'neutral'
         const signature = `weekday|${wd}|${outcome.key}|${dir}`
         if (discardedSet.has(signature)) continue
 
@@ -651,9 +684,9 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
           }
         }
 
+        lagTestsEvaluated++
         if (aPresent >= 3 && aAbsent >= 3 && abCount >= 2) {
           testsEvaluated++
-          lagTestsEvaluated++
           const propTest = twoProportionZTest(abCount, aPresent, notABCount, aAbsent)
           const pA = abCount / aPresent
           const pNotA = notABCount / aAbsent
@@ -709,7 +742,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       const valsArr = validPairs.map((p) => p.val)
       const cp = detectChangePoints(datesArr, valsArr)
       if (cp) {
-        const signature = `changepoint|${outcome.key}|${cp.splitDate}`
+        const signature = `changepoint|${outcome.key}|${cp.splitDate.slice(0, 7)}`
         if (!discardedSet.has(signature)) {
           const phrasing = composeChangePointPhrasing(
             outcome.label,
@@ -843,7 +876,8 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
                 avgV,
                 zRes.medianVal,
                 isLow,
-                outcome.unit
+                outcome.unit,
+                phrasingOpts
               )
               rawCandidates.push({
                 test: {
@@ -967,12 +1001,20 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       const getDatePhase = (dStr: string): string | null => {
         for (let idx = 0; idx < activeCycles.length; idx++) {
           const c = activeCycles[idx]
-          const flowEndOffset = c.endDate ? Math.max(0, dayDiff(c.startDate, c.endDate)) : 4
+          const flowEndOffset = c.endDate
+            ? Math.max(0, dayDiff(c.startDate, c.endDate))
+            : Math.max(4, Math.min(10, dayDiff(c.startDate, windowEnd)))
           const sinceStart = dayDiff(c.startDate, dStr)
           if (sinceStart >= 0 && sinceStart <= flowEndOffset) return 'menstrual'
-          if (sinceStart > flowEndOffset && sinceStart <= flowEndOffset + 7) return 'follicular'
+        }
+        for (let idx = 0; idx < activeCycles.length; idx++) {
+          const c = activeCycles[idx]
           const daysUntilStart = dayDiff(dStr, c.startDate)
           if (daysUntilStart >= 1 && daysUntilStart <= 5) return 'luteal'
+          const flowEndOffset = c.endDate
+            ? Math.max(0, dayDiff(c.startDate, c.endDate))
+            : Math.max(4, Math.min(10, dayDiff(c.startDate, windowEnd)))
+          const sinceStart = dayDiff(c.startDate, dStr)
           if (
             idx === activeCycles.length - 1 &&
             isCycleRegular &&
@@ -982,9 +1024,18 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
             return 'luteal'
           }
         }
+        for (let idx = 0; idx < activeCycles.length; idx++) {
+          const c = activeCycles[idx]
+          const flowEndOffset = c.endDate
+            ? Math.max(0, dayDiff(c.startDate, c.endDate))
+            : Math.max(4, Math.min(10, dayDiff(c.startDate, windowEnd)))
+          const sinceStart = dayDiff(c.startDate, dStr)
+          if (sinceStart > flowEndOffset && sinceStart <= flowEndOffset + 7) return 'follicular'
+        }
         return null
       }
 
+      const cycleScopeStart = addDays(activeCycles[0].startDate, -5)
       for (const phase of phaseDefs) {
         for (const outcome of outcomes) {
           if (testsEvaluated >= maxTests) break
@@ -992,6 +1043,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
           const oVals: number[] = []
           const ev: EvidenceDay[] = []
           for (let i = 0; i < dates.length; i++) {
+            if (dates[i] < cycleScopeStart) continue
             const val = outcome.values[i]
             if (val === null) continue
             if (getDatePhase(dates[i]) === phase.key) {
@@ -1005,7 +1057,16 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
             testsEvaluated++
             const mwu = mannWhitneyU(pVals, oVals)
             const diff = mwu.mean1 - mwu.mean0
-            const dir = diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral'
+            const dir =
+              mwu.cliffsDelta > 0
+                ? 'positive'
+                : mwu.cliffsDelta < 0
+                  ? 'negative'
+                  : diff > 0
+                    ? 'positive'
+                    : diff < 0
+                      ? 'negative'
+                      : 'neutral'
             const sig = `cycle|${phase.key}|${outcome.key}|${dir}`
             if (discardedSet.has(sig)) continue
             const diffStr = formatValue(Math.abs(diff), outcome.unit === 'timeOfDay' ? 'minutes' : outcome.unit)
@@ -1071,7 +1132,7 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
         }
       }
       if (longest >= 7) {
-        const sig = `streak|${driver.key}|${longest}`
+        const sig = `streak|${driver.key}`
         if (!discardedSet.has(sig)) {
           const phrasing = composeStreakRecordPhrasing(driver.label, longest, false)
           rawCandidates.push({
@@ -1111,6 +1172,18 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       const label = formatQubitInsightLabel(q, tr?.title)
       const mKey = `qubit:${q.id}`
       const hitSeries = facts.map((f) => {
+        if (tracking.mode === 'window') {
+          const sOff = f.metrics[`qubit:${q.id}:startOffsetMin`]
+          const eOff = f.metrics[`qubit:${q.id}:endOffsetMin`]
+          return evaluateWindowTarget({
+            startOffsetMin: typeof sOff === 'number' ? sOff : null,
+            endOffsetMin: typeof eOff === 'number' ? eOff : null,
+            windowStart: tracking.start,
+            windowEnd: tracking.end,
+            toleranceMin: tracking.toleranceMin,
+            dayStartsAtMinutes: phrasingOpts.dayStartsAtMinutes,
+          })
+        }
         const val = f.metrics[mKey]
         if (val === null || val === undefined) return null
         if (tracking.mode === 'yesno' && typeof val === 'boolean') {
@@ -1144,7 +1217,16 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
           testsEvaluated++
           const mwu = mannWhitneyU(hitVals, missVals)
           const diff = mwu.mean1 - mwu.mean0
-          const dir = diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral'
+          const dir =
+            mwu.cliffsDelta > 0
+              ? 'positive'
+              : mwu.cliffsDelta < 0
+                ? 'negative'
+                : diff > 0
+                  ? 'positive'
+                  : diff < 0
+                    ? 'negative'
+                    : 'neutral'
           const sig = `target|${mKey}|${outcome.key}|${dir}`
           if (discardedSet.has(sig)) continue
           const diffStr = formatValue(Math.abs(diff), outcome.unit === 'timeOfDay' ? 'minutes' : outcome.unit)

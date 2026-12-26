@@ -228,8 +228,14 @@ export function readZipArchive(data: Uint8Array): ExtractedZipFile[] {
   let eocdOffset = -1
   for (let i = data.length - 22; i >= 0; i--) {
     if (view.getUint32(i, true) === 0x06054b50) {
-      eocdOffset = i
-      break
+      const commentLen = view.getUint16(i + 20, true)
+      if (i + 22 + commentLen !== data.length) continue
+      const cdSizeCheck = view.getUint32(i + 12, true)
+      const cdOffsetCheck = view.getUint32(i + 16, true)
+      if (cdOffsetCheck + cdSizeCheck <= i) {
+        eocdOffset = i
+        break
+      }
     }
   }
 
@@ -382,8 +388,14 @@ export async function iterateZipArchiveAsync(
   let eocdOffset = -1
   for (let i = data.length - 22; i >= 0; i--) {
     if (view.getUint32(i, true) === 0x06054b50) {
-      eocdOffset = i
-      break
+      const commentLen = view.getUint16(i + 20, true)
+      if (i + 22 + commentLen !== data.length) continue
+      const cdSizeCheck = view.getUint32(i + 12, true)
+      const cdOffsetCheck = view.getUint32(i + 16, true)
+      if (cdOffsetCheck + cdSizeCheck <= i) {
+        eocdOffset = i
+        break
+      }
     }
   }
 

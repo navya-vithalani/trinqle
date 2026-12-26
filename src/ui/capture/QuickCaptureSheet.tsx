@@ -134,7 +134,14 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     const timer = window.setTimeout(() => {
       firstMenuItemRef.current?.focus()
     }, 0)
+    return () => {
+      window.clearTimeout(timer)
+      cleanupMedia()
+    }
+  }, [isOpen, cleanupMedia, returnFocusToRef])
 
+  useEffect(() => {
+    if (!isOpen) return
     let cancelled = false
     const ctxDate = showWhenCtx?.date ?? logicalDateFromBoundary(new Date(), dayStartsAt || '03:00')
     const ctxDayStartsAt = showWhenCtx?.dayStartsAt ?? (dayStartsAt || '03:00')
@@ -169,8 +176,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
 
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
-      cleanupMedia()
     }
   }, [
     isOpen,
@@ -178,8 +183,6 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
     showWhenCtx?.dayStartsAt,
     showWhenCtx?.cycleActive,
     dayStartsAt,
-    cleanupMedia,
-    returnFocusToRef,
   ])
 
   const effectiveLogicalDate = useMemo(
@@ -323,36 +326,43 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
 
   const handleSaveMediaCapture = async (picked: GalleryPickResult) => {
     setFlow({ kind: 'saving', label: 'Saving media...' })
-    if (picked.kind === 'photo') {
+    try {
+      if (picked.kind === 'photo') {
+        const media = await saveMedia({
+          kind: 'photo',
+          blob: picked.result.blob,
+          mime: picked.result.blob.type || 'image/jpeg',
+          width: picked.result.width,
+          height: picked.result.height,
+          source: picked.result.source,
+        })
+        const saved = await new CaptureRepository().createCapture({
+          type: 'photo',
+          mediaId: media.id,
+          date: effectiveLogicalDate,
+        })
+        finishCaptureSave(saved)
+        return
+      }
       const media = await saveMedia({
-        kind: 'photo',
+        kind: 'video',
         blob: picked.result.blob,
-        mime: picked.result.blob.type || 'image/jpeg',
-        width: picked.result.width,
-        height: picked.result.height,
-        source: picked.result.source,
+        mime: picked.result.mimeType,
+        durationSec: Math.max(1, Math.round(picked.result.durationMs / 1000)),
+        source: 'camera',
       })
       const saved = await new CaptureRepository().createCapture({
-        type: 'photo',
+        type: 'video',
         mediaId: media.id,
         date: effectiveLogicalDate,
       })
       finishCaptureSave(saved)
-      return
+    } catch (err: unknown) {
+      setFlow({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to save media capture.',
+      })
     }
-    const media = await saveMedia({
-      kind: 'video',
-      blob: picked.result.blob,
-      mime: picked.result.mimeType,
-      durationSec: Math.max(1, Math.round(picked.result.durationMs / 1000)),
-      source: 'camera',
-    })
-    const saved = await new CaptureRepository().createCapture({
-      type: 'video',
-      mediaId: media.id,
-      date: effectiveLogicalDate,
-    })
-    finishCaptureSave(saved)
   }
 
   const handleTapPinnedTrinket = async (t: Trinket) => {
@@ -582,7 +592,7 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
         }}
       >
         <div
-          className="w-full max-w-[360px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-2xl p-3.5 space-y-3"
+          className="w-full max-w-[360px] max-h-[92dvh] overflow-y-auto bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-l)] shadow-2xl p-3.5 space-y-3"
           role="menu"
           aria-label="Quick capture actions"
         >
@@ -747,9 +757,16 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                   data-icon-id="entry_delete"
                   aria-label="Delete capture"
                   onClick={async () => {
-                    await new CaptureRepository().softDeleteCapture(flow.capture.id)
-                    handleDiscardAndMenu()
-                    onClose()
+                    try {
+                      await new CaptureRepository().softDeleteCapture(flow.capture.id)
+                      handleDiscardAndMenu()
+                      onClose()
+                    } catch (err: unknown) {
+                      setFlow({
+                        kind: 'error',
+                        message: err instanceof Error ? err.message : 'Unable to delete capture.',
+                      })
+                    }
                   }}
                   className="min-h-[44px] px-3 rounded-[var(--radius-pill)] border border-[var(--color-danger)]/40 text-[var(--color-danger)] text-xs font-bold inline-flex items-center justify-center"
                 >
@@ -758,9 +775,16 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                 <button
                   type="button"
                   onClick={async () => {
-                    await applyPostSaveLabelIfAny(flow.capture)
-                    handleDiscardAndMenu()
-                    onClose()
+                    try {
+                      await applyPostSaveLabelIfAny(flow.capture)
+                      handleDiscardAndMenu()
+                      onClose()
+                    } catch (err: unknown) {
+                      setFlow({
+                        kind: 'error',
+                        message: err instanceof Error ? err.message : 'Unable to update capture.',
+                      })
+                    }
                   }}
                   className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-ink)]"
                 >
@@ -769,10 +793,17 @@ export const QuickCaptureSheet: React.FC<QuickCaptureSheetProps> = ({
                 <button
                   type="button"
                   onClick={async () => {
-                    const updated = await applyPostSaveLabelIfAny(flow.capture)
-                    handleDiscardAndMenu()
-                    onClose()
-                    onOpenStructuring?.(updated.id)
+                    try {
+                      const updated = await applyPostSaveLabelIfAny(flow.capture)
+                      handleDiscardAndMenu()
+                      onClose()
+                      onOpenStructuring?.(updated.id)
+                    } catch (err: unknown) {
+                      setFlow({
+                        kind: 'error',
+                        message: err instanceof Error ? err.message : 'Unable to open capture.',
+                      })
+                    }
                   }}
                   className="min-h-[44px] flex-1 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold"
                 >

@@ -152,6 +152,11 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
             }`}
           >
             {selectedItem!.name}
+            {selectedItem!.retired && (
+              <span className="ml-1.5 text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                (retired)
+              </span>
+            )}
           </span>
 
           {!disabled && (
@@ -261,7 +266,7 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
               }
               className={`${
                 menuPos ? 'z-[90]' : 'absolute left-0 right-0 top-full mt-1 z-[90]'
-              } bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-m)] shadow-xl max-h-52 overflow-y-auto divide-y divide-[var(--color-line)]`}
+              } bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-m)] shadow-xl max-h-[52dvh] overflow-y-auto divide-y divide-[var(--color-line)]`}
             >
               {trimmed && !exactMatchExists && (
                 <button
@@ -288,7 +293,14 @@ export const SearchableLibrarySelect: React.FC<SearchableLibrarySelectProps> = (
                       isSelected ? 'font-bold text-[var(--color-accent)]' : 'text-[var(--color-ink)]'
                     }`}
                   >
-                    <span className="break-words min-w-0">{it.name}</span>
+                    <span className="break-words min-w-0">
+                      {it.name}
+                      {it.retired && (
+                        <span className="ml-1 text-[10px] font-semibold text-[var(--color-ink-soft)]">
+                          (retired)
+                        </span>
+                      )}
+                    </span>
                     {isSelected && <Check size={14} className="shrink-0" />}
                   </button>
                 )

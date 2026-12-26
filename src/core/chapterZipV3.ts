@@ -1,8 +1,11 @@
 import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
+import type { MediaAnswerValue } from '../data/types'
 import { ChapterRepository } from '../data/repositories/ChapterRepository'
+import { blobToUint8Array, isBlobLike } from './binary'
 import { isChapterFrozenV4 } from './freezeV4'
-import { createZipArchive } from './zip'
+import { getDefaultMediaFileAdapter } from './media'
+import { createCompressedZipArchiveAsync } from './zip'
 
 export const CHAPTER_ZIP_V3_FORMAT = 'trinqle-chapter' as const
 export const CHAPTER_ZIP_V3_VERSION = 3 as const
@@ -66,13 +69,76 @@ export async function exportChapterZipV3(
   ]
 
   if (isChapterFrozenV4(frozen)) {
+    const [picks, allInsights, allMedia] = await Promise.all([
+      db.bookPicks.where('chapterId').equals(chapterId).filter((p) => !p.deletedAt).toArray(),
+      db.insights.filter((ins) => !ins.deletedAt).toArray(),
+      db.media.filter((m) => !m.deletedAt && !m.practice).toArray(),
+    ])
+    const insightById = new Map(allInsights.map((ins) => [ins.id, ins]))
+    const pickedInsightIds = new Set(
+      picks.filter((p) => p.type === 'insight' && typeof p.ref === 'string').map((p) => String(p.ref))
+    )
+    const chapterInsights = [
+      ...frozen.insights,
+      ...Array.from(pickedInsightIds)
+        .map((id) => insightById.get(id))
+        .filter((ins): ins is NonNullable<typeof ins> => Boolean(ins)),
+    ].filter((ins, idx, arr) => arr.findIndex((x) => x.id === ins.id) === idx)
+
+    const neededMediaIds = new Set<string>()
+    for (const c of frozen.captures) {
+      if (c.mediaId) neededMediaIds.add(c.mediaId)
+    }
+    for (const a of frozen.answers) {
+      if (a.value && typeof a.value === 'object' && 'mediaIds' in a.value) {
+        const mv = a.value as MediaAnswerValue
+        for (const id of mv.mediaIds ?? []) neededMediaIds.add(id)
+      }
+    }
+    for (const m of frozen.mediaRefs) {
+      if (m.kind !== 'chapter_photo') neededMediaIds.add(m.id)
+    }
+
+    const mediaById = new Map(allMedia.map((m) => [m.id, m]))
+    const adapter = getDefaultMediaFileAdapter()
+    const exportedMediaMeta: Array<Record<string, unknown>> = []
+    for (const mediaId of neededMediaIds) {
+      const rec = mediaById.get(mediaId)
+      if (!rec) continue
+      const blob = await adapter.readFile(rec.path).catch(() => null)
+      if (!blob) continue
+      const bytes = await blobToUint8Array(blob)
+      const ext = extFromMime(rec.mime)
+      const zipPath = `media/${rec.id}.${ext}`
+      files.push({ name: zipPath, content: bytes })
+      let thumbZipPath: string | undefined
+      if (rec.thumbPath && rec.thumbPath !== rec.path) {
+        const thumbBlob = await adapter.readFile(rec.thumbPath).catch(() => null)
+        if (thumbBlob) {
+          thumbZipPath = `media/${rec.id}_thumb.${extFromMime(thumbBlob.type)}`
+          files.push({ name: thumbZipPath, content: await blobToUint8Array(thumbBlob) })
+        }
+      }
+      exportedMediaMeta.push({
+        ...rec,
+        zipPath,
+        ...(thumbZipPath ? { thumbZipPath } : {}),
+      })
+    }
+
     files.push(
       { name: 'entries.json', content: JSON.stringify(frozen.entries) },
       { name: 'answers.json', content: JSON.stringify(frozen.answers) },
       { name: 'entryLinks.json', content: JSON.stringify(frozen.entryLinks) },
       { name: 'spans.json', content: JSON.stringify(frozen.spans) },
       { name: 'captures.json', content: JSON.stringify(frozen.captures) },
-      { name: 'facts.json', content: JSON.stringify(frozen.facts) }
+      { name: 'facts.json', content: JSON.stringify(frozen.facts) },
+      { name: 'studioSnapshot.json', content: JSON.stringify(frozen.studioSnapshot) },
+      { name: 'bookPicks.json', content: JSON.stringify(picks) },
+      { name: 'insights.json', content: JSON.stringify(chapterInsights) },
+      ...(exportedMediaMeta.length > 0
+        ? [{ name: 'media.json', content: JSON.stringify(exportedMediaMeta) }]
+        : [])
     )
   }
 
@@ -84,8 +150,8 @@ export async function exportChapterZipV3(
       const path = `photos/${p.id}.${ext}`
       let photoBytes: Uint8Array | null = null
       try {
-        if (typeof p.blob.arrayBuffer === 'function') {
-          photoBytes = new Uint8Array(await p.blob.arrayBuffer())
+        if (isBlobLike(p.blob)) {
+          photoBytes = await blobToUint8Array(p.blob)
         }
       } catch {
         photoBytes = null
@@ -108,7 +174,7 @@ export async function exportChapterZipV3(
     files.push({ name: 'chapterPhotos.json', content: JSON.stringify(metaList) })
   }
 
-  const bytes = createZipArchive(files)
+  const bytes = await createCompressedZipArchiveAsync(files)
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   const blob = new Blob([buffer], { type: 'application/zip' })
   const filename = `${sanitizeFilename(chapter.title || 'chapter')}_v3_chapter.zip`

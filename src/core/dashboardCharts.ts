@@ -25,6 +25,7 @@ import { mannWhitneyU, mean, spearmanCorrelation } from './engine/stats'
 import { addDays, listDaysBetween } from './logicalDay'
 import { formatDateForUser, loadAppSettings } from './settings'
 import {
+  evaluateWindowTarget,
   formatClockByPreference,
   formatDuration,
   formatMinutesToHHMM,
@@ -270,11 +271,12 @@ function computeStreaksFromDots(dots: Array<{ state: 'yes' | 'no' | 'empty' }>):
 } {
   let longest = 0
   let cur = 0
-  for (const d of dots) {
+  for (let i = 0; i < dots.length; i++) {
+    const d = dots[i]
     if (d.state === 'yes') {
       cur++
       if (cur > longest) longest = cur
-    } else {
+    } else if (d.state === 'no' || i < dots.length - 1) {
       cur = 0
     }
   }
@@ -284,7 +286,8 @@ function computeStreaksFromDots(dots: Array<{ state: 'yes' | 'no' | 'empty' }>):
 function evaluateQubitTracking(
   q: Qubit,
   chapterDates: string[],
-  factByDate: Map<string, FactRow>
+  factByDate: Map<string, FactRow>,
+  dayStartsAtMinutes = 180
 ): { hitCount: number; evalCount: number; badge?: string; targetLine?: number } {
   const cfg = q.config as { tracking?: QubitTracking }
   const t = cfg.tracking
@@ -298,7 +301,26 @@ function evaluateQubitTracking(
   if (t.mode === 'duration') targetLine = t.minutes
 
   for (const d of chapterDates) {
-    const val = factByDate.get(d)?.metrics[`qubit:${q.id}`]
+    const row = factByDate.get(d)
+    if (t.mode === 'window') {
+      const startOff = row?.metrics[`qubit:${q.id}:startOffsetMin`]
+      if (typeof startOff !== 'number' || !Number.isFinite(startOff)) continue
+      const endOff = row?.metrics[`qubit:${q.id}:endOffsetMin`]
+      const matched = evaluateWindowTarget({
+        startOffsetMin: startOff,
+        endOffsetMin: typeof endOff === 'number' && Number.isFinite(endOff) ? endOff : null,
+        windowStart: t.start,
+        windowEnd: t.end,
+        toleranceMin: t.toleranceMin,
+        dayStartsAtMinutes,
+      })
+      if (matched === null) continue
+      evalCount++
+      if (matched) hitCount++
+      continue
+    }
+
+    const val = row?.metrics[`qubit:${q.id}`]
     if (val === null || val === undefined) continue
     evalCount++
     if (t.mode === 'yesno' && typeof val === 'boolean') {
@@ -370,8 +392,12 @@ export async function loadDashboardSnapshot(
   const chapterFacts = [...rawFacts].sort((a, b) => a.date.localeCompare(b.date))
   const factByDate = new Map(chapterFacts.map((f) => [f.date, f]))
 
+  const minPracticeStart = addDays(todayLogicalDate, -59)
+  const rawPracticeStart = chapterFacts[0]?.date ?? todayLogicalDate
   const rangeStart = isPracticeMode
-    ? chapterFacts[0]?.date ?? todayLogicalDate
+    ? rawPracticeStart < minPracticeStart
+      ? minPracticeStart
+      : rawPracticeStart
     : openChapter.startDate
   const rangeEnd = isPracticeMode
     ? todayLogicalDate
@@ -732,7 +758,7 @@ export async function loadDashboardSnapshot(
       const durStats = buildSeriesStats(durPoints.map((p) => p.value))
       if (durStats.count > 0) {
         const trackInfo = trackingExtras.targets
-          ? evaluateQubitTracking(q, chapterDates, factByDate)
+          ? evaluateQubitTracking(q, chapterDates, factByDate, dayStartsAtMinutes)
           : undefined
         cards.push(
           attachSaved(key, 'bar', {
@@ -773,7 +799,11 @@ export async function loadDashboardSnapshot(
         }
       })
       const startStats = buildSeriesStats(startPts.map((p) => p.value))
-      if (startStats.count > 0 && durStats.count === 0) {
+      if (startStats.count > 0) {
+        const startTrackInfo =
+          durStats.count === 0 && trackingExtras.targets
+            ? evaluateQubitTracking(q, chapterDates, factByDate, dayStartsAtMinutes)
+            : undefined
         const meanClock =
           startStats.mean !== null
             ? formatClockByPreference(
@@ -781,20 +811,25 @@ export async function loadDashboardSnapshot(
                 timeFormat
               )
             : ''
+        const rawMinStart = startStats.min ?? 0
+        const rawMaxStart = startStats.max ?? 1440
+        const boundMin = rawMinStart < 0 ? Math.floor(rawMinStart / 60) * 60 : 0
+        const boundMax = rawMaxStart > 1440 ? Math.ceil(rawMaxStart / 60) * 60 : 1440
         cards.push(
           attachSaved(`v3:qubit:${q.id}:start`, 'line', {
             viewFocus: 'questions',
             categories: ['overview', 'time'],
-            title: `${q.title} (time of day)`,
+            title: `${q.title} (start time)`,
             subtitle: `${tr.title} · ${startStats.count} logs`,
             summaryText: meanClock ? `Avg ${meanClock}` : 'No logs',
+            trackingBadge: startTrackInfo?.badge,
             trinketId: tr.id,
             qubitId: q.id,
             visual: {
               kind: 'series',
               points: startPts,
-              minVal: 0,
-              maxVal: 1440,
+              minVal: boundMin,
+              maxVal: boundMax,
               isTimeOfDay: true,
               dayStartsAtMinutes,
               timeFormat,
@@ -982,6 +1017,7 @@ export async function loadDashboardSnapshot(
         customTo: typeof spec.endDate === 'string' ? spec.endDate : undefined,
         dayStartsAtMinutes,
         timeFormat,
+        itemsById,
       })
 
       cards.push({
@@ -1256,11 +1292,18 @@ export function buildExploreMetricDescriptors(params: {
   return descriptors
 }
 
-function readMetricNumericValue(fact: FactRow | undefined, metricKey: string): number | null {
+function readMetricNumericValue(
+  fact: FactRow | undefined,
+  metricKey: string,
+  itemsById?: Map<string, Item>
+): number | null {
   if (!fact) return null
   if (metricKey.startsWith('item:')) {
     const targetId = metricKey.slice('item:'.length)
-    if (fact.itemIds.includes(targetId)) return 1
+    const hit = itemsById
+      ? fact.itemIds.some((rawId) => resolveCanonicalItemId(rawId, itemsById) === targetId)
+      : fact.itemIds.includes(targetId)
+    if (hit) return 1
     return fact.saved ? 0 : null
   }
   const v = fact.metrics[metricKey]
@@ -1282,6 +1325,7 @@ export function compileExploreVisualFromFacts(params: {
   customTo?: string
   dayStartsAtMinutes: number
   timeFormat: '12h' | '24h'
+  itemsById?: Map<string, Item>
 }): DashboardExploreVisual {
   const {
     facts,
@@ -1296,6 +1340,7 @@ export function compileExploreVisualFromFacts(params: {
     customTo,
     dayStartsAtMinutes,
     timeFormat,
+    itemsById,
   } = params
 
   const sortedFacts = [...facts].sort((a, b) => a.date.localeCompare(b.date))
@@ -1328,8 +1373,8 @@ export function compileExploreVisualFromFacts(params: {
   for (const f of scopedFacts) {
     const targetDate = lag > 0 ? addDays(f.date, lag) : f.date
     const targetFact = allFactByDate.get(targetDate)
-    const y = readMetricNumericValue(targetFact, outcomeKey)
-    const x = facDesc ? readMetricNumericValue(f, facDesc.key) : null
+    const y = readMetricNumericValue(targetFact, outcomeKey, itemsById)
+    const x = facDesc ? readMetricNumericValue(f, facDesc.key, itemsById) : null
 
     linePoints.push({
       date: f.date,
@@ -1390,51 +1435,91 @@ export async function loadItemHistoryEntries(
   isPracticeMode: boolean,
   db: TrinqleDB = defaultDb
 ): Promise<Array<{ date: string; trinketTitle: string; entryId: string; excerpt?: string }>> {
-  const canonicalTarget = itemId
-  const [trinkets, items, entries, answers, answerLinks, spans] = await Promise.all([
+  const [trinkets, items] = await Promise.all([
     new StudioRepository(db).getTrinkets(undefined, { includeRetired: true }),
     new LibraryRepository(db).getAllItems(),
-    db.entries.filter((e) => !e.deletedAt && Boolean(e.practice) === isPracticeMode).toArray(),
-    db.answers.filter((a) => !a.deletedAt && Boolean(a.practice) === isPracticeMode).toArray(),
-    db.answerLinks.filter((l) => !l.deletedAt && Boolean(l.practice) === isPracticeMode).toArray(),
-    db.spans.filter((s) => !s.deletedAt && !s.rejected && Boolean(s.practice) === isPracticeMode).toArray(),
   ])
 
   const itemsById = new Map(items.map((i) => [i.id, i]))
+  const canonicalTarget = resolveCanonicalItemId(itemId, itemsById)
   const trinketsById = new Map(trinkets.map((t) => [t.id, t]))
   const chStart = chapter?.startDate
   const chEnd = chapter ? chapter.endDate || chapter.plannedEndDate : undefined
 
-  const entryIdsHit = new Set<string>()
-  const answersById = new Map(answers.map((a) => [a.id, a]))
+  const aliasIds = items
+    .filter((i) => !i.deletedAt && resolveCanonicalItemId(i.id, itemsById) === canonicalTarget)
+    .map((i) => i.id)
+  if (!aliasIds.includes(canonicalTarget)) aliasIds.push(canonicalTarget)
+  const targetIdSet = new Set(aliasIds)
 
+  const [answerLinks, spans, libLabeledEntries] = await Promise.all([
+    db.answerLinks
+      .where('itemId')
+      .anyOf(aliasIds)
+      .filter((l) => !l.deletedAt && Boolean(l.practice) === isPracticeMode)
+      .toArray(),
+    db.spans
+      .where('itemId')
+      .anyOf(aliasIds)
+      .filter((s) => !s.deletedAt && !s.rejected && Boolean(s.practice) === isPracticeMode)
+      .toArray(),
+    (() => {
+      const libTrinketIds = trinkets
+        .filter((t) => !t.deletedAt && t.label.mode === 'library')
+        .map((t) => t.id)
+      if (libTrinketIds.length === 0) return Promise.resolve([])
+      return db.entries
+        .where('trinketId')
+        .anyOf(libTrinketIds)
+        .filter((e) => {
+          if (e.deletedAt || Boolean(e.practice) !== isPracticeMode) return false
+          if (chStart && e.date < chStart) return false
+          if (chEnd && e.date > chEnd) return false
+          return Boolean(
+            e.label &&
+              'itemId' in e.label &&
+              targetIdSet.has(resolveCanonicalItemId(e.label.itemId, itemsById))
+          )
+        })
+        .toArray()
+    })(),
+  ])
+
+  const entryIdsHit = new Set<string>(libLabeledEntries.map((e) => e.id))
+  const answerIdsNeeded = new Set<string>()
   for (const l of answerLinks) {
-    if (resolveCanonicalItemId(l.itemId, itemsById) === canonicalTarget) {
-      const a = answersById.get(l.answerId)
-      if (a) entryIdsHit.add(a.entryId)
-    }
+    answerIdsNeeded.add(l.answerId)
   }
   for (const sp of spans) {
-    if (resolveCanonicalItemId(sp.itemId, itemsById) !== canonicalTarget) continue
     if (sp.sourceType === 'entryLabel') entryIdsHit.add(sp.sourceId)
-    if (sp.sourceType === 'answer') {
-      const a = answersById.get(sp.sourceId)
-      if (a) entryIdsHit.add(a.entryId)
-    }
+    if (sp.sourceType === 'answer') answerIdsNeeded.add(sp.sourceId)
   }
-  for (const e of entries) {
-    if (e.label && 'itemId' in e.label && resolveCanonicalItemId(e.label.itemId, itemsById) === canonicalTarget) {
-      entryIdsHit.add(e.id)
+
+  if (answerIdsNeeded.size > 0) {
+    const matchedAnswers = await db.answers
+      .where('id')
+      .anyOf(Array.from(answerIdsNeeded))
+      .filter((a) => !a.deletedAt && Boolean(a.practice) === isPracticeMode)
+      .toArray()
+    for (const a of matchedAnswers) {
+      entryIdsHit.add(a.entryId)
     }
   }
 
-  return entries
+  if (entryIdsHit.size === 0) return []
+
+  const entries = await db.entries
+    .where('id')
+    .anyOf(Array.from(entryIdsHit))
     .filter((e) => {
-      if (!entryIdsHit.has(e.id)) return false
+      if (e.deletedAt || Boolean(e.practice) !== isPracticeMode) return false
       if (chStart && e.date < chStart) return false
       if (chEnd && e.date > chEnd) return false
       return true
     })
+    .toArray()
+
+  return entries
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
     .map((e) => ({
       date: e.date,

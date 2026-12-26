@@ -6,15 +6,66 @@
  * - Past dates are judged against the form as it was effective on that date.
  */
 
+export interface EffectiveInterval {
+  from: string
+  to?: string | null
+}
+
 export interface EffectiveDated {
   validFrom?: string | null
   validTo?: string | null
+  activeIntervals?: EffectiveInterval[]
+}
+
+export function closeActiveIntervals(
+  intervals: EffectiveInterval[] | undefined,
+  fallbackValidFrom: string,
+  endDate: string
+): EffectiveInterval[] {
+  const base: EffectiveInterval[] =
+    intervals && intervals.length > 0
+      ? intervals.map((iv) => ({ ...iv }))
+      : [{ from: fallbackValidFrom, to: null }]
+  let closedAny = false
+  const out = base.map((iv, idx) => {
+    if (!iv.to || idx === base.length - 1) {
+      closedAny = true
+      return { ...iv, to: endDate }
+    }
+    return iv
+  })
+  return closedAny ? out : [...out, { from: fallbackValidFrom, to: endDate }]
+}
+
+export function reopenActiveIntervals(
+  intervals: EffectiveInterval[] | undefined,
+  fallbackValidFrom: string,
+  fallbackValidTo: string | null | undefined,
+  reopenDate: string
+): EffectiveInterval[] {
+  const base: EffectiveInterval[] =
+    intervals && intervals.length > 0
+      ? intervals.map((iv) => ({ ...iv }))
+      : [{ from: fallbackValidFrom, to: fallbackValidTo ?? null }]
+  const last = base[base.length - 1]
+  if (last && !last.to) return base
+  if (last && last.to && reopenDate <= last.to) {
+    return base.map((iv, idx) => (idx === base.length - 1 ? { ...iv, to: null } : iv))
+  }
+  return [...base, { from: reopenDate, to: null }]
 }
 
 export function isActiveOnDate(
   item: EffectiveDated,
   date: string
 ): boolean {
+  if (Array.isArray(item.activeIntervals) && item.activeIntervals.length > 0) {
+    return item.activeIntervals.some((iv) => {
+      if (iv.from && iv.from > date) return false
+      if (iv.to && iv.to <= date) return false
+      return true
+    })
+  }
   if (item.validFrom && item.validFrom > date) {
     return false
   }

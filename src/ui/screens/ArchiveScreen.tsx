@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { CloudRain, FolderArchive, Image as ImageIcon, Inbox, Search, Star, Upload, X } from 'lucide-react'
 import type { Chapter, ChapterFrozen, ChapterPhoto } from '../../data/types'
 import { getTheme } from '../../themes/registry'
@@ -15,10 +15,13 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatDateForUser } from '../../core/settings'
 import { SearchIndexRepository } from '../../data/repositories'
 import type { SearchDayGroup, SearchHitResult, SearchSourceFilter } from '../../core/searchIndex'
-import { BookViewer } from '../book/BookViewer'
 import { LegacyImportModal } from '../components/LegacyImportModal'
 import { PhotoViewer } from '../components/PhotoViewer'
 import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
+
+const BookViewer = lazy(() =>
+  import('../book/BookViewer').then((m) => ({ default: m.BookViewer }))
+)
 
 type SourceFilter = SearchSourceFilter
 
@@ -45,6 +48,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   const [dateTo, setDateTo] = useState('')
   const [exactPhrase, setExactPhrase] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'bestMatch'>('newest')
+  const [legacyFilter, setLegacyFilter] = useState<'all' | 'exclude_legacy' | 'only_legacy'>('all')
 
   const [filterOpts, setFilterOpts] = useState<DayPageFilterOptions>({
     jars: [],
@@ -68,12 +72,20 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   } | null>(null)
 
   const photoUrlsRef = useRef<string[]>([])
+  const mountedRef = useRef(true)
 
   const loadArchive = useCallback(async () => {
     const [bundle, opts] = await Promise.all([
       loadArchiveBundle(),
       loadArchiveSearchFilterOptions(),
     ])
+    const urls = bundle.photos.map((p) => p.url)
+    if (!mountedRef.current) {
+      for (const u of urls) {
+        if (u.startsWith('blob:')) URL.revokeObjectURL(u)
+      }
+      return
+    }
     setClosedChapters(bundle.closedChapters)
     setGreatDays(bundle.greatDays)
     setAwfulDays(bundle.toughDays)
@@ -81,27 +93,27 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     for (const url of photoUrlsRef.current) {
       if (url.startsWith('blob:')) URL.revokeObjectURL(url)
     }
-    photoUrlsRef.current = bundle.photos.map((p) => p.url)
+    photoUrlsRef.current = urls
     setPhotos(bundle.photos)
   }, [])
 
   useEffect(() => {
+    mountedRef.current = true
     void loadArchive()
-  }, [loadArchive, refreshKey])
-
-  useEffect(() => {
     return () => {
+      mountedRef.current = false
       for (const url of photoUrlsRef.current) {
         if (url.startsWith('blob:')) URL.revokeObjectURL(url)
       }
       photoUrlsRef.current = []
     }
-  }, [])
+  }, [loadArchive, refreshKey])
 
-  const hasActiveSearch =
-    searchQuery.trim().length > 0 ||
+  const hasActiveFilters =
     Boolean(tagFilterId || jarFilterId || trinketFilterId || dateFrom || dateTo) ||
-    sourceFilter !== 'all'
+    sourceFilter !== 'all' ||
+    legacyFilter !== 'all'
+  const hasActiveSearch = searchQuery.trim().length > 0 || hasActiveFilters
 
   useEffect(() => {
     if (!hasActiveSearch) {
@@ -123,6 +135,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
           dateTo: dateTo || undefined,
           exactPhrase,
           sortBy,
+          legacyFilter,
         })
         .then((groups) => {
           if (!cancelled) setSearchResults(groups)
@@ -147,6 +160,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
     dateTo,
     exactPhrase,
     sortBy,
+    legacyFilter,
     refreshKey,
   ])
 
@@ -218,7 +232,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
             placeholder="Search writing, QOTD, highlights, tags..."
             className="w-full pl-9 pr-8 py-2.5 text-xs rounded-2xl bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)]"
           />
-          {isSearching && (
+          {searchQuery.length > 0 && (
             <button
               type="button"
               data-icon-id="archive_clear_search"
@@ -275,6 +289,44 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
                 {opt.label}
               </button>
             ))}
+            {(
+              [
+                { id: 'all', label: 'All chapters' },
+                { id: 'exclude_legacy', label: 'Live only' },
+                { id: 'only_legacy', label: 'Imported only' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={legacyFilter === opt.id}
+                onClick={() => setLegacyFilter(opt.id)}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-colors ${
+                  legacyFilter === opt.id
+                    ? 'bg-[var(--color-ink)] border-[var(--color-ink)] text-[var(--color-on-ink,var(--color-surface))]'
+                    : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink-soft)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceFilter('all')
+                  setLegacyFilter('all')
+                  setTagFilterId('')
+                  setJarFilterId('')
+                  setTrinketFilterId('')
+                  setDateFrom('')
+                  setDateTo('')
+                }}
+                className="px-2.5 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-accent)]"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
@@ -658,12 +710,14 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       )}
 
       {viewerBook && (
-        <BookViewer
-          chapterId={viewerBook.chapterId}
-          frozen={viewerBook.frozen as never}
-          frozenPhotos={viewerBook.photos as never}
-          onClose={() => setViewerBook(null)}
-        />
+        <Suspense fallback={null}>
+          <BookViewer
+            chapterId={viewerBook.chapterId}
+            frozen={viewerBook.frozen as never}
+            frozenPhotos={viewerBook.photos as never}
+            onClose={() => setViewerBook(null)}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -274,6 +274,8 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
 
     const pts = v.linePoints.slice(compact ? -14 : 0)
     const vals = pts.map((p) => p.y).filter((x): x is number => x !== null)
+    const factorVals = pts.map((p) => p.x).filter((x): x is number => x !== null)
+    const hasFactorLine = Boolean(v.factorLabel) && factorVals.length > 0
     if (vals.length === 0) {
       return (
         <p className="text-[11px] text-[var(--color-ink-soft)] italic py-2">
@@ -283,24 +285,37 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
     }
     const minY = Math.min(...vals, 0)
     const maxY = Math.max(...vals, minY + 1)
+    const minX = hasFactorLine ? Math.min(...factorVals, 0) : 0
+    const maxX = hasFactorLine ? Math.max(...factorVals, minX + 1) : 1
     const stepX = pts.length > 1 ? (W - PAD_L - PAD_R) / (pts.length - 1) : 0
 
     // Split gaps seamlessly cleanly across null values
-    const segments: string[] = []
-    let curPath = ''
-    pts.forEach((pt, idx) => {
-      if (pt.y === null) {
-        if (curPath) {
-          segments.push(curPath)
-          curPath = ''
+    const buildSegmentedPaths = (
+      getter: (pt: (typeof pts)[number]) => number | null,
+      lo: number,
+      hi: number
+    ): string[] => {
+      const span = Math.max(1e-6, hi - lo)
+      const out: string[] = []
+      let curPath = ''
+      pts.forEach((pt, idx) => {
+        const val = getter(pt)
+        if (val === null) {
+          if (curPath) {
+            out.push(curPath)
+            curPath = ''
+          }
+          return
         }
-        return
-      }
-      const x = PAD_L + idx * stepX
-      const y = H - PAD_B - ((pt.y - minY) / (maxY - minY)) * (H - PAD_T - PAD_B)
-      curPath += curPath ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`
-    })
-    if (curPath) segments.push(curPath)
+        const x = PAD_L + idx * stepX
+        const y = H - PAD_B - ((val - lo) / span) * (H - PAD_T - PAD_B)
+        curPath += curPath ? ` L ${x.toFixed(1)} ${y.toFixed(1)}` : `M ${x.toFixed(1)} ${y.toFixed(1)}`
+      })
+      if (curPath) out.push(curPath)
+      return out
+    }
+    const segments = buildSegmentedPaths((pt) => pt.y, minY, maxY)
+    const factorSegments = hasFactorLine ? buildSegmentedPaths((pt) => pt.x, minX, maxX) : []
 
     return (
       <div className="space-y-1.5">
@@ -310,6 +325,19 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
           role="img"
           aria-label={`${v.outcomeLabel} line chart`}
         >
+          {factorSegments.map((d, idx) => (
+            <path
+              key={`f-${idx}`}
+              d={d}
+              fill="none"
+              stroke="var(--color-accent2)"
+              strokeWidth="1.8"
+              strokeDasharray="4 3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0.85"
+            />
+          ))}
           {segments.map((d, idx) => (
             <path
               key={idx}
@@ -321,6 +349,13 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
               strokeLinejoin="round"
             />
           ))}
+          {hasFactorLine &&
+            pts.map((pt, idx) => {
+              if (pt.x === null) return null
+              const x = PAD_L + idx * stepX
+              const y = H - PAD_B - ((pt.x - minX) / Math.max(1e-6, maxX - minX)) * (H - PAD_T - PAD_B)
+              return <circle key={`fx-${pt.date}`} cx={x} cy={y} r="2.2" fill="var(--color-accent2)" />
+            })}
           {pts.map((pt, idx) => {
             if (pt.y === null) return null
             const x = PAD_L + idx * stepX
@@ -328,6 +363,18 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
             return <circle key={pt.date} cx={x} cy={y} r="3" fill="var(--color-accent)" />
           })}
         </svg>
+        {hasFactorLine && (
+          <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-[var(--color-ink-soft)]">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-0.5 bg-[var(--color-accent)] inline-block" />
+              {v.outcomeLabel}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-0.5 border-t-2 border-dashed border-[var(--color-accent2)] inline-block" />
+              {v.factorLabel} (scaled{v.lag > 0 ? `, lag +${v.lag}d` : ''})
+            </span>
+          </div>
+        )}
         {v.statSummary && (
           <p className="text-[10px] font-semibold text-[var(--color-ink-soft)]">{v.statSummary}</p>
         )}

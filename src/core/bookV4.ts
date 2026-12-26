@@ -882,97 +882,112 @@ export function buildV4DailyEntriesForPrint(params: {
   >
 
   const answersByEntry = new Map<string, Answer[]>()
+  const answersByDate = new Map<string, Answer[]>()
+  const dayByDate = new Map(frozen.days.filter((d) => !d.deletedAt).map((d) => [d.date, d]))
+  const allDates = Array.from(
+    new Set([
+      ...frozen.days.filter((d) => !d.deletedAt).map((d) => d.date),
+      ...frozen.entries.filter((e) => !e.deletedAt).map((e) => e.date),
+      ...frozen.captures.filter((c) => !c.deletedAt).map((c) => c.date),
+    ])
+  ).sort()
+
   for (const a of frozen.answers) {
     if (a.deletedAt) continue
     answersByEntry.set(a.entryId, [...(answersByEntry.get(a.entryId) ?? []), a])
+    answersByDate.set(a.date, [...(answersByDate.get(a.date) ?? []), a])
   }
   const dayLineByDate = new Map<string, FrozenV4DayLine>()
   for (const dl of frozen.dayLines) {
     dayLineByDate.set(dl.date, dl)
   }
 
-  return frozen.days
-    .filter((d) => !d.deletedAt)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((day) => {
-      const sticker = day.stickerId ? getStickerById(day.stickerId) : undefined
-      const swatch = getColorSwatch(day.colorKey)
-      const dayEntries = frozen.entries
-        .filter((e) => !e.deletedAt && e.date === day.date)
-        .sort((a, b) => a.instance - b.instance || a.createdAt - b.createdAt)
+  return allDates.map((date) => {
+    const day = dayByDate.get(date)
+    const sticker = day?.stickerId ? getStickerById(day.stickerId) : undefined
+    const swatch = getColorSwatch(day?.colorKey)
+    const dayEntries = frozen.entries
+      .filter((e) => !e.deletedAt && e.date === date)
+      .sort((a, b) => a.instance - b.instance || a.createdAt - b.createdAt)
 
-      const jarGroups = new Map<string, ChapterDailyEntry['sections'][number]>()
-      for (const e of dayEntries) {
-        const tr = trinketsById.get(e.trinketId)
-        const jar = tr ? jarsById.get(tr.jarId) : undefined
-        const jarId = jar?.id || 'other'
-        if (!jarGroups.has(jarId)) {
-          jarGroups.set(jarId, {
-            id: jarId,
-            name: jar?.title || 'Journal',
-            questions: [],
-          })
-        }
-        const entAns = answersByEntry.get(e.id) ?? []
-        const parts = entAns
-          .map((a) => {
-            const q = qubitsById.get(a.qubitId)
-            const val = formatAnswerValueForV4Book(q, a.value, itemsById, timeFormat)
-            return {
-              label: q?.title || 'Answer',
-              valueText: val,
-              isLong: val.length > 72 || val.includes('\n'),
-            }
-          })
-          .filter((p) => p.valueText.length > 0)
-
-        jarGroups.get(jarId)!.questions.push({
-          prompt: `${tr?.title || 'Moment'}${getEntryDisplayLabel(e, tr, itemsById) ? ` · ${getEntryDisplayLabel(e, tr, itemsById)}` : ''}`,
-          sessions: [{ instance: e.instance, parts, subQuestions: [] }],
+    const jarGroups = new Map<string, ChapterDailyEntry['sections'][number]>()
+    for (const e of dayEntries) {
+      const tr = trinketsById.get(e.trinketId)
+      const jar = tr ? jarsById.get(tr.jarId) : undefined
+      const jarId = jar?.id || 'other'
+      if (!jarGroups.has(jarId)) {
+        jarGroups.set(jarId, {
+          id: jarId,
+          name: jar?.title || 'Journal',
+          questions: [],
         })
       }
+      const entAns = answersByEntry.get(e.id) ?? []
+      const parts = entAns
+        .map((a) => {
+          const q = qubitsById.get(a.qubitId)
+          const val = formatAnswerValueForV4Book(q, a.value, itemsById, timeFormat)
+          return {
+            label: q?.title || 'Answer',
+            valueText: val,
+            isLong: val.length > 72 || val.includes('\n'),
+          }
+        })
+        .filter((p) => p.valueText.length > 0)
 
-      const dl = dayLineByDate.get(day.date)
-      const dayLines = (dl?.sessions ?? []).flatMap((s) => {
-        const rangeLabel = formatTimeByPreference(
-          `${String(Math.floor(((s.startOffsetMin % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((s.startOffsetMin % 60) + 60) % 60).padStart(2, '0')}`,
-          timeFormat
-        )
-        return normalizeDayClockSegments(s.startOffsetMin, s.endOffsetMin).map((seg) => ({
-          partId: s.key,
-          label: s.label,
-          questionLabel: `${s.trinketTitle}: ${s.label}`,
-          colorIndex: s.colorIndex,
-          startMinutes: seg.startMin,
-          endMinutes: seg.endMin,
-          rangeLabel,
-        }))
+      jarGroups.get(jarId)!.questions.push({
+        prompt: `${tr?.title || 'Moment'}${getEntryDisplayLabel(e, tr, itemsById) ? ` · ${getEntryDisplayLabel(e, tr, itemsById)}` : ''}`,
+        sessions: [{ instance: e.instance, parts, subQuestions: [] }],
       })
+    }
 
-      return {
-        date: day.date,
-        formattedDate: formatDateForUser(day.date, { preset: dateFormat }),
-        title: day.title,
-        highlights: day.highlightSentence || day.highlight || buildDayHighlightSentence({
-          date: day.date,
+    const dl = dayLineByDate.get(date)
+    const dayLines = (dl?.sessions ?? []).flatMap((s) => {
+      const rangeLabel = formatTimeByPreference(
+        `${String(Math.floor(((s.startOffsetMin % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((s.startOffsetMin % 60) + 60) % 60).padStart(2, '0')}`,
+        timeFormat
+      )
+      return normalizeDayClockSegments(s.startOffsetMin, s.endOffsetMin).map((seg) => ({
+        partId: s.key,
+        label: s.label,
+        questionLabel: `${s.trinketTitle}: ${s.label}`,
+        colorIndex: s.colorIndex,
+        startMinutes: seg.startMin,
+        endMinutes: seg.endMin,
+        rangeLabel,
+      }))
+    })
+
+    return {
+      date,
+      formattedDate: formatDateForUser(date, { preset: dateFormat }),
+      title: day?.title,
+      highlights:
+        day?.highlightSentence ||
+        day?.highlight ||
+        buildDayHighlightSentence({
+          date,
           entries: dayEntries,
-          captures: frozen.captures.filter((c) => c.date === day.date),
+          captures: frozen.captures.filter((c) => !c.deletedAt && c.date === date),
           trinketsById,
           itemsById,
-        }) || undefined,
-        dayRating: day.dayRating,
-        ratingLabel: day.dayRating ? DAY_RATING_LABELS[day.dayRating] : undefined,
-        ratingFaceUrl: day.dayRating ? faceMap[day.dayRating] : undefined,
-        word: day.wordText,
-        colorLabel: swatch?.label,
-        colorHex: swatch?.hex,
-        stickerName: sticker?.name,
-        stickerUrl: sticker?.url,
-        backfilled: day.backfilled,
-        dayLines,
-        sections: Array.from(jarGroups.values()),
-      }
-    })
+          answers: answersByDate.get(date) ?? [],
+          qubits: frozen.studioSnapshot.qubits,
+        }) ||
+        undefined,
+      dayRating: day?.dayRating,
+      ratingLabel: day?.dayRating ? DAY_RATING_LABELS[day.dayRating] : undefined,
+      ratingFaceUrl: day?.dayRating ? faceMap[day.dayRating] : undefined,
+      word: day?.wordText,
+      colorLabel: swatch?.label,
+      colorHex: swatch?.hex,
+      stickerName: sticker?.name,
+      stickerUrl: sticker?.url,
+      backfilled: day?.backfilled,
+      dayLines,
+      sections: Array.from(jarGroups.values()),
+    }
+  })
 }
 
 export interface StorybookBuilderContextData {

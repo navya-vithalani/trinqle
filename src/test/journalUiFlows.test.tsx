@@ -764,7 +764,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
 
   it('HomeScreen renders V2 Chapter Strip, opens Chapter Overview, and launches Storybook Builder UI preview', async () => {
     await new ChapterRepository().createChapter({
-      startDate: '2026-12-01',
+      startDate: logicalDateFromBoundary(new Date(), '03:00'),
       title: 'Chapter One',
     })
     await db.refreshChapterGuardCache()

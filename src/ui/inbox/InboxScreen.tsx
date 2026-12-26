@@ -97,7 +97,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     const [capList, drafts, jDrafts, allJars, allTrinkets, allMedia, allLibs, allItems, allSpans] =
       await Promise.all([
         capRepo.listCaptures({ status: statusQuery }),
-        draftRepo.listEntryDrafts(),
+        draftRepo.listEntryDrafts({ savedOnly: true }),
         draftRepo.listJarDrafts({ savedOnly: true }),
         studioRepo.getJars(),
         studioRepo.getTrinkets(),

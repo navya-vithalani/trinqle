@@ -27,7 +27,28 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
   const [loading, setLoading] = useState(true)
   const [payload, setPayload] = useState<ChapterExportPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useBackLayer(isOpen, onClose, { scrollLock: true })
+  const [isPrinting, setIsPrinting] = useState(false)
+  useBackLayer(isOpen, onClose, { scrollLock: !isPrinting })
+
+  const handleTriggerPrint = async () => {
+    if (!payload) return
+    setIsPrinting(true)
+    try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready.catch(() => {})
+      }
+      await new Promise<void>((resolve) => {
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+        } else {
+          setTimeout(resolve, 60)
+        }
+      })
+      triggerPrintDocument(payload.assembled.title || 'Trinqle Storybook')
+    } finally {
+      setIsPrinting(false)
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) return
@@ -117,8 +138,8 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
 
           <button
             type="button"
-            disabled={loading || !payload}
-            onClick={() => triggerPrintDocument('Trinqle Storybook')}
+            disabled={loading || !payload || isPrinting}
+            onClick={() => void handleTriggerPrint()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-extrabold active:scale-95 disabled:opacity-45"
           >
             <Printer size={13} />
@@ -403,24 +424,6 @@ export const BookPrintModal: React.FC<BookPrintModalProps> = ({
                       </div>
                     </section>
                   ))}
-
-                  {/* 4. QOTD at the very end if answered */}
-                  {entry.qotd && (
-                    <section
-                      data-print-section="qotd"
-                      className="rounded-xl border-2 p-3.5 space-y-1"
-                      style={{ backgroundColor: colors.surface, borderColor: colors.accent }}
-                    >
-                      <h4
-                        className="text-[10px] font-extrabold uppercase tracking-wider"
-                        style={{ color: colors.accent }}
-                      >
-                        Question of the Day
-                      </h4>
-                      <p className="text-xs font-bold">{entry.qotd.promptText}</p>
-                      <p className="text-xs leading-relaxed whitespace-pre-wrap">{entry.qotd.answer}</p>
-                    </section>
-                  )}
                 </article>
               ))
             )}

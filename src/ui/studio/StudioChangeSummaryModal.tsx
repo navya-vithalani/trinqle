@@ -29,13 +29,13 @@ export const StudioChangeSummaryModal: React.FC<StudioChangeSummaryModalProps> =
   if (!isOpen || !diff) return null
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/50 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <div className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-4 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/50 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="w-full max-w-sm bg-[var(--color-surface)] rounded-[var(--radius-l)] border-2 border-[var(--color-line)] p-4 space-y-4 shadow-xl"
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--color-ink)]">{title}</h3>
           <button

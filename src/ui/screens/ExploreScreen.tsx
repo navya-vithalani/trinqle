@@ -7,7 +7,7 @@ import {
   SavedChartRepository,
   StudioRepository,
 } from '../../data/repositories'
-import type { Chapter, FactRow, SavedChart } from '../../data/types'
+import type { Chapter, FactRow, Item, SavedChart } from '../../data/types'
 import {
   buildExploreMetricDescriptors,
   compileExploreVisualFromFacts,
@@ -30,6 +30,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
   const [loading, setLoading] = useState(true)
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
   const [facts, setFacts] = useState<FactRow[]>([])
+  const [itemsById, setItemsById] = useState<Map<string, Item>>(() => new Map())
   const [metrics, setMetrics] = useState<ExploreMetricDescriptor[]>([])
   const [dayStartsAtMinutes, setDayStartsAtMinutes] = useState(180)
   const [timeFormat, setTimeFormat] = useState<'12h' | '24h'>('12h')
@@ -82,6 +83,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
         if (!cancelled) {
           setOpenChapter(ch ?? null)
           setFacts(loadedFacts)
+          setItemsById(new Map(items.filter((i) => !i.deletedAt).map((i) => [i.id, i])))
           setMetrics(desc)
           setDayStartsAtMinutes(boundaryMin)
           setTimeFormat(settings.timeFormat)
@@ -121,6 +123,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
         customTo: customTo || undefined,
         dayStartsAtMinutes,
         timeFormat,
+        itemsById,
       }),
     [
       facts,
@@ -135,6 +138,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
       customTo,
       dayStartsAtMinutes,
       timeFormat,
+      itemsById,
     ]
   )
 
@@ -281,7 +285,11 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
             <select
               id="explore-factor"
               value={factorKey}
-              onChange={(e) => setFactorKey(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value
+                setFactorKey(next)
+                if (!next) setLag(0)
+              }}
               className="w-full px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
             >
               <option value="">None (single metric trend)</option>
@@ -320,9 +328,10 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
                 <button
                   key={l}
                   type="button"
+                  disabled={!factorKey && l > 0}
                   aria-pressed={lag === l}
                   onClick={() => setLag(l)}
-                  className={`px-2.5 py-1 rounded-lg ${
+                  className={`px-2.5 py-1 rounded-lg disabled:opacity-40 ${
                     lag === l
                       ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
                       : 'text-[var(--color-ink-soft)]'

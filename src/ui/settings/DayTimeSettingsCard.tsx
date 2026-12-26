@@ -237,12 +237,12 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
       {boundaryConflict && (
         <div
           className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Adjust Day Review time"
           onClick={() => setBoundaryConflict(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Adjust Day Review time"
             className="w-full max-w-sm sticker-card p-4 space-y-3 bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-2xl shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -293,7 +293,7 @@ export const DayTimeSettingsCard: React.FC<DayTimeSettingsCardProps> = ({
                   }
                   setBoundaryConflict(null)
                 }}
-                className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-surface)] text-xs font-bold"
+                className="flex-1 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 {boundaryConflict.kind === 'boundary'
                   ? 'Adjust Closes at & save'

@@ -62,6 +62,7 @@ interface TaggableTextFieldProps {
   onAddToQubit?: (tag: TextTagHighlight, opt: AddToQubitOption) => Promise<void> | void
   onTagToEntryShortcut?: (tag: TextTagHighlight, shortcut: TagToEntryShortcut) => Promise<void> | void
   onReanchorText?: (previousText: string, nextText: string) => void
+  onUndoTextRestore?: (restoredText: string) => void
 }
 
 /**
@@ -99,6 +100,7 @@ export const TaggableTextField: React.FC<TaggableTextFieldProps> = ({
   onAddToQubit,
   onTagToEntryShortcut,
   onReanchorText,
+  onUndoTextRestore,
 }) => {
   const [tagRatingDisplay] = useSetting('tagRatingDisplay')
   const [mode, setMode] = useState<'edit' | 'tag'>(() =>
@@ -259,6 +261,7 @@ export const TaggableTextField: React.FC<TaggableTextFieldProps> = ({
                 if (undoState.restoreText !== undefined) {
                   onChangeText(undoState.restoreText)
                   editSnapshotTextRef.current = undoState.restoreText
+                  onUndoTextRestore?.(undoState.restoreText)
                 }
                 onChangeSpans?.(undoState.restoreSpans)
                 setUndoState(null)

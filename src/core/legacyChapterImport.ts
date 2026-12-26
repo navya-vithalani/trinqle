@@ -2,21 +2,32 @@ import type { TrinqleDB } from '../data/db'
 import { db as defaultDb } from '../data/db'
 import type {
   Answer,
+  BookPick,
   Capture,
   Chapter,
   ChapterFrozen,
+  ChapterFrozenV4,
   ChapterPhoto,
   Cycle,
   Day,
   Entry,
   EntryLink,
   FactRow,
+  Insight,
+  Item,
+  Jar,
+  Library,
+  MediaAnswerValue,
+  MediaRecord,
+  Qubit,
   Span,
   Sticker,
+  Trinket,
 } from '../data/types'
 import { readChapterFrozen } from './freeze'
 import { isChapterFrozenV4 } from './freezeV4'
 import { generateUUIDv7 } from './ids'
+import { getDefaultMediaFileAdapter } from './media'
 import { FactsRepository } from '../data/repositories/FactsRepository'
 import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
 import { createZipArchive, iterateZipArchiveAsync } from './zip'
@@ -33,6 +44,10 @@ export interface LegacyChapterBundle {
   spans?: Span[]
   captures?: Capture[]
   facts?: FactRow[]
+  bookPicks?: BookPick[]
+  insights?: Insight[]
+  studioSnapshot?: ChapterFrozenV4['studioSnapshot']
+  mediaEntries?: Array<{ record: MediaRecord; blob?: Blob; thumbBlob?: Blob }>
   chapterPhotos: ChapterPhoto[]
   stickers: Sticker[]
   cycles: Cycle[]
@@ -225,6 +240,27 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       (jsonByName.get('captures.json') as Capture[] | undefined) ?? frozenV4?.captures
     const rawFacts = (jsonByName.get('facts.json') as FactRow[] | undefined) ?? frozenV4?.facts
 
+    const rawPicks = jsonByName.get('bookPicks.json') as BookPick[] | undefined
+    const rawInsights = (jsonByName.get('insights.json') as Insight[] | undefined) ?? frozenV4?.insights
+    const rawStudioSnapshot =
+      (jsonByName.get('studioSnapshot.json') as ChapterFrozenV4['studioSnapshot'] | undefined) ??
+      frozenV4?.studioSnapshot
+    const rawMediaList = jsonByName.get('media.json') as
+      | Array<MediaRecord & { zipPath?: string; thumbZipPath?: string }>
+      | undefined
+    const mediaEntries = Array.isArray(rawMediaList)
+      ? rawMediaList.map((m) => {
+          const zPath = typeof m.zipPath === 'string' ? m.zipPath.replace(/^\/+/, '') : ''
+          const tPath = typeof m.thumbZipPath === 'string' ? m.thumbZipPath.replace(/^\/+/, '') : ''
+          const { zipPath: _z, thumbZipPath: _tz, ...rec } = m
+          return {
+            record: rec as MediaRecord,
+            blob: zPath ? blobByName.get(zPath) : undefined,
+            thumbBlob: tPath ? blobByName.get(tPath) : undefined,
+          }
+        })
+      : undefined
+
     return [
       {
         chapter,
@@ -236,6 +272,10 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
         spans: Array.isArray(rawSpans) ? rawSpans : undefined,
         captures: Array.isArray(rawCaptures) ? rawCaptures : undefined,
         facts: Array.isArray(rawFacts) ? rawFacts : undefined,
+        bookPicks: Array.isArray(rawPicks) ? rawPicks : undefined,
+        insights: Array.isArray(rawInsights) ? rawInsights : undefined,
+        studioSnapshot: rawStudioSnapshot,
+        mediaEntries,
         chapterPhotos,
         stickers: Array.isArray(rawStickers) ? rawStickers : [],
         cycles: Array.isArray(rawCycles) ? rawCycles : [],
@@ -360,6 +400,22 @@ export async function importLegacyChapterZip(
   const preservedFactDates = new Set<string>()
   const datesToRebuild = new Set<string>()
 
+  const adapter = getDefaultMediaFileAdapter()
+
+  for (const bundle of inspection.bundles) {
+    if (bundle.mediaEntries && bundle.mediaEntries.length > 0 && conflictMode !== 'skip') {
+      for (const item of bundle.mediaEntries) {
+        if (conflictMode === 'copy') continue
+        if (item.blob && item.record.path) {
+          await adapter.writeFile(item.record.path, item.blob).catch(() => {})
+        }
+        if (item.thumbBlob && item.record.thumbPath) {
+          await adapter.writeFile(item.record.thumbPath, item.thumbBlob).catch(() => {})
+        }
+      }
+    }
+  }
+
   await db.runBypassingClosedGuard(async () => {
     await db.transaction(
       'rw',
@@ -376,6 +432,14 @@ export async function importLegacyChapterZip(
         db.facts,
         db.stickers,
         db.cycles,
+        db.media,
+        db.bookPicks,
+        db.insights,
+        db.libraries,
+        db.items,
+        db.jars,
+        db.trinkets,
+        db.qubits,
       ],
       async () => {
         for (const bundle of inspection.bundles) {
@@ -414,26 +478,43 @@ export async function importLegacyChapterZip(
             id: targetChapterId,
             title: targetTitle,
             status: 'closed',
+            imported: true,
             legacy: isV3Bundle ? Boolean(bundle.chapter.legacy) : true,
           }
           await db.chapters.put(chapterRecord)
 
-          if (bundle.frozen) {
-            await db.chapterFrozen.put({
-              ...bundle.frozen,
-              chapterId: targetChapterId,
-            })
+          // Import missing Studio schema records from v3 bundle safely without overwriting local active edits
+          if (bundle.studioSnapshot) {
+            const snap = bundle.studioSnapshot
+            for (const lib of snap.libraries as Library[]) {
+              if (!(await db.libraries.get(lib.id))) await db.libraries.put(lib)
+            }
+            for (const it of snap.items as Item[]) {
+              if (!(await db.items.get(it.id))) await db.items.put(it)
+            }
+            for (const jar of snap.jars as Jar[]) {
+              if (!(await db.jars.get(jar.id))) await db.jars.put(jar)
+            }
+            for (const tr of snap.trinkets as Trinket[]) {
+              if (!(await db.trinkets.get(tr.id))) await db.trinkets.put(tr)
+            }
+            for (const q of snap.qubits as Qubit[]) {
+              if (!(await db.qubits.get(q.id))) await db.qubits.put(q)
+            }
           }
 
+          const photoIdMap = new Map<string, string>()
           if (bundle.chapterPhotos.length > 0) {
             const oldPhotos = await db.chapterPhotos.where('chapterId').equals(targetChapterId).toArray()
             if (oldPhotos.length > 0 && conflictMode === 'overwrite') {
               await db.chapterPhotos.bulkDelete(oldPhotos.map((p) => p.id))
             }
             for (const p of bundle.chapterPhotos) {
+              const nextPhotoId = conflictMode === 'copy' ? generateUUIDv7() : p.id
+              photoIdMap.set(p.id, nextPhotoId)
               await db.chapterPhotos.put({
                 ...p,
-                id: conflictMode === 'copy' ? generateUUIDv7() : p.id,
+                id: nextPhotoId,
                 chapterId: targetChapterId,
               })
               result.importedPhotos++
@@ -441,6 +522,31 @@ export async function importLegacyChapterZip(
           }
 
           if (conflictMode !== 'copy') {
+            if (bundle.frozen) {
+              await db.chapterFrozen.put({
+                ...bundle.frozen,
+                chapterId: targetChapterId,
+              })
+            }
+            if (bundle.mediaEntries?.length) {
+              for (const me of bundle.mediaEntries) {
+                if (!(await db.media.get(me.record.id))) {
+                  await db.media.put(me.record)
+                }
+              }
+            }
+            if (bundle.bookPicks?.length) {
+              for (const bp of bundle.bookPicks) {
+                await db.bookPicks.put({ ...bp, chapterId: targetChapterId })
+              }
+            }
+            if (bundle.insights?.length) {
+              for (const ins of bundle.insights) {
+                if (!(await db.insights.get(ins.id))) {
+                  await db.insights.put(ins)
+                }
+              }
+            }
             for (const d of bundle.days) {
               if (d.practice) continue
               await db.days.put({ ...d, chapterId: targetChapterId })
@@ -464,7 +570,151 @@ export async function importLegacyChapterZip(
               }
             }
           } else {
-            // In 'copy' mode preserve days referenced only if missing so we don't clobber existing
+            // 'copy' mode: remap cloned record IDs cleanly so copied chapter renders & searches without colliding
+            const entryIdMap = new Map<string, string>()
+            const answerIdMap = new Map<string, string>()
+            const captureIdMap = new Map<string, string>()
+            const mediaIdMap = new Map<string, string>()
+
+            if (bundle.mediaEntries?.length) {
+              for (const me of bundle.mediaEntries) {
+                const newMediaId = generateUUIDv7()
+                mediaIdMap.set(me.record.id, newMediaId)
+                const ext = me.record.path.split('.').pop() || 'bin'
+                const newPath = `media/${newMediaId}.${ext}`
+                const newThumbPath = me.record.thumbPath ? `media/${newMediaId}_thumb.jpg` : undefined
+                if (me.blob) await adapter.writeFile(newPath, me.blob).catch(() => {})
+                if (me.thumbBlob && newThumbPath) {
+                  await adapter.writeFile(newThumbPath, me.thumbBlob).catch(() => {})
+                }
+                await db.media.put({
+                  ...me.record,
+                  id: newMediaId,
+                  path: newPath,
+                  ...(newThumbPath ? { thumbPath: newThumbPath } : {}),
+                })
+              }
+            }
+
+            if (isV3Bundle) {
+              for (const e of bundle.entries ?? []) {
+                entryIdMap.set(e.id, generateUUIDv7())
+              }
+              for (const a of bundle.answers ?? []) {
+                answerIdMap.set(a.id, generateUUIDv7())
+              }
+              for (const c of bundle.captures ?? []) {
+                captureIdMap.set(c.id, generateUUIDv7())
+              }
+
+              const clonedEntries: Entry[] = (bundle.entries ?? []).map((e) => ({
+                ...e,
+                id: entryIdMap.get(e.id)!,
+                ...(e.parentEntryId && entryIdMap.has(e.parentEntryId)
+                  ? { parentEntryId: entryIdMap.get(e.parentEntryId) }
+                  : {}),
+              }))
+              const clonedAnswers: Answer[] = (bundle.answers ?? []).map((a) => {
+                let nextVal = a.value
+                if (nextVal && typeof nextVal === 'object' && 'mediaIds' in nextVal) {
+                  const mv = nextVal as MediaAnswerValue
+                  nextVal = {
+                    mediaIds: (mv.mediaIds ?? []).map((mid) => mediaIdMap.get(mid) ?? mid),
+                  }
+                }
+                return {
+                  ...a,
+                  id: answerIdMap.get(a.id)!,
+                  entryId: entryIdMap.get(a.entryId) ?? a.entryId,
+                  value: nextVal,
+                }
+              })
+              const clonedLinks: EntryLink[] = (bundle.entryLinks ?? []).map((l) => ({
+                ...l,
+                id: generateUUIDv7(),
+                fromEntryId: entryIdMap.get(l.fromEntryId) ?? l.fromEntryId,
+                toEntryId: entryIdMap.get(l.toEntryId) ?? l.toEntryId,
+              }))
+              const clonedCaptures: Capture[] = (bundle.captures ?? []).map((c) => ({
+                ...c,
+                id: captureIdMap.get(c.id)!,
+                ...(c.mediaId && mediaIdMap.has(c.mediaId) ? { mediaId: mediaIdMap.get(c.mediaId) } : {}),
+              }))
+              const clonedSpans: Span[] = (bundle.spans ?? []).map((sp) => ({
+                ...sp,
+                id: generateUUIDv7(),
+                sourceId:
+                  sp.sourceType === 'answer'
+                    ? (answerIdMap.get(sp.sourceId) ?? sp.sourceId)
+                    : sp.sourceType === 'entryLabel'
+                      ? (entryIdMap.get(sp.sourceId) ?? sp.sourceId)
+                      : sp.sourceType === 'capture' || sp.sourceType === 'captureTranscript'
+                        ? (captureIdMap.get(sp.sourceId) ?? sp.sourceId)
+                        : sp.sourceId,
+              }))
+
+              for (const e of clonedEntries) {
+                if (!(await db.entries.get(e.id))) await db.entries.put(e)
+              }
+              for (const a of clonedAnswers) {
+                if (!(await db.answers.get(a.id))) await db.answers.put(a)
+              }
+              for (const l of clonedLinks) {
+                if (!(await db.entryLinks.get(l.id))) await db.entryLinks.put(l)
+              }
+              for (const sp of clonedSpans) {
+                if (!(await db.spans.get(sp.id))) await db.spans.put(sp)
+              }
+              for (const c of clonedCaptures) {
+                if (!(await db.captures.get(c.id))) await db.captures.put(c)
+              }
+
+              if (bundle.bookPicks?.length) {
+                for (const bp of bundle.bookPicks) {
+                  let nextRef = bp.ref
+                  if (bp.type === 'moment' && typeof bp.ref === 'string') {
+                    nextRef = entryIdMap.get(bp.ref) ?? bp.ref
+                  } else if (bp.type === 'tagged_passage' && typeof bp.ref === 'string') {
+                    nextRef = bp.ref
+                  } else if (bp.type === 'photo' && typeof bp.ref === 'string') {
+                    nextRef = photoIdMap.get(bp.ref) ?? mediaIdMap.get(bp.ref) ?? bp.ref
+                  }
+                  await db.bookPicks.put({
+                    ...bp,
+                    id: generateUUIDv7(),
+                    chapterId: targetChapterId,
+                    ref: nextRef,
+                  })
+                }
+              }
+
+              if (bundle.frozen && isChapterFrozenV4(bundle.frozen)) {
+                await db.chapterFrozen.put({
+                  ...bundle.frozen,
+                  chapterId: targetChapterId,
+                  title: targetTitle,
+                  entries: clonedEntries,
+                  answers: clonedAnswers,
+                  entryLinks: clonedLinks,
+                  spans: clonedSpans,
+                  captures: clonedCaptures,
+                })
+              } else if (bundle.frozen) {
+                await db.chapterFrozen.put({ ...bundle.frozen, chapterId: targetChapterId })
+              }
+            } else if (bundle.frozen) {
+              await db.chapterFrozen.put({
+                ...bundle.frozen,
+                chapterId: targetChapterId,
+              })
+            }
+
+            if (bundle.insights?.length) {
+              for (const ins of bundle.insights) {
+                if (!(await db.insights.get(ins.id))) await db.insights.put(ins)
+              }
+            }
+
             for (const d of bundle.days) {
               if (d.practice) continue
               const exDay = await db.days.get(d.date)
