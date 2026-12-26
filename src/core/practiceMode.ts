@@ -330,7 +330,7 @@ export async function syncPracticeAndScheduledChapter(
   const chapterRepo = new ChapterRepository(db)
   const allChapters = await chapterRepo.getAllChapters()
   const openChapter = allChapters.find((c) => c.status === 'open')
-  if (openChapter || hasHadRealChapter(allChapters)) {
+  if (openChapter) {
     return { activatedChapter: null, wipedPastPractice: null }
   }
 

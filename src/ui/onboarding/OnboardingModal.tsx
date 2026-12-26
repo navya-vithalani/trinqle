@@ -234,11 +234,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       onSandboxClose?.()
       return
     }
-    // Skipping sets a tomorrow scheduled start (Practice Mode today) cleanly if nothing is open
-    await scheduleChapterStart({
-      startDate: addDays(todayDate, 1),
-      lengthDays: DEFAULT_CHAPTER_DAYS,
-    })
+    // Revert any unsaved theme preview and enter Practice Mode without scheduling Chapter 1
+    applyThemeById(appSettings.themeId)
     await saveAppSetting('onboardingDone', true)
     onComplete()
   }

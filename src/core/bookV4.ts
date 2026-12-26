@@ -24,7 +24,7 @@ import type {
 } from '../data/types'
 import { FactsRepository } from '../data/repositories/FactsRepository'
 import { ChapterRepository } from '../data/repositories/ChapterRepository'
-import { BookPickRepository } from '../data/repositories/V2Repositories'
+import { BookPickRepository } from '../data/repositories/ChartAndPickRepositories'
 import { getTheme } from '../themes/registry'
 import { DAY_RATING_LABELS, getColorSwatch, type ColorKey } from './colors'
 import { buildDayHighlightSentence } from './highlights'

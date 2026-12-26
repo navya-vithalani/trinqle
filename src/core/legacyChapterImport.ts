@@ -29,7 +29,7 @@ import { generateUUIDv7 } from './ids'
 import { getDefaultMediaFileAdapter } from './media'
 import { FactsRepository } from '../data/repositories/FactsRepository'
 import { SearchIndexRepository } from '../data/repositories/SearchIndexRepository'
-import { createZipArchive, iterateZipArchiveAsync } from './zip'
+import { iterateZipArchiveAsync } from './zip'
 
 export type LegacyImportConflictMode = 'skip' | 'overwrite' | 'copy'
 
@@ -137,6 +137,9 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
     const manifestVersion = Number((manifestRaw as Record<string, unknown> | null)?.formatVersion ?? 0)
     const isV3Archive =
       manifestVersion === 3 || Number(rawFrozenObj.schemaVersion) === 4
+    if (!isV3Archive) {
+      throw new Error('Only v3 chapter .zip archives are supported.')
+    }
     const chapterId =
       rawCh.id ||
       (typeof rawFrozenObj.chapterId === 'string' ? rawFrozenObj.chapterId : '') ||
@@ -182,7 +185,7 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
       if (isChapterFrozenV4({ ...frozenObj, chapterId })) {
         frozen = { ...frozenObj, chapterId } as ChapterFrozen
       } else {
-        throw new Error('Legacy v2 chapter archives are no longer supported.')
+        throw new Error('Only v3 chapter .zip archives (schemaVersion 4) are supported.')
       }
     }
 
@@ -281,70 +284,11 @@ async function parseLegacyChapterZip(zipBytes: Uint8Array): Promise<LegacyChapte
     ]
   }
 
-  // Case B: Full v2 archive / data/*.json tables (formatVersion 1..2)
-  const rawChapters = (jsonByName.get('data/chapters.json') ??
-    jsonByName.get('chapters.json')) as Chapter[] | undefined
-  if (!Array.isArray(rawChapters) || rawChapters.length === 0) {
-    const fmt = (manifestRaw as Record<string, unknown> | null)?.formatVersion
-    if (Number(fmt) === 5) {
-      throw new Error('This is a Backup v5 archive. Restore it from Settings -> Backup & Restore.')
-    }
-    throw new Error('Archive does not contain any recognizable v2 chapter data.')
+  const fmt = Number((manifestRaw as Record<string, unknown> | null)?.formatVersion ?? 0)
+  if (fmt >= 5) {
+    throw new Error('This is a full backup archive. Restore it from Settings -> Backup & Restore.')
   }
-
-  const rawFrozenList = ((jsonByName.get('data/chapterFrozen.json') ??
-    jsonByName.get('chapterFrozen.json')) as Array<Record<string, unknown>> | undefined) ?? []
-  const rawDays = ((jsonByName.get('data/days.json') ?? jsonByName.get('days.json')) as Day[] | undefined) ?? []
-  const rawPhotos = ((jsonByName.get('data/chapterPhotos.json') ??
-    jsonByName.get('chapterPhotos.json')) as Array<Record<string, unknown>> | undefined) ?? []
-  const rawStickers = ((jsonByName.get('data/stickers.json') ??
-    jsonByName.get('stickers.json')) as Sticker[] | undefined) ?? []
-  const rawCycles = ((jsonByName.get('data/cycles.json') ??
-    jsonByName.get('cycles.json')) as Cycle[] | undefined) ?? []
-
-  const closedOnly = rawChapters.filter((ch) => !ch.deletedAt && ch.status === 'closed')
-  if (closedOnly.length === 0) {
-    throw new Error('No closed chapters found inside this archive.')
-  }
-
-  return closedOnly.map((ch) => {
-    const end = ch.endDate || ch.plannedEndDate
-    const frozenRaw = rawFrozenList.find((f) => f.chapterId === ch.id)
-    const chPhotos: ChapterPhoto[] = rawPhotos
-      .filter((p) => p.chapterId === ch.id)
-      .map((p, idx) => {
-        const pathKey = typeof p.path === 'string' ? p.path.replace(/^\/+/, '') : ''
-        const blob =
-          (pathKey ? blobByName.get(pathKey) : undefined) ??
-          (typeof p.dataUrl === 'string' ? dataUrlToBlob(p.dataUrl) : undefined)
-        if (!blob) return null
-        return {
-          id: typeof p.id === 'string' ? p.id : generateUUIDv7(),
-          chapterId: ch.id,
-          blob,
-          order: typeof p.order === 'number' ? p.order : idx + 1,
-          caption: typeof p.caption === 'string' ? p.caption : undefined,
-          isCover: Boolean(p.isCover),
-          createdAt: typeof p.createdAt === 'number' ? p.createdAt : ch.createdAt,
-          updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : ch.updatedAt,
-        } as ChapterPhoto
-      })
-      .filter((x): x is ChapterPhoto => x !== null)
-
-    return {
-      chapter: {
-        ...ch,
-        status: 'closed',
-        legacy: true,
-        endDate: end,
-      },
-      frozen: frozenRaw && isChapterFrozenV4(frozenRaw) ? (frozenRaw as ChapterFrozen) : undefined,
-      days: rawDays.filter((d) => d.date >= ch.startDate && d.date <= end),
-      chapterPhotos: chPhotos,
-      stickers: rawStickers,
-      cycles: rawCycles.filter((c) => c.startDate <= end && (!c.endDate || c.endDate >= ch.startDate)),
-    }
-  })
+  throw new Error('Archive does not contain a supported v3 chapter export.')
 }
 
 export async function inspectLegacyChapterZip(
@@ -742,55 +686,4 @@ export async function importLegacyChapterZip(
   await new SearchIndexRepository(db).rebuildAll()
 
   return result
-}
-
-/**
- * Helper to create a valid synthetic v2 Chapter ZIP archive (useful for tests & QA).
- */
-export function buildSyntheticLegacyChapterZip(params: {
-  chapter: Partial<Chapter> & { id: string; startDate: string }
-  frozen: ChapterFrozen
-  days?: Day[]
-  photos?: Array<{ id: string; filename: string; bytes: Uint8Array; caption?: string; isCover?: boolean }>
-}): Uint8Array {
-  const endDate = params.chapter.endDate || params.chapter.plannedEndDate || params.chapter.startDate
-  const manifest = {
-    format: 'trinqle-chapter',
-    formatVersion: 2,
-    exportedAt: Date.now(),
-  }
-  const files: Array<{ name: string; content: string | Uint8Array }> = [
-    { name: 'manifest.json', content: JSON.stringify(manifest) },
-    {
-      name: 'chapter.json',
-      content: JSON.stringify({
-        status: 'closed',
-        themeId: 'cutesy-light',
-        characterId: 'white-cat',
-        plannedEndDate: endDate,
-        endDate,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        ...params.chapter,
-      }),
-    },
-    { name: 'chapterFrozen.json', content: JSON.stringify(params.frozen) },
-    { name: 'days.json', content: JSON.stringify(params.days ?? []) },
-  ]
-
-  if (params.photos && params.photos.length > 0) {
-    const meta = params.photos.map((p, idx) => ({
-      id: p.id,
-      path: `photos/${p.filename}`,
-      order: idx + 1,
-      caption: p.caption,
-      isCover: Boolean(p.isCover),
-    }))
-    files.push({ name: 'chapterPhotos.json', content: JSON.stringify(meta) })
-    for (const p of params.photos) {
-      files.push({ name: `photos/${p.filename}`, content: p.bytes })
-    }
-  }
-
-  return createZipArchive(files)
 }

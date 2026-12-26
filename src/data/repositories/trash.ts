@@ -1,7 +1,7 @@
 import type { TrinqleDB } from '../db'
 import { db as defaultDb } from '../db'
 import { MediaRepository } from './MediaRepository'
-import { deleteMedia, getDefaultMediaFileAdapter, type MediaFileAdapter } from '../../core/media'
+import { hardDeleteMedia, getDefaultMediaFileAdapter, type MediaFileAdapter } from '../../core/media'
 
 export interface TrashSummary {
   deletedCaptures: number
@@ -102,8 +102,8 @@ export async function emptyTrash(
   let purgedMedia = 0
   for (const m of allMedia) {
     if (!referenced.has(m.id)) {
-      const res = await deleteMedia(m.id, { db, fileAdapter, hard: true })
-      if (res.deleted) purgedMedia += 1
+      await hardDeleteMedia(m.id, { db, fileAdapter })
+      purgedMedia += 1
     }
   }
 

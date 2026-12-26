@@ -32,7 +32,7 @@ async function flushUi(): Promise<void> {
   }
 }
 
-describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip, Legacy v2 & Calendar Layers', () => {
+describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip & Calendar Layers', () => {
   beforeEach(async () => {
     if (typeof URL.createObjectURL !== 'function') {
       URL.createObjectURL = () => 'blob:mock'

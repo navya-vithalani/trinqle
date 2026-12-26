@@ -6,8 +6,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { db as defaultDb, TrinqleDB } from '../data/db'
 import {
   AnswerRepository,
+  CaptureRepository,
   ChapterRepository,
   DraftRepository,
+  EntryLinkRepository,
   EntryRepository,
   LibraryRepository,
   StudioRepository,
@@ -346,5 +348,81 @@ describe('v3.0.0 Release Hardening Regressions', () => {
       act(() => root.unmount())
       container.remove()
     }
+  })
+
+  it('preserves practice flag when updating answers and jar form drafts (P0-1)', async () => {
+    const db = new TrinqleDB(`trinqle-p0-1-${generateUUIDv7()}`)
+    await db.open()
+    const studio = new StudioRepository(db)
+    const entries = new EntryRepository(db)
+    const answers = new AnswerRepository(db)
+    const drafts = new DraftRepository(db)
+
+    const jar = await studio.createJar({ title: 'Daily', validFrom: '2026-12-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Note', validFrom: '2026-12-01' })
+    const q = await studio.createQubit({ trinketId: tr.id, kind: 'text', title: 'Body', config: {}, validFrom: '2026-12-01' })
+
+    // No open chapter -> Practice Mode
+    const e = await entries.createEntry({ date: '2026-12-10', trinketId: tr.id })
+    expect(e.practice).toBe(true)
+
+    const a1 = await answers.setAnswer(e.id, q.id, 'First')
+    expect(a1?.practice).toBe(true)
+    const a2 = await answers.setAnswer(e.id, q.id, 'Updated')
+    expect(a2?.practice).toBe(true)
+
+    await drafts.saveJarFormDraftAtomic(jar.id, '2026-12-10', [
+      { localId: 'l1', entryId: e.id, trinketId: tr.id, starred: false, answers: { [q.id]: 'From draft' } },
+    ])
+    const afterDraft = await answers.getAnswersForEntry(e.id)
+    expect(afterDraft[0]?.practice).toBe(true)
+    await db.delete()
+  })
+
+  it('allows cross-chapter Inbox status flips and open-entry cascade link cleanup while keeping closed content immutable (P0-4)', async () => {
+    const db = new TrinqleDB(`trinqle-p0-4-${generateUUIDv7()}`)
+    await db.open()
+    const chapters = new ChapterRepository(db)
+    const studio = new StudioRepository(db)
+    const entries = new EntryRepository(db)
+    const captures = new CaptureRepository(db)
+    const links = new EntryLinkRepository(db)
+
+    const ch1 = await chapters.createChapter({ startDate: '2026-11-01', plannedEndDate: '2026-11-20', title: 'Ch1' })
+    const jar = await studio.createJar({ title: 'Daily', validFrom: '2026-11-01' })
+    const tr = await studio.createTrinket({ jarId: jar.id, title: 'Note', validFrom: '2026-11-01' })
+
+    const oldEntry = await entries.createEntry({ date: '2026-11-10', trinketId: tr.id })
+    const oldCap = await captures.createCapture({ type: 'text', text: 'Old thought', date: '2026-11-10' })
+
+    await db.chapters.update(ch1.id, { status: 'closed', endDate: '2026-11-20' })
+    await db.refreshChapterGuardCache()
+
+    await chapters.createChapter({ startDate: '2026-11-21', plannedEndDate: '2026-12-10', title: 'Ch2' })
+    const newEntry = await entries.createEntry({ date: '2026-11-25', trinketId: tr.id })
+
+    // Closed capture content stays locked
+    await expect(db.captures.update(oldCap.id, { label: 'Tampered', updatedAt: Date.now() })).rejects.toThrow()
+
+    // Filing closed capture to an open entry flips status -> filed cleanly
+    await captures.attachToEntry({ captureId: oldCap.id, entryId: newEntry.id })
+    expect((await captures.getCaptureById(oldCap.id))?.status).toBe('filed')
+
+    // Deleting the open entry returns the closed capture to inbox AND cleans up an incoming EntryLink from ch1
+    await db.transaction('rw', [db.entryLinks, db.chapters], async () => {
+      db.bypassClosedGuardForCurrentTx()
+      await db.entryLinks.put({
+        id: 'lk-cross',
+        fromEntryId: oldEntry.id,
+        toEntryId: newEntry.id,
+        fromDate: '2026-11-10',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+    })
+    await entries.softDeleteEntry(newEntry.id)
+    expect((await captures.getCaptureById(oldCap.id))?.status).toBe('inbox')
+    expect((await links.getLinksForEntry(oldEntry.id))).toHaveLength(0)
+    await db.delete()
   })
 })

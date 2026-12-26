@@ -284,6 +284,7 @@ export class DraftRepository {
             const sanitizedValue: AnswerValue =
               typeof rawVal === 'string' ? clampText(rawVal, LIMITS.LONG_TEXT) : rawVal
 
+            const preservePractice = Boolean(existingAns?.practice || entry.practice)
             const ans: Answer = {
               id: existingAns?.id ?? generateUUIDv7(now),
               entryId: entry.id,
@@ -291,6 +292,7 @@ export class DraftRepository {
               trinketId: entry.trinketId,
               qubitId,
               value: sanitizedValue,
+              ...(preservePractice ? { practice: true } : {}),
               createdAt: existingAns?.createdAt ?? now,
               updatedAt: now,
             }
@@ -325,6 +327,7 @@ export class DraftRepository {
                   date,
                   libraryId,
                   itemId,
+                  ...(preservePractice ? { practice: true } : {}),
                   createdAt: now,
                   updatedAt: now,
                 }))

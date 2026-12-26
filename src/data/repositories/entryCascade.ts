@@ -54,6 +54,7 @@ export async function softDeleteEntryCascadeInTx(
   ])
   for (const link of [...outLinks, ...inLinks]) {
     if (!link.deletedAt) {
+      db.allowEntryLinkSoftDelete(link.id)
       await db.entryLinks.update(link.id, { deletedAt: now, updatedAt: now })
     }
   }

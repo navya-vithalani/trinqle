@@ -121,6 +121,7 @@ export class AnswerRepository {
           .equals([entryId, qubitId])
           .first()
 
+        const preservePractice = Boolean(existing?.practice || entry.practice)
         saved = {
           id: existing?.id ?? generateUUIDv7(now),
           entryId,
@@ -128,6 +129,7 @@ export class AnswerRepository {
           trinketId: entry.trinketId,
           qubitId,
           value: sanitizedValue,
+          ...(preservePractice ? { practice: true } : {}),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         }
@@ -154,6 +156,7 @@ export class AnswerRepository {
               date: entry.date,
               libraryId,
               itemId,
+              ...(preservePractice ? { practice: true } : {}),
               createdAt: now,
               updatedAt: now,
             }))

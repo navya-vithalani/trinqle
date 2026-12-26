@@ -9,6 +9,7 @@ import {
   getChapterDisplayTitle,
   getChapterProgress,
   hasHadRealChapter,
+  isRealChapter,
 } from '../../core/chapters'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
 import { LIMITS } from '../../core/limits'
@@ -35,6 +36,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   const [scheduledStart] = useSetting('scheduledChapterStart')
   const [openChapter, setOpenChapter] = useState<Chapter | null>(null)
   const [hasRealChapter, setHasRealChapter] = useState(false)
+  const [lastClosedEndDate, setLastClosedEndDate] = useState<string | null>(null)
   const [practiceTotal, setPracticeTotal] = useState(0)
   const [startDateInput, setStartDateInput] = useState('')
   const [lengthInput, setLengthInput] = useState(String(DEFAULT_CHAPTER_DAYS))
@@ -43,6 +45,10 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   const [busy, setBusy] = useState(false)
 
   const todayDate = logicalDateFromBoundary(new Date(), dayStartsAt)
+  const minStartDate =
+    lastClosedEndDate && addDays(lastClosedEndDate, 1) > todayDate
+      ? addDays(lastClosedEndDate, 1)
+      : todayDate
 
   const refresh = async () => {
     const [allChapters, pSummary] = await Promise.all([
@@ -50,8 +56,13 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
       getPracticeDataSummary(),
     ])
     const ch = allChapters.find((c) => c.status === 'open')
+    const closedEnds = allChapters
+      .filter((c) => isRealChapter(c) && c.status === 'closed')
+      .map((c) => c.endDate || c.plannedEndDate)
+      .sort()
     setOpenChapter(ch ?? null)
     setHasRealChapter(hasHadRealChapter(allChapters))
+    setLastClosedEndDate(closedEnds.length > 0 ? closedEnds[closedEnds.length - 1] : null)
     setPracticeTotal(pSummary.total)
   }
 
@@ -60,11 +71,15 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
   }, [])
 
   useEffect(() => {
-    setStartDateInput(scheduledStart?.startDate ?? addDays(todayDate, 1))
+    const defaultStart =
+      scheduledStart?.startDate && scheduledStart.startDate >= minStartDate
+        ? scheduledStart.startDate
+        : addDays(minStartDate, 1)
+    setStartDateInput(defaultStart)
     setLengthInput(String(scheduledStart?.lengthDays ?? DEFAULT_CHAPTER_DAYS))
     setOpeningQuoteText(scheduledStart?.openingQuoteText ?? '')
     setOpeningQuoteAuthor(scheduledStart?.openingQuoteAuthor ?? userName ?? '')
-  }, [scheduledStart, todayDate, userName])
+  }, [scheduledStart, minStartDate, userName])
 
   const getClampedLength = () => {
     const parsed = Number.parseInt(lengthInput, 10)
@@ -102,19 +117,15 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
             {formatDateForUser(openChapter.plannedEndDate)}
           </p>
         </div>
-      ) : hasRealChapter ? (
-        <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-3 text-xs text-[var(--color-ink-soft)]">
-          Finish starting your next chapter from the prompt to continue logging.
-        </div>
       ) : (
         <div className="space-y-3">
           <div className="rounded-xl border border-[var(--color-warn)]/40 bg-[var(--color-warn)]/10 p-3 text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
               <Sparkles size={13} className="text-[var(--color-warn)]" />
-              <span>Practice Mode is active</span>
+              <span>{hasRealChapter ? 'Practice Break is active' : 'Practice Mode is active'}</span>
             </div>
             <p className="text-[11px] text-[var(--color-ink-soft)]">
-              Past practice entries clear automatically on day rollover and when your chapter starts.
+              Past practice entries clear automatically on day rollover and when your next chapter starts. Closed chapters stay safe.
             </p>
             {scheduledStart && (
               <p className="text-[11px] font-bold text-[var(--color-accent)]">
@@ -131,7 +142,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               <input
                 type="date"
                 value={startDateInput}
-                min={todayDate}
+                min={minStartDate}
                 onChange={(e) => setStartDateInput(e.target.value)}
                 className="w-full py-1.5 px-2.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs text-[var(--color-ink)]"
               />
@@ -184,7 +195,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                 setBusy(true)
                 try {
                   await startChapterAndClearPractice({
-                    startDate: todayDate,
+                    startDate: minStartDate,
                     lengthDays,
                     openingQuoteText: openingQuoteText.trim() || undefined,
                     openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
@@ -199,7 +210,7 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
               className="flex-1 py-2 px-3 rounded-[var(--radius-pill)] bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-xs font-bold inline-flex items-center justify-center gap-1"
             >
               <Play size={12} />
-              <span>Start today</span>
+              <span>{minStartDate > todayDate ? `Start ${formatDateForUser(minStartDate)}` : 'Start today'}</span>
             </button>
 
             <button
@@ -210,9 +221,10 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                 setLengthInput(String(lengthDays))
                 setBusy(true)
                 try {
-                  if (startDateInput <= todayDate) {
+                  const effectiveStart = startDateInput < minStartDate ? minStartDate : startDateInput
+                  if (effectiveStart <= todayDate) {
                     await startChapterAndClearPractice({
-                      startDate: todayDate,
+                      startDate: effectiveStart,
                       lengthDays,
                       openingQuoteText: openingQuoteText.trim() || undefined,
                       openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
@@ -220,12 +232,12 @@ export const ChapterScheduleCard: React.FC<ChapterScheduleCardProps> = ({
                     showToast('Chapter started')
                   } else {
                     await scheduleChapterStart({
-                      startDate: startDateInput,
+                      startDate: effectiveStart,
                       lengthDays,
                       openingQuoteText: openingQuoteText.trim() || undefined,
                       openingQuoteAuthor: openingQuoteAuthor.trim() || undefined,
                     })
-                    showToast(`Scheduled for ${formatDateForUser(startDateInput)}`)
+                    showToast(`Scheduled for ${formatDateForUser(effectiveStart)}`)
                   }
                   await refresh()
                   onSettingsChanged?.()

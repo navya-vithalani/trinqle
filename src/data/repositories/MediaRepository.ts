@@ -78,12 +78,19 @@ export class MediaRepository {
   }
 
   /**
-   * Collects every MediaRecord ID still referenced by live captures, answers, drafts, or frozen storybooks.
+   * Collects every MediaRecord ID still referenced by captures, answers, drafts, or frozen storybooks.
+   * By default includes soft-deleted Trash captures/answers so `deleteMedia()` and Health cleanup
+   * never destroy media before Trash is explicitly emptied.
    */
-  async getReferencedMediaIds(): Promise<Set<string>> {
+  async getReferencedMediaIds(options: { includeDeleted?: boolean } = {}): Promise<Set<string>> {
+    const includeDeleted = options.includeDeleted ?? true
     const [captures, answers, drafts, frozenChapters] = await Promise.all([
-      this.db.captures.filter((c) => !c.deletedAt && Boolean(c.mediaId)).toArray(),
-      this.db.answers.filter((a) => !a.deletedAt).toArray(),
+      this.db.captures
+        .filter((c) => Boolean(c.mediaId) && (includeDeleted || !c.deletedAt))
+        .toArray(),
+      this.db.answers
+        .filter((a) => includeDeleted || !a.deletedAt)
+        .toArray(),
       this.db.drafts.toArray(),
       this.db.chapterFrozen.toArray(),
     ])

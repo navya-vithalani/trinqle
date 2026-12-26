@@ -473,7 +473,7 @@ export async function restoreBackupV5Zip(
 
   if (isLegacyV2) {
     throw new Error(
-      'This looks like a v2 backup or chapter archive. Please import archived v2 chapters via Archive -> Import ZIP.'
+      'This looks like an older backup or chapter archive. To import an archived chapter .zip, use Archive -> Import ZIP.'
     )
   }
 

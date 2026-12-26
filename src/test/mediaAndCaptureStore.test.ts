@@ -7,6 +7,7 @@ import {
   DraftRepository,
   EntryRepository,
   StudioRepository,
+  emptyTrash,
   formatAutoCaptureLabel,
 } from '../data/repositories'
 import {
@@ -105,10 +106,13 @@ describe('Media Blob Store, Capture Helpers & Capture/Draft Repositories', () =>
     expect(orphanReport.unreferencedRecords.map((u) => u.mediaId)).toEqual([recAudio.id])
     expect(orphanReport.untrackedFiles).toContain('media/stray_file.bin')
 
-    // Soft-delete the capture, then deleteMedia(recPhoto, { hard: true }) succeeds
+    // Soft-deleted capture sitting in Trash still protects its media until emptyTrash runs
     await capRepo.softDeleteCapture(cap.id)
-    const removed = await deleteMedia(recPhoto.id, { db, fileAdapter: adapter, hard: true })
-    expect(removed).toEqual({ deleted: true, stillReferenced: false })
+    const stillProtected = await deleteMedia(recPhoto.id, { db, fileAdapter: adapter, hard: true })
+    expect(stillProtected).toEqual({ deleted: false, stillReferenced: true })
+
+    await emptyTrash({ db, fileAdapter: adapter })
+    expect(await db.media.get(recPhoto.id)).toBeUndefined()
   })
 
   it('rejects videos longer than 30 seconds and enforces photo-only allows checks', async () => {

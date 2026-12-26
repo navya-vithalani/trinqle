@@ -85,6 +85,11 @@ export class TrinqleDB extends Dexie {
   private realChapterIds = new Set<string>()
   private bypassClosedGuardDepth = 0
   private bypassTransactions = new WeakSet<object>()
+  private allowedEntryLinkSoftDeletes = new Set<string>()
+
+  allowEntryLinkSoftDelete(linkId: string): void {
+    this.allowedEntryLinkSoftDeletes.add(linkId)
+  }
 
   private get isBypassingClosedGuard(): boolean {
     const tx = Dexie.currentTransaction
@@ -101,8 +106,8 @@ export class TrinqleDB extends Dexie {
     }
   }
 
-  private get isPreFirstChapterPractice(): boolean {
-    return this.openChapterIds.size === 0 && this.realChapterIds.size === 0
+  private get isPracticeMode(): boolean {
+    return this.openChapterIds.size === 0
   }
 
   constructor(dbName = V3_DB_NAME) {
@@ -204,7 +209,7 @@ export class TrinqleDB extends Dexie {
 
     const stampPractice = <T extends { practice?: boolean }>(obj: T) => {
       if (this.isBypassingClosedGuard) return
-      if (this.isPreFirstChapterPractice && obj.practice === undefined) {
+      if (this.isPracticeMode && obj.practice === undefined) {
         obj.practice = true
       }
     }
@@ -318,10 +323,17 @@ export class TrinqleDB extends Dexie {
       assertDateOpen(obj.fromDate)
       stampPractice(obj)
     })
-    this.entryLinks.hook('updating', (mods, _pk, obj) => {
-      assertDateOpen(obj.fromDate)
+    this.entryLinks.hook('updating', (mods, primKey, obj) => {
       const next = mods as Partial<EntryLink>
-      if (next.fromDate) assertDateOpen(next.fromDate)
+      const keys = Object.keys(mods)
+      const isAllowedSoftDelete =
+        this.allowedEntryLinkSoftDeletes.delete(String(primKey)) &&
+        keys.every((k) => k === 'deletedAt' || k === 'updatedAt') &&
+        typeof next.deletedAt === 'number'
+      if (!isAllowedSoftDelete) {
+        assertDateOpen(obj.fromDate)
+        if (next.fromDate) assertDateOpen(next.fromDate)
+      }
     })
     this.entryLinks.hook('deleting', (_pk, obj) => {
       assertDateOpen(obj?.fromDate)
@@ -358,9 +370,16 @@ export class TrinqleDB extends Dexie {
       stampPractice(obj)
     })
     this.captures.hook('updating', (mods, _pk, obj) => {
-      assertDateOpen(obj.date)
       const next = mods as Partial<Capture>
-      if (next.date) assertDateOpen(next.date)
+      const keys = Object.keys(mods)
+      const isInboxStatusFlipOnly =
+        keys.length > 0 &&
+        keys.every((k) => k === 'status' || k === 'updatedAt') &&
+        (next.status === 'inbox' || next.status === 'filed')
+      if (!isInboxStatusFlipOnly) {
+        assertDateOpen(obj.date)
+        if (next.date) assertDateOpen(next.date)
+      }
     })
     this.captures.hook('deleting', (_pk, obj) => {
       assertDateOpen(obj?.date)
