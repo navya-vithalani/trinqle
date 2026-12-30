@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ChapterRepository, DraftRepository, EntryRepository, StudioRepository } from '../../data/repositories'
 import type { Entry, EntryDraftPayload, Jar, Trinket } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
@@ -17,9 +16,6 @@ import { EntriesModal } from './EntriesModal'
 const EntryModal = lazy(() =>
   import('./EntryModal').then((m) => ({ default: m.EntryModal }))
 )
-const TrinketHistoryModal = lazy(() =>
-  import('./TrinketHistoryModal').then((m) => ({ default: m.TrinketHistoryModal }))
-)
 
 interface JarModalProps {
   isOpen: boolean
@@ -29,7 +25,6 @@ interface JarModalProps {
   readOnly?: boolean
   showWhenCtx: ShowWhenContext
   onClose: () => void
-  onSelectJar?: (nextJarId: string) => void
   onChanged?: () => void
 }
 
@@ -41,7 +36,6 @@ export const JarModal: React.FC<JarModalProps> = ({
   readOnly = false,
   showWhenCtx,
   onClose,
-  onSelectJar,
   onChanged,
 }) => {
   const [themeId] = useSetting('themeId')
@@ -56,7 +50,6 @@ export const JarModal: React.FC<JarModalProps> = ({
   const [formDirty, setFormDirty] = useState(false)
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null)
   const [activeEntriesTrinketId, setActiveEntriesTrinketId] = useState<string | null>(null)
-  const [activeHistoryTrinketId, setActiveHistoryTrinketId] = useState<string | null>(null)
   const [activeEntryReq, setActiveEntryReq] = useState<OpenEntryRequest | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [isPracticeMode, setIsPracticeMode] = useState(false)
@@ -121,7 +114,7 @@ export const JarModal: React.FC<JarModalProps> = ({
   )
 
   useBackLayer(
-    isOpen && !activeEntriesTrinketId && !activeHistoryTrinketId && !activeEntryReq && !pendingNav,
+    isOpen && !activeEntriesTrinketId && !activeEntryReq && !pendingNav,
     () => guardedNavigate(onClose),
     { scrollLock: true }
   )
@@ -219,34 +212,6 @@ export const JarModal: React.FC<JarModalProps> = ({
               </div>
             </div>
 
-            {onSelectJar && jars.length > 1 && jarIdx >= 0 && (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  data-icon-id="jar_prev"
-                  aria-label="Previous jar"
-                  onClick={() => {
-                    const prevIdx = (jarIdx - 1 + jars.length) % jars.length
-                    guardedNavigate(() => onSelectJar(jars[prevIdx].id))
-                  }}
-                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  data-icon-id="jar_next"
-                  aria-label="Next jar"
-                  onClick={() => {
-                    const nextIdx = (jarIdx + 1) % jars.length
-                    guardedNavigate(() => onSelectJar(jars[nextIdx].id))
-                  }}
-                  className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            )}
           </header>
 
           {jar?.description?.trim() && (
@@ -338,14 +303,6 @@ export const JarModal: React.FC<JarModalProps> = ({
                           <span className="text-xs font-bold text-[var(--color-ink)] leading-tight break-words whitespace-normal max-w-[96px]">
                             {t.title}
                           </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveHistoryTrinketId(t.id)}
-                          aria-label={`History for ${t.title}`}
-                          className="text-[10px] font-semibold text-[var(--color-ink-soft)] hover:text-[var(--color-accent)]"
-                        >
-                          History
                         </button>
                       </div>
                     )
@@ -493,25 +450,11 @@ export const JarModal: React.FC<JarModalProps> = ({
         readOnly={readOnly}
         showWhenCtx={showWhenCtx}
         onClose={() => setActiveEntriesTrinketId(null)}
-        onOpenHistory={(trId) => {
-          setActiveEntriesTrinketId(null)
-          setActiveHistoryTrinketId(trId)
-        }}
         onOpenEntry={(req) => {
           setActiveEntriesTrinketId(null)
           setActiveEntryReq(req)
         }}
       />
-
-      {activeHistoryTrinketId && (
-        <Suspense fallback={null}>
-          <TrinketHistoryModal
-            isOpen
-            trinketId={activeHistoryTrinketId}
-            onClose={() => setActiveHistoryTrinketId(null)}
-          />
-        </Suspense>
-      )}
 
       {/* Layered Entry Modal */}
       {activeEntryReq && (

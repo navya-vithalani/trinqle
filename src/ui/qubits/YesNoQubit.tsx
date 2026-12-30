@@ -2,7 +2,7 @@ import React from 'react'
 import { Check, X } from 'lucide-react'
 import { triggerHapticIfEnabled } from '../../core/settings'
 
-interface YesNoWidgetProps {
+interface YesNoQubitProps {
   label: string
   value: boolean | undefined
   onChange: (val: boolean | undefined) => void
@@ -12,7 +12,7 @@ interface YesNoWidgetProps {
   isGate?: boolean
 }
 
-export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
+export const YesNoQubit: React.FC<YesNoQubitProps> = ({
   label,
   value,
   onChange,
@@ -21,7 +21,6 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
   isPulsing,
   isGate,
 }) => {
-  // Tri-state cycle: undefined (blank) -> true (Yes) -> false (No) -> true (Yes)
   const handleClick = () => {
     if (disabled) return
     triggerHapticIfEnabled(12, 'tick')
@@ -34,7 +33,7 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
     }
   }
 
-  const labelClass = `${isCore ? 'core-label-glow' : 'font-medium text-[var(--color-ink)]'} ${
+  const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
     isPulsing ? 'core-label-nudge' : ''
   }`
 
@@ -81,7 +80,6 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
     )
   }
 
-  // Compact Bento tile for regular yes/no parts
   return (
     <button
       type="button"
@@ -89,14 +87,14 @@ export const YesNoWidget: React.FC<YesNoWidgetProps> = ({
       onClick={handleClick}
       className="w-full h-full flex flex-col justify-between p-2.5 rounded-[var(--radius-m)] text-left select-none transition-colors border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 hover:bg-[var(--color-bg)] active:scale-[0.98] disabled:opacity-75"
     >
-      <span className={`text-xs leading-tight break-words whitespace-normal ${labelClass}`}>{label}</span>
+      <span className={`text-xs leading-tight break-words whitespace-normal ${labelClass}`}>
+        {label}
+      </span>
 
       <div className="flex items-center justify-between w-full pt-2">
         <span
           className={`text-[11px] font-bold ${
-            value === true
-              ? 'text-[var(--color-accent)]'
-              : 'text-[var(--color-ink-soft)]'
+            value === true ? 'text-[var(--color-accent)]' : 'text-[var(--color-ink-soft)]'
           }`}
         >
           {value === true ? 'Yes' : value === false ? 'No' : '—'}

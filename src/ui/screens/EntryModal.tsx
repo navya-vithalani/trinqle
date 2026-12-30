@@ -63,9 +63,10 @@ import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { applyAutoTagAndReanchor } from '../tagging/tagHighlightHelper'
-import { QubitField } from '../widgets/QubitField'
-import { type TextFieldTaggingProps } from '../widgets/TextWidget'
-import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
+import { QubitField } from '../qubits/QubitField'
+import { InlineDropdown } from '../components/InlineDropdown'
+import { type TextFieldTaggingProps } from '../qubits/TextQubit'
+import { SearchableLibrarySelect } from '../qubits/SearchableLibrarySelect'
 import {
   InlineSubEntryCard,
   type OpenEntryRequestLink,
@@ -1599,21 +1600,19 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               </p>
             ) : (
               <>
-                <select
+                <InlineDropdown
+                  ariaLabel="Link target entry"
                   value={linkTargetId}
-                  onChange={(e) => setLinkTargetId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                >
-                  {linkables.map((cand) => {
+                  options={linkables.map((cand) => {
                     const tr = trinketsById.get(cand.trinketId)
-                    return (
-                      <option key={cand.id} value={cand.id}>
-                        {formatDateForUser(cand.date, { preset: dateFormat })} ·{' '}
-                        {getEntryDisplayLabel(cand, tr, itemsById)}
-                      </option>
-                    )
+                    return {
+                      value: cand.id,
+                      label: `${formatDateForUser(cand.date, { preset: dateFormat })} · ${getEntryDisplayLabel(cand, tr, itemsById)}`,
+                    }
                   })}
-                </select>
+                  onChange={setLinkTargetId}
+                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                />
                 <input
                   type="text"
                   value={linkLabel}
@@ -1930,7 +1929,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             <div className="grid grid-cols-6 gap-2 items-stretch">
               {rootVisibleQubits.map((q) => {
                 const ownVal = rootDraft.answers[q.id]
-                const spanClass = getQubitBentoSpanClass(q.kind)
+                const spanClass = getQubitBentoSpanClass(q.kind, q.config)
                 const qTargetKey = `${rootDraft.localId}:qubit:${q.id}`
                 return (
                   <div

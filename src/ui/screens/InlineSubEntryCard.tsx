@@ -19,10 +19,10 @@ import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
-import { QubitField } from '../widgets/QubitField'
-import { type TextFieldTaggingProps } from '../widgets/TextWidget'
+import { QubitField } from '../qubits/QubitField'
+import { type TextFieldTaggingProps } from '../qubits/TextQubit'
 import { TaggableTextField } from '../tagging/TaggableTextField'
-import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
+import { SearchableLibrarySelect } from '../qubits/SearchableLibrarySelect'
 
 export interface OpenEntryRequestLink {
   date: string
@@ -270,7 +270,7 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                   <div
                     key={q.id}
                     id={`entry-field-${qTargetKey}`}
-                    className={`${getQubitBentoSpanClass(q.kind)} flex flex-col gap-1 min-w-0`}
+                    className={`${getQubitBentoSpanClass(q.kind, q.config)} flex flex-col gap-1 min-w-0`}
                   >
                     <QubitField
                       qubit={q}

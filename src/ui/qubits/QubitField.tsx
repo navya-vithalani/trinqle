@@ -14,16 +14,16 @@ import type {
   VoiceQubitConfig,
 } from '../../data/types'
 import type { TimeValue } from '../../core/timeValue'
-import { YesNoWidget } from './YesNoWidget'
-import { ChoiceWidget } from './ChoiceWidget'
-import { ScaleWidget } from './ScaleWidget'
-import { NumberWidget } from './NumberWidget'
-import { TextWidget, type TextFieldTaggingProps } from './TextWidget'
-import { LibraryWidget } from './LibraryWidget'
-import { TimeRangeWidget } from './TimeRangeWidget'
-import { LinkWidget } from './LinkWidget'
-import { MediaWidget } from './MediaWidget'
-import { VoiceWidget } from './VoiceWidget'
+import { YesNoQubit } from './YesNoQubit'
+import { ChoiceQubit } from './ChoiceQubit'
+import { ScaleQubit } from './ScaleQubit'
+import { NumberQubit } from './NumberQubit'
+import { TextQubit, type TextFieldTaggingProps } from './TextQubit'
+import { LibraryQubit } from './LibraryQubit'
+import { TimeRangeQubit } from './TimeRangeQubit'
+import { LinkQubit } from './LinkQubit'
+import { MediaQubit } from './MediaQubit'
+import { VoiceQubit } from './VoiceQubit'
 
 interface QubitFieldProps {
   qubit: Qubit
@@ -52,7 +52,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
     switch (qubit.kind) {
       case 'yesno':
         return (
-          <YesNoWidget
+          <YesNoQubit
             label={qubit.title}
             value={typeof value === 'boolean' ? value : undefined}
             isCore={isCore}
@@ -64,12 +64,13 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'choice':
         return (
-          <ChoiceWidget
+          <ChoiceQubit
             label={qubit.title}
             config={qubit.config as ChoiceQubitConfig}
             value={Array.isArray(value) ? value : undefined}
             isCore={isCore}
             isPulsing={isPulsing}
+            compact={compact}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -77,7 +78,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'scale':
         return (
-          <ScaleWidget
+          <ScaleQubit
             label={qubit.title}
             compact={compact}
             value={typeof value === 'number' ? value : undefined}
@@ -91,12 +92,13 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'number':
         return (
-          <NumberWidget
+          <NumberQubit
             label={qubit.title}
             value={typeof value === 'number' ? value : undefined}
             config={qubit.config as NumberQubitConfig}
             isCore={isCore}
             isPulsing={isPulsing}
+            compact={compact}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />
@@ -106,13 +108,14 @@ export const QubitField: React.FC<QubitFieldProps> = ({
         const cfg = qubit.config as TextQubitConfig
         const allowTagging = cfg.tags !== false && (textTagging?.allowTagging ?? Boolean(textTagging))
         return (
-          <TextWidget
+          <TextQubit
             label={qubit.title}
             value={typeof value === 'string' ? value : undefined}
             multiline={cfg.multiline !== false}
             maxLength={cfg.maxLength}
             isCore={isCore}
             isPulsing={isPulsing}
+            compact={compact}
             disabled={disabled}
             tagging={
               textTagging
@@ -129,7 +132,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'time':
         return (
-          <TimeRangeWidget
+          <TimeRangeQubit
             label={qubit.title}
             value={(value as TimeValue | undefined) ?? undefined}
             config={qubit.config as TimeQubitConfig}
@@ -143,7 +146,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'library':
         return (
-          <LibraryWidget
+          <LibraryQubit
             label={qubit.title}
             value={Array.isArray(value) || typeof value === 'string' ? value : undefined}
             config={qubit.config as LibraryQubitConfig}
@@ -157,7 +160,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'media':
         return (
-          <MediaWidget
+          <MediaQubit
             label={qubit.title}
             value={(value as MediaAnswerValue | undefined) ?? undefined}
             config={qubit.config as MediaQubitConfig}
@@ -170,7 +173,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'voice':
         return (
-          <VoiceWidget
+          <VoiceQubit
             label={qubit.title}
             value={(value as MediaAnswerValue | undefined) ?? undefined}
             config={qubit.config as VoiceQubitConfig}
@@ -183,11 +186,12 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
       case 'link':
         return (
-          <LinkWidget
+          <LinkQubit
             label={qubit.title}
             value={(value as LinkAnswerValue | undefined) ?? undefined}
             isCore={isCore}
             isPulsing={isPulsing}
+            compact={compact}
             disabled={disabled}
             onChange={(v) => onChange(v)}
           />

@@ -53,14 +53,14 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('button', { name: /Practice Mode/i }).first().click()
     await expect(page.getByRole('dialog', { name: /Practice Mode/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Practice Mode modal')
-    await page.getByRole('button', { name: /Close Practice Mode/i }).click()
+    await page.getByRole('dialog', { name: /Practice Mode/i }).locator('button[data-icon-id="modal_close"]').click()
 
     const initialStageBg = await page
       .locator('[data-character-id]')
       .first()
       .evaluate((el) => getComputedStyle(el).backgroundColor)
 
-    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
     await expect(page.getByText(/Placeholder until phase/i)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Open Explore/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Dashboard screen')
@@ -72,7 +72,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await page.getByRole('button', { name: 'Archive' }).click()
     await expect(page.getByText(/Placeholder until phase 3/i)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Captures & Inbox/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Inbox$/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /Import ZIP/i })).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Archive screen')
 
@@ -140,7 +140,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await trinketDialog.getByRole('button', { name: /^Done$/i }).click()
     await expect(trinketDialog).toHaveCount(0)
 
-    await page.getByRole('button', { name: /Add qubit to New trinket/i }).click()
+    await page.getByRole('button', { name: /Add qubit to Trinket 1/i }).click()
     const qubitDialog = page.getByRole('dialog', { name: /New Qubit/i })
     await expect(qubitDialog).toBeVisible()
     await expect(qubitDialog.getByRole('button', { name: /^extra$/i })).toHaveAttribute(
@@ -163,10 +163,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     // Log entry in Projects jar
     await page.getByRole('button', { name: /Projects/i }).first().click()
-    await page.getByRole('button', { name: /^New trinket$/i }).click()
+    await page.getByRole('button', { name: /^Trinket 1$/i }).click()
     await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Please fill core field/i)).toBeVisible()
-    await page.getByRole('button', { name: /Question 1/i }).click()
+    await page.getByRole('button', { name: /Qubit 1/i }).click()
     await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Entry saved/i)).toBeVisible()
     await page.getByRole('button', { name: /^Exit$/i }).click()
@@ -277,9 +277,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await newTrDialog.getByRole('button', { name: /^Done$/i }).click()
 
     await page.getByRole('button', { name: /Add qubit to Wind Down/i }).click()
-    const newQDialog = page.getByRole('dialog', { name: /New (Qubit|Choice)/i })
-    await newQDialog.getByLabel(/Qubit kind/i).selectOption('choice')
-    await newQDialog.getByLabel(/Choice question title/i).fill('Read')
+    const newQDialog = page.getByRole('dialog', { name: /New Qubit/i })
+    await newQDialog.getByRole('combobox', { name: /Qubit kind/i }).click()
+    await page.getByRole('option', { name: /^Choice$/i }).click()
+    await newQDialog.getByLabel(/Qubit title/i).fill('Read')
     await newQDialog.getByRole('button', { name: /^Done$/i }).click()
 
     await page.getByRole('button', { name: /^Save\s*\(/i }).click()

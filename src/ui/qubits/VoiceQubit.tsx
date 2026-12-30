@@ -10,7 +10,7 @@ import {
 import { getMediaUrl, revokeMediaUrl, saveMedia } from '../../core/media'
 import { VoiceAudioPlayer, VoiceLevelBars } from '../components/VoiceWaveform'
 
-interface VoiceWidgetProps {
+interface VoiceQubitProps {
   label: string
   value: MediaAnswerValue | undefined
   config?: VoiceQubitConfig
@@ -27,7 +27,7 @@ function formatClock(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`
 }
 
-export const VoiceWidget: React.FC<VoiceWidgetProps> = ({
+export const VoiceQubit: React.FC<VoiceQubitProps> = ({
   label,
   value,
   config,

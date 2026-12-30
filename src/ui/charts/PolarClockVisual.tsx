@@ -137,8 +137,10 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
   const [hiddenQubitIds, setHiddenQubitIds] = useState<string[]>([])
   const [showAllModal, setShowAllModal] = useState(false)
   const [modalHiddenIds, setModalHiddenIds] = useState<string[]>([])
+  const [expandedDayDate, setExpandedDayDate] = useState<string | null>(null)
 
   useBackLayer(showAllModal, () => setShowAllModal(false), { scrollLock: true })
+  useBackLayer(Boolean(expandedDayDate), () => setExpandedDayDate(null), { scrollLock: true })
 
   const hiddenSet = new Set(hiddenQubitIds)
   const modalHiddenSet = new Set(modalHiddenIds)
@@ -479,7 +481,7 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
       {/* Per-day mini clocks */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--color-ink-soft)]">
-          <span>Daily mini clocks</span>
+          <span>Daily mini clocks (tap to expand)</span>
           <span>{days.length} active days</span>
         </div>
         <div className="grid grid-cols-6 gap-1.5">
@@ -489,9 +491,9 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                onSelectDay?.(dc.date)
+                setExpandedDayDate(dc.date)
               }}
-              aria-label={`Inspect day ${dc.dayNumber} (${formatDateForUser(dc.date)})`}
+              aria-label={`Expand day ${dc.dayNumber} clock (${formatDateForUser(dc.date)})`}
               className="flex flex-col items-center gap-0.5 p-1 rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)] hover:border-[var(--color-accent)] transition-colors"
             >
               <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true">
@@ -547,6 +549,201 @@ export const PolarClockVisual: React.FC<PolarClockVisualProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Expanded single-day polar clock sharing hiddenQubitIds toggle state */}
+      {expandedDayDate &&
+        (() => {
+          const dc = days.find((d) => d.date === expandedDayDate)
+          if (!dc) return null
+          return (
+            <div
+              onClick={() => setExpandedDayDate(null)}
+              className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--color-ink)]/55 backdrop-blur-xs"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Day ${dc.dayNumber} polar clock`}
+                className="w-full max-w-[400px] bg-[var(--color-surface)] border-t-2 sm:border-2 border-[var(--color-line)] rounded-t-3xl sm:rounded-3xl p-5 space-y-3 shadow-2xl"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]">
+                      Day {dc.dayNumber}
+                    </span>
+                    <h3 className="text-base font-extrabold text-[var(--color-ink)]">
+                      {formatDateForUser(dc.date)}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    data-icon-id="modal_close"
+                    onClick={() => setExpandedDayDate(null)}
+                    aria-label="Close day clock"
+                    className="p-1.5 rounded-full hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {blocks.map((b) => {
+                    const hidden = hiddenSet.has(b.qubitId)
+                    return (
+                      <button
+                        key={b.qubitId}
+                        type="button"
+                        aria-pressed={!hidden}
+                        onClick={() => toggleVisibility(b.qubitId, setHiddenQubitIds)}
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[10px] font-semibold transition-opacity ${
+                          hidden
+                            ? 'opacity-45 line-through text-[var(--color-ink-soft)]'
+                            : 'text-[var(--color-ink)]'
+                        }`}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: getSeriesCssColor(b.colorIndex) }}
+                        />
+                        <span>{b.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex justify-center py-2 bg-[var(--color-bg)] rounded-2xl border border-[var(--color-line)]">
+                  <svg width="210" height="210" viewBox="0 0 160 160" role="img" aria-label={`Expanded clock for ${formatDateForUser(dc.date)}`}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={ringRadius}
+                      fill="none"
+                      stroke="var(--color-line)"
+                      strokeWidth="12"
+                      strokeOpacity="0.6"
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={34}
+                      fill="var(--color-surface)"
+                      stroke="var(--color-line)"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1={bIn.x}
+                      y1={bIn.y}
+                      x2={bOut.x}
+                      y2={bOut.y}
+                      stroke="var(--color-ink)"
+                      strokeWidth="1.5"
+                      strokeDasharray="3 2"
+                    />
+                    {hourMarks.map((hm) => {
+                      const pt = polarPoint(cx, cy, 71, clockMinutesToAngleRad(hm.min))
+                      return (
+                        <text
+                          key={hm.label}
+                          x={pt.x}
+                          y={pt.y}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize="8.5"
+                          fontWeight="700"
+                          fill="var(--color-ink-soft)"
+                        >
+                          {hm.label}
+                        </text>
+                      )
+                    })}
+                    {dc.segments
+                      .filter((s) => !hiddenSet.has(s.qubitId))
+                      .map((s, idx) => {
+                        const d = describeClockArc(
+                          cx,
+                          cy,
+                          ringRadius,
+                          s.startOffsetMin,
+                          s.endOffsetMin,
+                          boundaryMinutes
+                        )
+                        if (!d) return null
+                        return (
+                          <path
+                            key={`${s.qubitId}-${idx}`}
+                            d={d}
+                            fill="none"
+                            stroke={getSeriesCssColor(s.colorIndex)}
+                            strokeWidth="12"
+                            strokeLinecap="butt"
+                            strokeOpacity="0.92"
+                          />
+                        )
+                      })}
+                    {dc.points
+                      .filter((p) => !hiddenSet.has(p.qubitId))
+                      .map((p, idx) => {
+                        const pt = polarPoint(
+                          cx,
+                          cy,
+                          ringRadius,
+                          clockMinutesToAngleRad(boundaryMinutes + p.offsetMin)
+                        )
+                        return (
+                          <circle
+                            key={`exp-pt-${idx}`}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="4.5"
+                            fill={getSeriesCssColor(p.colorIndex)}
+                            stroke="var(--color-surface)"
+                            strokeWidth="1.2"
+                          />
+                        )
+                      })}
+                    <text
+                      x={cx}
+                      y={cy - 2}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="var(--color-ink)"
+                    >
+                      D{dc.dayNumber}
+                    </text>
+                    <text
+                      x={cx}
+                      y={cy + 9}
+                      textAnchor="middle"
+                      fontSize="6.5"
+                      fontWeight="600"
+                      fill="var(--color-ink-soft)"
+                    >
+                      {boundaryLabel}
+                    </text>
+                  </svg>
+                </div>
+
+                {onSelectDay && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = dc.date
+                        setExpandedDayDate(null)
+                        onSelectDay(target)
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-bold text-[var(--color-accent)]"
+                    >
+                      Inspect day entries
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })()}
     </div>
   )
 }

@@ -14,6 +14,7 @@ import {
 import { getFixedScaleDivisions, type ScaleQubitConfig } from '../../data/types'
 import { normalizeScaleDisplay } from '../../core/triangles'
 import { triggerHapticIfEnabled } from '../../core/settings'
+import { QubitCardShell } from './QubitCardShell'
 import { TrianglesScale } from './TrianglesScale'
 
 const SCALE_ICONS: Record<
@@ -32,7 +33,7 @@ const SCALE_ICONS: Record<
   Award,
 }
 
-interface ScaleWidgetProps {
+interface ScaleQubitProps {
   label?: string
   value: number | undefined
   config?: ScaleQubitConfig
@@ -43,7 +44,7 @@ interface ScaleWidgetProps {
   compact?: boolean
 }
 
-export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
+export const ScaleQubit: React.FC<ScaleQubitProps> = ({
   label = 'Scale',
   value,
   config,
@@ -69,53 +70,35 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
     onChange(nextVal)
   }
 
-  const labelClass = `${isCore ? 'core-label-glow' : 'font-semibold text-[var(--color-ink)]'} ${
-    isPulsing ? 'core-label-nudge' : ''
-  }`
-
   if (display === 'triangles') {
-    if (compact) {
-      return (
-        <div className="w-fit max-w-[260px] space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          </div>
-          <TrianglesScale
-            label={label}
-            value={value}
-            disabled={disabled}
-            compact={true}
-            onChange={(v) => onChange(v)}
-          />
-        </div>
-      )
-    }
     return (
-      <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2 h-full flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-        </div>
+      <QubitCardShell
+        label={label}
+        isCore={isCore}
+        isPulsing={isPulsing}
+        compact={compact}
+      >
         <div className="w-full max-w-[260px]">
           <TrianglesScale
             label={label}
             value={value}
             disabled={disabled}
+            compact={compact}
             onChange={(v) => onChange(v)}
           />
         </div>
-      </div>
+      </QubitCardShell>
     )
   }
 
   if (display === 'blocks') {
     return (
-      <div
-        className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+      <QubitCardShell
+        label={label}
+        isCore={isCore}
+        isPulsing={isPulsing}
+        compact={compact}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-        </div>
-
         <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
             const levelNum = idx + 1
@@ -126,7 +109,13 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => emitValue(value !== undefined && Math.abs(value - storedScore) < 0.02 ? undefined : storedScore)}
+                onClick={() =>
+                  emitValue(
+                    value !== undefined && Math.abs(value - storedScore) < 0.02
+                      ? undefined
+                      : storedScore
+                  )
+                }
                 aria-label={`Rate ${levelNum} of ${divisions}`}
                 className={`${compact ? 'w-4 h-4' : 'w-5 h-6'} rounded-[var(--radius-s)] border transition-all active:scale-95 shrink-0 ${
                   isFilled
@@ -137,19 +126,18 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
             )
           })}
         </div>
-      </div>
+      </QubitCardShell>
     )
   }
 
   if (display === 'stars') {
     return (
-      <div
-        className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+      <QubitCardShell
+        label={label}
+        isCore={isCore}
+        isPulsing={isPulsing}
+        compact={compact}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-        </div>
-
         <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
             const levelNum = idx + 1
@@ -160,7 +148,13 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
                 key={idx}
                 type="button"
                 disabled={disabled}
-                onClick={() => emitValue(value !== undefined && Math.abs(value - storedScore) < 0.02 ? undefined : storedScore)}
+                onClick={() =>
+                  emitValue(
+                    value !== undefined && Math.abs(value - storedScore) < 0.02
+                      ? undefined
+                      : storedScore
+                  )
+                }
                 className="p-0.5 transition-transform active:scale-125 focus:outline-none"
                 aria-label={`Rate ${levelNum} of ${divisions}`}
               >
@@ -176,31 +170,32 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
             )
           })}
         </div>
-      </div>
+      </QubitCardShell>
     )
   }
 
   const sliderStep = divisions <= 5 ? 2.5 : 0.5
 
   return (
-      <div
-        className={`${compact ? 'px-2.5 py-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
-      >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-start gap-1.5 min-w-0">
-            <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
-            {!compact && (
-              <IconComponent
-                size={dynamicIconSize}
-                className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
-              />
-            )}
-          </div>
+    <QubitCardShell
+      label={label}
+      isCore={isCore}
+      isPulsing={isPulsing}
+      compact={compact}
+      headerRight={
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!compact && (
+            <IconComponent
+              size={dynamicIconSize}
+              className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
+            />
+          )}
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
             {value !== undefined ? value.toFixed(1) : '—'}
           </span>
         </div>
-
+      }
+    >
       <div className="flex items-center space-x-2">
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">0</span>
         <input
@@ -219,6 +214,6 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
         />
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">10</span>
       </div>
-    </div>
+    </QubitCardShell>
   )
 }

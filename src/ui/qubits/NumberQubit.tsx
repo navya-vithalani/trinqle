@@ -1,8 +1,9 @@
 import React from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { NumberQubitConfig } from '../../data/types'
+import { QubitCardShell } from './QubitCardShell'
 
-interface NumberWidgetProps {
+interface NumberQubitProps {
   label: string
   value: number | undefined
   config?: NumberQubitConfig
@@ -10,9 +11,10 @@ interface NumberWidgetProps {
   disabled?: boolean
   isCore?: boolean
   isPulsing?: boolean
+  compact?: boolean
 }
 
-export const NumberWidget: React.FC<NumberWidgetProps> = ({
+export const NumberQubit: React.FC<NumberQubitProps> = ({
   label,
   value,
   config,
@@ -20,6 +22,7 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
   disabled,
   isCore,
   isPulsing,
+  compact = false,
 }) => {
   const min = config?.min ?? 0
   const max = config?.max ?? 99999
@@ -32,19 +35,20 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
     onChange(next)
   }
 
-  const labelClass = `${isCore ? 'core-label-glow' : 'font-medium text-[var(--color-ink)]'} ${
-    isPulsing ? 'core-label-nudge' : ''
-  }`
-
   return (
-    <div className="h-full flex flex-col justify-between p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-2">
-      <div className="min-w-0">
-        <span className={`text-xs leading-tight block break-words ${labelClass}`}>{label}</span>
-        {unit && (
-          <span className="text-[10px] text-[var(--color-ink-soft)] block break-words">{unit}</span>
-        )}
-      </div>
-
+    <QubitCardShell
+      label={label}
+      isCore={isCore}
+      isPulsing={isPulsing}
+      compact={compact}
+      headerRight={
+        unit ? (
+          <span className="text-[10px] text-[var(--color-ink-soft)] shrink-0 break-words">
+            {unit}
+          </span>
+        ) : undefined
+      }
+    >
       <div className="flex items-center justify-between gap-1">
         <button
           type="button"
@@ -86,6 +90,6 @@ export const NumberWidget: React.FC<NumberWidgetProps> = ({
           <Plus size={12} />
         </button>
       </div>
-    </div>
+    </QubitCardShell>
   )
 }

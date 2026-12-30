@@ -35,7 +35,7 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 
-interface TimeRangeWidgetProps {
+interface TimeRangeQubitProps {
   label: string
   value?: TimeValue | null
   config?: TimeQubitConfig
@@ -754,7 +754,7 @@ const TimeDialModal: React.FC<TimeDialModalProps> = ({
 /**
  * Unified Time Qubit Widget opening a single 24-hour clockwise dial.
  */
-export const TimeRangeWidget: React.FC<TimeRangeWidgetProps> = ({
+export const TimeRangeQubit: React.FC<TimeRangeQubitProps> = ({
   label,
   value,
   config,

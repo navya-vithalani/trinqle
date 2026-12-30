@@ -8,7 +8,7 @@ import { loadAppSettings } from '../core/settings'
 import { VoiceProviderError } from '../core/voice'
 import { DictationButton } from '../ui/voice/DictationButton'
 import { VoiceCaptureSettingsCard } from '../ui/settings/VoiceCaptureSettingsCard'
-import { TextWidget } from '../ui/widgets/TextWidget'
+import { TextQubit } from '../ui/qubits/TextQubit'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -152,7 +152,7 @@ describe('DictationButton & Voice Settings (Device Speech)', () => {
     }
   })
 
-  it('renders DictationButton on both single-line and multiline TextWidget', async () => {
+  it('renders DictationButton on both single-line and multiline TextQubit', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -160,8 +160,8 @@ describe('DictationButton & Voice Settings (Device Speech)', () => {
       await act(async () => {
         root.render(
           <>
-            <TextWidget label="Short note" value="" multiline={false} onChange={() => {}} />
-            <TextWidget label="Long note" value="" multiline={true} onChange={() => {}} />
+            <TextQubit label="Short note" value="" multiline={false} onChange={() => {}} />
+            <TextQubit label="Long note" value="" multiline={true} onChange={() => {}} />
           </>
         )
       })

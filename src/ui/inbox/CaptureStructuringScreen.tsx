@@ -49,6 +49,7 @@ import { getIconAriaLabel } from '../../core/iconRegistry'
 import { LIMITS } from '../../core/limits'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { useSetting } from '../hooks/useSetting'
 import { PhotoViewer } from '../components/PhotoViewer'
 import { VoiceAudioPlayer } from '../components/VoiceWaveform'
@@ -985,13 +986,19 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
             </div>
 
             <div className="space-y-2 text-xs">
-              <label className="block font-semibold text-[var(--color-ink-soft)]">
-                Choose trinket
-                <select
-                  aria-label="Choose trinket"
+              <div className="block font-semibold text-[var(--color-ink-soft)] space-y-1">
+                <span className="block">Choose trinket</span>
+                <InlineDropdown
+                  ariaLabel="Choose trinket"
                   value={pickedTrinketId}
-                  onChange={(e) => {
-                    const nextId = e.target.value
+                  options={activeTrinkets.map((t) => {
+                    const j = jarById.get(t.jarId)
+                    return {
+                      value: t.id,
+                      label: `${j ? `${j.title} · ` : ''}${t.title}`,
+                    }
+                  })}
+                  onChange={(nextId) => {
                     setPickedTrinketId(nextId)
                     const nextQubits = qubits.filter(
                       (q) => q.trinketId === nextId && isActiveOnDate(q, capture.date)
@@ -1001,18 +1008,9 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                     setUseTextQubitId(workingText.trim() && tq ? tq.id : '')
                     setUseMediaQubitId(capture.mediaId && mq ? mq.id : '')
                   }}
-                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
-                >
-                  {activeTrinkets.map((t) => {
-                    const j = jarById.get(t.jarId)
-                    return (
-                      <option key={t.id} value={t.id}>
-                        {j ? `${j.title} · ` : ''}{t.title}
-                      </option>
-                    )
-                  })}
-                </select>
-              </label>
+                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                />
+              </div>
 
               {selectedTrinket &&
                 !selectedTrinket.repeats &&
@@ -1023,29 +1021,30 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                 )}
 
               {!(fileModalMode === 'make' && primaryEntry) && (
-                <label className="block font-semibold text-[var(--color-ink-soft)]">
-                  Inside parent entry (optional)
-                  <select
-                    aria-label="Parent entry"
+                <div className="block font-semibold text-[var(--color-ink-soft)] space-y-1">
+                  <span className="block">Inside parent entry (optional)</span>
+                  <InlineDropdown
+                    ariaLabel="Parent entry"
                     value={pickedParentId}
-                    onChange={(e) => setPickedParentId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
-                  >
-                    <option value="">None (top-level entry)</option>
-                    {dayEntries.map((ent) => {
-                      const d = depthByEntryId.get(ent.id) ?? 1
-                      const atLimit = d >= MAX_ENTRY_NESTING_DEPTH
-                      const tr = trinketById.get(ent.trinketId)
-                      const entLabel = getEntryDisplayLabel(ent, tr, itemsById)
-                      const suffix = tr && entLabel !== tr.title ? ` — ${tr.title}` : ''
-                      return (
-                        <option key={ent.id} value={ent.id} disabled={atLimit}>
-                          {entLabel}{suffix}{atLimit ? ' (Depth 3 limit reached)' : ` (Level ${d})`}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </label>
+                    options={[
+                      { value: '', label: 'None (top-level entry)' },
+                      ...dayEntries.map((ent) => {
+                        const d = depthByEntryId.get(ent.id) ?? 1
+                        const atLimit = d >= MAX_ENTRY_NESTING_DEPTH
+                        const tr = trinketById.get(ent.trinketId)
+                        const entLabel = getEntryDisplayLabel(ent, tr, itemsById)
+                        const suffix = tr && entLabel !== tr.title ? ` — ${tr.title}` : ''
+                        return {
+                          value: ent.id,
+                          label: `${entLabel}${suffix}${atLimit ? ' (Depth 3 limit reached)' : ` (Level ${d})`}`,
+                          disabled: atLimit,
+                        }
+                      }),
+                    ]}
+                    onChange={setPickedParentId}
+                    className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                  />
+                </div>
               )}
 
               {fileModalMode === 'make' && primaryEntry && (
@@ -1069,18 +1068,13 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                     <span>Use text into qubit</span>
                   </label>
                   {useTextQubitId && (
-                    <select
-                      aria-label="Target text qubit"
+                    <InlineDropdown
+                      ariaLabel="Target text qubit"
                       value={useTextQubitId}
-                      onChange={(e) => setUseTextQubitId(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                    >
-                      {compatibleTextQubits.map((q) => (
-                        <option key={q.id} value={q.id}>
-                          {q.title}
-                        </option>
-                      ))}
-                    </select>
+                      options={compatibleTextQubits.map((q) => ({ value: q.id, label: q.title }))}
+                      onChange={setUseTextQubitId}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                    />
                   )}
                 </div>
               )}
@@ -1098,18 +1092,13 @@ export const CaptureStructuringScreen: React.FC<CaptureStructuringScreenProps> =
                     <span>Use media into qubit (shared, not copied)</span>
                   </label>
                   {useMediaQubitId && (
-                    <select
-                      aria-label="Target media qubit"
+                    <InlineDropdown
+                      ariaLabel="Target media qubit"
                       value={useMediaQubitId}
-                      onChange={(e) => setUseMediaQubitId(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                    >
-                      {compatibleMediaQubits.map((q) => (
-                        <option key={q.id} value={q.id}>
-                          {q.title}
-                        </option>
-                      ))}
-                    </select>
+                      options={compatibleMediaQubits.map((q) => ({ value: q.id, label: q.title }))}
+                      onChange={setUseMediaQubitId}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                    />
                   )}
                 </div>
               )}

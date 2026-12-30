@@ -18,6 +18,8 @@ import {
 import { loadAppSettings, type DateFormatPreset } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { ColorDropdown } from './ColorDropdown'
+import { InlineDropdown } from '../components/InlineDropdown'
+import { formatStudioSheetTitle } from './sheetTitle'
 import { PartialDateField } from './PartialDateField'
 
 interface LibraryManagerViewProps {
@@ -494,24 +496,20 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                     onChange={(c) => void handleUpdateSelectedLibrary({ color: c })}
                   />
                 </div>
-                <label className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
-                  Underline
-                  <select
+                <div className="text-[11px] font-semibold text-[var(--color-ink-soft)]">
+                  <span className="block mb-1">Underline</span>
+                  <InlineDropdown
+                    ariaLabel="Underline style"
                     value={selectedLib.underline}
-                    onChange={(e) =>
+                    options={UNDERLINE_STYLES.map((st) => ({ value: st, label: st }))}
+                    onChange={(val) =>
                       void handleUpdateSelectedLibrary({
-                        underline: e.target.value as UnderlineStyle,
+                        underline: val as UnderlineStyle,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                  >
-                    {UNDERLINE_STYLES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                  />
+                </div>
               </div>
 
               <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">
@@ -599,19 +597,21 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                   className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                 />
               </div>
-              <select
-                aria-label="Sort items"
+              <InlineDropdown
+                ariaLabel="Sort items"
                 value={itemSort}
-                onChange={(e) =>
-                  setItemSort(e.target.value as 'default' | 'name' | 'since_asc' | 'since_desc')
+                align="right"
+                options={[
+                  { value: 'default', label: 'Sort: Added order' },
+                  { value: 'name', label: 'Sort: Name (A–Z)' },
+                  { value: 'since_asc', label: 'Sort: Since (oldest first)' },
+                  { value: 'since_desc', label: 'Sort: Since (newest first)' },
+                ]}
+                onChange={(val) =>
+                  setItemSort(val as 'default' | 'name' | 'since_asc' | 'since_desc')
                 }
                 className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
-              >
-                <option value="default">Sort: Added order</option>
-                <option value="name">Sort: Name (A–Z)</option>
-                <option value="since_asc">Sort: Since (oldest first)</option>
-                <option value="since_desc">Sort: Since (newest first)</option>
-              </select>
+              />
             </div>
           )}
 
@@ -760,19 +760,15 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                       <div className="space-y-2 pt-2 border-t border-[var(--color-line)]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[11px] text-[var(--color-ink-soft)]">Merge into:</span>
-                          <select
+                          <InlineDropdown
+                            ariaLabel="Merge target item"
                             value={mergeTargetId}
-                            onChange={(e) => setMergeTargetId(e.target.value)}
-                            className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                          >
-                            {items
+                            options={items
                               .filter((i) => i.id !== item.id)
-                              .map((other) => (
-                                <option key={other.id} value={other.id}>
-                                  {other.name}
-                                </option>
-                              ))}
-                          </select>
+                              .map((other) => ({ value: other.id, label: other.name }))}
+                            onChange={setMergeTargetId}
+                            className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                          />
                           <button
                             type="button"
                             onClick={() => void handleConfirmMerge()}
@@ -877,7 +873,9 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
             className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-[var(--color-surface)] border border-[var(--color-line)] p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[var(--color-ink)]">Add New Library</h3>
+              <h3 className="text-base font-bold text-[var(--color-ink)]">
+                {formatStudioSheetTitle({ kindLabel: 'Library', isNew: true })}
+              </h3>
               <button
                 type="button"
                 data-icon-id="modal_close"
@@ -910,20 +908,16 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
                 />
               </div>
 
-              <label className="block text-xs font-semibold text-[var(--color-ink-soft)]">
-                Underline
-                <select
+              <div className="block text-xs font-semibold text-[var(--color-ink-soft)]">
+                <span className="block mb-1">Underline</span>
+                <InlineDropdown
+                  ariaLabel="New library underline style"
                   value={newLibUnderline}
-                  onChange={(e) => setNewLibUnderline(e.target.value as UnderlineStyle)}
-                  className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
-                >
-                  {UNDERLINE_STYLES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={UNDERLINE_STYLES.map((st) => ({ value: st, label: st }))}
+                  onChange={(val) => setNewLibUnderline(val as UnderlineStyle)}
+                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                />
+              </div>
             </div>
 
             <label className="inline-flex items-center gap-2 text-xs text-[var(--color-ink)]">

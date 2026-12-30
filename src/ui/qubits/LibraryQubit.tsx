@@ -6,7 +6,7 @@ import { LibraryRepository } from '../../data/repositories'
 import { LIMITS } from '../../core/limits'
 import { useBackLayer } from '../hooks/useBackLayer'
 
-interface LibraryWidgetProps {
+interface LibraryQubitProps {
   label: string
   value: string | string[] | undefined
   config?: LibraryQubitConfig
@@ -17,7 +17,7 @@ interface LibraryWidgetProps {
   isPulsing?: boolean
 }
 
-export const LibraryWidget: React.FC<LibraryWidgetProps> = ({
+export const LibraryQubit: React.FC<LibraryQubitProps> = ({
   label,
   value,
   config,

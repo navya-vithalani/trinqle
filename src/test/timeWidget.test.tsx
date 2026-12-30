@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { TimeRangeWidget } from '../ui/widgets/TimeRangeWidget'
+import { TimeRangeQubit } from '../ui/qubits/TimeRangeQubit'
 import { saveAppSetting } from '../core/settings'
 import { logicalDateFromBoundary } from '../core/logicalDay'
 
@@ -39,7 +39,7 @@ function createDialPointerEvent(
   return new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
 }
 
-describe('TimeRangeWidget (24h Dial) component suite', () => {
+describe('TimeRangeQubit (24h Dial) component suite', () => {
   beforeEach(async () => {
     await saveAppSetting('timeFormat', '12h')
     await saveAppSetting('dayStartsAt', '03:00')
@@ -55,7 +55,7 @@ describe('TimeRangeWidget (24h Dial) component suite', () => {
     try {
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Session"
             config={{ anchor: 'startsOnDay' }}
             date={today}
@@ -102,7 +102,7 @@ describe('TimeRangeWidget (24h Dial) component suite', () => {
       // Re-render with saved point, reopen, tap end at 14:30 (870 min), then drag end to 15:00 (900 min)
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Session"
             value={{ start: `${today}T10:00` }}
             config={{ anchor: 'startsOnDay' }}
@@ -163,7 +163,7 @@ describe('TimeRangeWidget (24h Dial) component suite', () => {
       await saveAppSetting('timeFormat', '24h')
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Focus"
             value={{ durationMin: 45 }}
             config={{ anchor: 'startsOnDay' }}
@@ -201,7 +201,7 @@ describe('TimeRangeWidget (24h Dial) component suite', () => {
       // Duration typed WITH start updates end = start + duration
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Focus"
             value={{ start: `${today}T08:00` }}
             config={{ anchor: 'startsOnDay' }}
@@ -252,7 +252,7 @@ describe('TimeRangeWidget (24h Dial) component suite', () => {
       await saveAppSetting('timeFormat', '24h')
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Sleep"
             value={{ start: `${entryDate}T22:00`, end: `${entryDate}T23:30` }}
             config={{ anchor: 'startsOnDay' }}

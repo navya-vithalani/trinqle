@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { MessageSquareHeart, Plus, Trash2 } from 'lucide-react'
 import {
   DEFAULT_GREETING_SETTINGS,
@@ -233,33 +234,31 @@ export const PiqsieGreetingsCard: React.FC<PiqsieGreetingsCardProps> = ({
             className="w-full rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)]"
           />
           <div className="flex flex-wrap items-center gap-1.5">
-            <select
-              aria-label="Custom line time of day"
+            <InlineDropdown
+              ariaLabel="Custom line time of day"
               value={newLineTime}
-              onChange={(e) =>
-                setNewLineTime(e.target.value as 'any' | 'morning' | 'afternoon' | 'evening' | 'night')
+              options={[
+                { value: 'any', label: 'Any time' },
+                { value: 'morning', label: 'Morning' },
+                { value: 'afternoon', label: 'Afternoon' },
+                { value: 'evening', label: 'Evening' },
+                { value: 'night', label: 'Night' },
+              ]}
+              onChange={(val) =>
+                setNewLineTime(val as 'any' | 'morning' | 'afternoon' | 'evening' | 'night')
               }
-              className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-[11px] text-[var(--color-ink)]"
-            >
-              <option value="any">Any time</option>
-              <option value="morning">Morning</option>
-              <option value="afternoon">Afternoon</option>
-              <option value="evening">Evening</option>
-              <option value="night">Night</option>
-            </select>
-            <select
-              aria-label="Custom line weekday"
+              className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-ink)]"
+            />
+            <InlineDropdown
+              ariaLabel="Custom line weekday"
               value={newLineWeekday}
-              onChange={(e) => setNewLineWeekday(e.target.value)}
-              className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-[11px] text-[var(--color-ink)]"
-            >
-              <option value="any">Every day</option>
-              {WEEKDAY_NAMES.map((dayName, idx) => (
-                <option key={dayName} value={String(idx)}>
-                  {dayName}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'any', label: 'Every day' },
+                ...WEEKDAY_NAMES.map((dayName, idx) => ({ value: String(idx), label: dayName })),
+              ]}
+              onChange={setNewLineWeekday}
+              className="rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-ink)]"
+            />
             <button
               type="button"
               disabled={!newLineText.trim()}

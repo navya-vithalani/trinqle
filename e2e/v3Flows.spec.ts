@@ -100,7 +100,8 @@ test.describe('Trinqle v3.0.0 Core Workflows E2E (390x844)', () => {
 
     // Configure lock timer to Immediately (0) & save recovery question
     const privacySection = page.locator('section', { hasText: 'Privacy lock' })
-    await privacySection.locator('select').selectOption('0')
+    await privacySection.getByRole('combobox', { name: /Lock timing/i }).click()
+    await page.getByRole('option', { name: /^Immediately$/i }).click()
     await privacySection.getByLabel('Current PIN to update recovery').fill('1357')
     await privacySection.getByLabel('Recovery question').fill('Favorite tea')
     await privacySection.getByLabel('Recovery answer setup').fill('matcha')
@@ -179,14 +180,17 @@ test.describe('Trinqle v3.0.0 Core Workflows E2E (390x844)', () => {
     await assertNoHorizontalOverflow(page, 'ExploreScreen')
     const scatterBtn = page.getByRole('button', { name: /^Scatter$/i })
     await expect(scatterBtn).toBeDisabled()
-    const factorSelect = page.getByLabel(/Compare with/i)
-    await expect(factorSelect).toBeVisible()
-    const optionCount = await factorSelect.locator('option').count()
-    if (optionCount > 1) {
-      await factorSelect.selectOption({ index: 1 })
+    const factorCombo = page.getByRole('combobox', { name: /Compare with/i })
+    await expect(factorCombo).toBeVisible()
+    await factorCombo.click()
+    const factorOpts = page.getByRole('option')
+    if ((await factorOpts.count()) > 1) {
+      await factorOpts.nth(1).click()
       await expect(scatterBtn).toBeEnabled()
       await scatterBtn.click()
       await page.getByRole('button', { name: /^Line$/i }).click()
+    } else {
+      await factorCombo.click()
     }
     await page.getByRole('button', { name: /^Back$/i }).click()
 

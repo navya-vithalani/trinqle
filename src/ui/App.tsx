@@ -1191,9 +1191,6 @@ export const App: React.FC = () => {
                     setStandaloneJarReq(null)
                     setRefreshTick((t) => t + 1)
                   }}
-                  onSelectJar={(nextJarId) =>
-                    setStandaloneJarReq((cur) => (cur ? { ...cur, jarId: nextJarId } : null))
-                  }
                   onChanged={() => {
                     setRefreshTick((t) => t + 1)
                   }}

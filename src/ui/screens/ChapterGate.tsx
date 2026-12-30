@@ -34,6 +34,7 @@ import { formatDateForUser, loadAppSettings, saveAppSetting } from '../../core/s
 import { createSafetySnapshot } from '../../core/snapshots'
 import { BookExportActions } from '../book/BookExportActions'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { InlineDropdown } from '../components/InlineDropdown'
 
 interface ChapterGateProps {
   isOpen: boolean
@@ -648,30 +649,20 @@ export const ChapterGate: React.FC<ChapterGateProps> = ({
                     className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)]"
                   />
                   <div className="grid grid-cols-2 gap-2">
-                    <select
-                      aria-label="Next chapter theme"
+                    <InlineDropdown
+                      ariaLabel="Next chapter theme"
                       value={nextThemeId}
-                      onChange={(e) => setNextThemeId(e.target.value)}
-                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-xs text-[var(--color-ink)]"
-                    >
-                      {allThemes.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Next chapter companion"
+                      options={allThemes.map((t) => ({ value: t.id, label: t.name }))}
+                      onChange={setNextThemeId}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                    />
+                    <InlineDropdown
+                      ariaLabel="Next chapter companion"
                       value={nextCharacterId}
-                      onChange={(e) => setNextCharacterId(e.target.value)}
-                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-xs text-[var(--color-ink)]"
-                    >
-                      {allCharacters.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={allCharacters.map((c) => ({ value: c.id, label: c.name }))}
+                      onChange={setNextCharacterId}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+                    />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">

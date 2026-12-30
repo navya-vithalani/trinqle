@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { X } from 'lucide-react'
+import { InlineDropdown } from '../components/InlineDropdown'
 import type {
   Item,
   LibraryQubitConfig,
@@ -541,20 +542,17 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
 
             {popup === 'yearDate' && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <label className="font-semibold text-[var(--color-ink-soft)]">
+                <label className="font-semibold text-[var(--color-ink-soft)] block">
                   Month
-                  <select
-                    aria-label="Annual month"
-                    value={draftYearMonth}
-                    onChange={(e) => setDraftYearMonth(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs text-[var(--color-ink)]"
-                  >
-                    {MONTHS.map((m, idx) => (
-                      <option key={m} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <InlineDropdown
+                      ariaLabel="Annual month"
+                      value={String(draftYearMonth)}
+                      options={MONTHS.map((m, idx) => ({ value: String(idx + 1), label: m }))}
+                      onChange={(val) => setDraftYearMonth(Number(val))}
+                      className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                    />
+                  </div>
                 </label>
                 <label className="font-semibold text-[var(--color-ink-soft)]">
                   Day
@@ -572,18 +570,13 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
 
             {popup === 'answer' && (
               <div className="space-y-2 text-xs">
-                <select
-                  aria-label="Target sibling qubit"
+                <InlineDropdown
+                  ariaLabel="Target sibling qubit"
                   value={draftAnsQubitId}
-                  onChange={(e) => setDraftAnsQubitId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                >
-                  {sameTrinketCandidates.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.title}
-                    </option>
-                  ))}
-                </select>
+                  options={sameTrinketCandidates.map((q) => ({ value: q.id, label: q.title }))}
+                  onChange={setDraftAnsQubitId}
+                  className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                />
                 <div className="grid grid-cols-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5 gap-0.5">
                   {(
                     [
@@ -644,19 +637,17 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                         })}
                       </div>
                     ) : (
-                      <select
-                        aria-label="Expected item"
+                      <InlineDropdown
+                        ariaLabel="Expected item"
                         value={draftAnsVal}
-                        onChange={(e) => setDraftAnsVal(e.target.value)}
-                        className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-                      >
-                        <option value="">Choose item...</option>
-                        {selectedRefLibItems.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {it.name}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Choose item..."
+                        options={[
+                          { value: '', label: 'Choose item...' },
+                          ...selectedRefLibItems.map((it) => ({ value: it.id, label: it.name })),
+                        ]}
+                        onChange={setDraftAnsVal}
+                        className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+                      />
                     )
                   ) : selectedRefQ?.kind === 'yesno' ? (
                     <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5">

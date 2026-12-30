@@ -58,7 +58,9 @@ import {
 } from '../../core/choice'
 import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS } from '../../core/limits'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
+import { formatStudioSheetTitle } from './sheetTitle'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
 const QUBIT_KINDS: Array<{ kind: QubitKind; label: string }> = [
@@ -344,15 +346,11 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   return (
     <OverlayBottomSheet
       isOpen={isOpen}
-      title={
-        variant === 'center'
-          ? isChoice
-            ? `New Choice · ${trinket.title}`
-            : `New Qubit · ${trinket.title}`
-          : isChoice
-            ? `Choice · ${trinket.title}`
-            : `Qubit · ${trinket.title}`
-      }
+      title={formatStudioSheetTitle({
+        kindLabel: 'Qubit',
+        title: qubit.title,
+        isNew: variant === 'center',
+      })}
       headerActions={headerActions}
       scrollTargetId={`editor-qubit-tile-${qubit.id}`}
       variant={variant}
@@ -363,26 +361,22 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
       <div className="flex items-center gap-2">
         <input
           type="text"
-          aria-label={isChoice ? 'Choice title' : 'Qubit title'}
+          aria-label="Qubit title"
           maxLength={LIMITS.PART_LABEL}
           value={qubit.title}
           onChange={(e) => patch({ title: e.target.value })}
-          placeholder={isChoice ? 'Choice title...' : 'Qubit title...'}
+          placeholder="Qubit title..."
           className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
         />
 
-        <select
-          aria-label="Qubit kind"
+        <InlineDropdown
+          ariaLabel="Qubit kind"
           value={qubit.kind}
-          onChange={(e) => switchKind(e.target.value as QubitKind)}
-          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] shrink-0 max-w-[42%]"
-        >
-          {QUBIT_KINDS.map((opt) => (
-            <option key={opt.kind} value={opt.kind}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          options={QUBIT_KINDS.map((opt) => ({ value: opt.kind, label: opt.label }))}
+          onChange={(val) => switchKind(val as QubitKind)}
+          align="right"
+          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] shrink-0 max-w-[42%]"
+        />
       </div>
 
       {/* Choice configuration */}
@@ -553,19 +547,19 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
           {qubit.kind === 'scale' && (
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-[var(--color-ink-soft)]">Appearance</span>
-              <select
-                aria-label="Scale appearance"
+              <InlineDropdown
+                ariaLabel="Scale appearance"
                 value={scaleCfg.display ?? 'triangles'}
-                onChange={(e) =>
-                  patchConfig({ display: e.target.value as ScaleDisplayType })
-                }
+                options={[
+                  { value: 'triangles', label: 'Triangles (7)' },
+                  { value: 'stars', label: 'Stars (5)' },
+                  { value: 'blocks', label: 'Blocks (10)' },
+                  { value: 'slider', label: 'Slider (10)' },
+                ]}
+                onChange={(val) => patchConfig({ display: val as ScaleDisplayType })}
+                align="right"
                 className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
-              >
-                <option value="triangles">Triangles (7)</option>
-                <option value="stars">Stars (5)</option>
-                <option value="blocks">Blocks (10)</option>
-                <option value="slider">Slider (10)</option>
-              </select>
+              />
             </div>
           )}
 
@@ -639,19 +633,17 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
           {qubit.kind === 'library' && (
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <select
-                  aria-label="Pick library"
+                <InlineDropdown
+                  ariaLabel="Pick library"
                   value={libCfg.libraryId ?? ''}
-                  onChange={(e) => patchConfig({ libraryId: e.target.value })}
-                  className="flex-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
-                >
-                  {!libCfg.libraryId && <option value="">Select a library...</option>}
-                  {libraries.map((lib) => (
-                    <option key={lib.id} value={lib.id}>
-                      {lib.name} ({itemsByLibrary[lib.id]?.length ?? 0})
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select a library..."
+                  options={libraries.map((lib) => ({
+                    value: lib.id,
+                    label: `${lib.name} (${itemsByLibrary[lib.id]?.length ?? 0})`,
+                  }))}
+                  onChange={(val) => patchConfig({ libraryId: val })}
+                  className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                />
                 <button
                   type="button"
                   data-icon-id="form_add_section"
@@ -1030,11 +1022,17 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                 )}
                 {(qubit.kind === 'scale' || qubit.kind === 'number') && (
                   <div className="flex items-center gap-1.5">
-                    <select
-                      aria-label="Comparison operator"
+                    <InlineDropdown
+                      ariaLabel="Comparison operator"
                       value={trackingCfg?.mode === 'compare' ? trackingCfg.op : ''}
-                      onChange={(e) => {
-                        const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                      options={[
+                        { value: '', label: 'No target' },
+                        { value: 'gte', label: 'At least (≥)' },
+                        { value: 'lte', label: 'At most (≤)' },
+                        { value: 'eq', label: 'Equals (=)' },
+                      ]}
+                      onChange={(val) => {
+                        const op = val as 'gte' | 'lte' | 'eq' | ''
                         patchConfig({
                           tracking: op
                             ? {
@@ -1046,13 +1044,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                             : undefined,
                         })
                       }}
-                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                    >
-                      <option value="">No target</option>
-                      <option value="gte">At least (≥)</option>
-                      <option value="lte">At most (≤)</option>
-                      <option value="eq">Equals (=)</option>
-                    </select>
+                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                    />
                     {trackingCfg?.mode === 'compare' && (
                       <input
                         type="number"
@@ -1074,11 +1067,17 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                 )}
                 {qubit.kind === 'time' && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <select
-                      aria-label="Time duration operator"
+                    <InlineDropdown
+                      ariaLabel="Time duration operator"
                       value={trackingCfg?.mode === 'duration' ? trackingCfg.op : ''}
-                      onChange={(e) => {
-                        const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                      options={[
+                        { value: '', label: 'No duration target' },
+                        { value: 'gte', label: 'At least (≥)' },
+                        { value: 'lte', label: 'At most (≤)' },
+                        { value: 'eq', label: 'Equals (=)' },
+                      ]}
+                      onChange={(val) => {
+                        const op = val as 'gte' | 'lte' | 'eq' | ''
                         patchConfig({
                           tracking: op
                             ? {
@@ -1090,13 +1089,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                             : undefined,
                         })
                       }}
-                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                    >
-                      <option value="">No duration target</option>
-                      <option value="gte">At least (≥)</option>
-                      <option value="lte">At most (≤)</option>
-                      <option value="eq">Equals (=)</option>
-                    </select>
+                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                    />
                     {trackingCfg?.mode === 'duration' && (
                       <div className="inline-flex items-center gap-1">
                         <input

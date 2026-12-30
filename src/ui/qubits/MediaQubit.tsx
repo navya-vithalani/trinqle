@@ -12,7 +12,7 @@ import { useBackLayer } from '../hooks/useBackLayer'
 import { CameraCaptureModal } from '../capture/CameraCaptureModal'
 import { PhotoViewer, type PhotoViewerItem } from '../components/PhotoViewer'
 
-interface MediaWidgetProps {
+interface MediaQubitProps {
   label: string
   value: MediaAnswerValue | undefined
   config?: MediaQubitConfig
@@ -22,7 +22,7 @@ interface MediaWidgetProps {
   isPulsing?: boolean
 }
 
-export const MediaWidget: React.FC<MediaWidgetProps> = ({
+export const MediaQubit: React.FC<MediaQubitProps> = ({
   label,
   value,
   config,

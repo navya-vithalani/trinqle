@@ -6,6 +6,7 @@ import type { EntryDraftNode } from '../../core/entryValidation'
 import { deleteMedia } from '../../core/media'
 import { formatDateForUser } from '../../core/settings'
 import { Modal } from '../components/Modal'
+import { InlineDropdown } from '../components/InlineDropdown'
 import type { RangeSelection } from '../components/WordRangeSelector'
 import { collectDraftNodeMediaIds } from './entryDraftHelpers'
 
@@ -217,23 +218,19 @@ export const MakeEntryFromSpanDialog: React.FC<MakeEntryFromSpanDialogProps> = (
         </p>
       ) : (
         <>
-          <label className="block font-semibold text-[var(--color-ink-soft)]">
-            Choose trinket
-            <select
+          <div className="block font-semibold text-[var(--color-ink-soft)] space-y-1">
+            <span className="block">Choose trinket</span>
+            <InlineDropdown
+              ariaLabel="Choose trinket"
               value={chosenTr?.id ?? ''}
-              onChange={(e) => {
-                onChangeTrinketId(e.target.value)
+              options={eligibleTrinkets.map((t) => ({ value: t.id, label: t.title }))}
+              onChange={(val) => {
+                onChangeTrinketId(val)
                 onChangeTextQubitId('')
               }}
-              className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
-            >
-              {eligibleTrinkets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </label>
+              className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--color-ink)]"
+            />
+          </div>
 
           {chosenTr?.label.mode === 'text' && (
             <label className="block font-semibold text-[var(--color-ink-soft)]">
@@ -248,21 +245,19 @@ export const MakeEntryFromSpanDialog: React.FC<MakeEntryFromSpanDialogProps> = (
           )}
 
           {chosenTextQubits.length > 0 && (
-            <label className="block font-semibold text-[var(--color-ink-soft)]">
-              Attach quote to field
-              <select
+            <div className="block font-semibold text-[var(--color-ink-soft)] space-y-1">
+              <span className="block">Attach quote to field</span>
+              <InlineDropdown
+                ariaLabel="Attach quote to field"
                 value={resolvedTextQubitId}
-                onChange={(e) => onChangeTextQubitId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
-              >
-                {chosenTextQubits.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.title}
-                  </option>
-                ))}
-                <option value="">Don&apos;t prefill field</option>
-              </select>
-            </label>
+                options={[
+                  ...chosenTextQubits.map((q) => ({ value: q.id, label: q.title })),
+                  { value: '', label: "Don't prefill field" },
+                ]}
+                onChange={onChangeTextQubitId}
+                className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+              />
+            </div>
           )}
 
           <p className="text-[11px] text-[var(--color-ink-soft)] leading-snug">

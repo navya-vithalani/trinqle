@@ -26,7 +26,7 @@ import { EntriesModal } from '../ui/screens/EntriesModal'
 import { EntryModal } from '../ui/screens/EntryModal'
 import { JarEditorModal } from '../ui/studio/JarEditorModal'
 import { QubitSheet } from '../ui/studio/QubitSheet'
-import { ChoiceWidget } from '../ui/widgets/ChoiceWidget'
+import { ChoiceQubit } from '../ui/qubits/ChoiceQubit'
 import { TrinketSheet } from '../ui/studio/TrinketSheet'
 import { StudioScreen } from '../ui/studio/StudioScreen'
 
@@ -393,17 +393,17 @@ describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Stu
       sheetContainer.remove()
     }
 
-    // 5. ChoiceWidget renders buttons cleanly and dropdown searchable without create
-    const choiceWidgetEl = document.createElement('div')
-    document.body.appendChild(choiceWidgetEl)
-    const choiceWidgetRoot = createRoot(choiceWidgetEl)
+    // 5. ChoiceQubit renders buttons cleanly and dropdown searchable without create
+    const ChoiceQubitEl = document.createElement('div')
+    document.body.appendChild(ChoiceQubitEl)
+    const ChoiceQubitRoot = createRoot(ChoiceQubitEl)
     try {
       const cfg = choiceQ.config as ChoiceQubitConfig
       await act(async () => {
-        choiceWidgetRoot.render(
+        ChoiceQubitRoot.render(
           <div>
-            <ChoiceWidget label="Beverage" config={cfg} value={['opt_tea']} onChange={() => {}} />
-            <ChoiceWidget
+            <ChoiceQubit label="Beverage" config={cfg} value={['opt_tea']} onChange={() => {}} />
+            <ChoiceQubit
               label="Drink Dropdown"
               config={{ ...cfg, display: 'dropdown' }}
               value={undefined}
@@ -412,12 +412,12 @@ describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Stu
           </div>
         )
       })
-      expect(choiceWidgetEl.textContent).toContain('Coffee')
-      expect(choiceWidgetEl.textContent).toContain('Tea')
-      expect(choiceWidgetEl.textContent).toContain('Drink Dropdown')
+      expect(ChoiceQubitEl.textContent).toContain('Coffee')
+      expect(ChoiceQubitEl.textContent).toContain('Tea')
+      expect(ChoiceQubitEl.textContent).toContain('Drink Dropdown')
     } finally {
-      await act(async () => choiceWidgetRoot.unmount())
-      choiceWidgetEl.remove()
+      await act(async () => ChoiceQubitRoot.unmount())
+      ChoiceQubitEl.remove()
     }
   })
 
@@ -925,7 +925,7 @@ describe('Check-in vs Moments Jars, Form UX, Choice Groups, Trinket Shapes & Stu
       await act(async () => {
         infoBtn.click()
       })
-      expect(jeContainer.textContent).toContain('stacked form')
+      expect(jeContainer.textContent).toContain('stacked check-in')
       const revertBtn = Array.from(jeContainer.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === 'Revert'
       )!

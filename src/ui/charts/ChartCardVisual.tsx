@@ -9,6 +9,7 @@ interface ChartCardVisualProps {
   card: DashboardChartCard
   compact?: boolean
   onSelectDate?: (date: string) => void
+  onSelectPoint?: (date: string, qubitId?: string) => void
   onSelectLibraryItem?: (itemId: string, itemName: string) => void
 }
 
@@ -31,9 +32,15 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
   card,
   compact = false,
   onSelectDate,
+  onSelectPoint,
   onSelectLibraryItem,
 }) => {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const handlePointClick = (date: string, qubitId?: string) => {
+    if (onSelectPoint) onSelectPoint(date, qubitId)
+    else onSelectDate?.(date)
+  }
   const v = card.visual
 
   if (v.kind === 'time_overview') {
@@ -42,7 +49,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
         visual={v}
         mode={card.timeUseMode ?? 'polar_clock'}
         expanded={!compact}
-        onSelectDay={onSelectDate}
+        onSelectDay={(d) => handlePointClick(d)}
       />
     )
   }
@@ -56,7 +63,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
             <button
               key={d.date}
               type="button"
-              onClick={() => onSelectDate?.(d.date)}
+              onClick={() => handlePointClick(d.date)}
               title={`${formatDateForUser(d.date)}: ${
                 d.state === 'yes' ? 'Yes' : d.state === 'no' ? 'No' : 'Unlogged'
               }`}
@@ -117,9 +124,12 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
               </div>
               <div className="flex items-center gap-1 flex-wrap">
                 {dots.map((d) => (
-                  <span
+                  <button
                     key={d.date}
+                    type="button"
+                    onClick={() => handlePointClick(d.date, opt.qubitId)}
                     title={`${opt.title} · ${formatDateForUser(d.date)}: ${d.state}`}
+                    aria-label={`${opt.title} on ${formatDateForUser(d.date)}: ${d.state}`}
                     style={
                       d.state === 'yes'
                         ? {
@@ -128,7 +138,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
                           }
                         : undefined
                     }
-                    className={`w-2.5 h-2.5 rounded-full border ${
+                    className={`w-3 h-3 rounded-full border transition-transform hover:scale-110 ${
                       d.state === 'yes'
                         ? ''
                         : d.state === 'no'
@@ -154,7 +164,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
             <button
               key={d.date}
               type="button"
-              onClick={() => onSelectDate?.(d.date)}
+              onClick={() => handlePointClick(d.date)}
               title={`${formatDateForUser(d.date)}: ${d.written ? 'Written' : 'Blank'}`}
               className={`w-3.5 h-3.5 rounded-md border transition-transform hover:scale-110 ${
                 d.written
@@ -387,13 +397,14 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
   const rangeMin = v.minVal
   const rangeSpan = Math.max(1, v.maxVal - v.minVal)
   const W = 280
-  const H = compact ? 96 : 122
-  const PAD_L = 8
-  const PAD_R = 8
-  const PAD_T = 10
-  const PAD_B = 14
+  const H = compact ? 104 : 132
+  const PAD_L = 30
+  const PAD_R = 10
+  const PAD_T = 12
+  const PAD_B = 16
   const plotW = W - PAD_L - PAD_R
   const plotH = H - PAD_T - PAD_B
+  const gridRatios = [0, 0.5, 1]
 
   const formatOpts = {
     unit: v.unit,
@@ -401,18 +412,96 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
     dayStartsAtMinutes: v.dayStartsAtMinutes,
     timeFormat: v.timeFormat,
   }
-  const activePoint = selectedIdx !== null ? pts[selectedIdx] : null
+  const activeIdx = hoverIdx ?? selectedIdx
+  const activePoint = activeIdx !== null ? pts[activeIdx] : null
+
+  const indexFromPointer = (clientX: number, el: Element): number | null => {
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0 || pts.length === 0) return null
+    const relX = ((clientX - rect.left) / rect.width) * W
+    const clamped = Math.max(0, Math.min(1, (relX - PAD_L) / Math.max(1, plotW)))
+    return Math.round(clamped * (pts.length - 1))
+  }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 relative">
       {card.displayMode === 'line' ? (
-        <div className="space-y-1">
+        <div className="relative space-y-1">
+          {activePoint && activePoint.value !== null && (
+            <div className="pointer-events-none absolute -top-2 right-2 z-10 px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] shadow-sm text-[10px] font-bold text-[var(--color-ink)] tabular-nums">
+              {activePoint.label}: {formatPointValue(activePoint.value, formatOpts)}
+            </div>
+          )}
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)]/70"
+            className="w-full h-auto rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)]/70 touch-pan-y"
             role="img"
             aria-label={`${card.title} line chart`}
+            onPointerMove={(e) => {
+              if (e.buttons === 0 && e.pointerType === 'touch') return
+              const idx = indexFromPointer(e.clientX, e.currentTarget)
+              if (idx !== null) setHoverIdx(idx)
+            }}
+            onPointerDown={(e) => {
+              const idx = indexFromPointer(e.clientX, e.currentTarget)
+              if (idx !== null) setHoverIdx(idx)
+            }}
+            onPointerUp={() => setHoverIdx(null)}
+            onPointerLeave={() => setHoverIdx(null)}
+            onPointerCancel={() => setHoverIdx(null)}
           >
+            {/* Horizontal gridlines + Y-axis labels */}
+            {gridRatios.map((r) => {
+              const y = PAD_T + plotH - r * plotH
+              const tickVal = rangeMin + r * rangeSpan
+              const labelTxt = v.isTimeOfDay
+                ? formatPointValue(tickVal, formatOpts)
+                : Number.isInteger(tickVal)
+                  ? String(tickVal)
+                  : tickVal.toFixed(1)
+              return (
+                <g key={r}>
+                  <line
+                    x1={PAD_L}
+                    x2={W - PAD_R}
+                    y1={y}
+                    y2={y}
+                    stroke="var(--color-line)"
+                    strokeWidth="0.7"
+                    strokeDasharray={r === 0 ? undefined : '2 3'}
+                    opacity="0.75"
+                  />
+                  <text
+                    x={PAD_L - 4}
+                    y={y}
+                    textAnchor="end"
+                    dominantBaseline="central"
+                    fontSize="7"
+                    fontWeight="600"
+                    fill="var(--color-ink-soft)"
+                  >
+                    {labelTxt}
+                  </text>
+                </g>
+              )
+            })}
+            {/* Active crosshair */}
+            {activeIdx !== null && pts[activeIdx] && (() => {
+              const stepX = pts.length > 1 ? plotW / (pts.length - 1) : 0
+              const cx = pts.length === 1 ? PAD_L + plotW / 2 : PAD_L + activeIdx * stepX
+              return (
+                <line
+                  x1={cx}
+                  x2={cx}
+                  y1={PAD_T}
+                  y2={PAD_T + plotH}
+                  stroke="var(--color-accent)"
+                  strokeWidth="1"
+                  strokeDasharray="2 2"
+                  opacity="0.65"
+                />
+              )
+            })()}
             {v.targetLine !== undefined && v.targetLine >= rangeMin && v.targetLine <= v.maxVal && (
               <line
                 x1={PAD_L}
@@ -458,16 +547,19 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
               const stepX = pts.length > 1 ? plotW / (pts.length - 1) : 0
               const x = pts.length === 1 ? PAD_L + plotW / 2 : PAD_L + idx * stepX
               const y = PAD_T + plotH - ((pt.value - rangeMin) / rangeSpan) * plotH
-              const isSelected = selectedIdx === idx
+              const isSelected = activeIdx === idx
               return (
                 <circle
                   key={pt.date}
                   cx={x}
                   cy={y}
-                  r={isSelected ? '4.5' : '3'}
+                  r={isSelected ? '5' : '3.2'}
                   fill={isSelected ? 'var(--color-warn)' : 'var(--color-accent)'}
                   className="cursor-pointer"
-                  onClick={() => setSelectedIdx(isSelected ? null : idx)}
+                  onClick={() => {
+                    setSelectedIdx(idx)
+                    handlePointClick(pt.date)
+                  }}
                 >
                   <title>{`${pt.label}: ${formatPointValue(pt.value, formatOpts)}`}</title>
                 </circle>
@@ -476,8 +568,20 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
           </svg>
         </div>
       ) : (
-        <div role="img" aria-label={`${card.title} bar chart`} className="space-y-1">
-          <div className="h-20 px-1.5 pt-2 pb-1 rounded-xl border border-[var(--color-line)]/80 bg-[var(--color-bg)]/60 flex items-end gap-1">
+        <div role="img" aria-label={`${card.title} bar chart`} className="relative space-y-1">
+          {activePoint && activePoint.value !== null && (
+            <div className="pointer-events-none absolute -top-2 right-2 z-10 px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] shadow-sm text-[10px] font-bold text-[var(--color-ink)] tabular-nums">
+              {activePoint.label}: {formatPointValue(activePoint.value, formatOpts)}
+            </div>
+          )}
+          <div className="relative h-24 px-1.5 pt-2 pb-1 rounded-xl border border-[var(--color-line)]/80 bg-[var(--color-bg)]/60 flex items-end gap-1">
+            {[25, 50, 75].map((pct) => (
+              <div
+                key={pct}
+                style={{ bottom: `${pct}%` }}
+                className="pointer-events-none absolute left-0 right-0 border-t border-dashed border-[var(--color-line)]/60"
+              />
+            ))}
             {pts.map((pt, idx) => {
               const pct =
                 pt.value === null
@@ -489,11 +593,16 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
                 <button
                   key={pt.date}
                   type="button"
-                  onClick={() => setSelectedIdx(selectedIdx === idx ? null : idx)}
+                  onPointerEnter={() => setHoverIdx(idx)}
+                  onPointerLeave={() => setHoverIdx(null)}
+                  onClick={() => {
+                    setSelectedIdx(idx)
+                    if (pt.value !== null) handlePointClick(pt.date)
+                  }}
                   title={`${pt.label}: ${
                     pt.value === null ? 'No log' : formatPointValue(pt.value, formatOpts)
                   }`}
-                  className="flex-1 h-full flex items-end min-w-0"
+                  className="relative z-[1] flex-1 h-full flex items-end min-w-0"
                   aria-label={`${pt.label}: ${pt.value === null ? 'No log' : pt.value}`}
                 >
                   <div
@@ -504,7 +613,7 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
                         : hitTarget
                           ? 'bg-[var(--color-success)]'
                           : 'bg-[var(--color-accent)]'
-                    } ${selectedIdx === idx ? 'ring-1 ring-[var(--color-ink)]' : ''}`}
+                    } ${activeIdx === idx ? 'ring-1 ring-[var(--color-ink)]' : ''}`}
                   />
                 </button>
               )

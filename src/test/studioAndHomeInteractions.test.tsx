@@ -15,8 +15,8 @@ import { DEFAULT_APP_SETTINGS, saveAppSetting } from '../core/settings'
 import { createDemoSandboxSession } from '../tools/devSandbox'
 import { StudioScreen } from '../ui/studio/StudioScreen'
 import { EditorQubitTile } from '../ui/studio/EditorQubitTile'
-import { LibraryWidget } from '../ui/widgets/LibraryWidget'
-import { SearchableLibrarySelect } from '../ui/widgets/SearchableLibrarySelect'
+import { LibraryQubit } from '../ui/qubits/LibraryQubit'
+import { SearchableLibrarySelect } from '../ui/qubits/SearchableLibrarySelect'
 import { BasicCalendarCard } from '../ui/home/BasicCalendarCard'
 import { VoiceAudioPlayer, VoiceLevelBars } from '../ui/components/VoiceWaveform'
 import { HomeScreen } from '../ui/screens/HomeScreen'
@@ -144,7 +144,7 @@ describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen
     }
   })
 
-  it('Single-select LibraryWidget and SearchableLibrarySelect hide search input and chevron arrow when selected', async () => {
+  it('Single-select LibraryQubit and SearchableLibrarySelect hide search input and chevron arrow when selected', async () => {
     const libRepo = new LibraryRepository()
     const lib = await libRepo.createLibrary({ name: 'Activities', color: 'cobalt', underline: 'solid', autoTag: true })
     const item = await libRepo.createItem(lib.id, 'Running')
@@ -154,7 +154,7 @@ describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen
       await act(async () => {
         root.render(
           <div>
-            <LibraryWidget
+            <LibraryQubit
               label="Activity"
               config={{ libraryId: lib.id, multi: false, creatable: true }}
               value={[item.id]}

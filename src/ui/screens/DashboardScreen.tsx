@@ -24,6 +24,10 @@ import {
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
 import { formatDateForUser } from '../../core/settings'
 import { ChartCardVisual } from '../charts/ChartCardVisual'
+import {
+  ChartPointDetailModal,
+  type ChartPointDetailRequest,
+} from '../charts/ChartPointDetailModal'
 import { ItemHistoryModal } from '../charts/ItemHistoryModal'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -68,6 +72,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [notice, setNotice] = useState<string | null>(null)
   const [pendingReplaceCard, setPendingReplaceCard] = useState<DashboardChartCard | null>(null)
   const [historyItem, setHistoryItem] = useState<{ id: string; name: string } | null>(null)
+  const [pointDetail, setPointDetail] = useState<ChartPointDetailRequest | null>(null)
 
   useBackLayer(Boolean(pendingReplaceCard), () => setPendingReplaceCard(null), { scrollLock: true })
 
@@ -127,8 +132,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }, [cards, viewFocus, starredOnly, selectedCategories, searchQuery])
 
   const handleToggleStar = async (card: DashboardChartCard) => {
+    const nextStarred = !card.starred
+    setCards((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, starred: nextStarred } : c))
+    )
     await toggleDashboardChartStar(card)
-    await refresh()
     onChartsChanged?.()
   }
 
@@ -138,8 +146,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       setPendingReplaceCard(card)
       return
     }
+    setCards((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, onHome: res.pinned } : c))
+    )
+    setPinnedHome((prev) =>
+      res.pinned
+        ? [...prev.filter((c) => c.chartKey !== card.chartKey), { ...card, onHome: true }]
+        : prev.filter((c) => c.chartKey !== card.chartKey)
+    )
     setNotice(res.pinned ? `Pinned "${card.title}" to Home.` : `Removed "${card.title}" from Home.`)
-    await refresh()
     onChartsChanged?.()
   }
 
@@ -154,8 +169,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const handleToggleDisplayMode = async (card: DashboardChartCard) => {
     const next = card.displayMode === 'line' ? 'bar' : 'line'
+    setCards((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, displayMode: next } : c))
+    )
+    setPinnedHome((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, displayMode: next } : c))
+    )
     await setDashboardChartDisplayMode(card, next)
-    await refresh()
     onChartsChanged?.()
   }
 
@@ -163,8 +183,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     card: DashboardChartCard,
     mode: 'polar_clock' | 'day_lines'
   ) => {
+    setCards((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, timeUseMode: mode } : c))
+    )
+    setPinnedHome((prev) =>
+      prev.map((c) => (c.chartKey === card.chartKey ? { ...c, timeUseMode: mode } : c))
+    )
     await setDashboardTimeUseMode(card, mode)
-    await refresh()
     onChartsChanged?.()
   }
 
@@ -413,7 +438,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
                 <ChartCardVisual
                   card={card}
-                  onSelectDate={(d) => onOpenDayReview?.({ date: d, readOnly: false })}
+                  onSelectPoint={(d, qId) => setPointDetail({ card, date: d, qubitId: qId })}
                   onSelectLibraryItem={(id, name) => setHistoryItem({ id, name })}
                 />
 
@@ -446,6 +471,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       >
         <Compass size={19} />
       </button>
+
+      <ChartPointDetailModal
+        request={pointDetail}
+        onClose={() => setPointDetail(null)}
+        onOpenDay={(d) => onOpenDayReview?.({ date: d, readOnly: false })}
+      />
 
       {/* Replace Pinned Home Chart Dialog when 5 are already pinned */}
       {pendingReplaceCard && (

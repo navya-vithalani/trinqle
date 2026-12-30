@@ -28,6 +28,7 @@ import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { isQubitVisible } from '../../core/showWhen'
 import { formatTimeValueDisplay, type TimeValue } from '../../core/timeValue'
 import { PhotoViewer, type PhotoViewerItem } from '../components/PhotoViewer'
+import { AnswerMediaPreview } from '../components/AnswerMediaPreview'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { TaggedText } from '../tagging/TaggedText'
@@ -182,40 +183,14 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     if ((q.kind === 'media' || q.kind === 'voice') && typeof val === 'object' && 'mediaIds' in val && bundle) {
       const mv = val as MediaAnswerValue
       return (
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {mv.mediaIds.map((mId) => {
-            const asset = bundle.mediaAssetsById.get(mId)
-            if (!asset) return null
-            if (asset.kind === 'photo') {
-              const pIdx = photoViewerList.findIndex((p) => p.id === mId)
-              return (
-                <button
-                  key={mId}
-                  type="button"
-                  onClick={() => pIdx >= 0 && setViewerIndex(pIdx)}
-                  className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--color-line)]"
-                  aria-label="Inspect photo"
-                >
-                  <img src={asset.thumbUrl || asset.url} alt="" className="w-full h-full object-cover" />
-                </button>
-              )
-            }
-            if (asset.kind === 'audio') {
-              return (
-                <audio key={mId} controls src={asset.fullUrl || asset.url} className="h-8 max-w-full" />
-              )
-            }
-            return (
-              <video
-                key={mId}
-                controls
-                src={asset.fullUrl || asset.url}
-                poster={asset.thumbUrl}
-                className="w-28 h-20 rounded-xl object-cover"
-              />
-            )
-          })}
-        </div>
+        <AnswerMediaPreview
+          mediaIds={mv.mediaIds}
+          preloadedAssets={bundle.mediaAssetsById}
+          onInspectPhoto={(mId) => {
+            const pIdx = photoViewerList.findIndex((p) => p.id === mId)
+            if (pIdx >= 0) setViewerIndex(pIdx)
+          }}
+        />
       )
     }
     if (q.kind === 'text' && typeof val === 'string' && bundle) {

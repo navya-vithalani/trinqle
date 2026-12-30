@@ -7,6 +7,7 @@ import { LIMITS } from '../../core/limits'
 import { ColorDropdown } from './ColorDropdown'
 import { IconPickerButton } from './IconPickerModal'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
+import { formatStudioSheetTitle } from './sheetTitle'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
 export interface JarDraftInput {
@@ -78,7 +79,11 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
   return (
     <OverlayBottomSheet
       isOpen={isOpen}
-      title={variant === 'center' ? `New Jar · ${jar.title || 'Untitled'}` : `Jar · ${jar.title || 'New jar'}`}
+      title={formatStudioSheetTitle({
+        kindLabel: 'Jar',
+        title: jar.title,
+        isNew: variant === 'center' || isNewJar,
+      })}
       scrollTargetId={`studio-jar-card-${jar.id}`}
       variant={variant}
       onDone={onDone}
@@ -168,7 +173,7 @@ export const JarEditorModal: React.FC<JarEditorModalProps> = ({
               <strong className="text-[var(--color-ink)]">Moments:</strong> Separate trinket tiles — tap any tile to log as things happen and repeat whenever you like.
             </p>
             <p>
-              <strong className="text-[var(--color-ink)]">Check-in:</strong> All trinkets open together as one stacked form — great for once-a-day check-ins.
+              <strong className="text-[var(--color-ink)]">Check-in:</strong> All trinkets open together as one stacked check-in — great for once-a-day check-ins.
             </p>
           </div>
         )}

@@ -13,6 +13,7 @@ import type { AddToQubitOption, TagToEntryShortcut } from '../../core/tagActions
 import type { RangeBracket, RangeSelection, TextTagHighlight } from '../components/WordRangeSelector'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { DictationButton } from '../voice/DictationButton'
+import { QubitCardShell } from './QubitCardShell'
 
 export interface TextFieldTaggingProps {
   allowTagging: boolean
@@ -39,7 +40,7 @@ export interface TextFieldTaggingProps {
   onUndoTextRestore?: (restoredText: string) => void
 }
 
-interface TextWidgetProps {
+interface TextQubitProps {
   label: string
   value: string | undefined
   onChange: (val: string) => void
@@ -49,10 +50,11 @@ interface TextWidgetProps {
   maxLength?: number
   isCore?: boolean
   isPulsing?: boolean
+  compact?: boolean
   tagging?: TextFieldTaggingProps
 }
 
-export const TextWidget: React.FC<TextWidgetProps> = ({
+export const TextQubit: React.FC<TextQubitProps> = ({
   label,
   value = '',
   onChange,
@@ -62,19 +64,16 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
   maxLength = multiline ? LIMITS.LONG_TEXT : LIMITS.SHORT_TEXT,
   isCore,
   isPulsing,
+  compact = false,
   tagging,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const showCounter = value.length >= Math.floor(maxLength * 0.85)
-  const labelClass = `${isCore ? 'core-label-glow' : 'font-medium text-[var(--color-ink)]'} ${
-    isPulsing ? 'core-label-nudge' : ''
-  }`
 
   if (tagging && tagging.allowTagging) {
     return (
-      <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5">
-        <span className={`text-xs block ${labelClass}`}>{label}</span>
+      <QubitCardShell label={label} isCore={isCore} isPulsing={isPulsing} compact={compact}>
         <TaggableTextField
           text={value}
           onChangeText={onChange}
@@ -104,14 +103,17 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
           onTagToEntryShortcut={tagging.onTagToEntryShortcut}
           onReanchorText={tagging.onReanchorText}
         />
-      </div>
+      </QubitCardShell>
     )
   }
 
   return (
-    <div className="p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5">
-      <div className="flex items-start justify-between gap-2">
-        <span className={`text-xs ${labelClass}`}>{label}</span>
+    <QubitCardShell
+      label={label}
+      isCore={isCore}
+      isPulsing={isPulsing}
+      compact={compact}
+      headerRight={
         <div className="flex items-center gap-2 shrink-0">
           {showCounter && (
             <span className="text-[10px] font-semibold text-[var(--color-ink-soft)]">
@@ -128,7 +130,8 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
             />
           )}
         </div>
-      </div>
+      }
+    >
       {multiline ? (
         <textarea
           ref={textareaRef}
@@ -152,6 +155,6 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
           className="w-full h-9 text-xs text-[var(--color-ink)] bg-[var(--color-surface)] rounded-[var(--radius-s)] px-2.5 border border-[var(--color-line)] focus:outline-none focus:border-[var(--color-accent)]"
         />
       )}
-    </div>
+    </QubitCardShell>
   )
 }

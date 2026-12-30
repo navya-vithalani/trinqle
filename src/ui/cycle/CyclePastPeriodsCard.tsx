@@ -1,4 +1,5 @@
 import React from 'react'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { Calendar, Droplets } from 'lucide-react'
 import {
   calculateCompletedCycleDayAverages,
@@ -83,23 +84,21 @@ export const CyclePastPeriodsCard: React.FC<CyclePastPeriodsCardProps> = ({
 
       {scaleParts.length > 0 && (
         <div className="w-full min-w-0 flex items-center gap-2">
-          <label className="flex items-center gap-2 text-xs flex-1 min-w-0">
+          <div className="flex items-center gap-2 text-xs flex-1 min-w-0">
             <span className="text-[var(--color-muted)] shrink-0">Curve:</span>
-            <select
-              aria-label="Scale part curve"
+            <InlineDropdown
+              ariaLabel="Scale qubit curve"
               value={selectedScalePartId}
-              onChange={(e) => setSelectedScalePartId(e.target.value)}
-              className={`flex-1 min-w-0 w-full max-w-full break-words whitespace-normal px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
+              options={scaleParts.map((sp) => ({
+                value: sp.id,
+                label: partDisplayName(sp),
+              }))}
+              onChange={setSelectedScalePartId}
+              className={`flex-1 min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-medium text-[var(--color-ink)] ${
                 selectedScaleRetired ? 'opacity-60 saturate-50' : ''
               }`}
-            >
-              {scaleParts.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {partDisplayName(sp)}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
           {selectedScaleRetired && (
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-bg)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
               Retired

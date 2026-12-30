@@ -28,6 +28,12 @@ Concise release log for Trinqle v3. Detailed product and technical specs live in
 - Added optional `fontSubtitle` theme token and bundled **Dancing Script** (headings), **Caveat** (subtitles), and **Kalam** (body) via `@fontsource` for Paper Journal.
 - Updated `src/content/starter-studio.json`, all 6 presets (`studioPresets.ts`, fixing `mood-check-in` `'faces'` → `'triangles'`), and rewrote `src/content/STUDIO_SCHEMA_GUIDE.md` with a test-verified valid example (warning on deprecated `settings.capture.videoMaxSeconds`).
 - Bumped version to `3.0.1` (`package.json`) and Android fallback defaults to `300010` / `"3.0.1"` (`android/app/build.gradle`).
+- Unified qubit code & UI naming (`src/ui/widgets/` → `src/ui/qubits/`, `*Widget` → `*Qubit`), standardized Studio sheet titles (`sheetTitle.ts`, `"New Qubit"` instead of `"New Choice"`), extracted shared `QubitCardShell` (fixing missing border on compact triangles scales), set dropdown `choice` qubits to 3 columns, hid single-select `choice` dropdown input/arrow once selected, and portaled all choice menus.
+- Replaced every native `<select>` app-wide with a shared portaled `InlineDropdown` (`src/ui/components/InlineDropdown.tsx` + `anchoredPanelPos.ts`).
+- Removed Jar header prev/next arrows and per-trinket `History` buttons from Jars/Entries; added a unified **History** tab inside Archive (`TrinketHistoryPanel` with trinket selector, search, sort, AND qubit filters, and inline media playback).
+- Extracted shared `AnswerMediaPreview` for inline photo/audio/video playback in Day Page, Entries modal, Day Review, Archive History, and Chart point detail.
+- Upgraded Dashboard & Home charts with horizontal gridlines, Y-axis ticks, hover/drag crosshair readouts, clickable choice dots, per-card optimistic toggles (no full recompile on Bar/Line, Polar/Day lines, Star, or Pin), expandable daily Polar Clocks sharing the main clock's hide toggles, inline `ChartPointDetailModal` instead of jumping to Day Review, and matching Home section headings for Charts and Calendar.
+- Removed deprecated `baseUrl` from `tsconfig.json` (using `./src/*` in `paths` directly).
 
 ---
 

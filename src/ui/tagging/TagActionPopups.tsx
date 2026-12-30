@@ -37,7 +37,7 @@ import {
   type TagToEntryShortcut,
 } from '../../core/tagActions'
 import type { TextToken } from '../../core/textTokens'
-import { ScaleWidget } from '../widgets/ScaleWidget'
+import { ScaleQubit } from '../qubits/ScaleQubit'
 import type {
   OverlapLayerItem,
   RangeSelection,
@@ -351,7 +351,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
               </div>
               {(showRating || rating !== undefined) && (
                 <>
-                  <ScaleWidget
+                  <ScaleQubit
                     compact
                     label="Tag rating"
                     value={rating}
@@ -706,7 +706,7 @@ export const LayerInspectorCard: React.FC<LayerInspectorCardProps> = ({
                       </button>
                     )}
                   </div>
-                  <ScaleWidget
+                  <ScaleQubit
                     compact
                     label="Tag rating"
                     value={tag.rating}

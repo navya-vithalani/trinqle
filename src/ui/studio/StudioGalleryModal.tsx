@@ -13,6 +13,7 @@ import {
   type PresetId,
 } from '../../core/studioPresets'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { InlineDropdown } from '../components/InlineDropdown'
 
 interface StudioGalleryModalProps {
   isOpen: boolean
@@ -136,18 +137,16 @@ export const StudioGalleryModal: React.FC<StudioGalleryModalProps> = ({
           {/* Target Jar Selector */}
           <label className="block space-y-1 text-xs font-semibold text-[var(--color-ink-soft)]">
             <span>Import into jar</span>
-            <select
+            <InlineDropdown
+              ariaLabel="Import into jar"
               value={targetJarMode}
-              onChange={(e) => setTargetJarMode(e.target.value)}
+              options={[
+                { value: 'auto', label: 'Auto (match or create recommended jar)' },
+                ...activeJars.map((j) => ({ value: j.id, label: j.title })),
+              ]}
+              onChange={setTargetJarMode}
               className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 text-xs font-bold text-[var(--color-ink)]"
-            >
-              <option value="auto">Auto (match or create recommended jar)</option>
-              {activeJars.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
+            />
           </label>
 
           {/* Preset Cards */}

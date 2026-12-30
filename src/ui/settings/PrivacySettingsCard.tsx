@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { Check, Eye, EyeOff, Shield } from 'lucide-react'
 import {
   createSecretCredential,
@@ -182,24 +183,22 @@ export const PrivacySettingsCard: React.FC<PrivacySettingsCardProps> = ({ showTo
 
       {hasPin && (
         <>
-          <label className="flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center justify-between gap-3 text-xs">
             <span>Lock after app is hidden</span>
-            <select
-              aria-label="Lock timing"
-              value={pinLockMinutes}
-              onChange={async (event) => {
-                const minutes = Number(event.target.value)
-                await setPinLockMinutes(minutes)
+            <InlineDropdown
+              ariaLabel="Lock timing"
+              value={String(pinLockMinutes)}
+              align="right"
+              options={[0, 1, 5, 15].map((minutes) => ({
+                value: String(minutes),
+                label: minutes === 0 ? 'Immediately' : `${minutes} minute${minutes === 1 ? '' : 's'}`,
+              }))}
+              onChange={async (val) => {
+                await setPinLockMinutes(Number(val))
               }}
-              className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1"
-            >
-              {[0, 1, 5, 15].map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes === 0 ? 'Immediately' : `${minutes} minute${minutes === 1 ? '' : 's'}`}
-                </option>
-              ))}
-            </select>
-          </label>
+              className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+            />
+          </div>
 
           {isNativeAndroid() && (
             <label className="flex items-center justify-between gap-3 text-xs pt-1">

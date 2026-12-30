@@ -28,10 +28,31 @@ async function flushUi(ms = 60): Promise<void> {
   })
 }
 
-function setReactSelect(el: HTMLSelectElement, val: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
-  setter.call(el, val)
-  el.dispatchEvent(new Event('change', { bubbles: true }))
+async function pickDropdownOption(trigger: HTMLButtonElement, labelText: string): Promise<void> {
+  await act(async () => {
+    trigger.click()
+  })
+  const opts = Array.from(document.body.querySelectorAll('[role="option"]')) as HTMLButtonElement[]
+  const match = opts.find((o) => o.textContent?.trim() === labelText)
+  if (!match) {
+    throw new Error(`Option "${labelText}" not found. Available: ${opts.map((o) => o.textContent?.trim()).join(', ')}`)
+  }
+  await act(async () => {
+    match.click()
+  })
+}
+
+async function getDropdownOptionLabels(trigger: HTMLButtonElement): Promise<string[]> {
+  await act(async () => {
+    trigger.click()
+  })
+  const labels = Array.from(document.body.querySelectorAll('[role="option"]')).map(
+    (o) => o.textContent?.trim() ?? ''
+  )
+  await act(async () => {
+    trigger.click()
+  })
+  return labels
 }
 
 describe('PartialDate Helpers, Library Since Rules, UI & Data Modal UX', () => {
@@ -215,10 +236,8 @@ describe('PartialDate Helpers, Library Since Rules, UI & Data Modal UX', () => {
         expect(box.textContent).toContain('Since Mar 2024')
 
         // Sort oldest first puts Zara (2019) before Mira (Mar 2024), NoDate stays last
-        const sortSel = box.querySelector('select[aria-label="Sort items"]') as HTMLSelectElement
-        await act(async () => {
-          setReactSelect(sortSel, 'since_asc')
-        })
+        const sortSel = box.querySelector('button[aria-label="Sort items"]') as HTMLButtonElement
+        await pickDropdownOption(sortSel, 'Sort: Since (oldest first)')
         await flushUi(40)
         const textAsc = box.textContent ?? ''
         expect(textAsc.indexOf('Zara')).toBeLessThan(textAsc.indexOf('Mira'))
@@ -233,26 +252,22 @@ describe('PartialDate Helpers, Library Since Rules, UI & Data Modal UX', () => {
         })
         await flushUi(40)
 
-        const yearSel = box.querySelector('select[aria-label="Since year"]') as HTMLSelectElement
-        const monthSel = box.querySelector('select[aria-label="Since month"]') as HTMLSelectElement
-        const daySel = box.querySelector('select[aria-label="Since day"]') as HTMLSelectElement
+        const yearSel = box.querySelector('button[aria-label="Since year"]') as HTMLButtonElement
+        const monthSel = box.querySelector('button[aria-label="Since month"]') as HTMLButtonElement
+        const daySel = box.querySelector('button[aria-label="Since day"]') as HTMLButtonElement
         // Zara is '2019' -> Month enabled, Day disabled until Month picked
-        expect(yearSel.value).toBe('2019')
+        expect(yearSel.textContent?.trim()).toBe('2019')
         expect(monthSel.disabled).toBe(false)
         expect(daySel.disabled).toBe(true)
 
         // Set 2024 + Feb -> Day allows 29; switch to 2023 + Feb -> max day 28
-        await act(async () => {
-          setReactSelect(yearSel, '2024')
-          setReactSelect(monthSel, '2')
-        })
+        await pickDropdownOption(yearSel, '2024')
+        await pickDropdownOption(monthSel, 'Feb')
         expect(daySel.disabled).toBe(false)
-        expect(Array.from(daySel.options).some((o) => o.value === '29')).toBe(true)
+        expect(await getDropdownOptionLabels(daySel)).toContain('29')
 
-        await act(async () => {
-          setReactSelect(yearSel, '2023')
-        })
-        expect(Array.from(daySel.options).some((o) => o.value === '29')).toBe(false)
+        await pickDropdownOption(yearSel, '2023')
+        expect(await getDropdownOptionLabels(daySel)).not.toContain('29')
 
         // Today & Clear buttons
         const todayBtn = Array.from(box.querySelectorAll('button')).find(
@@ -261,8 +276,8 @@ describe('PartialDate Helpers, Library Since Rules, UI & Data Modal UX', () => {
         await act(async () => {
           todayBtn.click()
         })
-        expect(yearSel.value).not.toBe('')
-        expect(daySel.value).not.toBe('')
+        expect(yearSel.textContent?.trim()).not.toBe('Year')
+        expect(daySel.textContent?.trim()).not.toBe('Day')
 
         const clearBtn = Array.from(box.querySelectorAll('button')).find(
           (b) => b.textContent?.trim() === 'Clear'
@@ -270,7 +285,7 @@ describe('PartialDate Helpers, Library Since Rules, UI & Data Modal UX', () => {
         await act(async () => {
           clearBtn.click()
         })
-        expect(yearSel.value).toBe('')
+        expect(yearSel.textContent?.trim()).toBe('Year')
         expect(monthSel.disabled).toBe(true)
         expect(daySel.disabled).toBe(true)
       } finally {

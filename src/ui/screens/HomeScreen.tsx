@@ -768,27 +768,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Snap-aligned Chapter Heatmap + Pinned Charts Carousel */}
-      <HomeChartCarousel
-        chapter={displayChapter}
-        todayLogicalDate={todayDate}
-        days={allDays}
-        entries={allEntries}
-        cycles={cycles}
-        dateFormat={appSettings.dateFormat}
-        heatmapMarker={appSettings.heatmapMarker}
-        stickersById={stickersById}
-        isPracticeMode={!openChapter}
-        pinnedCharts={pinnedHomeCharts}
-        onSelectDate={(selectedDate) => {
-          onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
-        }}
-        onUnpinChart={(savedId) => {
-          void unpinDashboardHomeChart(savedId).then(() => loadHome())
-        }}
-        onOpenDashboard={onOpenDashboard}
-      />
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
+            {openChapter ? 'Chapter Progress & Charts' : 'Practice Progress & Charts'}
+          </h2>
+          {onOpenDashboard && (
+            <button
+              type="button"
+              onClick={onOpenDashboard}
+              className="text-xs font-semibold text-[var(--color-accent)]"
+            >
+              Open Dashboard
+            </button>
+          )}
+        </div>
+        <HomeChartCarousel
+          chapter={displayChapter}
+          todayLogicalDate={todayDate}
+          days={allDays}
+          entries={allEntries}
+          cycles={cycles}
+          dateFormat={appSettings.dateFormat}
+          heatmapMarker={appSettings.heatmapMarker}
+          stickersById={stickersById}
+          isPracticeMode={!openChapter}
+          pinnedCharts={pinnedHomeCharts}
+          onSelectDate={(selectedDate) => {
+            onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
+          }}
+          onUnpinChart={(savedId) => {
+            void unpinDashboardHomeChart(savedId).then(() => loadHome())
+          }}
+          onOpenDashboard={onOpenDashboard}
+        />
+      </section>
 
-      <BasicCalendarCard
+      <section className="space-y-2.5">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)] px-0.5">
+          Calendar
+        </h2>
+        <BasicCalendarCard
         todayLogicalDate={todayDate}
         days={allDays}
         entries={allEntries}
@@ -802,6 +822,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onOpenDayReview?.({ date: selectedDate, readOnly: isDateClosed(selectedDate) })
         }}
       />
+      </section>
 
       {/* Near-Full-Screen Swipeable Jar Pop-Up */}
       {openJarId && (
@@ -816,7 +837,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               setOpenJarId(null)
               void loadHome()
             }}
-            onSelectJar={(nextJarId) => setOpenJarId(nextJarId)}
             onChanged={() => void loadHome()}
           />
         </Suspense>

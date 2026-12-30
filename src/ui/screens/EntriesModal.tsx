@@ -12,10 +12,12 @@ import type {
   Entry,
   Item,
   Library,
+  MediaAnswerValue,
   Qubit,
   Span,
   Trinket,
 } from '../../data/types'
+import { AnswerMediaPreview } from '../components/AnswerMediaPreview'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
 import { formatAnswerPreview, formatEpochClockTime } from '../../core/answerPreview'
@@ -42,7 +44,6 @@ interface EntriesModalProps {
   showWhenCtx: ShowWhenContext
   onClose: () => void
   onOpenEntry: (req: OpenEntryRequest) => void
-  onOpenHistory?: (trinketId: string) => void
 }
 
 function isInteractiveEntriesSwipeTarget(target: EventTarget | null): boolean {
@@ -59,7 +60,6 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   showWhenCtx,
   onClose,
   onOpenEntry,
-  onOpenHistory,
 }) => {
   const [timeFormat] = useSetting('timeFormat')
   const { maxModalHeight } = useVisualViewportInset(isOpen)
@@ -181,16 +181,6 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {onOpenHistory && (
-              <button
-                type="button"
-                onClick={() => onOpenHistory(trinketId)}
-                aria-label={`History for ${trinket?.title ?? 'trinket'}`}
-                className="px-2 py-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[10px] font-bold text-[var(--color-accent)]"
-              >
-                History
-              </button>
-            )}
             {orderedCards.length > 1 && (
               <div className="flex items-center gap-1">
                 <button
@@ -308,6 +298,23 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                   <div className="space-y-1.5">
                     {answeredVisibleQubits.map((q) => {
                       const ownAns = activeCard.answerByQubit.get(q.id)!
+                      if (
+                        (q.kind === 'media' || q.kind === 'voice') &&
+                        ownAns.value &&
+                        typeof ownAns.value === 'object' &&
+                        'mediaIds' in ownAns.value
+                      ) {
+                        const mv = ownAns.value as MediaAnswerValue
+                        return (
+                          <div
+                            key={q.id}
+                            className="rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-surface)] px-3 py-2 text-xs space-y-1"
+                          >
+                            <span className="text-[var(--color-ink-soft)] block">{q.title}</span>
+                            <AnswerMediaPreview mediaIds={mv.mediaIds} compact />
+                          </div>
+                        )
+                      }
                       const valueText = formatAnswerPreview({
                         qubit: q,
                         value: ownAns.value,

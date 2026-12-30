@@ -1,4 +1,5 @@
 import React from 'react'
+import { InlineDropdown } from '../components/InlineDropdown'
 import {
   MAX_PARTIAL_DATE_YEAR,
   MIN_PARTIAL_DATE_YEAR,
@@ -76,11 +77,15 @@ export const PartialDateField: React.FC<PartialDateFieldProps> = ({
       </div>
 
       <div className="grid grid-cols-3 gap-1.5">
-        <select
-          aria-label="Since year"
-          value={year ?? ''}
-          onChange={(e) => {
-            const raw = e.target.value
+        <InlineDropdown
+          ariaLabel="Since year"
+          value={year !== undefined ? String(year) : ''}
+          placeholder="Year"
+          options={[
+            { value: '', label: 'Year' },
+            ...YEAR_OPTIONS.map((y) => ({ value: String(y), label: String(y) })),
+          ]}
+          onChange={(raw) => {
             if (!raw) {
               onChange('')
               return
@@ -95,23 +100,21 @@ export const PartialDateField: React.FC<PartialDateFieldProps> = ({
               onChange(formatPartialDateString(nextY, month, clampedDay))
             }
           }}
-          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)]"
-        >
-          <option value="">Year</option>
-          {YEAR_OPTIONS.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
+          minMenuWidth={92}
+          className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)]"
+        />
 
-        <select
-          aria-label="Since month"
+        <InlineDropdown
+          ariaLabel="Since month"
           disabled={year === undefined}
-          value={month ?? ''}
-          onChange={(e) => {
+          value={month !== undefined ? String(month) : ''}
+          placeholder="Month"
+          options={[
+            { value: '', label: 'Month' },
+            ...MONTH_OPTIONS.map((m) => ({ value: String(m.value), label: m.label })),
+          ]}
+          onChange={(raw) => {
             if (year === undefined) return
-            const raw = e.target.value
             if (!raw) {
               onChange(formatPartialDateString(year))
               return
@@ -124,38 +127,30 @@ export const PartialDateField: React.FC<PartialDateFieldProps> = ({
               onChange(formatPartialDateString(year, nextM, clampedDay))
             }
           }}
-          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)] disabled:opacity-45"
-        >
-          <option value="">Month</option>
-          {MONTH_OPTIONS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+          minMenuWidth={100}
+          className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)] disabled:opacity-45"
+        />
 
-        <select
-          aria-label="Since day"
+        <InlineDropdown
+          ariaLabel="Since day"
           disabled={year === undefined || month === undefined}
-          value={day ?? ''}
-          onChange={(e) => {
+          value={day !== undefined ? String(day) : ''}
+          placeholder="Day"
+          options={[
+            { value: '', label: 'Day' },
+            ...dayOptions.map((d) => ({ value: String(d), label: String(d) })),
+          ]}
+          onChange={(raw) => {
             if (year === undefined || month === undefined) return
-            const raw = e.target.value
             if (!raw) {
               onChange(formatPartialDateString(year, month))
               return
             }
             onChange(formatPartialDateString(year, month, Number(raw)))
           }}
-          className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-ink)] disabled:opacity-45"
-        >
-          <option value="">Day</option>
-          {dayOptions.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+          minMenuWidth={76}
+          className="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1 text-xs font-semibold text-[var(--color-ink)] disabled:opacity-45"
+        />
       </div>
 
       <p className="text-[10px] text-[var(--color-ink-soft)]">

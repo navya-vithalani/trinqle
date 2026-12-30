@@ -23,8 +23,8 @@ import { ensureQotdAutofillItemPersisted, pickAndApplyQotdForDate } from '../../
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { QubitField } from '../widgets/QubitField'
-import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
+import { QubitField } from '../qubits/QubitField'
+import { SearchableLibrarySelect } from '../qubits/SearchableLibrarySelect'
 
 export interface JarFormViewHandle {
   isDirty: boolean
@@ -1077,7 +1077,7 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                     <div
                                       key={q.id}
                                       id={`jar-form-${qTargetKey}`}
-                                      className={`${getQubitBentoSpanClass(q.kind)} min-w-0`}
+                                      className={`${getQubitBentoSpanClass(q.kind, q.config)} min-w-0`}
                                     >
                                       <QubitField
                                         qubit={q}

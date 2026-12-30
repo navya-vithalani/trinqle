@@ -16,7 +16,9 @@ import { formatDateForUser } from '../../core/settings'
 import { SearchIndexRepository } from '../../data/repositories'
 import type { SearchDayGroup, SearchHitResult, SearchSourceFilter } from '../../core/searchIndex'
 import { LegacyImportModal } from '../components/LegacyImportModal'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { PhotoViewer } from '../components/PhotoViewer'
+import { TrinketHistoryPanel } from './TrinketHistoryModal'
 import type { OpenEntryFromCaptureRequest } from '../inbox/CaptureStructuringScreen'
 
 const BookViewer = lazy(() =>
@@ -39,6 +41,9 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
   onOpenDayPage,
   onOpenDayReview,
 }) => {
+  const [activeTab, setActiveTab] = useState<'archive' | 'history'>('archive')
+  const [historyJarId, setHistoryJarId] = useState('')
+  const [historyTrinketId, setHistoryTrinketId] = useState<string>('')
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [tagFilterId, setTagFilterId] = useState('')
@@ -196,8 +201,30 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
       {/* Top Search Bar + Import ZIP Action */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-[var(--color-ink)]">Archive</h1>
+          <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
+            {(
+              [
+                { id: 'archive', label: 'Archive' },
+                { id: 'history', label: 'History' },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors ${
+                    active
+                      ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                      : 'text-[var(--color-ink-soft)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -206,7 +233,7 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-bold text-[var(--color-ink)] shrink-0"
             >
               <Inbox size={13} />
-              <span>Captures &amp; Inbox</span>
+              <span>Inbox</span>
             </button>
             <button
               type="button"
@@ -219,31 +246,33 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
           </div>
         </div>
 
-        <div className="relative">
-          <Search
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
-          />
-          <input
-            type="search"
-            aria-label="Search archive"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search writing, QOTD, highlights, tags..."
-            className="w-full pl-9 pr-8 py-2.5 text-xs rounded-2xl bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)]"
-          />
-          {searchQuery.length > 0 && (
-            <button
-              type="button"
-              data-icon-id="archive_clear_search"
-              onClick={() => setSearchQuery('')}
-              aria-label={getIconAriaLabel('archive_clear_search')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        {activeTab === 'archive' && (
+          <div className="relative">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-soft)]"
+            />
+            <input
+              type="search"
+              aria-label="Search archive"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search writing, QOTD, highlights, tags..."
+              className="w-full pl-9 pr-8 py-2.5 text-xs rounded-2xl bg-[var(--color-surface)] border-2 border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-ink-soft)] focus:outline-hidden focus:border-[var(--color-accent)]"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                data-icon-id="archive_clear_search"
+                onClick={() => setSearchQuery('')}
+                aria-label={getIconAriaLabel('archive_clear_search')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {notice && (
@@ -262,8 +291,48 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
         </div>
       )}
 
-      {/* Search Mode vs Carousels Mode */}
-      {isSearching ? (
+      {/* Unified History Tab vs Archive Search / Carousels */}
+      {activeTab === 'history' ? (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <InlineDropdown
+              ariaLabel="History jar filter"
+              value={historyJarId}
+              options={[
+                { value: '', label: 'All jars' },
+                ...filterOpts.jars.map((j) => ({ value: j.id, label: j.title })),
+              ]}
+              onChange={(val) => {
+                setHistoryJarId(val)
+                setHistoryTrinketId('')
+              }}
+              className="w-full px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+            />
+            <InlineDropdown
+              ariaLabel="Select trinket for history"
+              value={historyTrinketId}
+              placeholder="Pick a trinket..."
+              options={filterOpts.trinkets
+                .filter((t) => !historyJarId || t.jarId === historyJarId)
+                .map((t) => ({
+                  value: t.id,
+                  label: t.title,
+                  sublabel: filterOpts.jars.find((j) => j.id === t.jarId)?.title,
+                }))}
+              onChange={(val) => setHistoryTrinketId(val)}
+              className="w-full px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-ink)]"
+            />
+          </div>
+
+          <TrinketHistoryPanel
+            embedded
+            trinketId={historyTrinketId || null}
+            onSelectDate={(d) =>
+              onOpenDayPage ? onOpenDayPage(d) : onOpenDayReview?.({ date: d })
+            }
+          />
+        </div>
+      ) : isSearching ? (
         <div className="space-y-3">
           {/* Source Filter Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -330,52 +399,43 @@ export const ArchiveScreen: React.FC<ArchiveScreenProps> = ({
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
-            <select
-              aria-label="Filter by tag"
+            <InlineDropdown
+              ariaLabel="Filter by tag"
               value={tagFilterId}
-              onChange={(e) => setTagFilterId(e.target.value)}
-              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
-            >
-              <option value="">All tags</option>
-              {filterOpts.tags.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: 'All tags' },
+                ...filterOpts.tags.map((t) => ({ value: t.id, label: t.name })),
+              ]}
+              onChange={setTagFilterId}
+              className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
+            />
 
-            <select
-              aria-label="Filter by jar"
+            <InlineDropdown
+              ariaLabel="Filter by jar"
               value={jarFilterId}
-              onChange={(e) => {
-                setJarFilterId(e.target.value)
+              options={[
+                { value: '', label: 'All jars' },
+                ...filterOpts.jars.map((j) => ({ value: j.id, label: j.title })),
+              ]}
+              onChange={(val) => {
+                setJarFilterId(val)
                 setTrinketFilterId('')
               }}
-              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
-            >
-              <option value="">All jars</option>
-              {filterOpts.jars.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
+              className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
+            />
 
-            <select
-              aria-label="Filter by trinket"
+            <InlineDropdown
+              ariaLabel="Filter by trinket"
               value={trinketFilterId}
-              onChange={(e) => setTrinketFilterId(e.target.value)}
-              className="px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
-            >
-              <option value="">All trinkets</option>
-              {filterOpts.trinkets
-                .filter((t) => !jarFilterId || t.jarId === jarFilterId)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-            </select>
+              options={[
+                { value: '', label: 'All trinkets' },
+                ...filterOpts.trinkets
+                  .filter((t) => !jarFilterId || t.jarId === jarFilterId)
+                  .map((t) => ({ value: t.id, label: t.title })),
+              ]}
+              onChange={setTrinketFilterId}
+              className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-ink)]"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">

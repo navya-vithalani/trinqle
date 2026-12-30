@@ -19,6 +19,7 @@ import { listDaysBetween } from '../../core/logicalDay'
 import { loadAppSettings } from '../../core/settings'
 import { parseHHMMToMinutes } from '../../core/timeValue'
 import { ChartCardVisual } from '../charts/ChartCardVisual'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ExploreScreenProps {
@@ -264,43 +265,36 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onBack, onSaved })
             <label htmlFor="explore-outcome" className="text-[11px] font-bold text-[var(--color-ink-soft)]">
               Metric (Y)
             </label>
-            <select
+            <InlineDropdown
               id="explore-outcome"
+              ariaLabel="Metric (Y)"
               value={outcomeKey}
-              onChange={(e) => setOutcomeKey(e.target.value)}
+              options={metrics.map((m) => ({ value: m.key, label: m.label }))}
+              onChange={setOutcomeKey}
               className="w-full px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
-            >
-              {metrics.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="space-y-1">
             <label htmlFor="explore-factor" className="text-[11px] font-bold text-[var(--color-ink-soft)]">
               Compare with (X, optional)
             </label>
-            <select
+            <InlineDropdown
               id="explore-factor"
+              ariaLabel="Compare with (X, optional)"
               value={factorKey}
-              onChange={(e) => {
-                const next = e.target.value
+              options={[
+                { value: '', label: 'None (single metric trend)' },
+                ...metrics
+                  .filter((m) => m.key !== outcomeKey)
+                  .map((m) => ({ value: m.key, label: m.label })),
+              ]}
+              onChange={(next) => {
                 setFactorKey(next)
                 if (!next) setLag(0)
               }}
               className="w-full px-3 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
-            >
-              <option value="">None (single metric trend)</option>
-              {metrics
-                .filter((m) => m.key !== outcomeKey)
-                .map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))}
-            </select>
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

@@ -7,6 +7,10 @@ import type { StickerItem } from '../../core/stickers'
 import type { Chapter } from '../../data/types'
 import { ChapterHeatmapCard } from '../home/ChapterHeatmapCard'
 import { ChartCardVisual } from './ChartCardVisual'
+import {
+  ChartPointDetailModal,
+  type ChartPointDetailRequest,
+} from './ChartPointDetailModal'
 
 interface HomeChartCarouselProps {
   chapter: Chapter
@@ -41,6 +45,7 @@ export const HomeChartCarousel: React.FC<HomeChartCarouselProps> = ({
 }) => {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeSlide, setActiveSlide] = useState(0)
+  const [pointDetail, setPointDetail] = useState<ChartPointDetailRequest | null>(null)
 
   const totalSlides = 1 + pinnedCharts.length
 
@@ -119,7 +124,11 @@ export const HomeChartCarousel: React.FC<HomeChartCarouselProps> = ({
                 )}
               </div>
 
-              <ChartCardVisual card={card} compact onSelectDate={onSelectDate} />
+              <ChartCardVisual
+                card={card}
+                compact
+                onSelectPoint={(d, qId) => setPointDetail({ card, date: d, qubitId: qId })}
+              />
 
               {onOpenDashboard && (
                 <div className="pt-1 border-t border-[var(--color-line)]/60 flex justify-end">
@@ -180,6 +189,11 @@ export const HomeChartCarousel: React.FC<HomeChartCarouselProps> = ({
           </button>
         </div>
       )}
+      <ChartPointDetailModal
+        request={pointDetail}
+        onClose={() => setPointDetail(null)}
+        onOpenDay={onSelectDate}
+      />
     </section>
   )
 }

@@ -11,13 +11,13 @@ import { HomeScreen } from '../ui/screens/HomeScreen'
 import { JarModal } from '../ui/screens/JarModal'
 import { EntryModal } from '../ui/screens/EntryModal'
 import { EntriesModal } from '../ui/screens/EntriesModal'
-import { NumberWidget } from '../ui/widgets/NumberWidget'
-import { ScaleWidget } from '../ui/widgets/ScaleWidget'
-import { TimeRangeWidget } from '../ui/widgets/TimeRangeWidget'
-import { MediaWidget } from '../ui/widgets/MediaWidget'
+import { NumberQubit } from '../ui/qubits/NumberQubit'
+import { ScaleQubit } from '../ui/qubits/ScaleQubit'
+import { TimeRangeQubit } from '../ui/qubits/TimeRangeQubit'
+import { MediaQubit } from '../ui/qubits/MediaQubit'
 import { ShowWhenEditor } from '../ui/studio/ShowWhenEditor'
 import { StudioScreen } from '../ui/studio/StudioScreen'
-import { SearchableLibrarySelect } from '../ui/widgets/SearchableLibrarySelect'
+import { SearchableLibrarySelect } from '../ui/qubits/SearchableLibrarySelect'
 import { QuickCaptureSheet } from '../ui/capture/QuickCaptureSheet'
 import { StorybookSettingsCard } from '../ui/settings/StorybookSettingsCard'
 
@@ -159,7 +159,6 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
             dayBoundaryMinutes={180}
             showWhenCtx={{ date: todayDate }}
             onClose={onClose}
-            onSelectJar={() => {}}
           />
         )
       })
@@ -401,21 +400,21 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
       await act(async () => {
         root.render(
           <div>
-            <NumberWidget label="Pages" value={12} config={{ unit: 'pp' }} onChange={onNumChange} />
-            <ScaleWidget
+            <NumberQubit label="Pages" value={12} config={{ unit: 'pp' }} onChange={onNumChange} />
+            <ScaleQubit
               label="Vibe"
               value={10}
               config={{ display: 'triangles' }}
               onChange={onScaleChange}
             />
-            <TimeRangeWidget
+            <TimeRangeQubit
               label="Focus"
               value={{ start: '2026-12-16T09:00' }}
               config={{ anchor: 'startsOnDay' }}
               date="2026-12-16"
               onChange={onTimeChange}
             />
-            <MediaWidget
+            <MediaQubit
               label="Snap"
               value={undefined}
               config={{ allows: 'photo', maxSeconds: 30 }}
@@ -461,7 +460,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
       })
       expect(onTimeChange).toHaveBeenCalledWith({ start: '2026-12-16T09:00' })
 
-      // MediaWidget photo-only exposes Camera + Gallery without video-only labels
+      // MediaQubit photo-only exposes Camera + Gallery without video-only labels
       const mediaTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('Tap to add media')
       )!
@@ -594,7 +593,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
     try {
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Sleep"
             value={{ start: '2026-12-16T00:30', end: '2026-12-16T07:00' }}
             config={{ anchor: 'endsOnDay' }}
@@ -888,7 +887,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
     }
   }, 15_000)
 
-  it('Practice & ceremony alerts render cleanly, and TimeRangeWidget supports Duration box typing and formatting', async () => {
+  it('Practice & ceremony alerts render cleanly, and TimeRangeQubit supports Duration box typing and formatting', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -907,7 +906,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
       const onTimeChange = vi.fn()
       await act(async () => {
         root.render(
-          <TimeRangeWidget
+          <TimeRangeQubit
             label="Session window"
             config={{ anchor: 'startsOnDay' }}
             date="2026-12-16"

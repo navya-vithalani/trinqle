@@ -10,8 +10,10 @@ import {
 import { LIMITS } from '../../core/limits'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { InlineDropdown } from '../components/InlineDropdown'
 import { IconPickerButton } from './IconPickerModal'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
+import { formatStudioSheetTitle } from './sheetTitle'
 import { ShapeDropdown } from './ShapeDropdown'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
@@ -75,7 +77,11 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
     <>
       <OverlayBottomSheet
         isOpen={isOpen}
-        title={variant === 'center' ? `New Trinket · ${trinket.title}` : `Trinket · ${trinket.title}`}
+        title={formatStudioSheetTitle({
+          kindLabel: 'Trinket',
+          title: trinket.title,
+          isNew: variant === 'center',
+        })}
         scrollTargetId={`editor-trinket-box-${trinket.id}`}
         variant={variant}
         onDone={onDone}
@@ -119,11 +125,12 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           />
 
           {jars.length > 1 && (
-            <select
-              aria-label="Move to jar"
+            <InlineDropdown
+              ariaLabel="Move to jar"
               value={trinket.jarId}
-              onChange={(e) => {
-                const nextJarId = e.target.value
+              options={jars.map((j) => ({ value: j.id, label: j.title }))}
+              align="right"
+              onChange={(nextJarId) => {
                 const targetJar = jars.find((j) => j.id === nextJarId)
                 if (targetJar?.layout === 'form') {
                   if (trinket.pinToCapture) {
@@ -143,14 +150,8 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
                   patch({ jarId: nextJarId })
                 }
               }}
-              className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] max-w-[44%]"
-            >
-              {jars.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
+              className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] max-w-[44%]"
+            />
           )}
         </div>
 
@@ -264,20 +265,16 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
                   </button>
                 </div>
               )}
-              <select
-                aria-label="Label library"
+              <InlineDropdown
+                ariaLabel="Label library"
                 value={trinket.label.libraryId}
-                onChange={(e) =>
-                  patch({ label: { mode: 'library', libraryId: e.target.value } })
-                }
-                className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
-              >
-                {(labelLibraries.length > 0 ? labelLibraries : libraries).map((lib) => (
-                  <option key={lib.id} value={lib.id}>
-                    {lib.name}
-                  </option>
-                ))}
-              </select>
+                options={(labelLibraries.length > 0 ? labelLibraries : libraries).map((lib) => ({
+                  value: lib.id,
+                  label: lib.name,
+                }))}
+                onChange={(val) => patch({ label: { mode: 'library', libraryId: val } })}
+                className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
+              />
             </div>
           )}
         </div>

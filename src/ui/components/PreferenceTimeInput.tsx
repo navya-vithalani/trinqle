@@ -3,6 +3,7 @@ import { Clock, X } from 'lucide-react'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { formatTimeByPreference } from '../../core/settings'
 import { useBackLayer } from '../hooks/useBackLayer'
+import { InlineDropdown } from './InlineDropdown'
 
 interface PreferenceTimeInputProps {
   value: string
@@ -248,18 +249,18 @@ export const PreferenceTimeInput: React.FC<PreferenceTimeInputProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[var(--color-ink-soft)]">Minute</span>
                 {!dayBoundaryMode && (
-                  <select
-                    aria-label="Exact minute"
-                    value={draftMinute}
-                    onChange={(e) => setDraftMinute(Number(e.target.value))}
+                  <InlineDropdown
+                    ariaLabel="Exact minute"
+                    value={String(draftMinute)}
+                    align="right"
+                    minMenuWidth={72}
+                    options={Array.from({ length: 60 }, (_, m) => ({
+                      value: String(m),
+                      label: `:${String(m).padStart(2, '0')}`,
+                    }))}
+                    onChange={(val) => setDraftMinute(Number(val))}
                     className="border border-[var(--color-line)] rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[var(--color-bg)] text-[var(--color-ink)]"
-                  >
-                    {Array.from({ length: 60 }, (_, m) => (
-                      <option key={m} value={m}>
-                        :{String(m).padStart(2, '0')}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
               <div className="grid grid-cols-6 gap-1">

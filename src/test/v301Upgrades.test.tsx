@@ -32,7 +32,7 @@ import {
 import { validateStudioImportFile } from '../core/studioPack/validator'
 import { importStudioFile } from '../core/studioPack/importer'
 import { exportStudioFile } from '../core/studioPack/exporter'
-import { ScaleWidget } from '../ui/widgets/ScaleWidget'
+import { ScaleQubit } from '../ui/qubits/ScaleQubit'
 import { DayReviewModal } from '../ui/screens/DayReviewModal'
 import { SettingsRepository } from '../data/repositories/SettingsRepository'
 
@@ -345,7 +345,7 @@ describe('Trinqle v3.0.1 Upgrades, Bug Fixes & Guide Verification', () => {
     expect(await draftRepo.getDraft('jar-real', '2026-12-01')).toBeDefined()
   })
 
-  it('renders ScaleWidget compact mode with title, core glow, and pulse across all 4 appearances', () => {
+  it('renders ScaleQubit compact mode with title, core glow, and pulse across all 4 appearances', () => {
     const displays = ['stars', 'triangles', 'slider', 'blocks'] as const
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -354,7 +354,7 @@ describe('Trinqle v3.0.1 Upgrades, Bug Fixes & Guide Verification', () => {
       for (const display of displays) {
         act(() => {
           root.render(
-            <ScaleWidget
+            <ScaleQubit
               label={`Rating ${display}`}
               compact
               isCore

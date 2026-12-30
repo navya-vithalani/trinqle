@@ -58,7 +58,7 @@ export const EditorQubitTile: React.FC<EditorQubitTileProps> = ({
   }
 
   const isCore = qubit.level === 'core'
-  const spanClass = getQubitBentoSpanClass(qubit.kind)
+  const spanClass = getQubitBentoSpanClass(qubit.kind, qubit.config)
 
   const content = (
     <>

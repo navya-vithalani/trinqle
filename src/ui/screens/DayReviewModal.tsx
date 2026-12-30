@@ -44,11 +44,13 @@ import {
   type Jar,
   type JarFormDraft,
   type Library,
+  type MediaAnswerValue,
   type Qubit,
   resolveYesNoDefaultBoolean,
   type Span,
   type Trinket,
 } from '../../data/types'
+import { AnswerMediaPreview } from '../components/AnswerMediaPreview'
 import { TaggedText } from '../tagging/TaggedText'
 import { buildRenderUnderlines } from '../tagging/tagHighlightHelper'
 import { formatAnswerPreview } from '../../core/answerPreview'
@@ -656,6 +658,21 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
         <div className="space-y-1">
           {trQubits.map((q) => {
             const ownAns = ansByQubit.get(q.id)
+            if (
+              (q.kind === 'media' || q.kind === 'voice') &&
+              ownAns?.value &&
+              typeof ownAns.value === 'object' &&
+              'mediaIds' in ownAns.value
+            ) {
+              const mv = ownAns.value as MediaAnswerValue
+              if (mv.mediaIds.length === 0) return null
+              return (
+                <div key={q.id} className="text-[11px] space-y-1">
+                  <span className="font-semibold text-[var(--color-ink-soft)] block">{q.title}:</span>
+                  <AnswerMediaPreview mediaIds={mv.mediaIds} compact />
+                </div>
+              )
+            }
             if (q.kind === 'choice') {
               const sel = resolveChoiceSelection(q, ownAns?.value)
               if (!sel) return null
@@ -1463,7 +1480,7 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                         key={cap.id}
                         className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2 flex items-center justify-between gap-2 text-xs"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <p className="font-bold text-[var(--color-ink)] break-words whitespace-normal">
                             {cap.label}
                           </p>
@@ -1471,6 +1488,9 @@ export const DayReviewModal: React.FC<DayReviewModalProps> = ({
                             <p className="text-[11px] text-[var(--color-ink-soft)] break-words whitespace-normal mt-0.5">
                               {cap.text || cap.transcript}
                             </p>
+                          )}
+                          {cap.mediaId && (
+                            <AnswerMediaPreview mediaIds={[cap.mediaId]} compact />
                           )}
                         </div>
                         <button
