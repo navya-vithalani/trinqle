@@ -234,7 +234,7 @@ export const DEVICE_LOCAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'native_auto_backup_error',
 ])
 
-const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|apikey|^pin[_A-Z])/i
+const SENSITIVE_SETTING_RE = /(token|vapid|secret|push|apikey|^pin[_A-Z]|^day_review_draft_|^studio_upgrade_v301_done$)/i
 
 export function isDeviceLocalSettingKey(key: string): boolean {
   return DEVICE_LOCAL_SETTING_KEYS.has(key) || SENSITIVE_SETTING_RE.test(key)

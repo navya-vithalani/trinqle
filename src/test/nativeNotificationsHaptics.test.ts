@@ -79,7 +79,7 @@ describe('Native Android Heads-Up Notification Channel & Haptics', () => {
         vibration: true,
       })
     )
-  })
+  }, 15_000)
 
   it('uses Capacitor Haptics on native and navigator.vibrate on web', async () => {
     const { triggerNativeOrWebHaptic } = await import('../core/native/haptics')

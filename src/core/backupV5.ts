@@ -13,6 +13,7 @@ import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
 import { formatDate } from './logicalDay'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './snapshots'
+// TEMP(v3.0.0 -> v3.0.1): Remove after all v3.0.0 backups/snapshots are retired.
 import { convertLegacyStudioTablesV301 } from './studioUpgrade'
 import {
   cancelPendingFactsRebuilds,
@@ -579,7 +580,8 @@ export async function restoreBackupV5Zip(
     )
   }
 
-  // Upgrade legacy v3.0.0 Studio structures (choice groups, trinket ratings, inherit) on restore
+  // TEMP(v3.0.0 -> v3.0.1): Upgrade legacy v3.0.0 Studio structures (choice groups, trinket ratings, inherit) on restore.
+  // Remove once v3.0.0 backups/snapshots are no longer supported.
   const upgraded = convertLegacyStudioTablesV301({
     qubits: parsedTables.get('qubits') ?? [],
     trinkets: parsedTables.get('trinkets') ?? [],

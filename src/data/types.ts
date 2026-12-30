@@ -897,6 +897,7 @@ export interface StudioImportFile {
   settings?: {
     dayStartsAt?: string
     dayReview?: { from?: string; to?: string; alwaysOpen?: boolean }
+    // TEMP(v3.0.0 -> v3.0.1): Ignored legacy Studio JSON field; kept only to emit deprecation warning.
     capture?: { videoMaxSeconds?: number }
   }
   aliases?: Record<string, string>

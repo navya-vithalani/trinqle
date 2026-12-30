@@ -240,7 +240,7 @@ export const ChoiceQubit: React.FC<ChoiceQubitProps> = ({
               />
               <button
                 type="button"
-                data-icon-id="studio_color_picker"
+                data-icon-id="choice_dropdown_toggle"
                 aria-label={`Toggle ${label} options`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {

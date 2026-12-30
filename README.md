@@ -1,4 +1,4 @@
-# Trinqle (v3.0.0)
+# Trinqle (v3.0.1)
 
 **Calm, two-tap journaling & self-reflection — completely offline, local-first, and zero-AI.**
 
@@ -15,12 +15,12 @@ Trinqle is a personal mobile-first PWA and Capacitor Android journal designed ar
 | Part of the App | What It Does |
 | --- | --- |
 | **Quick Capture (`Piqsie`)** | Roaming companion launcher for instant **Type**, **Voice** (up to 5m, live decibel waveform, on-device speech dictation), **Photo**, **Video** (30s cap), or up to 3 **Pinned Moments**, saved immediately to **Inbox**. |
-| **Your Studio** | Customizable **Jars** (`Moments` tiles or `Check-in` stacked forms) → **Trinkets** (16 shapes, optional labels/ratings, depth-3 nesting) → **Qubits** (`yesno`, `choice`, `scale`, `number`, `time`, `library`, `media`, `voice`, `link`) with conditional `showWhen` rules and **Retire** support that keeps all past history intact. |
+| **Your Studio** | Customizable **Jars** (`Moments` tiles or `Check-in` stacked forms) → **Trinkets** (16 shapes, optional labels, depth-3 nesting including self-nesting) → **Qubits** (`yesno`, `choice` with `Buttons`/`Drop-down` & 2–50 options, `scale`, `number`, `time`, `library`, `media`, `voice`, `link`) with conditional `showWhen` rules and **Retire** support that keeps all past history intact. |
 | **Libraries & Inline Tagging** | Shared reusable tag lists + reserved `Words` library (`lib_words`), optional item **Since** dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`), 5 underline styles, cursorless two-tap text tagging, inline `Make entry` / `Link entry` text spans, and non-destructive item merging. |
 | **Day Review & Day Page** | Configurable logical day start (**Day starts at**, `12 AM–5 AM`, default `03:00`) and **Day Review window** (plus 24/7 mode). Five-step Day Review covers Inbox & Drafts, saved entries, unlogged trinkets, and editable auto-highlights; **Day Page** lets you read any past date cleanly. |
-| **Dashboard, Insights & Explore** | **Dashboard** charts your active chapter (*Overview Polar Clock & Day Lines, Time Use, Ratings, Numbers, Habits, Libraries* + *Trinket History*). **Insights** runs offline statistics across your whole non-legacy history, scoring each finding on **Sureness**, **Surprise**, and overall **Score** with inspectable **Evidence** days. **Explore** lets you test custom `Line`/`Scatter` factor relationships and pin up to 5 charts to Home. |
-| **Storybook & Archive** | Build each chapter's book with custom drag-and-drop **Table of Contents**, cover theme, opening/closing lines, photos, and highlights. Freeze completed chapters read-only, export to **HTML / PDF / ZIP**, and search all history via instant cross-field **Archive** search. |
-| **13 Themes & Privacy Lock** | Thirteen single-look accessible themes (`>= 4.5:1` contrast, WCAG AA checked, zero emojis; Paper Journal pairing `'Caveat'` + `'Patrick Hand'`), optional **PIN Lock** (PBKDF2-salted on-device PIN with persistent throttling, opt-in Android `FLAG_SECURE` screenshot blocking, security question & immediate lock on background), **Data Health**, and rolling **Safety Snapshots**. |
+| **Dashboard, Insights & Explore** | **Dashboard** charts your active chapter (*Overview Polar Clock & Day Lines, Time Use, Ratings, Numbers, Habits, Libraries* + expandable daily Polar Clocks and inline point detail). **Insights** runs offline statistics across your whole non-legacy history, scoring each finding on **Sureness**, **Surprise**, and overall **Score** with inspectable **Evidence** days. **Explore** lets you test custom `Line`/`Scatter` factor relationships and pin up to 5 charts to Home. |
+| **Storybook & Archive** | Build each chapter's book with custom drag-and-drop **Table of Contents**, cover theme, opening/closing lines, photos, and highlights. Freeze completed chapters read-only, export to **HTML / PDF / ZIP**, search all history via instant cross-field **Archive** search, and filter entries across dates in the Archive **History** tab. |
+| **13 Themes & Privacy Lock** | Thirteen single-look accessible themes (`>= 4.5:1` contrast, WCAG AA checked, zero emojis; Paper Journal pairing `'Dancing Script'`, `'Caveat'`, and `'Kalam'`), optional **PIN Lock** (PBKDF2-salted on-device PIN with persistent throttling, opt-in Android `FLAG_SECURE` screenshot blocking, security question & immediate lock on background), **Data Health**, and rolling **Safety Snapshots**. |
 
 ---
 
@@ -35,7 +35,7 @@ Trinqle is a personal mobile-first PWA and Capacitor Android journal designed ar
 ## Architecture & Tech Stack (For Developers & Reviewers)
 
 - **Frontend:** TypeScript (strict), React 19, Vite 6, Tailwind CSS 4, `@dnd-kit/*`, `@fontsource/*` bundled fonts, `lucide-react` governed by [`src/core/iconRegistry.ts`](src/core/iconRegistry.ts), and `DOMPurify` SVG sanitization.
-- **PWA & Native Android:** `vite-plugin-pwa` (Workbox in `src/sw/`) + Capacitor 9 Android (`com.sqeptix.trinqle`, `compileSdk`/`targetSdk 35`, `Java 21`, Kotlin `RemoteViews` 2×2 home widget via [`WidgetBridgePlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/widget/WidgetBridgePlugin.kt), on-device Android `SpeechRecognizer` via [`DeviceSpeechPlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/speech/DeviceSpeechPlugin.kt), offline `@capacitor/local-notifications`, `android:allowBackup="false"`, and WebView PDF print bridge).
+- **PWA & Native Android:** `vite-plugin-pwa` (Workbox in `src/sw/`) + Capacitor 9 Android (`com.sqeptix.trinqle`, `compileSdk 37` / `targetSdk 35`, `Java 21`, `adjustResize`, `MODIFY_AUDIO_SETTINGS`, Kotlin `RemoteViews` 2×2 home widget via [`WidgetBridgePlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/widget/WidgetBridgePlugin.kt), on-device Android `SpeechRecognizer` via [`DeviceSpeechPlugin.kt`](android/app/src/main/java/com/sqeptix/trinqle/speech/DeviceSpeechPlugin.kt), offline `@capacitor/local-notifications`, `android:allowBackup="false"`, and WebView PDF print bridge).
 - **Strict Layering (`eslint.config.js`):** UI files under `src/ui/**` are barred via `no-restricted-imports` from importing `dexie` or `src/data/db`. All persistence goes through repository classes in [`src/data/repositories/`](src/data/repositories/) and domain modules in [`src/core/`](src/core/).
 - **Effective-Dated Schema & Freeze Guards ([`src/data/db.ts`](src/data/db.ts)):**
   - `trinqle-v3` (Dexie `version(2)`, `CURRENT_SCHEMA_VERSION = 4`, `28` stores): structure rows keep permanent UUIDv7 IDs with `validFrom`/`validTo` bounds and meaning locks (`kind`/`libraryId`/`unit`).
@@ -54,7 +54,7 @@ Trinqle is a personal mobile-first PWA and Capacitor Android journal designed ar
 
 ```text
 src/
-  core/        Domain logic (chapters, logicalDay, timeValue, choiceGroup, factsBuilder,
+  core/        Domain logic (chapters, logicalDay, timeValue, choice, studioUpgrade, factsBuilder,
                engine/, dashboardCharts, freezeV4, bookV4, bookHtmlExport, backupV5, zip,
                snapshots, healthCheck, searchIndex, pinLock, native/, notifications/, media/)
   data/        Dexie v2 schema (trinqle-v3), types.ts, reset.ts, repositories/

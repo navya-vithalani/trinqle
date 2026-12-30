@@ -511,4 +511,157 @@ describe('Trinqle v3.0.1 Upgrades, Bug Fixes & Guide Verification', () => {
       await studioDb.delete()
     }
   })
+
+  it('handles audit regression fixes: deleted-first choice answer merge, retired-first activeIntervals, device-local draft keys, and validator checks', async () => {
+    const now = Date.now()
+    const merged = convertLegacyStudioTablesV301({
+      qubits: [
+        {
+          id: 'q_opt1',
+          trinketId: 't1',
+          kind: 'yesno',
+          title: 'A',
+          order: 1,
+          level: 'extra',
+          validFrom: '2026-01-01',
+          validTo: '2026-02-01',
+          activeIntervals: [{ from: '2026-01-01', to: '2026-02-01' }],
+          config: { choice: { groupId: 'g1', groupTitle: 'Pick', mode: 'multi', display: 'row' } },
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'q_opt2',
+          trinketId: 't1',
+          kind: 'yesno',
+          title: 'B',
+          order: 2,
+          level: 'extra',
+          validFrom: '2026-01-15',
+          validTo: null,
+          activeIntervals: [{ from: '2026-01-15', to: null }],
+          config: { choice: { groupId: 'g1', groupTitle: 'Pick', mode: 'multi', display: 'row' } },
+          createdAt: now + 1,
+          updatedAt: now + 1,
+        },
+      ],
+      trinkets: [],
+      answers: [
+        {
+          id: 'a_del',
+          entryId: 'e1',
+          trinketId: 't1',
+          qubitId: 'q_opt1',
+          date: '2026-01-20',
+          value: true,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: now,
+        },
+        {
+          id: 'a_live',
+          entryId: 'e1',
+          trinketId: 't1',
+          qubitId: 'q_opt2',
+          date: '2026-01-20',
+          value: true,
+          createdAt: now + 1,
+          updatedAt: now + 1,
+        },
+      ],
+    })
+    const choiceQ = merged.qubits.find((q) => q.kind === 'choice')!
+    expect(choiceQ.validTo).toBeNull()
+    expect(choiceQ.activeIntervals?.some((iv) => !iv.to)).toBe(true)
+    expect(merged.answers).toHaveLength(1)
+    expect(merged.answers[0].deletedAt).toBeUndefined()
+    expect(merged.answers[0].value).toEqual(['q_opt2'])
+
+    const { isDeviceLocalSettingKey } = await import('../core/settings')
+    expect(isDeviceLocalSettingKey('day_review_draft_2026-12-30')).toBe(true)
+    expect(isDeviceLocalSettingKey('studio_upgrade_v301_done')).toBe(true)
+
+    // Validator accepts direct choice key with op: "in", rejects scale "faces", and rejects invalid choice unansweredOnSavedDay
+    const packDirectChoice = {
+      format: 'trinqle-studio',
+      formatVersion: 2,
+      jars: [
+        {
+          key: 'j1',
+          title: 'Main',
+          color: 'amber',
+          layout: 'tiles',
+          trinkets: [
+            {
+              key: 't1',
+              title: 'Log',
+              qubits: [
+                {
+                  key: 'kind',
+                  title: 'Kind',
+                  kind: 'choice',
+                  level: 'core',
+                  config: {
+                    mode: 'single',
+                    display: 'buttons',
+                    options: [
+                      { key: 'a', title: 'A' },
+                      { key: 'b', title: 'B' },
+                    ],
+                  },
+                },
+                {
+                  key: 'note',
+                  title: 'Note',
+                  kind: 'text',
+                  level: 'extra',
+                  showWhen: { answer: { qubitKey: 'kind', op: 'in', value: ['a'] } },
+                  config: { multiline: false },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    expect(validateStudioImportFile(packDirectChoice).valid).toBe(true)
+
+    const packBadScale = {
+      format: 'trinqle-studio',
+      formatVersion: 2,
+      jars: [
+        {
+          key: 'j1',
+          title: 'Main',
+          color: 'amber',
+          trinkets: [
+            {
+              key: 't1',
+              title: 'Log',
+              qubits: [
+                { key: 's1', title: 'Mood', kind: 'scale', level: 'core', config: { display: 'faces' } },
+                {
+                  key: 'c1',
+                  title: 'Pick',
+                  kind: 'choice',
+                  level: 'extra',
+                  config: {
+                    unansweredOnSavedDay: 'yes',
+                    options: [
+                      { key: 'x', title: 'X' },
+                      { key: 'y', title: 'Y' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const badRes = validateStudioImportFile(packBadScale)
+    expect(badRes.valid).toBe(false)
+    expect(badRes.errors.some((e) => e.path.endsWith('.config.display'))).toBe(true)
+    expect(badRes.errors.some((e) => e.path.endsWith('.config.unansweredOnSavedDay'))).toBe(true)
+  })
 })

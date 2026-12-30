@@ -16,6 +16,7 @@ import { BookViewer } from '../ui/book/BookViewer'
 
 const FIXTURES_DIR = join(process.cwd(), 'src', 'test', 'fixtures')
 
+// TEMP(v3.0.0 -> v3.0.1): Keeps verifying v3.0.0 backup upgrade compatibility until v3.0.0 backups retire.
 describe('Golden Compatibility Fixtures (v3.0.0 Backup & Frozen Chapter)', () => {
   beforeEach(async () => {
     if (typeof URL.createObjectURL !== 'function') {

@@ -1,4 +1,4 @@
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
+import { Filesystem, Directory } from '@capacitor/filesystem'
 import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import { SettingsRepository } from '../../data/repositories'
@@ -190,18 +190,8 @@ export async function runNativeAutoBackup(
       directory: Directory.Documents,
       path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
       data: encodedData,
-      encoding: undefined,
       recursive: true,
-    }).catch(async () => {
-      // Fallback via base64 write without encoding param
-      await Filesystem.writeFile({
-        directory: Directory.Documents,
-        path: `${NATIVE_AUTO_BACKUP_DIR}/${filename}`,
-        data: encodedData,
-        recursive: true,
-      })
     })
-    void Encoding
 
     await pruneOldAutoBackups(NATIVE_AUTO_BACKUP_RETENTION)
 

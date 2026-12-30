@@ -242,27 +242,29 @@ export const PracticeModeModal: React.FC<PracticeModeModalProps> = ({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label className="text-xs font-bold text-[var(--color-ink)] block">
-            Opening line (unchangeable, shown on back cover)
-          </label>
-          <input
-            type="text"
-            maxLength={LIMITS.BACK_COVER_TEXT}
-            value={openingQuoteText}
-            onChange={(e) => setOpeningQuoteText(e.target.value)}
-            placeholder="A note or intention to open this chapter..."
-            className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
-          />
-          <input
-            type="text"
-            maxLength={LIMITS.USER_NAME}
-            value={openingQuoteAuthor}
-            onChange={(e) => setOpeningQuoteAuthor(e.target.value)}
-            placeholder="Author name (optional)"
-            className="w-full py-1.5 px-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] text-[var(--color-ink)]"
-          />
-        </div>
+        {(!startDate || startDate <= todayLogicalDate) && (
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-[var(--color-ink)] block">
+              Opening line (unchangeable, shown on back cover)
+            </label>
+            <input
+              type="text"
+              maxLength={LIMITS.BACK_COVER_TEXT}
+              value={openingQuoteText}
+              onChange={(e) => setOpeningQuoteText(e.target.value)}
+              placeholder="A note or intention to open this chapter..."
+              className="w-full py-2 px-3 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)] text-xs font-semibold text-[var(--color-ink)]"
+            />
+            <input
+              type="text"
+              maxLength={LIMITS.USER_NAME}
+              value={openingQuoteAuthor}
+              onChange={(e) => setOpeningQuoteAuthor(e.target.value)}
+              placeholder="Author name (optional)"
+              className="w-full py-1.5 px-3 rounded-[var(--radius-m)] border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] text-[var(--color-ink)]"
+            />
+          </div>
+        )}
       </div>
 
       <div className="space-y-2 pt-1">

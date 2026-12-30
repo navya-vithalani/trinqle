@@ -94,7 +94,7 @@ export const BUILT_IN_PRESETS: StudioPresetDefinition[] = [
   {
     id: 'mood-check-in',
     title: 'Mood Check-in',
-    subtitle: 'Quick faces mood, energy scale & one-line note',
+    subtitle: 'Quick triangles mood, energy scale & one-line note',
     description: 'Repeatable check-in you can open anytime for quick emotional pulse tracking.',
     icon: 'Heart',
     color: 'lavender',

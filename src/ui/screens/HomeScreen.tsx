@@ -189,6 +189,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [backupBarDismissed, setBackupBarDismissed] = useState(false)
   const [pinnedHomeCharts, setPinnedHomeCharts] = useState<DashboardChartCard[]>([])
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
 
   const todayDate = useMemo(
     () => logicalDateFromBoundary(new Date(), appSettings.dayStartsAt),
@@ -324,6 +325,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       }
     } finally {
       setLoading(false)
+      setHasLoaded(true)
     }
   }, [todayDate, appSettings.greetingSettings])
 
@@ -420,6 +422,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Chapter Strip Carousel (Practice Mode or Open Chapter) */}
       <section className="space-y-1">
+        {!hasLoaded && !openChapter ? (
+          <div
+            aria-label="Loading chapter"
+            className="w-full h-[64px] rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-surface)]/70 animate-pulse"
+          />
+        ) : (
         <HomeBannerCarousel
           activeChapter={displayChapter}
           todayLogicalDate={todayDate}
@@ -459,6 +467,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           }
           onOpenCyclePopup={onOpenCyclePopup}
         />
+        )}
       </section>
 
       {/* Overdue Backup Reminder directly below Chapter strip */}

@@ -164,14 +164,6 @@ const FONT_CATALOG: Record<string, FontSpec[]> = {
       loadUrl: () => import('@fontsource/kalam/files/kalam-latin-700-normal.woff2?url'),
     },
   ],
-  'Patrick Hand': [
-    {
-      family: 'Patrick Hand',
-      weight: 400,
-      loadUrl: () =>
-        import('@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2?url'),
-    },
-  ],
   Lora: [
     {
       family: 'Lora',

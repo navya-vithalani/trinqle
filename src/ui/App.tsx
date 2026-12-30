@@ -17,6 +17,7 @@ import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { getBackupStatus, type BackupStatusInfo } from '../core/backupV5'
 import { maybeCreateWeeklySnapshot } from '../core/snapshots'
+// TEMP(v3.0.0 -> v3.0.1): One-time Studio upgrade runner — remove after all devices upgrade past v3.0.0.
 import { runOneTimeStudioUpgradeV301 } from '../core/studioUpgrade'
 import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
 import { OnboardingModal } from './onboarding/OnboardingModal'
@@ -376,13 +377,21 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
     void (async () => {
+      // TEMP(v3.0.0 -> v3.0.1): Run one-time upgrade and force derived rebuilds if anything changed.
+      let didUpgradeV301 = false
       try {
-        await runOneTimeStudioUpgradeV301()
+        const upgradeRes = await runOneTimeStudioUpgradeV301()
+        didUpgradeV301 = upgradeRes.upgraded
       } catch {
         // Non-fatal: continue booting
       }
-      await new FactsRepository().ensureFactsUpToDate().catch(() => {})
-      await new SearchIndexRepository().ensureUpToDate().catch(() => {})
+      if (didUpgradeV301) {
+        await new FactsRepository().rebuildAllFacts().catch(() => {})
+        await new SearchIndexRepository().rebuildAll().catch(() => {})
+      } else {
+        await new FactsRepository().ensureFactsUpToDate().catch(() => {})
+        await new SearchIndexRepository().ensureUpToDate().catch(() => {})
+      }
       if (!bootWeeklySnapCheckedRef.current) {
         bootWeeklySnapCheckedRef.current = true
         void maybeCreateWeeklySnapshot().catch(() => {})

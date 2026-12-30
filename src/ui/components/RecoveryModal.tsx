@@ -111,8 +111,8 @@ export const RecoveryModal: React.FC<RecoveryModalProps> = ({
                       setBusy(true)
                       try {
                         const exported = await exportSafetySnapshotZip(snap.id)
-                        await downloadOrShareFile(exported.filename, exported.blob)
-                        setStatusMsg('Snapshot ZIP exported.')
+                        const outcome = await downloadOrShareFile(exported.filename, exported.blob)
+                        setStatusMsg(outcome === 'cancelled' ? 'Export cancelled.' : 'Snapshot ZIP exported.')
                       } catch (err: unknown) {
                         setStatusMsg(err instanceof Error ? err.message : 'Export failed')
                       } finally {

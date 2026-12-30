@@ -277,7 +277,7 @@ export const ICON_REGISTRY = {
     label: 'Dictate with voice',
     meaning: 'Records speech and inserts the transcribed text into the field without saving audio.',
     where: 'Text fields, Day Highlights, and Question of the Day dialog',
-    details: 'Uses your chosen offline Whisper model or opt-in Groq transcription in Settings.',
+    details: 'Uses Android on-device speech dictation when available; recorded audio is not automatically transcribed.',
   },
   camera_flip: {
     id: 'camera_flip',
@@ -295,7 +295,7 @@ export const ICON_REGISTRY = {
     label: 'Manage libraries',
     meaning: 'Opens reusable tag/word libraries linked to picker parts.',
     where: 'Part configuration sheet in the Form Editor',
-    details: 'Add, rename, or retire reusable tags across multiple questions.',
+    details: 'Add, rename, or retire reusable tags across multiple qubits.',
   },
   studio_jar_type_info: {
     id: 'studio_jar_type_info',
@@ -395,6 +395,15 @@ export const ICON_REGISTRY = {
     meaning: 'Opens the visual swatch selector to pick an independent colour for a Jar, Trinket, or Library.',
     where: 'Jar modal, Trinket tray header, and Library settings in Studio',
     details: 'Displays compact visual swatches below the trigger without overriding other Studio items.',
+  },
+  choice_dropdown_toggle: {
+    id: 'choice_dropdown_toggle',
+    area: 'journaling',
+    iconName: 'ChevronDown',
+    label: 'Toggle choice options',
+    meaning: 'Opens or closes the searchable option list for a dropdown choice qubit.',
+    where: 'Choice qubits configured with Drop-down display',
+    details: 'Lets you pick from existing options without creating new ones inline.',
   },
   form_question_options: {
     id: 'form_question_options',

@@ -35,6 +35,13 @@ Concise release log for Trinqle v3. Detailed product and technical specs live in
 - Upgraded Dashboard & Home charts with horizontal gridlines, Y-axis ticks, hover/drag crosshair readouts, clickable choice dots, per-card optimistic toggles (no full recompile on Bar/Line, Polar/Day lines, Star, or Pin), expandable daily Polar Clocks sharing the main clock's hide toggles, inline `ChartPointDetailModal` instead of jumping to Day Review, and matching Home section headings for Charts and Calendar.
 - Removed deprecated `baseUrl` from `tsconfig.json` (using `./src/*` in `paths` directly).
 
+### Pre-Release Audit Fixes (v3.0.1)
+- Forced full `facts` & `searchIndex` rebuild when `runOneTimeStudioUpgradeV301()` upgrades existing data, and fixed deleted-first answer merging & `activeIntervals` open-interval preservation in `studioUpgrade.ts`.
+- Excluded `day_review_draft_*` and `studio_upgrade_v301_done` from Backup ZIPs / Safety Snapshots via `isDeviceLocalSettingKey`.
+- Fixed `validator.ts` to allow direct `choice` qubit keys in `showWhen.answer`, reject `'faces'` on scale qubits, and validate `choice.config.unansweredOnSavedDay`.
+- Checked `downloadOrShareFile` outcome in `RecoveryModal.tsx`, hid Opening Line in `PracticeModeModal.tsx` when scheduling a future start, fixed stale `mood-check-in` preset subtitle & `iconRegistry.ts` copy, added `choice_dropdown_toggle` icon ID, removed unused `Encoding` import/retry in `autoBackup.ts`, and gated the `HomeScreen` Practice Mode banner until initial load completes.
+- Removed unused `@fontsource/patrick-hand` imports from `main.tsx` and `exportFonts.ts`, stripped ~101 KB of C2PA metadata from 13 SVG assets, stabilized `nativeNotificationsHaptics.test.ts`, marked all temporary `v3.0.0 -> v3.0.1` upgrade/compatibility code with `TEMP(v3.0.0 -> v3.0.1)` comments, and synced `README.md`, `docs/PRODUCT.md`, and `docs/ARCHITECTURE.md` to v3.0.1.
+
 ---
 
 ## v3.0.0

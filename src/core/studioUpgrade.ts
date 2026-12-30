@@ -1,3 +1,8 @@
+// TEMP(v3.0.0 -> v3.0.1): Entire module converts legacy v3.0.0 Studio structures
+// (grouped yesno choice qubits, trinket/entry ratings, Qubit.inherit) to v3.0.1 format.
+// Remove this file, its App.tsx startup call, its backupV5.ts restore call,
+// `STUDIO_UPGRADE_V301_SETTING_KEY`, and the `before_schema_upgrade` snapshot usage
+// once all devices and backups have upgraded past v3.0.0.
 import { db as defaultDb, type TrinqleDB } from '../data/db'
 import type {
   Answer,
@@ -200,6 +205,17 @@ export function convertLegacyStudioTablesV301(input: {
       unansweredOnSavedDay: unanswered,
     }
 
+    const anyMemberActive = sorted.some((m) => !m.validTo)
+    let mergedIntervals = first.activeIntervals
+    if (anyMemberActive && Array.isArray(mergedIntervals) && mergedIntervals.length > 0) {
+      const hasOpenInterval = mergedIntervals.some((iv) => !iv.to)
+      if (!hasOpenInterval) {
+        const activeFrom =
+          sorted.find((m) => !m.validTo)?.validFrom || first.validFrom
+        mergedIntervals = [...mergedIntervals, { from: activeFrom, to: null }]
+      }
+    }
+
     const base: Record<string, unknown> = {
       ...stripKey(first, 'inherit'),
       id: choiceQubitId,
@@ -207,7 +223,8 @@ export function convertLegacyStudioTablesV301(input: {
       title: meta.groupTitle,
       config,
       ...(choiceImportKey ? { importKey: choiceImportKey } : {}),
-      validTo: sorted.every((m) => Boolean(m.validTo)) ? first.validTo ?? null : null,
+      validTo: anyMemberActive ? null : first.validTo ?? null,
+      ...(mergedIntervals ? { activeIntervals: mergedIntervals } : {}),
       updatedAt: Math.max(...sorted.map((m) => m.updatedAt || 0), first.updatedAt || Date.now()),
     }
     if ('inherit' in first) strippedInherits++
@@ -280,7 +297,7 @@ export function convertLegacyStudioTablesV301(input: {
   const deletedAnswerIds: string[] = []
   const choiceAnswersByEntry = new Map<
     string,
-    { base: Answer; selectedIds: string[]; sourceIds: string[] }
+    { base: Answer; hasLiveSource: boolean; selectedIds: string[]; sourceIds: string[] }
   >()
 
   for (const ans of rawAnswers) {
@@ -292,6 +309,7 @@ export function convertLegacyStudioTablesV301(input: {
     changed = true
     const key = `${ans.entryId}::${mapped.choiceQubitId}`
     let bucket = choiceAnswersByEntry.get(key)
+    const isLive = !ans.deletedAt
     if (!bucket) {
       bucket = {
         base: {
@@ -300,20 +318,24 @@ export function convertLegacyStudioTablesV301(input: {
           qubitId: mapped.choiceQubitId,
           value: [],
         },
+        hasLiveSource: isLive,
         selectedIds: [],
         sourceIds: [],
       }
       choiceAnswersByEntry.set(key, bucket)
-    } else if (ans.qubitId === mapped.choiceQubitId) {
-      deletedAnswerIds.push(bucket.base.id)
-      bucket.base = { ...bucket.base, id: ans.id }
+    } else {
+      if (ans.qubitId === mapped.choiceQubitId) {
+        bucket.base = { ...ans, qubitId: mapped.choiceQubitId, value: [] }
+        bucket.hasLiveSource = bucket.hasLiveSource || isLive
+      } else if (isLive && !bucket.hasLiveSource) {
+        const keepId = bucket.base.id
+        bucket.base = { ...ans, id: keepId, qubitId: mapped.choiceQubitId, value: [] }
+        bucket.hasLiveSource = true
+      }
     }
     bucket.sourceIds.push(ans.id)
-    if (!ans.deletedAt && ans.value === true && !bucket.selectedIds.includes(mapped.optionId)) {
+    if (isLive && ans.value === true && !bucket.selectedIds.includes(mapped.optionId)) {
       bucket.selectedIds.push(mapped.optionId)
-    }
-    if (ans.id !== bucket.base.id) {
-      deletedAnswerIds.push(ans.id)
     }
   }
 
@@ -324,8 +346,12 @@ export function convertLegacyStudioTablesV301(input: {
         deletedAnswerIds.push(srcId)
       }
     }
+    const cleanBase: Answer = { ...bucket.base }
+    if (bucket.hasLiveSource || bucket.selectedIds.length > 0) {
+      delete cleanBase.deletedAt
+    }
     outAnswers.push({
-      ...bucket.base,
+      ...cleanBase,
       value: bucket.selectedIds.length > 0 ? bucket.selectedIds : null,
       updatedAt: Date.now(),
     })

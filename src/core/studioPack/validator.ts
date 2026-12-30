@@ -49,7 +49,7 @@ const VALID_QUBIT_KINDS: ReadonlySet<string> = new Set([
   'link',
 ])
 
-const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'triangles', 'faces'])
+const VALID_SCALE_DISPLAYS: ReadonlySet<string> = new Set(['stars', 'slider', 'blocks', 'triangles'])
 const VALID_JAR_LAYOUTS: ReadonlySet<string> = new Set(['tiles', 'form'])
 const VALID_DEFAULT_VIEWS: ReadonlySet<string> = new Set(['icons', 'form'])
 const VALID_TRINKET_SHAPES: ReadonlySet<string> = new Set<string>(TRINKET_SHAPES)
@@ -235,6 +235,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
         if (!isPlainObject(file.settings.capture)) {
           errors.push({ path: '$.settings.capture', message: 'capture settings must be an object' })
         } else if (file.settings.capture.videoMaxSeconds !== undefined) {
+          // TEMP(v3.0.0 -> v3.0.1): Deprecation warning for ignored v3.0.0 setting; remove after v3.0.0 packs retire.
           warnings.push({
             path: '$.settings.capture.videoMaxSeconds',
             message: 'settings.capture.videoMaxSeconds has no effect and will be ignored (video cap is fixed at 30s)',
@@ -453,6 +454,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           }
 
           if (tr.rating !== undefined) {
+            // TEMP(v3.0.0 -> v3.0.1): Compatibility warning for removed v3.0.0 field; remove after v3.0.0 packs retire.
             warnings.push({
               path: `${tp}.rating`,
               message: 'Trinket rating was removed in v3.0.1 and will be ignored (use a scale qubit instead)',
@@ -474,6 +476,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
             const sameKeys = new Set<string>()
             tr.qubits.forEach((q) => {
               if (!isPlainObject(q) || typeof q.key !== 'string') return
+              sameKeys.add(q.key)
               if (q.kind === 'choice') {
                 const cfg = isPlainObject(q.config) ? q.config : {}
                 if (Array.isArray(cfg.options)) {
@@ -483,8 +486,6 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     }
                   })
                 }
-              } else {
-                sameKeys.add(q.key)
               }
             })
 
@@ -533,6 +534,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                 errors.push({ path: `${qp}.level`, message: 'Qubit level must be "core" or "extra"' })
               }
               if (q.inherit !== undefined) {
+                // TEMP(v3.0.0 -> v3.0.1): Compatibility warning for removed v3.0.0 field; remove after v3.0.0 packs retire.
                 warnings.push({
                   path: `${qp}.inherit`,
                   message: 'Automatic inheritance was removed in v3.0.1; inherit will be ignored',
@@ -562,11 +564,22 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                   cfg.display !== undefined &&
                   cfg.display !== 'buttons' &&
                   cfg.display !== 'dropdown' &&
+                  // TEMP(v3.0.0 -> v3.0.1): Accept legacy v3.0.0 display value 'row' (mapped to 'buttons').
                   cfg.display !== 'row'
                 ) {
                   errors.push({
                     path: `${qp}.config.display`,
                     message: 'Choice display must be "buttons" or "dropdown"',
+                  })
+                }
+                if (
+                  cfg.unansweredOnSavedDay !== undefined &&
+                  cfg.unansweredOnSavedDay !== 'no' &&
+                  cfg.unansweredOnSavedDay !== 'null'
+                ) {
+                  errors.push({
+                    path: `${qp}.config.unansweredOnSavedDay`,
+                    message: 'Choice unansweredOnSavedDay must be "no" or "null"',
                   })
                 }
                 if (cfg.tracking !== undefined) {
@@ -743,6 +756,7 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                   }
                 }
               } else if (q.kind === 'time') {
+                // TEMP(v3.0.0 -> v3.0.1): Deprecation warnings for obsolete v3.0.0 time config fields.
                 if (cfg.mode !== undefined) {
                   warnings.push({
                     path: `${qp}.config.mode`,

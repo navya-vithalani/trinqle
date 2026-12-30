@@ -21,6 +21,7 @@ export type SnapshotReason =
   | 'before_import_replace'
   | 'before_chapter_close'
   | 'before_health_fix'
+  // TEMP(v3.0.0 -> v3.0.1): Used by one-time studioUpgrade.ts; keep if future schema upgrades reuse it.
   | 'before_schema_upgrade'
   | 'weekly_auto'
   | 'manual'
