@@ -14,11 +14,11 @@ import type {
   Span,
   Trinket,
 } from '../data/types'
-import { buildDisplayQubitItems, getChoiceMeta, resolveChoiceGroupSelection } from './choiceGroup'
+import { resolveChoiceSelection } from './choice'
 import { resolveCanonicalItemId } from './effectiveDating'
-import { getEntryDisplayLabel } from './inheritance'
+import { getEntryDisplayLabel } from './entryDisplay'
 
-export const SEARCH_INDEX_VERSION = 2
+export const SEARCH_INDEX_VERSION = 3
 
 export type SearchSourceFilter = 'all' | 'entry' | 'capture' | 'day'
 
@@ -417,11 +417,15 @@ export function buildSearchIndexDocsForDate(params: {
       const q = ctx.qubitsById.get(ans.qubitId)
       if (q?.kind === 'text' && typeof ans.value === 'string') {
         tokenizeUnicodeText(ans.value).forEach((t) => tokens.add(t))
-      } else if (q?.kind === 'yesno' && ans.value === true) {
-        const choice = getChoiceMeta(q)
-        if (choice) {
-          tokenizeUnicodeText(choice.groupTitle).forEach((t) => tokens.add(t))
+      } else if (q?.kind === 'choice') {
+        const sel = resolveChoiceSelection(q, ans.value)
+        if (sel) {
+          tokenizeUnicodeText(q.title).forEach((t) => tokens.add(t))
+          for (const opt of sel.selectedOptions) {
+            tokenizeUnicodeText(opt.title).forEach((t) => tokens.add(t))
+          }
         }
+      } else if (q?.kind === 'yesno' && ans.value === true) {
         tokenizeUnicodeText(q.title).forEach((t) => tokens.add(t))
       } else if (q?.kind === 'library') {
         const ids = Array.isArray(ans.value)
@@ -701,17 +705,15 @@ export async function searchJournalWithIndex(
 
       const labelText = getEntryDisplayLabel(entry, tr, ctx.itemsById)
       const mediaCaptionTexts: string[] = []
-      const ansByQubitId = new Map(entryAnswers.map((a) => [a.qubitId, a]))
-      const answeredQubits = entryAnswers
-        .map((a) => ctx.qubitsById.get(a.qubitId))
-        .filter((q): q is Qubit => Boolean(q))
       const yesNoTexts: string[] = []
-      for (const item of buildDisplayQubitItems(answeredQubits)) {
-        if (item.type === 'choiceGroup') {
-          const sel = resolveChoiceGroupSelection(item.options, (id) => ansByQubitId.get(id)?.value)
-          if (sel) yesNoTexts.push(`${item.meta.groupTitle}: ${sel.text}`)
-        } else if (item.qubit.kind === 'yesno' && ansByQubitId.get(item.qubit.id)?.value === true) {
-          yesNoTexts.push(item.qubit.title)
+      for (const a of entryAnswers) {
+        const q = ctx.qubitsById.get(a.qubitId)
+        if (!q) continue
+        if (q.kind === 'choice') {
+          const sel = resolveChoiceSelection(q, a.value)
+          if (sel) yesNoTexts.push(`${q.title}: ${sel.text}`)
+        } else if (q.kind === 'yesno' && a.value === true) {
+          yesNoTexts.push(q.title)
         }
       }
       const answerTexts = [

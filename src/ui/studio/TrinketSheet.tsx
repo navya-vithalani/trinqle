@@ -5,9 +5,7 @@ import {
   type Item,
   type Jar,
   type Library,
-  type ScaleDisplayType,
   type Trinket,
-  type TrinketRatingConfig,
 } from '../../data/types'
 import { LIMITS } from '../../core/limits'
 import { getIconAriaLabel } from '../../core/iconRegistry'
@@ -30,6 +28,7 @@ interface TrinketSheetProps {
   onDone?: () => void
   onChange: (updated: Trinket) => void
   onRetire: (trinketId: string) => void
+  onQuickCreateLibrary?: (name: string) => Promise<Library | null>
   onClose: () => void
 }
 
@@ -46,11 +45,14 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
   onDone,
   onChange,
   onRetire,
+  onQuickCreateLibrary,
   onClose,
 }) => {
   const [subEntriesModalOpen, setSubEntriesModalOpen] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [moveNotice, setMoveNotice] = useState<string | null>(null)
+  const [creatingLabelLib, setCreatingLabelLib] = useState(false)
+  const [newLabelLibName, setNewLabelLibName] = useState('')
   useBackLayer(subEntriesModalOpen, () => setSubEntriesModalOpen(false), { scrollLock: true })
 
   if (!trinket) return null
@@ -63,7 +65,7 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
   const pinDisabled = !trinket.pinToCapture && pinnedCountOtherThanCurrent >= 3
   const labelLibraries = libraries.filter((l) => l.id !== WORDS_LIBRARY_ID)
   const subEntryCandidates = allTrinkets.filter(
-    (c) => !c.validTo && !c.deletedAt && c.id !== trinket.id && !checkInJarIds.has(c.jarId)
+    (c) => !c.validTo && !c.deletedAt && !checkInJarIds.has(c.jarId)
   )
   const selectedChildCount = trinket.children.filter((id) =>
     subEntryCandidates.some((c) => c.id === id)
@@ -173,7 +175,7 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           </div>
         )}
 
-        {/* Entry Label (None / Text / Library or Auto) & Rating (5-option dropdown) */}
+        {/* Entry Label (None / Text / Library or Auto) */}
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-[var(--color-ink-soft)]">Entry label</span>
@@ -223,14 +225,52 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           </div>
 
           {trinket.label.mode === 'library' && (
-            <label className="block font-semibold text-[var(--color-ink-soft)]">
-              Label library
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--color-ink-soft)]">Label library</span>
+                {onQuickCreateLibrary && (
+                  <button
+                    type="button"
+                    onClick={() => setCreatingLabelLib((v) => !v)}
+                    className="text-[11px] font-bold text-[var(--color-accent)] hover:underline"
+                  >
+                    + new library
+                  </button>
+                )}
+              </div>
+              {creatingLabelLib && onQuickCreateLibrary && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="New library name"
+                    value={newLabelLibName}
+                    onChange={(e) => setNewLabelLibName(e.target.value)}
+                    placeholder="Library name..."
+                    className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs text-[var(--color-ink)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const created = await onQuickCreateLibrary(newLabelLibName)
+                      if (created) {
+                        patch({ label: { mode: 'library', libraryId: created.id } })
+                        setNewLabelLibName('')
+                        setCreatingLabelLib(false)
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold shrink-0"
+                  >
+                    Create
+                  </button>
+                </div>
+              )}
               <select
+                aria-label="Label library"
                 value={trinket.label.libraryId}
                 onChange={(e) =>
                   patch({ label: { mode: 'library', libraryId: e.target.value } })
                 }
-                className="mt-1 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
+                className="w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
               >
                 {(labelLibraries.length > 0 ? labelLibraries : libraries).map((lib) => (
                   <option key={lib.id} value={lib.id}>
@@ -238,36 +278,8 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           )}
-
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[var(--color-ink-soft)]">Rating</span>
-            <select
-              aria-label="Rating"
-              value={trinket.rating.mode === 'scale' ? trinket.rating.display : 'none'}
-              onChange={(e) => {
-                const val = e.target.value
-                if (val === 'none') {
-                  patch({ rating: { mode: 'none' } })
-                } else {
-                  patch({
-                    rating: {
-                      mode: 'scale',
-                      display: val as ScaleDisplayType,
-                    } satisfies TrinketRatingConfig,
-                  })
-                }
-              }}
-              className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
-            >
-              <option value="none">None</option>
-              <option value="triangles">Triangles (7)</option>
-              <option value="stars">Stars (5)</option>
-              <option value="blocks">Blocks (10)</option>
-              <option value="slider">Slider (10)</option>
-            </select>
-          </div>
         </div>
 
         {/* Compact Sub-entry Allowlist row -> opens focused Modal */}
@@ -351,9 +363,6 @@ export const TrinketSheet: React.FC<TrinketSheetProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Sub-entries allowed"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSubEntriesModalOpen(false)
-          }}
         >
           <div className="w-full max-w-xs rounded-[var(--radius-l)] border-2 border-[var(--color-line)] bg-[var(--color-surface)] p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2">

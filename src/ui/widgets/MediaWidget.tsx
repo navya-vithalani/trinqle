@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Image as ImageIcon, Play, Video, X } from 'lucide-react'
+import { Camera, Image as ImageIcon, Play, Plus, Video, X } from 'lucide-react'
 import type { MediaAnswerValue, MediaQubitConfig, MediaRecord } from '../../data/types'
 import { MediaRepository } from '../../data/repositories'
 import {
@@ -194,24 +194,52 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
     isPulsing ? 'core-label-nudge' : ''
   }`
 
+  const canAddMore = !disabled && (allowVideo || !photoLimitReached)
+
   return (
     <>
-      <div className="w-full h-full min-h-[7.5rem] p-2.5 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col justify-between gap-2">
-        <div className="flex items-start justify-between gap-1">
-          <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
-          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
-            {mediaIds.length > 0 ? `${mediaIds.length} attached` : badgeText}
-          </span>
+      <div className="w-full h-full min-h-[9rem] p-2 rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 flex flex-col gap-1.5 overflow-hidden">
+        <div className="flex items-center justify-between gap-1 shrink-0">
+          <span className={`text-xs leading-tight break-words min-w-0 ${labelClass}`}>{label}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            {mediaIds.length === 0 && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-ink-soft)] shrink-0">
+                {badgeText}
+              </span>
+            )}
+            {records.length > 0 && canAddMore && (
+              <button
+                type="button"
+                data-icon-id="form_add_section"
+                aria-label="Add photo or video"
+                onClick={() => {
+                  setErrorMsg(null)
+                  setSheetOpen(true)
+                }}
+                className="w-6 h-6 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-accent)] hover:border-[var(--color-accent)] flex items-center justify-center shadow-xs"
+              >
+                <Plus size={13} strokeWidth={2.5} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {records.length > 0 && (
-          <div className="grid grid-cols-3 gap-1.5">
+        {records.length > 0 ? (
+          <div
+            className={`flex-1 min-h-0 ${
+              records.length === 1
+                ? 'flex'
+                : 'grid grid-cols-2 gap-1 overflow-y-auto'
+            }`}
+          >
             {records.map((rec) => {
               const url = urlsById[rec.id]
               return (
                 <div
                   key={rec.id}
-                  className="relative aspect-square rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden"
+                  className={`relative rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden ${
+                    records.length === 1 ? 'w-full h-full min-h-[7rem]' : 'aspect-square'
+                  }`}
                 >
                   <button
                     type="button"
@@ -229,7 +257,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       <img src={url} alt={rec.caption || label} className="w-full h-full object-cover" />
                     ) : (
                       <div className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-[var(--color-accent)]">
-                        <Play size={16} />
+                        <Play size={18} />
                         <span>{rec.durationSec ? `${rec.durationSec}s` : 'Video'}</span>
                       </div>
                     )}
@@ -240,7 +268,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       data-icon-id="tag_remove"
                       aria-label="Remove media"
                       onClick={() => void handleRemoveItem(rec.id)}
-                      className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-[var(--color-surface)]/90 border border-[var(--color-line)] text-[var(--color-ink)] flex items-center justify-center"
+                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[var(--color-surface)]/90 border border-[var(--color-line)] text-[var(--color-ink)] flex items-center justify-center"
                     >
                       <X size={10} />
                     </button>
@@ -249,21 +277,21 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               )
             })}
           </div>
-        )}
-
-        {!disabled && (
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg(null)
-              setSheetOpen(true)
-            }}
-            className="w-full py-2 px-2.5 rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-surface)]/80 hover:border-[var(--color-accent)] flex items-center justify-center gap-2 text-xs font-bold text-[var(--color-ink)]"
-          >
-            {allowPhoto && <Camera size={14} className="text-[var(--color-accent)]" />}
-            {allowVideo && <Video size={14} className="text-[var(--color-accent)]" />}
-            <span>{records.length > 0 ? 'Add photo or video' : 'Tap to add media'}</span>
-          </button>
+        ) : (
+          !disabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null)
+                setSheetOpen(true)
+              }}
+              className="flex-1 min-h-[5.5rem] w-full py-2 px-2.5 rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-surface)]/80 hover:border-[var(--color-accent)] flex items-center justify-center gap-2 text-xs font-bold text-[var(--color-ink)]"
+            >
+              {allowPhoto && <Camera size={15} className="text-[var(--color-accent)]" />}
+              {allowVideo && <Video size={15} className="text-[var(--color-accent)]" />}
+              <span>Tap to add media</span>
+            </button>
+          )
         )}
       </div>
 

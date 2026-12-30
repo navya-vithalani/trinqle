@@ -42,7 +42,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 1,
       repeats: true,
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       children: [],
       suggestOnTag: true,
       tagLabel: true,
@@ -51,18 +50,22 @@ describe('Facts Insights Engine & Persistence', () => {
       createdAt: 1,
       updatedAt: 1,
     }
-    const qCardio: Qubit = {
-      id: 'q_cardio',
+    const qWorkoutChoice: Qubit = {
+      id: 'q_workout_choice',
       trinketId: 'tr_workout',
-      kind: 'yesno',
-      title: 'Cardio',
+      kind: 'choice',
+      title: 'Workout',
       order: 1,
       level: 'extra',
       config: {
-        noOnSavedDay: true,
-        choice: { groupId: 'g_w', groupTitle: 'Workout', mode: 'single', display: 'row' },
+        mode: 'single',
+        display: 'buttons',
+        unansweredOnSavedDay: 'no',
+        options: [
+          { id: 'q_cardio', importKey: 'cardio', title: 'Cardio' },
+          { id: 'q_strength', importKey: 'strength', title: 'Strength' },
+        ],
       },
-      inherit: false,
       validFrom: '2026-08-01',
       createdAt: 1,
       updatedAt: 1,
@@ -75,7 +78,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 2,
       level: 'extra',
       config: { display: 'slider' },
-      inherit: false,
       validFrom: '2026-08-01',
       createdAt: 1,
       updatedAt: 1,
@@ -88,7 +90,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 3,
       level: 'extra',
       config: { anchor: 'endsOnDay' },
-      inherit: false,
       validFrom: '2026-08-01',
       createdAt: 1,
       updatedAt: 1,
@@ -107,7 +108,7 @@ describe('Facts Insights Engine & Persistence', () => {
         dayRatingScore: didCardio ? 7.5 : 5,
         metrics: {
           dayRating: didCardio ? 7.5 : 5,
-          [`qubit:${qCardio.id}`]: didCardio,
+          ['qubit:q_cardio']: didCardio,
           [`qubit:${qMood.id}`]: Number(mood.toFixed(1)),
           [`qubit:${qWake.id}:startOffsetMin`]: wakeOffset + Math.round((rng() - 0.5) * 20),
         },
@@ -123,7 +124,7 @@ describe('Facts Insights Engine & Persistence', () => {
       date: '2026-12-01',
       saved: true,
       practice: true,
-      metrics: { [`qubit:${qCardio.id}`]: false, [`qubit:${qMood.id}`]: 10 },
+      metrics: { ['qubit:q_cardio']: false, [`qubit:${qMood.id}`]: 10 },
       itemIds: [],
       entryRows: [],
       updatedAt: 1,
@@ -132,7 +133,7 @@ describe('Facts Insights Engine & Persistence', () => {
       date: '2025-01-01',
       saved: true,
       legacy: true,
-      metrics: { [`qubit:${qCardio.id}`]: false, [`qubit:${qMood.id}`]: 10 },
+      metrics: { ['qubit:q_cardio']: false, [`qubit:${qMood.id}`]: 10 },
       itemIds: [],
       entryRows: [],
       updatedAt: 1,
@@ -142,7 +143,7 @@ describe('Facts Insights Engine & Persistence', () => {
       facts,
       days: [],
       trinkets: [trWorkout],
-      qubits: [qCardio, qMood, qWake],
+      qubits: [qWorkoutChoice, qMood, qWake],
       items: [],
       options: { bar: 6.5, minShow: 20, dayStartsAtMinutes: 180, timeFormat: '24h' },
     })
@@ -153,7 +154,7 @@ describe('Facts Insights Engine & Persistence', () => {
 
     const cardioMood = out.insights.find(
       (c) =>
-        c.test.driverKey === `qubit:${qCardio.id}` &&
+        c.test.driverKey === 'qubit:q_cardio' &&
         c.test.outcomeKey === `qubit:${qMood.id}`
     )
     expect(cardioMood).toBeDefined()
@@ -180,7 +181,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 1,
       repeats: false,
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       children: [],
       suggestOnTag: true,
       tagLabel: true,
@@ -197,7 +197,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 1,
       level: 'extra',
       config: { noOnSavedDay: true },
-      inherit: false,
       validFrom: '2026-07-01',
       createdAt: 1,
       updatedAt: 1,
@@ -210,7 +209,6 @@ describe('Facts Insights Engine & Persistence', () => {
       order: 2,
       level: 'extra',
       config: { display: 'slider' },
-      inherit: false,
       validFrom: '2026-07-01',
       createdAt: 1,
       updatedAt: 1,
@@ -342,7 +340,6 @@ describe('Facts Insights Engine & Persistence', () => {
         order: 1,
         level: 'extra',
         config: {},
-        inherit: false,
         validFrom: '2026-08-01',
         validTo: null,
         createdAt: 1,
@@ -356,7 +353,6 @@ describe('Facts Insights Engine & Persistence', () => {
         order: 2,
         level: 'extra',
         config: { display: 'slider', divisions: 10 },
-        inherit: false,
         validFrom: '2026-08-01',
         validTo: null,
         createdAt: 1,
@@ -369,7 +365,6 @@ describe('Facts Insights Engine & Persistence', () => {
         order: 1,
         repeats: false,
         label: { mode: 'none' },
-        rating: { mode: 'none' },
         children: [],
         suggestOnTag: false,
         validFrom: '2026-08-01',
@@ -467,8 +462,8 @@ describe('Facts Insights Engine & Persistence', () => {
       expect(walkItem!.surprise).toBeGreaterThan(0)
       expect(walkItem!.evidenceDays.length).toBeGreaterThan(0)
 
-      // FACTS_BUILDER_VERSION is bumped to 2 and regenerating updates existing active insight in place
-      expect(FACTS_BUILDER_VERSION).toBe(2)
+      // FACTS_BUILDER_VERSION is bumped to 3 and regenerating updates existing active insight in place
+      expect(FACTS_BUILDER_VERSION).toBe(3)
       const originalId = walkItem!.insight.id
       const originalCreatedAt = walkItem!.insight.createdAt
       await rateV3Insight(originalId, 4, db)

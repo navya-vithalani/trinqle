@@ -117,6 +117,7 @@ export type QubitTracking =
 
 export type QubitKind =
   | 'yesno'
+  | 'choice'
   | 'scale'
   | 'number'
   | 'text'
@@ -128,14 +129,22 @@ export type QubitKind =
 
 export type NumberAggregate = 'sum' | 'avg' | 'last'
 
-export type ChoiceGroupMode = 'single' | 'multi'
-export type ChoiceGroupDisplay = 'row'
+export type ChoiceMode = 'single' | 'multi'
+export type ChoiceDisplay = 'buttons' | 'dropdown'
+export type ChoiceUnansweredMode = 'no' | 'null'
 
-export interface ChoiceGroupMeta {
-  groupId: string
-  groupTitle: string
-  mode: ChoiceGroupMode
-  display: ChoiceGroupDisplay
+export interface ChoiceOption {
+  id: string
+  title: string
+  importKey?: string
+  retired?: boolean
+}
+
+export interface ChoiceQubitConfig {
+  mode: ChoiceMode
+  display: ChoiceDisplay
+  options: ChoiceOption[]
+  unansweredOnSavedDay?: ChoiceUnansweredMode // default 'no'
 }
 
 export type YesNoUnansweredMode = 'null' | 'no' | 'yes'
@@ -144,7 +153,6 @@ export interface YesNoQubitConfig {
   noOnSavedDay?: boolean // legacy 2-way field: true/undefined = 'no', false = 'null'
   unansweredOnSavedDay?: YesNoUnansweredMode // explicit 3-way behavior on saved day ('null' | 'no' | 'yes')
   tracking?: QubitTracking
-  choice?: ChoiceGroupMeta
 }
 
 export function getYesNoUnansweredMode(
@@ -216,6 +224,7 @@ export type LinkQubitConfig = Record<string, never>
 
 export type QubitConfig =
   | YesNoQubitConfig
+  | ChoiceQubitConfig
   | ScaleQubitConfig
   | NumberQubitConfig
   | TextQubitConfig
@@ -242,10 +251,6 @@ export type TrinketLabelConfig =
   | { mode: 'library'; libraryId: string }
   | { mode: 'auto'; source: 'qotd' }
 
-export type TrinketRatingConfig =
-  | { mode: 'none' }
-  | { mode: 'scale'; display: ScaleDisplayType }
-
 export interface Trinket extends EffectiveDatedRecord {
   jarId: string
   title: string
@@ -254,7 +259,6 @@ export interface Trinket extends EffectiveDatedRecord {
   order: number
   repeats: boolean
   label: TrinketLabelConfig
-  rating: TrinketRatingConfig
   children: string[] // trinket ids suggested first in 'Add inside'
   suggestOnTag: boolean
   tagLabel?: boolean // default true when label.mode === 'text' (false when mode === 'auto')
@@ -270,7 +274,6 @@ export interface Qubit extends EffectiveDatedRecord {
   order: number
   level: QubitLevel
   config: QubitConfig
-  inherit: boolean
   showInCalendar?: boolean
   showOnCycle?: boolean
   showWhen?: ShowWhenRule
@@ -315,7 +318,6 @@ export interface Entry extends BaseRecord {
   parentEntryId?: string
   label?: EntryLabelValue
   labelMeta?: EntryLabelMeta
-  rating?: number // 0..10
   starred?: boolean
   practice?: boolean
 }
@@ -513,7 +515,6 @@ export interface FrozenV4StarredEntry {
   trinketId: string
   trinketTitle: string
   labelText: string
-  rating?: number
 }
 
 export interface FrozenV4MediaRef {
@@ -696,7 +697,6 @@ export interface JarFormDraftEntry {
   parentEntryId?: string
   label?: EntryLabelValue
   labelMeta?: EntryLabelMeta
-  rating?: number
   starred?: boolean
   answers: Record<string, AnswerValue> // keyed by qubitId
   deleted?: boolean
@@ -742,7 +742,6 @@ export interface EntryDraftNodeSnapshot {
   labelText: string
   labelItemId: string
   labelMeta?: EntryLabelMeta
-  rating?: number
   answers: Record<string, AnswerValue>
   stagedSpansBySource?: Record<string, DraftSpanItem[]>
   linksToAdd: Array<{
@@ -802,7 +801,6 @@ export interface FactRow {
     entryId: string
     trinketId: string
     parentEntryId?: string
-    rating?: number
     values: Record<string, number | boolean | null>
     itemIds: string[]
   }>
@@ -825,17 +823,11 @@ export interface StudioImportLabel {
   libraryKey?: string
 }
 
-export interface StudioImportRating {
-  mode: 'none' | 'scale'
-  display?: ScaleDisplayType
-}
-
 export interface StudioImportQubit {
   key: string
   title: string
-  kind: QubitKind | 'choice'
+  kind: QubitKind
   level: QubitLevel
-  inherit?: boolean
   showInCalendar?: boolean
   showOnCycle?: boolean
   showWhen?: StudioImportShowWhenRule
@@ -853,7 +845,6 @@ export interface StudioImportTrinket {
   suggestOnTag?: boolean
   tagLabel?: boolean
   label?: StudioImportLabel
-  rating?: StudioImportRating
   children?: string[]
   showWhen?: StudioImportShowWhenRule
   qubits: StudioImportQubit[]
@@ -884,7 +875,13 @@ export interface StudioImportLibrary {
 }
 
 export interface StudioImportPreset {
-  id: 'qotd'
+  id:
+    | 'qotd'
+    | 'gratitude'
+    | 'sleep-log'
+    | 'mood-check-in'
+    | 'photo-moment'
+    | 'weekly-review'
   jarKey: string
   options?: { themes?: string[] }
 }

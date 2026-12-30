@@ -408,7 +408,7 @@ describe('Practice Mode, Highlights, Studio Gallery, Day Review, Heatmap & Onboa
       })
       await waitFor(() => container.textContent?.includes('Saved Entries & Captures'))
       expect(container.textContent).toContain('Canal loop')
-      expect(container.textContent).toMatch(/unanswered Yes\/No questions.*marked No/i)
+      expect(container.textContent).toMatch(/unanswered Yes\/No qubits.*marked No/i)
 
       // Step 2 -> Step 3 (Zero-entry Trinkets, no "marked No" mention)
       await act(async () => {

@@ -88,6 +88,7 @@ export async function clearPracticeData(
         pSpans,
         pEntryLinks,
         allDrafts,
+        allChaptersForGuard,
       ] = await Promise.all([
         db.days.filter((d) => Boolean(d.practice) && matchesDate(d.date)).toArray(),
         db.entries.filter((e) => Boolean(e.practice) && matchesDate(e.date)).toArray(),
@@ -98,7 +99,10 @@ export async function clearPracticeData(
         db.spans.filter((s) => Boolean(s.practice) && matchesDate(s.date)).toArray(),
         db.entryLinks.filter((l) => Boolean(l.practice) && matchesDate(l.fromDate)).toArray(),
         db.drafts.toArray(),
+        db.chapters.toArray(),
       ])
+
+      const hasRealChapter = allChaptersForGuard.some((c) => !c.deletedAt && !c.legacy && !c.imported)
 
       for (const e of pEntries) affectedEntryIds.add(e.id)
       for (const c of pCaptures) affectedCaptureIds.add(c.id)
@@ -132,12 +136,14 @@ export async function clearPracticeData(
       if (pCaptures.length > 0) await db.captures.bulkDelete(pCaptures.map((x) => x.id))
       if (pDays.length > 0) await db.days.bulkDelete(pDays.map((x) => x.date))
 
-      // Also clear practice drafts matching the date window when no chapter is open
-      const staleDraftIds = allDrafts
-        .filter((d) => matchesDate(d.date))
-        .map((d) => d.id)
-      if (staleDraftIds.length > 0) {
-        await db.drafts.bulkDelete(staleDraftIds)
+      // Only clear practice drafts matching the date window before any real chapter has ever existed
+      if (!hasRealChapter) {
+        const staleDraftIds = allDrafts
+          .filter((d) => matchesDate(d.date))
+          .map((d) => d.id)
+        if (staleDraftIds.length > 0) {
+          await db.drafts.bulkDelete(staleDraftIds)
+        }
       }
     }
   )

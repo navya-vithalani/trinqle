@@ -18,12 +18,12 @@ import {
   type Trinket,
 } from '../data/types'
 import { daysBetween } from './cycle'
-import { isActiveOnDate, resolveCanonicalItemId } from './effectiveDating'
 import {
-  isNonEmptyAnswer,
-  resolveEffectiveAnswersForEntry,
-  type EffectiveQubitValue,
-} from './inheritance'
+  isActiveOnDate,
+  resolveCanonicalItemId,
+} from './effectiveDating'
+import { isNonEmptyAnswer } from './entryDisplay'
+import { getChoiceConfig, normalizeChoiceAnswer, resolveChoiceDefaultBoolean } from './choice'
 import { SETTING_DB_KEYS } from './settings'
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from './showWhen'
 import { deriveTimeValue, getDateTimeLogicalOffsetMinutes, parseHHMMToMinutes, type TimeValue } from './timeValue'
@@ -31,7 +31,7 @@ import { deriveTimeValue, getDateTimeLogicalOffsetMinutes, parseHHMMToMinutes, t
 /**
  * Increment whenever FactRow derivation changes so startup rebuilds stale cached rows.
  */
-export const FACTS_BUILDER_VERSION = 2
+export const FACTS_BUILDER_VERSION = 3
 
 export interface FactsBuildContext {
   chapters: Chapter[]
@@ -214,7 +214,6 @@ export function buildFactRowForDate(
     ? { startDate: chapter.startDate, endDate: chapter.endDate || chapter.plannedEndDate }
     : undefined
 
-  const entriesById = new Map(entries.map((e) => [e.id, e]))
   const entryIds = new Set(entries.map((e) => e.id))
   const liveOwnAnswers = inputs.answers.filter((a) => !a.deletedAt && entryIds.has(a.entryId))
   const ownAnswersByEntryId = new Map<string, Answer[]>()
@@ -284,7 +283,7 @@ export function buildFactRowForDate(
   const seenDurationSourcesByQubit = new Set<string>()
 
   const entryRows: FactRow['entryRows'] = []
-  const effectiveByEntryId = new Map<string, Map<string, EffectiveQubitValue>>()
+  const choiceSelectionsByEntryId = new Map<string, Map<string, Set<string>>>()
 
   // Sort entries deterministically
   const sortedEntries = [...entries].sort(
@@ -297,41 +296,16 @@ export function buildFactRowForDate(
     )
     const ownAnswers = ownAnswersByEntryId.get(entry.id) ?? []
     const ownAnswerByQubit = new Map(ownAnswers.map((a) => [a.qubitId, a]))
-    const effective = resolveEffectiveAnswersForEntry({
-      entry,
-      qubits: trQubits,
-      entriesById,
-      answersByEntryId: ownAnswersByEntryId,
-      qubitsById: ctx.qubitsById,
-      trinketsById: ctx.trinketsById,
-      itemsById: ctx.itemsById,
-    })
-    effectiveByEntryId.set(entry.id, effective)
-
-    // Build effective answer list so `showWhen.answer` sees resolved answers on this entry
-    const effectiveAnswersForShowWhen: Answer[] = [...ownAnswers]
-    for (const [qId, eff] of effective.entries()) {
-      if (!ownAnswerByQubit.has(qId) && eff.value !== undefined) {
-        effectiveAnswersForShowWhen.push({
-          id: `eff:${entry.id}:${qId}`,
-          entryId: entry.id,
-          date,
-          trinketId: entry.trinketId,
-          qubitId: qId,
-          value: eff.value,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-        })
-      }
-    }
 
     const entryShowWhenCtx: ShowWhenContext = {
       ...baseShowWhenCtx,
-      answers: effectiveAnswersForShowWhen,
+      answers: ownAnswers,
     }
 
     const entryValues: Record<string, number | boolean | null> = {}
     const entryItemIds = new Set<string>()
+    const entryChoiceMap = new Map<string, Set<string>>()
+    choiceSelectionsByEntryId.set(entry.id, entryChoiceMap)
 
     if (entry.label && 'itemId' in entry.label && entry.label.itemId) {
       const canonical = resolveCanonicalItemId(entry.label.itemId, ctx.itemsById)
@@ -345,9 +319,8 @@ export function buildFactRowForDate(
     }
 
     for (const q of trQubits) {
-      const eff = effective.get(q.id)
-      const val = eff?.value
       const ownAns = ownAnswerByQubit.get(q.id)
+      const val = ownAns && isNonEmptyAnswer(ownAns.value) ? ownAns.value : undefined
       if (ownAns) {
         for (const sp of answerSpansByAnswerId.get(ownAns.id) ?? []) {
           const canonical = resolveCanonicalItemId(sp.itemId, ctx.itemsById)
@@ -365,6 +338,21 @@ export function buildFactRowForDate(
           entryValues[q.id] = resolveYesNoDefaultBoolean(q.config)
         } else {
           entryValues[q.id] = null
+        }
+      } else if (q.kind === 'choice') {
+        const cfg = getChoiceConfig(q)
+        const selectedIds = normalizeChoiceAnswer(val)
+        const selectedSet = new Set(selectedIds)
+        entryChoiceMap.set(q.id, selectedSet)
+        entryValues[q.id] = selectedIds.length > 0 ? true : null
+        for (const opt of cfg?.options ?? []) {
+          if (selectedSet.has(opt.id)) {
+            entryValues[opt.id] = true
+          } else if (saved && visible && isActiveOnDate(q, date) && !opt.retired) {
+            entryValues[opt.id] = resolveChoiceDefaultBoolean(cfg)
+          } else {
+            entryValues[opt.id] = null
+          }
         }
       } else if (q.kind === 'scale') {
         entryValues[q.id] = typeof val === 'number' && Number.isFinite(val) ? round2(val) : null
@@ -402,7 +390,7 @@ export function buildFactRowForDate(
             entryValues[q.id] = null
           } else if (parsed.durationOnlyMin !== undefined) {
             entryValues[q.id] = parsed.durationOnlyMin
-            const sourceKey = `${q.id}::${eff?.inheritedFrom?.entryId ?? entry.id}`
+            const sourceKey = `${q.id}::${entry.id}`
             if (!seenDurationSourcesByQubit.has(sourceKey)) {
               seenDurationSourcesByQubit.add(sourceKey)
               hasDurationOnlyByQubit.add(q.id)
@@ -441,9 +429,6 @@ export function buildFactRowForDate(
       entryId: entry.id,
       trinketId: entry.trinketId,
       ...(entry.parentEntryId ? { parentEntryId: entry.parentEntryId } : {}),
-      ...(typeof entry.rating === 'number' && Number.isFinite(entry.rating)
-        ? { rating: round2(entry.rating) }
-        : {}),
       values: entryValues,
       itemIds: Array.from(entryItemIds).sort(),
     })
@@ -483,16 +468,6 @@ export function buildFactRowForDate(
     const tRows = entryRowsByTrinket.get(t.id) ?? []
     metrics[`trinket:${t.id}:count`] = tRows.length > 0 ? tRows.length : saved ? 0 : null
 
-    if (t.rating?.mode === 'scale') {
-      const ratings = tRows
-        .map((r) => r.rating)
-        .filter((r): r is number => typeof r === 'number' && Number.isFinite(r))
-      metrics[`trinket:${t.id}:rating`] =
-        ratings.length > 0
-          ? round2(ratings.reduce((acc, r) => acc + r, 0) / ratings.length)
-          : null
-    }
-
     const trQubits = (ctx.qubitsByTrinketId.get(t.id) ?? []).filter(
       (q) =>
         isActiveOnDate(q, date) ||
@@ -509,6 +484,16 @@ export function buildFactRowForDate(
         } else {
           // Per architecture §14.1, zero-entry trinket leaves yesno null (no fabricated entry).
           metrics[`qubit:${q.id}`] = null
+        }
+      } else if (q.kind === 'choice') {
+        const cfg = getChoiceConfig(q)
+        const anySelected = tRows.some((r) => (choiceSelectionsByEntryId.get(r.entryId)?.get(q.id)?.size ?? 0) > 0)
+        metrics[`qubit:${q.id}`] = anySelected ? true : null
+        for (const opt of cfg?.options ?? []) {
+          const vals = tRows
+            .map((r) => r.values[opt.id])
+            .filter((v): v is boolean => typeof v === 'boolean')
+          metrics[`qubit:${opt.id}`] = vals.length > 0 ? vals.some(Boolean) : null
         }
       } else if (q.kind === 'scale') {
         const vals = tRows
@@ -569,11 +554,11 @@ export function buildFactRowForDate(
         // Count unique canonical items selected for this specific library qubit across entries on this date
         const uniqueItems = new Set<string>()
         for (const row of tRows) {
-          const ownOrInherited = effectiveByEntryId.get(row.entryId)?.get(q.id)?.value
-          const ids = Array.isArray(ownOrInherited)
-            ? ownOrInherited
-            : typeof ownOrInherited === 'string' && ownOrInherited
-              ? [ownOrInherited]
+          const ownVal = ownAnswersByEntryId.get(row.entryId)?.find((a) => a.qubitId === q.id)?.value
+          const ids = Array.isArray(ownVal)
+            ? ownVal
+            : typeof ownVal === 'string' && ownVal
+              ? [ownVal]
               : []
           for (const rawId of ids) {
             if (rawId) uniqueItems.add(resolveCanonicalItemId(String(rawId), ctx.itemsById))

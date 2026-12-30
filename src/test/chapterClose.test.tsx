@@ -69,7 +69,6 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       title: 'Sleep Log',
       repeats: true,
       label: { mode: 'text' },
-      rating: { mode: 'scale', display: 'stars' },
       validFrom: '2026-10-01',
     })
     const childTrinket = await studioRepo.createTrinket({
@@ -77,7 +76,6 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       title: 'Dream Note',
       repeats: true,
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       validFrom: '2026-10-01',
     })
     await studioRepo.updateTrinket(parentTrinket.id, { children: [childTrinket.id] })
@@ -90,14 +88,19 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       config: { anchor: 'endsOnDay' },
       validFrom: '2026-10-01',
     })
-    const choiceQubits = await studioRepo.createChoiceGroup({
+    const choiceQ = await studioRepo.createQubit({
       trinketId: parentTrinket.id,
-      groupTitle: 'Rested state',
-      mode: 'single',
-      options: [
-        { title: 'Fresh', importKey: 'rested__fresh' },
-        { title: 'Tired', importKey: 'rested__tired' },
-      ],
+      title: 'Rested state',
+      kind: 'choice',
+      level: 'extra',
+      config: {
+        mode: 'single',
+        display: 'buttons',
+        options: [
+          { id: 'opt_fresh', importKey: 'fresh', title: 'Fresh' },
+          { id: 'opt_tired', importKey: 'tired', title: 'Tired' },
+        ],
+      },
       validFrom: '2026-10-01',
     })
     const noteQ = await studioRepo.createQubit({
@@ -152,14 +155,13 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
       date: '2026-10-01',
       trinketId: parentTrinket.id,
       label: { text: 'Deep night sleep' },
-      rating: 9,
       starred: true,
     })
     await ansRepo.setAnswer(parentEntry.id, sleepTimeQ.id, {
       start: '2026-09-30T23:00',
       end: '2026-10-01T07:00',
     })
-    await ansRepo.setAnswer(parentEntry.id, choiceQubits[0].id, true)
+    await ansRepo.setAnswer(parentEntry.id, choiceQ.id, ['opt_fresh'])
     await ansRepo.setAnswer(parentEntry.id, mediaQ.id, { mediaIds: [mediaRec.id] })
 
     const childEntry = await entryRepo.createEntry({
@@ -252,12 +254,12 @@ describe('Chapter Closing Ceremony & Frozen Snapshot (schemaVersion 4)', () => {
 
     // Later Studio rename & retirement must NOT mutate the frozen snapshot!
     await studioRepo.updateJar(jar.id, { title: 'Renamed Live Jar', color: 'plum' })
-    await studioRepo.retireQubit(choiceQubits[0].id, '2026-10-06')
+    await studioRepo.retireQubit(choiceQ.id, '2026-10-06')
     const reRead = await db.chapterFrozen.get(chapter.id)
     expect(isChapterFrozenV4(reRead)).toBe(true)
     if (isChapterFrozenV4(reRead)) {
       expect(reRead.studioSnapshot.jars.find((j) => j.id === jar.id)?.title).toBe('Daily Routines')
-      expect(reRead.studioSnapshot.qubits.some((q) => q.id === choiceQubits[0].id)).toBe(true)
+      expect(reRead.studioSnapshot.qubits.some((q) => q.id === choiceQ.id)).toBe(true)
     }
 
     // Closed chapter read-only IndexedDB hooks must reject writes inside [2026-10-01..2026-10-05]

@@ -13,6 +13,7 @@ import {
 import {
   exportBackupV5Blob,
   restoreBackupV5Zip,
+  stampLastBackupTimestamp,
   type BackupStatusInfo,
 } from '../../core/backupV5'
 import { downloadOrShareFile, requestPersistentStorage } from '../../core/export'
@@ -71,9 +72,14 @@ export const BackupDataCard: React.FC<BackupDataCardProps> = ({
     setRestoreError(null)
     try {
       const res = await exportBackupV5Blob({ includeMedia })
-      await downloadOrShareFile(res.filename, res.blob)
-      showToast(includeMedia ? 'Full Backup v7 ZIP saved' : 'Data Backup v7 ZIP saved')
-      onDataMutated()
+      const outcome = await downloadOrShareFile(res.filename, res.blob)
+      if (outcome !== 'cancelled') {
+        await stampLastBackupTimestamp(includeMedia, res.manifest.createdAt)
+        showToast(includeMedia ? 'Full Backup v7 ZIP saved' : 'Data Backup v7 ZIP saved')
+        onDataMutated()
+      } else {
+        showToast('Backup cancelled')
+      }
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Backup export failed')
     } finally {

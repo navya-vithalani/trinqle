@@ -284,8 +284,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             startDate: chosenDate,
             lengthDays: clampedLength,
             title: chapterTitle.trim() || undefined,
-            openingQuoteText: cleanQuoteText,
-            openingQuoteAuthor: cleanQuoteAuthor,
           })
         }
       }
@@ -782,30 +780,32 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
-                  <label className="text-[11px] font-bold text-[var(--color-ink)] block">
-                    Opening line (unchangeable, shown on Storybook back cover)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.BACK_COVER_TEXT}
-                    value={openingQuoteText}
-                    onChange={(e) => setOpeningQuoteText(e.target.value)}
-                    placeholder="One line to open this chapter..."
-                    className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
-                  />
-                  <input
-                    type="text"
-                    maxLength={LIMITS.USER_NAME}
-                    value={openingQuoteAuthor}
-                    onChange={(e) => {
-                      setAuthorTouched(true)
-                      setOpeningQuoteAuthor(e.target.value)
-                    }}
-                    placeholder="Name on quote (optional)"
-                    className="w-full py-1 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
-                  />
-                </div>
+                {chapterChoice === 'today' && (
+                  <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
+                    <label className="text-[11px] font-bold text-[var(--color-ink)] block">
+                      Opening line (unchangeable, shown on Storybook back cover)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={LIMITS.BACK_COVER_TEXT}
+                      value={openingQuoteText}
+                      onChange={(e) => setOpeningQuoteText(e.target.value)}
+                      placeholder="One line to open this chapter..."
+                      className="w-full py-1.5 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
+                    />
+                    <input
+                      type="text"
+                      maxLength={LIMITS.USER_NAME}
+                      value={openingQuoteAuthor}
+                      onChange={(e) => {
+                        setAuthorTouched(true)
+                        setOpeningQuoteAuthor(e.target.value)
+                      }}
+                      placeholder="Name on quote (optional)"
+                      className="w-full py-1 px-2.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] text-[var(--color-ink)]"
+                    />
+                  </div>
+                )}
               </div>
 
               {chapterChoice === 'schedule' && scheduleDate > todayDate && (

@@ -1,5 +1,5 @@
 import type { Answer, Capture, Entry, Item, Qubit, Trinket } from '../data/types'
-import { getEntryDisplayLabel } from './inheritance'
+import { getEntryDisplayLabel } from './entryDisplay'
 import {
   deriveTimeValue,
   getDateTimeLogicalOffsetMinutes,

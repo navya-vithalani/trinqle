@@ -259,12 +259,17 @@ describe('Backup Archives, Safety Snapshots, Data Health & Trash', () => {
       label: { text: 'Fresh entry' },
     })
 
-    // Exporting Full ZIP stamps lastFullBackupAt; Data ZIP stamps lastDataBackupAt
+    // Default export does NOT stamp until the save succeeds (cancel safety)
     await exportBackupV5Blob({ includeMedia: true, db, fileAdapter: adapter })
+    const beforeStamp = await loadAppSettings(db)
+    expect(beforeStamp.lastFullBackupAt).toBeNull()
+
+    // Explicit stampLastBackupAt: true stamps lastFullBackupAt / lastDataBackupAt
+    await exportBackupV5Blob({ includeMedia: true, db, fileAdapter: adapter, stampLastBackupAt: true })
     const afterFull = await loadAppSettings(db)
     expect(afterFull.lastFullBackupAt).toBeTypeOf('number')
 
-    await exportBackupV5Blob({ includeMedia: false, db, fileAdapter: adapter })
+    await exportBackupV5Blob({ includeMedia: false, db, fileAdapter: adapter, stampLastBackupAt: true })
     const afterData = await loadAppSettings(db)
     expect(afterData.lastDataBackupAt).toBeTypeOf('number')
 

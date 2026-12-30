@@ -1,7 +1,7 @@
 import React from 'react'
 import type {
   AnswerValue,
-  Item,
+  ChoiceQubitConfig,
   LibraryQubitConfig,
   LinkAnswerValue,
   MediaAnswerValue,
@@ -13,9 +13,9 @@ import type {
   TimeQubitConfig,
   VoiceQubitConfig,
 } from '../../data/types'
-import { formatTimeValueDisplay, type TimeValue } from '../../core/timeValue'
-import { useSetting } from '../hooks/useSetting'
+import type { TimeValue } from '../../core/timeValue'
 import { YesNoWidget } from './YesNoWidget'
+import { ChoiceWidget } from './ChoiceWidget'
 import { ScaleWidget } from './ScaleWidget'
 import { NumberWidget } from './NumberWidget'
 import { TextWidget, type TextFieldTaggingProps } from './TextWidget'
@@ -28,9 +28,6 @@ import { VoiceWidget } from './VoiceWidget'
 interface QubitFieldProps {
   qubit: Qubit
   value: AnswerValue | undefined
-  inheritedValue?: AnswerValue
-  inheritedFromLabel?: string
-  itemsById?: Map<string, Item>
   date?: string
   disabled?: boolean
   compact?: boolean
@@ -39,44 +36,9 @@ interface QubitFieldProps {
   onChange: (val: AnswerValue | undefined) => void
 }
 
-function formatInheritedPreview(
-  qubit: Qubit,
-  val: AnswerValue | undefined,
-  itemsById: Map<string, Item> | undefined,
-  timeFormat: '12h' | '24h'
-): string | undefined {
-  if (val === undefined || val === null) return undefined
-  if (qubit.kind === 'yesno') return val ? 'Yes' : 'No'
-  if (qubit.kind === 'number') {
-    const unit = (qubit.config as NumberQubitConfig).unit
-    return unit ? `${String(val)} ${unit}` : String(val)
-  }
-  if (qubit.kind === 'scale') return `${String(val)} / 10`
-  if (qubit.kind === 'library') {
-    const ids = Array.isArray(val) ? val : [String(val)]
-    return ids.map((id) => itemsById?.get(String(id))?.name || String(id)).join(', ')
-  }
-  if (qubit.kind === 'time') {
-    return formatTimeValueDisplay(val as TimeValue, timeFormat) || undefined
-  }
-  if (qubit.kind === 'link') {
-    const lv = val as LinkAnswerValue
-    return lv.title || lv.url
-  }
-  if (qubit.kind === 'media' || qubit.kind === 'voice') {
-    const mv = val as MediaAnswerValue
-    const n = Array.isArray(mv?.mediaIds) ? mv.mediaIds.length : 0
-    return n > 0 ? `${n} ${qubit.kind === 'voice' ? 'clip' : 'item'}${n === 1 ? '' : 's'}` : undefined
-  }
-  return String(val)
-}
-
 export const QubitField: React.FC<QubitFieldProps> = ({
   qubit,
   value,
-  inheritedValue,
-  inheritedFromLabel,
-  itemsById,
   date,
   disabled,
   compact,
@@ -84,12 +46,7 @@ export const QubitField: React.FC<QubitFieldProps> = ({
   textTagging,
   onChange,
 }) => {
-  const [timeFormat] = useSetting('timeFormat')
   const isCore = qubit.level === 'core'
-  const showInherited = value === undefined && inheritedValue !== undefined
-  const inheritedPreview = showInherited
-    ? formatInheritedPreview(qubit, inheritedValue, itemsById, timeFormat)
-    : undefined
 
   const renderControl = () => {
     switch (qubit.kind) {
@@ -98,6 +55,19 @@ export const QubitField: React.FC<QubitFieldProps> = ({
           <YesNoWidget
             label={qubit.title}
             value={typeof value === 'boolean' ? value : undefined}
+            isCore={isCore}
+            isPulsing={isPulsing}
+            disabled={disabled}
+            onChange={(v) => onChange(v)}
+          />
+        )
+
+      case 'choice':
+        return (
+          <ChoiceWidget
+            label={qubit.title}
+            config={qubit.config as ChoiceQubitConfig}
+            value={Array.isArray(value) ? value : undefined}
             isCore={isCore}
             isPulsing={isPulsing}
             disabled={disabled}
@@ -167,7 +137,6 @@ export const QubitField: React.FC<QubitFieldProps> = ({
             isCore={isCore}
             isPulsing={isPulsing}
             disabled={disabled}
-            dimmedPlaceholder={inheritedPreview}
             onChange={(v) => onChange(v ?? undefined)}
           />
         )
@@ -228,11 +197,6 @@ export const QubitField: React.FC<QubitFieldProps> = ({
 
   return (
     <div className="h-full flex flex-col gap-1 min-w-0">
-      {showInherited && inheritedPreview && qubit.kind !== 'time' && (
-        <p className="text-[10px] italic text-[var(--color-ink-soft)] px-1 break-words whitespace-normal">
-          From {inheritedFromLabel}: {inheritedPreview}
-        </p>
-      )}
       <div className="flex-1 min-h-0">{renderControl()}</div>
     </div>
   )

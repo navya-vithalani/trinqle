@@ -15,6 +15,7 @@ import { LIMITS, clampText } from '../../core/limits'
 import { logicalDateFromBoundary } from '../../core/logicalDay'
 import { loadAppSettings } from '../../core/settings'
 import { earliestPartialDate, normalizePartialDate } from '../../core/partialDate'
+import { isValidStudioKey, slugifyStudioKey } from '../../core/studioKeys'
 
 export type ItemCreateSource = 'entry' | 'manager' | 'import'
 
@@ -103,15 +104,25 @@ export class LibraryRepository {
     importKey?: string
   }): Promise<Library> {
     const now = Date.now()
+    const existingLibs = await this.getAllLibraries()
+    const activeNonWords = existingLibs.filter((l) => !l.retired && l.id !== WORDS_LIBRARY_ID)
+    const resolvedName = clampText(
+      params.name.trim() || `Library ${activeNonWords.length + 1}`,
+      LIMITS.LIBRARY_NAME
+    )
+    const usedKeys = new Set(existingLibs.map((l) => l.importKey).filter((k): k is string => Boolean(k)))
+    const resolvedImportKey = isValidStudioKey(params.importKey)
+      ? params.importKey
+      : slugifyStudioKey(resolvedName, 'lib', usedKeys)
     const lib: Library = {
       id: params.id || generateUUIDv7(now),
-      name: clampText(params.name.trim() || 'Untitled library', LIMITS.LIBRARY_NAME),
+      name: resolvedName,
       color: params.color || 'teal',
       underline: params.underline || 'solid',
       autoTag: params.autoTag ?? true,
       sinceOnEntryCreate: params.sinceOnEntryCreate ?? true,
       sinceOnManagerCreate: params.sinceOnManagerCreate ?? true,
-      importKey: params.importKey,
+      importKey: resolvedImportKey,
       createdAt: now,
       updatedAt: now,
     }

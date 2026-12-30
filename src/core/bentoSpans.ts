@@ -7,7 +7,7 @@ import type { QubitKind } from '../data/types'
  * - yesno, number: 2 cols
  * - library, link: 3 cols
  * - scale, voice: 4 cols
- * - text: 6 cols
+ * - choice, text: 6 cols
  */
 export function getQubitBentoSpanClass(kind: QubitKind): string {
   switch (kind) {
@@ -24,6 +24,7 @@ export function getQubitBentoSpanClass(kind: QubitKind): string {
     case 'scale':
     case 'voice':
       return 'col-span-4'
+    case 'choice':
     case 'text':
       return 'col-span-6'
   }

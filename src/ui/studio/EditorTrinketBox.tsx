@@ -4,10 +4,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, Pin, Plus, Repeat } from 'lucide-react'
 import type { Qubit, Trinket } from '../../data/types'
 import type { ColorKey } from '../../core/colors'
-import { buildDisplayQubitItems } from '../../core/choiceGroup'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { EditorQubitTile } from './EditorQubitTile'
-import { EditorChoiceGroupTile } from './EditorChoiceGroupTile'
 
 interface EditorTrinketBoxProps {
   trinket: Trinket
@@ -120,9 +118,6 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
                     <span>Pinned</span>
                   </span>
                 )}
-                {trinket.rating.mode === 'scale' && (
-                  <span>· Rating ({trinket.rating.display})</span>
-                )}
                 {trinket.showWhen && <span>· Conditional</span>}
                 {trinket.children.length > 0 && <span>· Sub-entries ({trinket.children.length})</span>}
               </div>
@@ -161,45 +156,22 @@ export const EditorTrinketBox: React.FC<EditorTrinketBoxProps> = ({
         )
       ) : (
         (() => {
-          const displayItems = buildDisplayQubitItems(qubits)
-          const sortableIds = displayItems.map((it) =>
-            it.type === 'choiceGroup' ? `choice:${it.groupId}` : `qubit:${it.qubit.id}`
-          )
+          const sortedQubits = [...qubits].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
+          const sortableIds = sortedQubits.map((q) => `qubit:${q.id}`)
           return (
             <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
               <div className="grid grid-cols-6 gap-2 items-stretch">
-                {displayItems.map((it) => {
-                  if (it.type === 'choiceGroup') {
-                    const groupSelected =
-                      !readOnly && it.options.some((o) => o.id === selectedQubitId)
-                    const groupConflict = it.options.some((o) => meaningConflictIds.has(o.id))
-                    return (
-                      <EditorChoiceGroupTile
-                        key={`choice-${it.groupId}`}
-                        groupId={it.groupId}
-                        meta={it.meta}
-                        options={it.options}
-                        trinketId={trinket.id}
-                        selected={groupSelected}
-                        hasMeaningConflict={groupConflict}
-                        readOnly={readOnly}
-                        onSelect={onSelectQubit}
-                      />
-                    )
-                  }
-                  const q = it.qubit
-                  return (
-                    <EditorQubitTile
-                      key={q.id}
-                      qubit={q}
-                      trinketId={trinket.id}
-                      selected={!readOnly && selectedQubitId === q.id}
-                      hasMeaningConflict={meaningConflictIds.has(q.id)}
-                      readOnly={readOnly}
-                      onSelect={onSelectQubit}
-                    />
-                  )
-                })}
+                {sortedQubits.map((q) => (
+                  <EditorQubitTile
+                    key={q.id}
+                    qubit={q}
+                    trinketId={trinket.id}
+                    selected={!readOnly && selectedQubitId === q.id}
+                    hasMeaningConflict={meaningConflictIds.has(q.id)}
+                    readOnly={readOnly}
+                    onSelect={onSelectQubit}
+                  />
+                ))}
               </div>
             </SortableContext>
           )

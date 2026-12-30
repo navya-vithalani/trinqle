@@ -64,7 +64,6 @@ describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen
       jarId: jar.id,
       title: 'Mood',
       label: { mode: 'none' },
-      rating: { mode: 'none' },
     })
     await studioRepo.createQubit({
       trinketId: trinket.id,
@@ -127,7 +126,6 @@ describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen
               order: 0,
               level: 'core',
               config: { noOnSavedDay: true },
-              inherit: false,
               validFrom: '2026-12-01',
               createdAt: 1,
               updatedAt: 1,
@@ -365,7 +363,6 @@ describe('Studio Interactions, Calendar Swipe, Voice Waveforms, Sandbox & Screen
       jarId: jar.id,
       title: 'Focus',
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       validFrom: '2026-12-01',
     })
     const yn = await studioRepo.createQubit({

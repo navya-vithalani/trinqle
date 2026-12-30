@@ -269,7 +269,7 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
     }
   }, 15_000)
 
-  it('EntryModal renders sub-entries inline, blocks saving without required labels/ratings, and saves whole tree together', async () => {
+  it('EntryModal renders sub-entries inline, blocks saving without required labels/core qubits, and saves whole tree together', async () => {
     const studioRepo = new StudioRepository()
     const jar = await studioRepo.createJar({
       title: 'Moments',
@@ -282,7 +282,14 @@ describe('Journal UI Flows: Home, Jars, Entries, Studio, Time Dial & Widgets', (
       title: 'Moment',
       repeats: true,
       label: { mode: 'text' },
-      rating: { mode: 'scale', display: 'triangles' },
+      validFrom: '2026-12-01',
+    })
+    await studioRepo.createQubit({
+      trinketId: parentTr.id,
+      kind: 'scale',
+      title: 'Rating',
+      level: 'core',
+      config: { display: 'triangles' },
       validFrom: '2026-12-01',
     })
     const childTr = await studioRepo.createTrinket({

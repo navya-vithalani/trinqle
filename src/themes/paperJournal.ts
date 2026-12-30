@@ -50,8 +50,9 @@ const paperJournalTokens: ThemeTokens = {
   },
   type: {
     ...DEFAULT_THEME_TYPE_SCALE,
-    fontBody: "'Patrick Hand', 'Caveat', cursive, sans-serif",
-    fontDisplay: "'Caveat', cursive, serif",
+    fontBody: "'Kalam', cursive, sans-serif",
+    fontSubtitle: "'Caveat', cursive, serif",
+    fontDisplay: "'Dancing Script', cursive, serif",
     sizeS: '0.94rem',
     sizeM: '1.08rem',
     sizeL: '1.26rem',
@@ -95,6 +96,7 @@ export const paperJournalTheme: Theme = {
     accentBorder: '#9a3412',
     texture: 'cotton-grain',
     fontTitle: paperJournalTokens.type.fontDisplay,
+    fontSubtitle: paperJournalTokens.type.fontSubtitle,
     fontBody: paperJournalTokens.type.fontBody,
   },
 }

@@ -49,7 +49,6 @@ interface TaggableTextFieldProps {
   allTrinkets?: Trinket[]
   qubits?: Qubit[]
   answersByQubitId?: Record<string, AnswerValue | undefined>
-  inheritedValuesByQubitId?: Map<string, AnswerValue>
   relatedEntries?: Entry[]
   dateEntries?: Entry[]
   date: string
@@ -87,7 +86,6 @@ export const TaggableTextField: React.FC<TaggableTextFieldProps> = ({
   allTrinkets = [],
   qubits = [],
   answersByQubitId = {},
-  inheritedValuesByQubitId,
   relatedEntries = [],
   dateEntries = [],
   date,
@@ -354,7 +352,6 @@ export const TaggableTextField: React.FC<TaggableTextFieldProps> = ({
               allTrinkets={allTrinkets}
               qubits={qubits}
               answersByQubitId={answersByQubitId}
-              inheritedValuesByQubitId={inheritedValuesByQubitId}
               relatedEntries={relatedEntries}
               dateEntries={dateEntries}
               date={date}

@@ -163,10 +163,10 @@ export async function runNativeAutoBackup(
   const lastDate = await settingsRepo.getSetting<string | null>(SETTING_AUTO_BACKUP_LAST_DATE, null)
   if (!options.force && options.trigger !== 'manual' && lastDate) {
     const daysElapsed = daysBetween(lastDate, dateSlug)
-    if (daysElapsed === 0) {
+    if (daysElapsed === 0 && options.trigger !== 'day_saved') {
       return { backedUp: false, skippedReason: 'Already backed up today' }
     }
-    if (daysElapsed > 0) {
+    if (daysElapsed > 0 && options.trigger !== 'day_saved') {
       if (appSettings.backupSchedule === 'weekly' && daysElapsed < 7) {
         return { backedUp: false, skippedReason: 'Weekly auto-backup not due yet' }
       }

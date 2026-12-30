@@ -79,6 +79,28 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
     return () => window.clearTimeout(timer)
   }, [isOpen, scrollTargetId, variant])
 
+  // Keep focused input visible above the virtual keyboard inside bottom sheets & centered creation dialogs
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return
+    const handleFocusIn = (ev: FocusEvent) => {
+      const target = ev.target
+      if (
+        !(target instanceof HTMLInputElement) &&
+        !(target instanceof HTMLTextAreaElement) &&
+        !(target instanceof HTMLSelectElement)
+      ) {
+        return
+      }
+      window.setTimeout(() => {
+        if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }
+      }, 220)
+    }
+    document.addEventListener('focusin', handleFocusIn)
+    return () => document.removeEventListener('focusin', handleFocusIn)
+  }, [isOpen])
+
   if (!isOpen) return null
 
   const header = (
@@ -102,19 +124,22 @@ export const OverlayBottomSheet: React.FC<OverlayBottomSheetProps> = ({
   )
 
   if (variant === 'center') {
+    const centerMaxH =
+      keyboardOffsetPx > 0
+        ? `${Math.max(240, viewportHeightPx - 24)}px`
+        : '85dvh'
     return (
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose()
-        }}
+        style={keyboardOffsetPx > 0 ? { paddingBottom: `${keyboardOffsetPx + 12}px` } : undefined}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-ink)]/45 backdrop-blur-xs"
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[440px] max-h-[85vh] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-xl)] shadow-2xl flex flex-col overflow-hidden"
+          style={{ maxHeight: centerMaxH }}
+          className="w-full max-w-[440px] bg-[var(--color-surface)] border-2 border-[var(--color-line)] rounded-[var(--radius-xl)] shadow-2xl flex flex-col overflow-hidden"
         >
           {header}
           <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-2.5 touch-pan-y">

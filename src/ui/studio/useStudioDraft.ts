@@ -260,7 +260,7 @@ export function useStudioDraft() {
 
       const created: Jar = {
         id: generateUUIDv7(now),
-        title: input.title ?? 'New jar',
+        title: input.title ?? '',
         ...(input.description ? { description: input.description } : {}),
         icon: resolvedIcon,
         color: resolvedColor,
@@ -405,7 +405,7 @@ export function useStudioDraft() {
   )
 
   const createTrinket = useCallback(
-    (jarId: string, title = 'New trinket'): Trinket => {
+    (jarId: string, title = ''): Trinket => {
       const now = Date.now()
       const siblings = activeTrinkets.filter((t) => t.jarId === jarId)
       const maxOrder = siblings.reduce((m, t) => Math.max(m, t.order), 0)
@@ -429,7 +429,6 @@ export function useStudioDraft() {
         repeats: true,
         pinToCapture: false,
         label: { mode: 'none' },
-        rating: { mode: 'none' },
         children: [],
         suggestOnTag: true,
         validFrom: effectiveDate,
@@ -455,8 +454,7 @@ export function useStudioDraft() {
         prevTr!.shape === updated.shape &&
         prevTr!.repeats === updated.repeats &&
         Boolean(prevTr!.pinToCapture) === Boolean(updated.pinToCapture) &&
-        JSON.stringify(prevTr!.label) === JSON.stringify(updated.label) &&
-        JSON.stringify(prevTr!.rating) === JSON.stringify(updated.rating)
+        JSON.stringify(prevTr!.label) === JSON.stringify(updated.label)
       commitChange(
         (s) => {
           const formJarIds = new Set(s.jars.filter((j) => j.layout === 'form').map((j) => j.id))
@@ -474,7 +472,7 @@ export function useStudioDraft() {
                 return {
                   ...updated,
                   pinToCapture: isInFormJar ? false : updated.pinToCapture,
-                  children: updated.children.filter((cid) => !formTrinketIds.has(cid) && cid !== updated.id),
+                  children: updated.children.filter((cid) => !formTrinketIds.has(cid)),
                   updatedAt: Date.now(),
                 }
               }
@@ -571,7 +569,7 @@ export function useStudioDraft() {
         id: generateUUIDv7(now),
         trinketId,
         kind,
-        title: `Question ${siblings.length + 1}`,
+        title: '',
         order: maxOrder + 1,
         level: 'extra',
         config:
@@ -585,8 +583,17 @@ export function useStudioDraft() {
                   ? { multiline: true, tags: true }
                   : kind === 'yesno'
                     ? { noOnSavedDay: true, unansweredOnSavedDay: 'no' }
-                    : {},
-        inherit: kind === 'time' || kind === 'library',
+                    : kind === 'choice'
+                      ? {
+                          mode: 'single',
+                          display: 'buttons',
+                          unansweredOnSavedDay: 'no',
+                          options: [
+                            { id: generateUUIDv7(now + 1), title: '' },
+                            { id: generateUUIDv7(now + 2), title: '' },
+                          ],
+                        }
+                      : {},
         showInCalendar: false,
         showOnCycle: false,
         validFrom: effectiveDate,
@@ -608,7 +615,6 @@ export function useStudioDraft() {
         Boolean(prevQ) &&
         prevQ!.kind === updated.kind &&
         prevQ!.level === updated.level &&
-        prevQ!.inherit === updated.inherit &&
         JSON.stringify(prevQ!.showWhen ?? null) === JSON.stringify(updated.showWhen ?? null)
       commitChange(
         (s) => ({
@@ -657,266 +663,6 @@ export function useStudioDraft() {
     [original.qubits, commitChange, effectiveDate]
   )
 
-  const convertQubitToChoice = useCallback(
-    (qubitId: string): string | null => {
-      let firstOptId: string | null = null
-      const now = Date.now()
-      const groupId = generateUUIDv7(now)
-      commitChange((s) => {
-        const target = s.qubits.find((q) => q.id === qubitId)
-        if (!target) return s
-        const existed = original.qubits.some((q) => q.id === qubitId)
-        const baseMeta = {
-          groupId,
-          groupTitle: target.title && !target.title.startsWith('Question ') ? target.title : 'Choice',
-          mode: 'single' as const,
-          display: 'row' as const,
-        }
-        const opt1: Qubit = {
-          id: generateUUIDv7(now + 1),
-          trinketId: target.trinketId,
-          kind: 'yesno',
-          title: 'Option 1',
-          order: target.order,
-          level: target.level,
-          config: { noOnSavedDay: true, unansweredOnSavedDay: 'no', choice: baseMeta },
-          inherit: target.inherit,
-          showInCalendar: false,
-          showOnCycle: target.showOnCycle,
-          validFrom: effectiveDate,
-          validTo: null,
-          activeIntervals: [{ from: effectiveDate, to: null }],
-          createdAt: now,
-          updatedAt: now,
-        }
-        const opt2: Qubit = {
-          ...opt1,
-          id: generateUUIDv7(now + 2),
-          title: 'Option 2',
-          order: target.order + 1,
-        }
-        firstOptId = opt1.id
-
-        const nextQubits: Qubit[] = []
-        for (const q of s.qubits) {
-          if (q.id === qubitId) {
-            if (existed) {
-              nextQubits.push({ ...q, validTo: effectiveDate })
-            }
-            nextQubits.push(opt1, opt2)
-          } else if (q.trinketId === target.trinketId && q.order > target.order) {
-            nextQubits.push({ ...q, order: q.order + 1 })
-          } else {
-            nextQubits.push(q)
-          }
-        }
-        return { ...s, qubits: nextQubits }
-      })
-      return firstOptId
-    },
-    [original.qubits, effectiveDate, commitChange]
-  )
-
-  const updateChoiceGroup = useCallback(
-    (
-      groupId: string,
-      patch: {
-        groupTitle?: string
-        mode?: 'single' | 'multi'
-        level?: Qubit['level']
-        inherit?: boolean
-        showOnCycle?: boolean
-        showWhen?: Qubit['showWhen']
-        unansweredOnSavedDay?: 'null' | 'no' | 'yes'
-      }
-    ) => {
-      const now = Date.now()
-      const groupTitleOnly =
-        patch.groupTitle !== undefined &&
-        patch.mode === undefined &&
-        patch.level === undefined &&
-        patch.inherit === undefined &&
-        patch.showOnCycle === undefined &&
-        !('showWhen' in patch) &&
-        patch.unansweredOnSavedDay === undefined
-      commitChange(
-        (s) => ({
-          ...s,
-          qubits: s.qubits.map((q) => {
-            const cfg = q.config as {
-              noOnSavedDay?: boolean
-              unansweredOnSavedDay?: 'null' | 'no' | 'yes'
-              choice?: { groupId: string; groupTitle: string; mode: 'single' | 'multi'; display: 'row' }
-            }
-            if (q.validTo || q.deletedAt || cfg?.choice?.groupId !== groupId) return q
-            const nextMode = patch.mode ?? cfg.choice.mode
-            let nextUnanswered = patch.unansweredOnSavedDay ?? cfg.unansweredOnSavedDay
-            if (nextMode === 'single' && nextUnanswered === 'yes') {
-              nextUnanswered = 'no'
-            }
-            return {
-              ...q,
-              level: patch.level ?? q.level,
-              ...(patch.inherit !== undefined ? { inherit: patch.inherit } : {}),
-              ...(patch.showOnCycle !== undefined ? { showOnCycle: patch.showOnCycle } : {}),
-              ...('showWhen' in patch ? { showWhen: patch.showWhen } : {}),
-              config: {
-                ...cfg,
-                ...(nextUnanswered !== undefined
-                  ? {
-                      unansweredOnSavedDay: nextUnanswered,
-                      noOnSavedDay: nextUnanswered !== 'null',
-                    }
-                  : {}),
-                choice: {
-                  ...cfg.choice,
-                  ...(patch.groupTitle !== undefined ? { groupTitle: patch.groupTitle } : {}),
-                  ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
-                },
-              },
-              updatedAt: now,
-            }
-          }),
-        }),
-        groupTitleOnly ? `choice-title:${groupId}` : undefined
-      )
-    },
-    [commitChange]
-  )
-
-  const updateChoiceOptionTitle = useCallback(
-    (optionId: string, title: string) => {
-      const now = Date.now()
-      commitChange(
-        (s) => ({
-          ...s,
-          qubits: s.qubits.map((q) => (q.id === optionId ? { ...q, title, updatedAt: now } : q)),
-        }),
-        `choice-opt:${optionId}`
-      )
-    },
-    [commitChange]
-  )
-
-  const addChoiceOption = useCallback(
-    (groupId: string) => {
-      const now = Date.now()
-      commitChange((s) => {
-        const members = s.qubits
-          .filter(
-            (q) =>
-              !q.validTo &&
-              !q.deletedAt &&
-              (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
-          )
-          .sort((a, b) => a.order - b.order)
-        if (members.length === 0 || members.length >= 8) return s
-        const ref = members[0]
-        const insertOrder = members[members.length - 1].order + 1
-        const fresh: Qubit = {
-          id: generateUUIDv7(now + 1),
-          trinketId: ref.trinketId,
-          kind: 'yesno',
-          title: `Option ${members.length + 1}`,
-          order: insertOrder,
-          level: ref.level,
-          config: { ...(ref.config as Record<string, unknown>) },
-          inherit: ref.inherit,
-          showInCalendar: false,
-          showOnCycle: ref.showOnCycle,
-          ...(ref.showWhen ? { showWhen: ref.showWhen } : {}),
-          validFrom: effectiveDate,
-          validTo: null,
-          activeIntervals: [{ from: effectiveDate, to: null }],
-          createdAt: now,
-          updatedAt: now,
-        }
-        const shifted = s.qubits.map((q) =>
-          q.trinketId === ref.trinketId && q.order >= insertOrder
-            ? { ...q, order: q.order + 1 }
-            : q
-        )
-        return { ...s, qubits: [...shifted, fresh] }
-      })
-    },
-    [effectiveDate, commitChange]
-  )
-
-  const removeChoiceOption = useCallback(
-    (groupId: string, optionId: string) => {
-      commitChange((s) => {
-        const liveMembers = s.qubits.filter(
-          (q) =>
-            !q.validTo &&
-            !q.deletedAt &&
-            (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
-        )
-        if (liveMembers.length <= 2) return s
-        const existed = original.qubits.some((q) => q.id === optionId)
-        return {
-          ...s,
-          qubits: existed
-            ? s.qubits.map((q) => (q.id === optionId ? { ...q, validTo: effectiveDate } : q))
-            : s.qubits.filter((q) => q.id !== optionId),
-        }
-      })
-    },
-    [original.qubits, effectiveDate, commitChange]
-  )
-
-  const reorderChoiceOptions = useCallback(
-    (groupId: string, orderedOptionIds: string[]) => {
-      commitChange((s) => {
-        const members = s.qubits
-          .filter(
-            (q) =>
-              !q.validTo &&
-              !q.deletedAt &&
-              (q.config as { choice?: { groupId: string } })?.choice?.groupId === groupId
-          )
-          .sort((a, b) => a.order - b.order)
-        if (members.length === 0) return s
-        const orderSlots = members.map((m) => m.order)
-        const slotById = new Map<string, number>()
-        orderedOptionIds.forEach((id, idx) => {
-          if (orderSlots[idx] !== undefined) slotById.set(id, orderSlots[idx])
-        })
-        return {
-          ...s,
-          qubits: s.qubits.map((q) =>
-            slotById.has(q.id) ? { ...q, order: slotById.get(q.id)! } : q
-          ),
-        }
-      })
-    },
-    [commitChange]
-  )
-
-  const retireChoiceGroup = useCallback(
-    (groupId: string) => {
-      const origIds = new Set(original.qubits.map((q) => q.id))
-      commitChange((s) => {
-        const next: Qubit[] = []
-        for (const q of s.qubits) {
-          const cid = (q.config as { choice?: { groupId: string } })?.choice?.groupId
-          if (cid === groupId) {
-            if (origIds.has(q.id)) {
-              next.push({
-                ...q,
-                validTo: effectiveDate,
-                activeIntervals: closeActiveIntervals(q.activeIntervals, q.validFrom, effectiveDate),
-              })
-            }
-          } else {
-            next.push(q)
-          }
-        }
-        return { ...s, qubits: next }
-      })
-    },
-    [original.qubits, effectiveDate, commitChange]
-  )
-
   const restoreQubit = useCallback(
     (qubitId: string) => {
       commitChange((s) => ({
@@ -945,9 +691,12 @@ export function useStudioDraft() {
       autoTag?: boolean
     }): Library => {
       const now = Date.now()
-      const created: Library = {
+    const created: Library = {
         id: generateUUIDv7(now),
-        name: clampText(input.name.trim() || 'New library', LIMITS.LIBRARY_NAME),
+        name: clampText(
+          input.name.trim() || `Library ${(present.libraries ?? []).filter((l) => !l.retired && l.id !== WORDS_LIBRARY_ID).length + 1}`,
+          LIMITS.LIBRARY_NAME
+        ),
         color: input.color ?? 'teal',
         underline: input.underline ?? 'solid',
         autoTag: input.autoTag ?? true,
@@ -959,7 +708,7 @@ export function useStudioDraft() {
       commitChange((s) => ({ ...s, libraries: [...(s.libraries ?? []), created] }))
       return created
     },
-    [commitChange]
+    [commitChange, present.libraries]
   )
 
   const updateLibrary = useCallback(
@@ -1204,13 +953,6 @@ export function useStudioDraft() {
     reorderQubits,
     retireQubit,
     restoreQubit,
-    convertQubitToChoice,
-    updateChoiceGroup,
-    updateChoiceOptionTitle,
-    addChoiceOption,
-    removeChoiceOption,
-    reorderChoiceOptions,
-    retireChoiceGroup,
     createLibrary,
     updateLibrary,
     retireLibrary,

@@ -37,7 +37,6 @@ export function getAddToQubitOptions(params: {
   targetItemName: string
   qubits: Qubit[]
   answersByQubitId: Record<string, AnswerValue | undefined>
-  inheritedValuesByQubitId?: Map<string, AnswerValue>
   itemsById: Map<string, Item>
   date: string
   disabled?: boolean
@@ -48,7 +47,6 @@ export function getAddToQubitOptions(params: {
     targetItemName,
     qubits,
     answersByQubitId,
-    inheritedValuesByQubitId,
     itemsById,
     date,
     disabled,
@@ -63,8 +61,7 @@ export function getAddToQubitOptions(params: {
     if (cfg.libraryId !== libraryId) continue
 
     const ownIds = normalizeAnswerItemIds(answersByQubitId[q.id])
-    const inheritedIds = normalizeAnswerItemIds(inheritedValuesByQubitId?.get(q.id))
-    const effectiveIds = ownIds.length > 0 ? ownIds : inheritedIds
+    const effectiveIds = ownIds
 
     if (cfg.multi) {
       if (ownIds.includes(itemId)) continue
@@ -84,14 +81,6 @@ export function getAddToQubitOptions(params: {
         })
       } else {
         const currentId = effectiveIds[0]
-        if (currentId === itemId && inheritedIds.length > 0 && ownIds.length === 0) {
-          options.push({
-            qubit: q,
-            mode: 'add',
-            buttonLabel: `Add to ${q.title}`,
-          })
-          continue
-        }
         const currentName = itemsById.get(currentId)?.name ?? 'current'
         options.push({
           qubit: q,

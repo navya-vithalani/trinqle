@@ -23,10 +23,7 @@ import { ensureQotdAutofillItemPersisted, pickAndApplyQotdForDate } from '../../
 import { isQubitVisible, isTrinketVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { buildDisplayQubitItems } from '../../core/choiceGroup'
 import { QubitField } from '../widgets/QubitField'
-import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
-import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
 export interface JarFormViewHandle {
@@ -65,8 +62,7 @@ function isDraftCardUntouched(card: JarFormDraftEntry, trinket: Trinket): boolea
         (('text' in card.label && card.label.text.trim()) ||
           ('itemId' in card.label && card.label.itemId))
     )
-  const hasRating = typeof card.rating === 'number'
-  return !hasAnyAnswer && !hasLabel && !hasRating && !card.starred
+  return !hasAnyAnswer && !hasLabel && !card.starred
 }
 
 interface DraftConflictItem {
@@ -237,7 +233,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               parentEntryId: liveEntry.parentEntryId,
               label: liveEntry.label,
               labelMeta: liveEntry.labelMeta,
-              rating: liveEntry.rating,
               starred: liveEntry.starred,
               answers: { ...(answerByEntry.get(liveEntry.id) ?? {}) },
               loadedUpdatedAt: liveEntry.updatedAt,
@@ -261,7 +256,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               parentEntryId: liveEntry.parentEntryId,
               label: liveEntry.label,
               labelMeta: liveEntry.labelMeta,
-              rating: liveEntry.rating,
               starred: liveEntry.starred,
               answers: { ...(answerByEntry.get(liveEntry.id) ?? {}) },
               loadedUpdatedAt: liveEntry.updatedAt,
@@ -293,7 +287,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                 parentEntryId: e.parentEntryId,
                 label: e.label,
                 labelMeta: e.labelMeta,
-                rating: e.rating,
                 starred: e.starred,
                 answers: { ...(answerByEntry.get(e.id) ?? {}) },
                 loadedUpdatedAt: e.updatedAt,
@@ -312,7 +305,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                 parentEntryId: e.parentEntryId,
                 label: e.label,
                 labelMeta: e.labelMeta,
-                rating: e.rating,
                 starred: e.starred,
                 answers: { ...(answerByEntry.get(e.id) ?? {}) },
                 loadedUpdatedAt: e.updatedAt,
@@ -347,7 +339,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               parentEntryId: e.parentEntryId,
               label: e.label,
               labelMeta: e.labelMeta,
-              rating: e.rating,
               starred: e.starred,
               answers: { ...(answerByEntry.get(e.id) ?? {}) },
               loadedUpdatedAt: e.updatedAt,
@@ -452,7 +443,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
             trinket: t,
             visibleQubits,
             label: card.label,
-            rating: card.rating,
             answers: card.answers,
           })
 
@@ -587,7 +577,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
               parentEntryId: live.parentEntryId,
               label: live.label,
               labelMeta: live.labelMeta,
-              rating: live.rating,
               starred: live.starred,
               answers: { ...(liveAnsByEntry.get(live.id) ?? {}) },
               loadedUpdatedAt: live.updatedAt,
@@ -635,7 +624,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
         parentEntryId: conf.liveEntry.parentEntryId,
         label: conf.liveEntry.label,
         labelMeta: conf.liveEntry.labelMeta,
-        rating: conf.liveEntry.rating,
         starred: conf.liveEntry.starred,
         answers: { ...conf.liveAnswers },
         loadedUpdatedAt: conf.liveEntry.updatedAt,
@@ -927,7 +915,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                       )
 
                       const labelTargetKey = `${card.localId}:label`
-                      const ratingTargetKey = `${card.localId}:rating`
 
                       return (
                         <div
@@ -1083,52 +1070,8 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                 </div>
                               )}
 
-                              {trinket.rating.mode === 'scale' && (
-                                <div id={`jar-form-${ratingTargetKey}`} className="w-fit">
-                                  <ScaleWidget
-                                    label="Rating"
-                                    compact
-                                    isCore
-                                    isPulsing={pulsingKey === ratingTargetKey}
-                                    value={card.rating}
-                                    config={{ display: trinket.rating.display }}
-                                    disabled={readOnly}
-                                    onChange={(val) => patchCard(card.localId, { rating: val })}
-                                  />
-                                </div>
-                              )}
-
                               <div className="grid grid-cols-6 gap-2 items-stretch">
-                                {buildDisplayQubitItems(visibleQubits).map((item) => {
-                                  if (item.type === 'choiceGroup') {
-                                    const firstOpt = item.options[0]
-                                    const gTargetKey = `${card.localId}:qubit:${firstOpt.id}`
-                                    return (
-                                      <div
-                                        key={`choice-${item.groupId}`}
-                                        id={`jar-form-${gTargetKey}`}
-                                        className="col-span-6 min-w-0"
-                                      >
-                                        <ChoiceGroupWidget
-                                          meta={item.meta}
-                                          options={item.options}
-                                          answers={card.answers}
-                                          disabled={readOnly}
-                                          isPulsing={pulsingKey === gTargetKey}
-                                          onBatchChange={(updates) => {
-                                            const nextAnswers = { ...card.answers }
-                                            for (const [qId, val] of Object.entries(updates)) {
-                                              if (val === undefined) delete nextAnswers[qId]
-                                              else nextAnswers[qId] = val
-                                            }
-                                            patchCard(card.localId, { answers: nextAnswers })
-                                          }}
-                                        />
-                                      </div>
-                                    )
-                                  }
-
-                                  const q = item.qubit
+                                {visibleQubits.map((q) => {
                                   const qTargetKey = `${card.localId}:qubit:${q.id}`
                                   return (
                                     <div
@@ -1142,7 +1085,6 @@ export const JarFormView: React.FC<JarFormViewProps> = ({
                                         date={date}
                                         isPulsing={pulsingKey === qTargetKey}
                                         value={card.answers[q.id]}
-                                        itemsById={itemsById}
                                         disabled={readOnly}
                                         onChange={(val) => {
                                           const nextAnswers = { ...card.answers }

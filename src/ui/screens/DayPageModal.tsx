@@ -20,9 +20,9 @@ import {
 } from '../../data/types'
 import { getWeekStripDates, loadDayPageBundle, type DayPageBundle } from '../../core/dayPage'
 import { addDays, logicalDateFromBoundary } from '../../core/logicalDay'
-import { DAY_RATING_LABELS, getColorSwatch } from '../../core/colors'
-import { buildDisplayQubitItems, resolveChoiceGroupSelection } from '../../core/choiceGroup'
-import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { getColorSwatch, DAY_RATING_LABELS } from '../../core/colors'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
+import { resolveChoiceSelection } from '../../core/choice'
 import { formatDateForUser } from '../../core/settings'
 import { RATING_FACE_STICKERS } from '../../core/stickers'
 import { isQubitVisible } from '../../core/showWhen'
@@ -137,7 +137,6 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     q: Qubit,
     val: AnswerValue | undefined,
     entryId: string,
-    inheritedLabel?: string,
     qubitVisibleOnDay = true
   ): React.ReactNode => {
     if (val === undefined || val === null) {
@@ -153,6 +152,10 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
       return null
     }
     if (q.kind === 'yesno') return val ? 'Yes' : 'No'
+    if (q.kind === 'choice') {
+      const sel = resolveChoiceSelection(q, val)
+      return sel ? sel.text : null
+    }
     if (q.kind === 'scale') return `${String(val)} / 10`
     if (q.kind === 'number') {
       const unit = (q.config as { unit?: string }).unit
@@ -215,7 +218,7 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
         </div>
       )
     }
-    if (q.kind === 'text' && typeof val === 'string' && !inheritedLabel && bundle) {
+    if (q.kind === 'text' && typeof val === 'string' && bundle) {
       const ownAns = (bundle.answersByEntryId.get(entryId) ?? []).find((a) => a.qubitId === q.id)
       if (ownAns) {
         return (
@@ -237,17 +240,8 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
     if (!bundle) return null
     const tr = bundle.trinketsById.get(entry.trinketId)
     const qubits = bundle.qubitsByTrinketId.get(entry.trinketId) ?? []
-    const entriesById = new Map(bundle.entries.map((e) => [e.id, e]))
-    const effective = resolveEffectiveAnswersForEntry({
-      entry,
-      qubits,
-      entriesById,
-      answersByEntryId: bundle.answersByEntryId,
-      qubitsById: bundle.qubitsById,
-      trinketsById: bundle.trinketsById,
-      itemsById: bundle.itemsById,
-    })
     const entAns = bundle.answersByEntryId.get(entry.id) ?? []
+    const ansByQubit = new Map(entAns.map((a) => [a.qubitId, a.value]))
     const children = childrenByParent.get(entry.id) ?? []
 
     return (
@@ -282,11 +276,6 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {entry.rating !== undefined && (
-              <span className="px-1.5 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-line)] text-[10px] font-bold">
-                {entry.rating}/10
-              </span>
-            )}
             {entry.starred && (
               <Bookmark size={12} className="text-[var(--color-accent)] fill-[var(--color-accent)]" />
             )}
@@ -294,7 +283,7 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
         </div>
 
         <div className="space-y-1">
-          {buildDisplayQubitItems(qubits).map((item) => {
+          {qubits.map((q) => {
             const showCtx = {
               date: bundle.date,
               dayStartsAt: bundle.dayStartsAt,
@@ -308,55 +297,13 @@ export const DayPageModal: React.FC<DayPageModalProps> = ({
               answers: entAns,
               ignoreTimeWindow: true,
             }
-            if (item.type === 'choiceGroup') {
-              const visibleOptions = item.options.filter(
-                (o) => effective.get(o.id)?.value !== undefined || isQubitVisible(o, showCtx)
-              )
-              if (visibleOptions.length === 0) return null
-              const sel = resolveChoiceGroupSelection(
-                visibleOptions,
-                (id) => effective.get(id)?.value,
-                { isSaved: Boolean(bundle?.day?.savedAt) }
-              )
-              if (!sel) return null
-              const inheritedFrom = sel.selectedOptions
-                .map((o) => effective.get(o.id)?.inheritedFrom)
-                .find(Boolean)
-              return (
-                <div key={`choice-${item.groupId}`} className="text-[11px] flex flex-wrap gap-1.5">
-                  <span className="font-semibold text-[var(--color-ink-soft)]">
-                    {item.meta.groupTitle}:
-                  </span>
-                  <span className="text-[var(--color-ink)] break-words">
-                    {sel.text}
-                    {inheritedFrom ? (
-                      <span className="italic text-[var(--color-ink-soft)]">
-                        {' '}
-                        (from {inheritedFrom.label})
-                      </span>
-                    ) : null}
-                  </span>
-                </div>
-              )
-            }
-            const q = item.qubit
-            const eff = effective.get(q.id)
             const qVisible = isQubitVisible(q, showCtx)
-            const rendered = renderAnswerValue(q, eff?.value, entry.id, eff?.inheritedFrom?.label, qVisible)
-            if (!rendered && !entAns.some((a) => a.qubitId === q.id)) return null
+            const rendered = renderAnswerValue(q, ansByQubit.get(q.id), entry.id, qVisible)
             if (!rendered) return null
             return (
               <div key={q.id} className="text-[11px] flex flex-wrap gap-1.5">
                 <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
-                <span className="text-[var(--color-ink)] break-words">
-                  {rendered}
-                  {eff?.inheritedFrom ? (
-                    <span className="italic text-[var(--color-ink-soft)]">
-                      {' '}
-                      (from {eff.inheritedFrom.label})
-                    </span>
-                  ) : null}
-                </span>
+                <span className="text-[var(--color-ink)] break-words">{rendered}</span>
               </div>
             )
           })}

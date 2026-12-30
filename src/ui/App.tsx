@@ -17,6 +17,7 @@ import { hideNativeSplash } from '../core/native/chrome'
 import { runNativeAutoBackup } from '../core/native/autoBackup'
 import { getBackupStatus, type BackupStatusInfo } from '../core/backupV5'
 import { maybeCreateWeeklySnapshot } from '../core/snapshots'
+import { runOneTimeStudioUpgradeV301 } from '../core/studioUpgrade'
 import { HomeBackupReminderModal } from './home/HomeBackupReminderModal'
 import { OnboardingModal } from './onboarding/OnboardingModal'
 import { syncNativeWidget } from '../core/native/widget'
@@ -374,12 +375,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!settingsLoaded || isLocked) return
-    void new FactsRepository().ensureFactsUpToDate().catch(() => {})
-    void new SearchIndexRepository().ensureUpToDate().catch(() => {})
-    if (!bootWeeklySnapCheckedRef.current) {
-      bootWeeklySnapCheckedRef.current = true
-      void maybeCreateWeeklySnapshot().catch(() => {})
-    }
+    void (async () => {
+      try {
+        await runOneTimeStudioUpgradeV301()
+      } catch {
+        // Non-fatal: continue booting
+      }
+      await new FactsRepository().ensureFactsUpToDate().catch(() => {})
+      await new SearchIndexRepository().ensureUpToDate().catch(() => {})
+      if (!bootWeeklySnapCheckedRef.current) {
+        bootWeeklySnapCheckedRef.current = true
+        void maybeCreateWeeklySnapshot().catch(() => {})
+      }
+    })()
     if (!bootBackupPromptCheckedRef.current) {
       bootBackupPromptCheckedRef.current = true
       void getBackupStatus()

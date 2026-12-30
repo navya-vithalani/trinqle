@@ -1,6 +1,10 @@
 import React, { useState } from 'react'
 import { Download, FileArchive, HardDrive, X } from 'lucide-react'
-import { exportBackupV5Blob, type BackupStatusInfo } from '../../core/backupV5'
+import {
+  exportBackupV5Blob,
+  stampLastBackupTimestamp,
+  type BackupStatusInfo,
+} from '../../core/backupV5'
 import { downloadOrShareFile } from '../../core/export'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -35,9 +39,12 @@ export const HomeBackupReminderModal: React.FC<HomeBackupReminderModalProps> = (
     setExportingKind(includeMedia ? 'full' : 'data')
     try {
       const res = await exportBackupV5Blob({ includeMedia })
-      await downloadOrShareFile(res.filename, res.blob)
-      onBackedUp?.()
-      onClose()
+      const outcome = await downloadOrShareFile(res.filename, res.blob)
+      if (outcome !== 'cancelled') {
+        await stampLastBackupTimestamp(includeMedia, res.manifest.createdAt)
+        onBackedUp?.()
+        onClose()
+      }
     } finally {
       setExportingKind(null)
     }

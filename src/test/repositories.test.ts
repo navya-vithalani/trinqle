@@ -15,7 +15,6 @@ import {
 import { resolveCanonicalItemId } from '../core/effectiveDating'
 import { applyStudioPreset } from '../core/studioPresets'
 import { DEFAULT_APP_SETTINGS } from '../core/settings'
-import { resolveEffectiveAnswersForEntry } from '../core/inheritance'
 import { isJarActiveNow, isQubitVisible, isTrinketVisible } from '../core/showWhen'
 import { isAnswerMissingForQubit } from '../core/entryValidation'
 import { WORDS_LIBRARY_ID } from '../data/types'
@@ -157,90 +156,49 @@ describe('Trinqle v3 Database & Repositories', () => {
     expect(related[0].entry.id).toBe(otherDayEntry.id)
   })
 
-  it('resolves inheritance on read without copying values to child rows', async () => {
+  it('allows self-nesting trinkets in Studio and enforces max depth 3 without copying answers', async () => {
     await chapterRepo.createChapter({ startDate: '2026-12-01', plannedEndDate: '2026-12-28' })
-    const places = await libRepo.createLibrary({ name: 'Places', color: 'mint', underline: 'dotted' })
-    const cafe = await libRepo.createItem(places.id, 'Cafe')
-
     const jar = await studioRepo.createJar({ title: 'Moments', icon: 'Sparkles', color: 'amber' })
     const moment = await studioRepo.createTrinket({ jarId: jar.id, title: 'Moment', repeats: true })
-    const meal = await studioRepo.createTrinket({ jarId: jar.id, title: 'Meal', repeats: true })
+    await studioRepo.updateTrinket(moment.id, { children: [moment.id] })
+    const refreshed = await studioRepo.getTrinketById(moment.id)
+    expect(refreshed?.children).toEqual([moment.id])
 
-    const mWhere = await studioRepo.createQubit({
+    const mNote = await studioRepo.createQubit({
       trinketId: moment.id,
-      kind: 'library',
-      title: 'Where',
-      config: { libraryId: places.id, multi: false, creatable: true },
-    })
-    const mWhen = await studioRepo.createQubit({
-      trinketId: moment.id,
-      kind: 'time',
-      title: 'When',
-      config: {},
-    })
-
-    const mealWhere = await studioRepo.createQubit({
-      trinketId: meal.id,
-      kind: 'library',
-      title: 'Where',
-      config: { libraryId: places.id, multi: false, creatable: true },
-      inherit: true,
-    })
-    const mealWhen = await studioRepo.createQubit({
-      trinketId: meal.id,
-      kind: 'time',
-      title: 'When',
-      config: {},
-      inherit: true,
+      kind: 'text',
+      title: 'Note',
+      config: { multiline: false },
     })
 
     const parent = await entryRepo.createEntry({
       date: '2026-12-10',
       trinketId: moment.id,
-      label: { text: 'Cafe visit' },
+      label: { text: 'Outer' },
     })
-    await answerRepo.setAnswer(parent.id, mWhere.id, [cafe.id])
-    await answerRepo.setAnswer(parent.id, mWhen.id, {
-      start: '2026-12-10T15:00',
-      end: '2026-12-10T17:00',
-    })
-    const parentAfterSet = await entryRepo.getEntryById(parent.id)
-    expect(parentAfterSet?.at).toBe('2026-12-10T15:00')
-
+    await answerRepo.setAnswer(parent.id, mNote.id, 'Parent note')
     const child = await entryRepo.createEntry({
       date: '2026-12-10',
-      trinketId: meal.id,
+      trinketId: moment.id,
       parentEntryId: parent.id,
+      label: { text: 'Inner' },
     })
-
-    // Confirm zero answers stored on child in DB and parent.at did not cascade to child
     expect(await answerRepo.getAnswersForEntry(child.id)).toHaveLength(0)
-    expect((await entryRepo.getEntryById(child.id))?.at).toBeUndefined()
 
-    const effective = resolveEffectiveAnswersForEntry({
-      entry: child,
-      qubits: [mealWhere, mealWhen],
-      entriesById: new Map([
-        [parent.id, parent],
-        [child.id, child],
-      ]),
-      answersByEntryId: new Map([[parent.id, await answerRepo.getAnswersForEntry(parent.id)]]),
-      qubitsById: new Map([
-        [mWhere.id, mWhere],
-        [mWhen.id, mWhen],
-        [mealWhere.id, mealWhere],
-        [mealWhen.id, mealWhen],
-      ]),
-      trinketsById: new Map([
-        [moment.id, moment],
-        [meal.id, meal],
-      ]),
-      itemsById: new Map([[cafe.id, cafe]]),
+    const grandchild = await entryRepo.createEntry({
+      date: '2026-12-10',
+      trinketId: moment.id,
+      parentEntryId: child.id,
+      label: { text: 'Leaf' },
     })
-
-    expect(effective.get(mealWhere.id)?.value).toEqual([cafe.id])
-    expect(effective.get(mealWhere.id)?.inheritedFrom?.label).toBe('Cafe visit')
-    expect((effective.get(mealWhen.id)?.value as { start?: string })?.start).toBe('2026-12-10T15:00')
+    expect(await entryRepo.getEntryDepth(grandchild.id)).toBe(3)
+    await expect(
+      entryRepo.createEntry({
+        date: '2026-12-10',
+        trinketId: moment.id,
+        parentEntryId: grandchild.id,
+      })
+    ).rejects.toThrow(/at most 3 levels/i)
   })
 
   it('blocks qubit meaning changes, enforces closed-chapter write protection, and commits jar drafts atomically', async () => {

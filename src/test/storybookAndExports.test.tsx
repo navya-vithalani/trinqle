@@ -72,7 +72,6 @@ describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip & Calendar Layers', (
       title: 'Evening Walk',
       repeats: true,
       label: { mode: 'text' },
-      rating: { mode: 'scale', display: 'stars' },
       validFrom: '2026-11-01',
     })
     const childTr = await studioRepo.createTrinket({
@@ -80,7 +79,6 @@ describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip & Calendar Layers', (
       title: 'Sky Note',
       repeats: true,
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       validFrom: '2026-11-01',
     })
     await studioRepo.updateTrinket(parentTr.id, { children: [childTr.id] })
@@ -121,7 +119,6 @@ describe('Storybook v4, Exports, Chapter ZIP v3 Round-Trip & Calendar Layers', (
       date: '2026-11-01',
       trinketId: parentTr.id,
       label: { text: 'Golden harbor walk' },
-      rating: 10,
       starred: true,
     })
     await ansRepo.setAnswer(parentEntry.id, moodQ.id, 9)

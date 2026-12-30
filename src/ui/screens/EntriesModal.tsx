@@ -24,18 +24,13 @@ import {
   getDateTimeLogicalOffsetMinutes,
   type TimeValue,
 } from '../../core/timeValue'
-import {
-  buildDisplayQubitItems,
-  resolveChoiceGroupSelection,
-} from '../../core/choiceGroup'
 import { isAnswerMissingForQubit } from '../../core/entryValidation'
-import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
 import { isQubitVisible, type ShowWhenContext } from '../../core/showWhen'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
-import { ScaleWidget } from '../widgets/ScaleWidget'
 import type { OpenEntryRequest } from './EntryModal'
 
 interface EntriesModalProps {
@@ -69,9 +64,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
   const [timeFormat] = useSetting('timeFormat')
   const { maxModalHeight } = useVisualViewportInset(isOpen)
   const [trinket, setTrinket] = useState<Trinket | null>(null)
-  const [allTrinkets, setAllTrinkets] = useState<Trinket[]>([])
   const [qubits, setQubits] = useState<Qubit[]>([])
-  const [allQubits, setAllQubits] = useState<Qubit[]>([])
   const [entries, setEntries] = useState<Entry[]>([])
   const [allDateEntries, setAllDateEntries] = useState<Entry[]>([])
   const [answersByEntryId, setAnswersByEntryId] = useState<Map<string, Answer[]>>(new Map())
@@ -91,12 +84,10 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
     const libRepo = new LibraryRepository()
     const spanRepo = new SpanRepository()
 
-    const [tr, everyTrinket, trQubits, everyQubit, targetEntries, dayEntries, dayAnswers, items, libs, daySpans] =
+    const [tr, trQubits, targetEntries, dayEntries, dayAnswers, items, libs, daySpans] =
       await Promise.all([
         studioRepo.getTrinketById(trinketId),
-        studioRepo.getTrinkets(undefined, { includeRetired: true }),
         studioRepo.getQubits(trinketId),
-        studioRepo.getQubits(undefined, { includeRetired: true }),
         entryRepo.getEntriesForTrinketAndDate(date, trinketId),
         entryRepo.getEntriesForDate(date),
         answerRepo.getAnswersForDate(date),
@@ -106,9 +97,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
       ])
 
     setTrinket(tr ?? null)
-    setAllTrinkets(everyTrinket)
     setQubits(trQubits)
-    setAllQubits(everyQubit)
     setEntries(targetEntries)
     setAllDateEntries(dayEntries)
 
@@ -135,44 +124,24 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
     void loadData()
   }, [loadData])
 
-  const entriesById = useMemo(
-    () => new Map(allDateEntries.map((e) => [e.id, e])),
-    [allDateEntries]
-  )
-  const trinketsById = useMemo(
-    () => new Map(allTrinkets.map((t) => [t.id, t])),
-    [allTrinkets]
-  )
-  const qubitsById = useMemo(
-    () => new Map(allQubits.map((q) => [q.id, q])),
-    [allQubits]
-  )
-
   const orderedCards = useMemo(() => {
     const timeQubits = qubits.filter((q) => q.kind === 'time')
     return entries
       .map((entry) => {
-        const effective = resolveEffectiveAnswersForEntry({
-          entry,
-          qubits,
-          entriesById,
-          answersByEntryId,
-          qubitsById,
-          trinketsById,
-          itemsById,
-        })
+        const entAnswers = answersByEntryId.get(entry.id) ?? []
+        const answerByQubit = new Map(entAnswers.map((a) => [a.qubitId, a]))
         let startOffset: number | null = null
         for (const tq of timeQubits) {
-          const eff = effective.get(tq.id)
-          if (!eff) continue
-          const derived = deriveTimeValue(eff.value as TimeValue)
+          const ans = answerByQubit.get(tq.id)
+          if (!ans) continue
+          const derived = deriveTimeValue(ans.value as TimeValue)
           if (derived.start) {
             startOffset = getDateTimeLogicalOffsetMinutes(derived.start, entry.date, dayBoundaryMinutes)
             break
           }
         }
         const childCount = allDateEntries.filter((e) => e.parentEntryId === entry.id).length
-        return { entry, effective, startOffset, childCount }
+        return { entry, entAnswers, answerByQubit, startOffset, childCount }
       })
       .sort((a, b) => {
         if (a.startOffset !== null && b.startOffset !== null && a.startOffset !== b.startOffset) {
@@ -182,17 +151,7 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
         if (a.startOffset === null && b.startOffset !== null) return 1
         return a.entry.createdAt - b.entry.createdAt
       })
-  }, [
-    entries,
-    qubits,
-    entriesById,
-    answersByEntryId,
-    qubitsById,
-    trinketsById,
-    itemsById,
-    allDateEntries,
-    dayBoundaryMinutes,
-  ])
+  }, [entries, qubits, answersByEntryId, allDateEntries, dayBoundaryMinutes])
 
   const safeIdx = orderedCards.length === 0 ? 0 : Math.min(activeIdx, orderedCards.length - 1)
   const activeCard = orderedCards[safeIdx]
@@ -334,84 +293,24 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                 )}
               </div>
 
-              {activeCard.entry.rating !== undefined && trinket?.rating.mode === 'scale' && (
-                <div className="w-fit">
-                  <ScaleWidget
-                    label="Rating"
-                    compact
-                    disabled
-                    value={activeCard.entry.rating}
-                    config={{ display: trinket.rating.display }}
-                    onChange={() => {}}
-                  />
-                </div>
-              )}
-
               {(() => {
-                const effectiveAnswers: Answer[] = []
-                for (const [qId, eff] of activeCard.effective.entries()) {
-                  if (eff.value === undefined) continue
-                  effectiveAnswers.push({
-                    id: `${activeCard.entry.id}_${qId}`,
-                    entryId: activeCard.entry.id,
-                    trinketId: activeCard.entry.trinketId,
-                    qubitId: qId,
-                    date: activeCard.entry.date,
-                    value: eff.value,
-                    createdAt: 0,
-                    updatedAt: 0,
-                  })
-                }
                 const answeredVisibleQubits = qubits.filter((q) => {
                   const visible = isQubitVisible(q, {
                     ...showWhenCtx,
-                    answers: effectiveAnswers,
+                    answers: activeCard.entAnswers,
                   })
                   if (!visible) return false
-                  const resolved = activeCard.effective.get(q.id)
-                  return Boolean(resolved && !isAnswerMissingForQubit(q, resolved.value))
+                  const ownAns = activeCard.answerByQubit.get(q.id)
+                  return Boolean(ownAns && !isAnswerMissingForQubit(q, ownAns.value))
                 })
                 if (answeredVisibleQubits.length === 0) return null
-                const displayItems = buildDisplayQubitItems(answeredVisibleQubits)
                 return (
                   <div className="space-y-1.5">
-                    {displayItems.map((item) => {
-                      if (item.type === 'choiceGroup') {
-                        const sel = resolveChoiceGroupSelection(
-                          item.options,
-                          (id) => activeCard.effective.get(id)?.value
-                        )
-                        if (!sel) return null
-                        const inheritedFrom = sel.selectedOptions
-                          .map((o) => activeCard.effective.get(o.id)?.inheritedFrom)
-                          .find(Boolean)
-                        return (
-                          <div
-                            key={`choice-${item.groupId}`}
-                            className="flex items-baseline justify-between gap-3 rounded-xl border border-[var(--color-line)]/70 bg-[var(--color-surface)] px-3 py-1.5 text-xs"
-                          >
-                            <span className="text-[var(--color-ink-soft)] shrink-0">
-                              {item.meta.groupTitle}
-                            </span>
-                            <span className="font-semibold text-[var(--color-ink)] text-right break-words whitespace-normal">
-                              {sel.text}
-                              {inheritedFrom && (
-                                <span className="ml-1 text-[10px] text-[var(--color-accent)]">
-                                  (from {inheritedFrom.label})
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        )
-                      }
-                      const q = item.qubit
-                      const resolved = activeCard.effective.get(q.id)!
-                      const ownAns = (answersByEntryId.get(activeCard.entry.id) ?? []).find(
-                        (a) => a.qubitId === q.id
-                      )
+                    {answeredVisibleQubits.map((q) => {
+                      const ownAns = activeCard.answerByQubit.get(q.id)!
                       const valueText = formatAnswerPreview({
                         qubit: q,
-                        value: resolved.value,
+                        value: ownAns.value,
                         itemsById,
                         timeFormat,
                         emptyText: '—',
@@ -423,9 +322,9 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                         >
                           <span className="text-[var(--color-ink-soft)] shrink-0">{q.title}</span>
                           <span className="font-semibold text-[var(--color-ink)] text-right break-words whitespace-normal">
-                            {q.kind === 'text' && ownAns && typeof resolved.value === 'string' ? (
+                            {q.kind === 'text' && typeof ownAns.value === 'string' ? (
                               <TaggedText
-                                text={resolved.value}
+                                text={ownAns.value}
                                 spans={buildRenderUnderlines(
                                   spansBySourceKey.get(`answer:${ownAns.id}`) ?? [],
                                   librariesById,
@@ -434,11 +333,6 @@ export const EntriesModal: React.FC<EntriesModalProps> = ({
                               />
                             ) : (
                               valueText
-                            )}
-                            {resolved.inheritedFrom && (
-                              <span className="ml-1 text-[10px] text-[var(--color-accent)]">
-                                (from {resolved.inheritedFrom.label})
-                              </span>
                             )}
                           </span>
                         </div>

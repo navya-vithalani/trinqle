@@ -1,7 +1,5 @@
 import {
   DEFAULT_TRINKET_SHAPE,
-  getYesNoUnansweredMode,
-  type ChoiceGroupMeta,
   type Item,
   type Jar,
   type Library,
@@ -13,12 +11,10 @@ import {
   ShowWhenRule,
   TimeQubitConfig,
   Trinket,
-  type YesNoQubitConfig,
 } from '../../data/types'
-import { findChoiceTitleValidationError, getChoiceMeta } from '../../core/choiceGroup'
+import { getChoiceConfig } from '../../core/choice'
 import { describeShowWhenRule } from '../../core/showWhen'
 import {
-  AnswerRepository,
   LibraryRepository,
   scheduleFullFactsRebuild,
   scheduleFullSearchIndexRebuild,
@@ -117,12 +113,6 @@ export function computeStudioDiff(
   const libNames = new Map((draft.libraries ?? []).map((l) => [l.id, l.name]))
   const itemNames = new Map((draft.items ?? []).map((i) => [i.id, i.name]))
 
-  const choiceIssue = findChoiceTitleValidationError(
-    draft.qubits.filter((q) => !q.validTo && !q.deletedAt)
-  )
-  if (choiceIssue) {
-    validationErrors.push(choiceIssue.message)
-  }
   for (const t of draft.trinkets) {
     if (t.validTo || t.deletedAt) continue
     if (t.label.mode === 'library' && !t.label.libraryId) {
@@ -225,11 +215,6 @@ export function computeStudioDiff(
     if (stableJson(prev.label) !== stableJson(t.label)) {
       details.push(`entry label -> ${t.label.mode}`)
     }
-    if (stableJson(prev.rating) !== stableJson(t.rating)) {
-      details.push(
-        `rating -> ${t.rating.mode === 'scale' ? t.rating.display : 'none'}`
-      )
-    }
     if (stableJson(prev.children) !== stableJson(t.children)) {
       details.push(`allowed sub-entries updated (${t.children.length})`)
     }
@@ -243,85 +228,8 @@ export function computeStudioDiff(
     }
   }
 
-  // 3. Qubits & Choice groups (A4: one group-level summary line per choice group)
-  const seenDraftGroups = new Set<string>()
-  const origGroupMembers = new Map<string, Qubit[]>()
-  for (const q of original.qubits) {
-    const meta = getChoiceMeta(q)
-    if (meta && !q.validTo && !q.deletedAt) {
-      origGroupMembers.set(meta.groupId, [...(origGroupMembers.get(meta.groupId) ?? []), q])
-    }
-  }
-  const draftGroupMembers = new Map<string, Qubit[]>()
+  // 3. Qubits
   for (const q of draft.qubits) {
-    const meta = getChoiceMeta(q)
-    if (meta && !q.deletedAt) {
-      draftGroupMembers.set(meta.groupId, [...(draftGroupMembers.get(meta.groupId) ?? []), q])
-    }
-  }
-
-  for (const q of draft.qubits) {
-    const choiceMeta = getChoiceMeta(q)
-    if (choiceMeta) {
-      if (seenDraftGroups.has(choiceMeta.groupId)) continue
-      seenDraftGroups.add(choiceMeta.groupId)
-
-      const prevMembers = origGroupMembers.get(choiceMeta.groupId) ?? []
-      const curAll = draftGroupMembers.get(choiceMeta.groupId) ?? []
-      const curLive = curAll.filter((m) => !m.validTo)
-
-      if (prevMembers.length === 0) {
-        if (curLive.length > 0) {
-          summaryLines.push(
-            `Added choice "${choiceMeta.groupTitle}" in ${trinketNames.get(q.trinketId) ?? 'trinket'} (${choiceMeta.mode === 'single' ? 'pick one' : 'pick several'}, ${curLive.length} options)`
-          )
-        }
-        continue
-      }
-
-      if (curLive.length === 0) {
-        const prevMeta = getChoiceMeta(prevMembers[0])
-        summaryLines.push(`Retired choice "${prevMeta?.groupTitle ?? choiceMeta.groupTitle}"`)
-        continue
-      }
-
-      const prevMeta: ChoiceGroupMeta | undefined = getChoiceMeta(prevMembers[0])
-      const prevTitles = [...prevMembers].sort((a, b) => a.order - b.order).map((m) => m.title)
-      const curTitles = [...curLive].sort((a, b) => a.order - b.order).map((m) => m.title)
-      const details: string[] = []
-      if (prevMeta && prevMeta.groupTitle !== choiceMeta.groupTitle) {
-        details.push(`renamed "${prevMeta.groupTitle}" -> "${choiceMeta.groupTitle}"`)
-      }
-      if (prevMeta && prevMeta.mode !== choiceMeta.mode) {
-        details.push(`mode ${prevMeta.mode} -> ${choiceMeta.mode}`)
-      }
-      const prevUnans = getYesNoUnansweredMode(prevMembers[0].config as Partial<YesNoQubitConfig>)
-      const curUnans = getYesNoUnansweredMode(curLive[0].config as Partial<YesNoQubitConfig>)
-      if (prevUnans !== curUnans) {
-        details.push(`saved-day default ${prevUnans} -> ${curUnans}`)
-      }
-      if (prevMembers[0].level !== curLive[0].level) {
-        details.push(`level ${prevMembers[0].level} -> ${curLive[0].level}`)
-      }
-      if (stableJson(prevTitles) !== stableJson(curTitles)) {
-        details.push(`options [${prevTitles.join(', ')}] -> [${curTitles.join(', ')}]`)
-      }
-      const prevMinOrder = Math.min(...prevMembers.map((m) => m.order))
-      const curMinOrder = Math.min(...curLive.map((m) => m.order))
-      if (prevMinOrder !== curMinOrder) {
-        details.push(`position #${prevMinOrder} -> #${curMinOrder}`)
-      }
-      if (stableJson(prevMembers[0].showWhen) !== stableJson(curLive[0].showWhen)) {
-        details.push(
-          `show-when "${describeRule(prevMembers[0].showWhen)}" -> "${describeRule(curLive[0].showWhen)}"`
-        )
-      }
-      if (details.length > 0) {
-        summaryLines.push(`Choice "${choiceMeta.groupTitle}": ${details.join(', ')}`)
-      }
-      continue
-    }
-
     const prev = origQubits.get(q.id)
     if (!prev) {
       if (!q.validTo) {
@@ -362,9 +270,6 @@ export function computeStudioDiff(
     const details: string[] = []
     if (prev.title !== q.title) details.push(`renamed "${prev.title}" -> "${q.title}"`)
     if (prev.level !== q.level) details.push(`level ${prev.level} -> ${q.level}`)
-    if (prev.inherit !== q.inherit) {
-      details.push(q.inherit ? 'inherit on' : 'inherit off')
-    }
     if (Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar)) {
       details.push(q.showInCalendar ? 'show in calendar on' : 'show in calendar off')
     }
@@ -386,6 +291,11 @@ export function computeStudioDiff(
         } else {
           details.push('time settings updated')
         }
+      } else if (q.kind === 'choice') {
+        const oldC = getChoiceConfig(prev)!
+        const newC = getChoiceConfig(q)!
+        if (oldC.display !== newC.display) details.push(`display ${oldC.display} -> ${newC.display}`)
+        else details.push('choice options updated')
       } else if (q.kind === 'media') {
         const oldM = (prev.config as Partial<MediaQubitConfig>).allows ?? 'both'
         const newM = (q.config as Partial<MediaQubitConfig>).allows ?? 'both'
@@ -489,10 +399,6 @@ export async function commitStudioDraft(
   effectiveDate: string
 ): Promise<void> {
   const activeQubits = draft.qubits.filter((q) => !q.validTo && !q.deletedAt)
-  const choiceIssue = findChoiceTitleValidationError(activeQubits)
-  if (choiceIssue) {
-    throw new Error(choiceIssue.message)
-  }
   for (const t of draft.trinkets) {
     if (!t.validTo && !t.deletedAt && t.label.mode === 'library' && !t.label.libraryId) {
       throw new Error(`Trinket "${t.title}" requires a label library before saving.`)
@@ -506,7 +412,6 @@ export async function commitStudioDraft(
 
   const repo = new StudioRepository()
   const libRepo = new LibraryRepository()
-  const ansRepo = new AnswerRepository()
 
   await repo.runAtomicTransaction(async () => {
     const origLibs = new Map((original.libraries ?? []).map((l) => [l.id, l]))
@@ -647,9 +552,7 @@ export async function commitStudioDraft(
     for (const t of draft.trinkets) {
       const isCheckIn = draftCheckInJarIds.has(t.jarId)
       const sanitizedPin = isCheckIn ? false : t.pinToCapture
-      const sanitizedChildren = t.children.filter(
-        (cid) => !draftCheckInTrinketIds.has(cid) && cid !== t.id
-      )
+      const sanitizedChildren = t.children.filter((cid) => !draftCheckInTrinketIds.has(cid))
       const prev = origTrinkets.get(t.id)
       if (!prev) {
         if (t.validTo) continue
@@ -663,7 +566,6 @@ export async function commitStudioDraft(
           repeats: t.repeats,
           pinToCapture: sanitizedPin,
           label: t.label,
-          rating: t.rating,
           children: sanitizedChildren,
           suggestOnTag: t.suggestOnTag,
           tagLabel: t.tagLabel,
@@ -687,7 +589,6 @@ export async function commitStudioDraft(
           Boolean(prev.suggestOnTag) !== Boolean(t.suggestOnTag) ||
           (prev.tagLabel !== false) !== (t.tagLabel !== false) ||
           stableJson(prev.label) !== stableJson(t.label) ||
-          stableJson(prev.rating) !== stableJson(t.rating) ||
           stableJson(prev.children) !== stableJson(sanitizedChildren) ||
           stableJson(prev.showWhen) !== stableJson(t.showWhen)
         ) {
@@ -700,7 +601,6 @@ export async function commitStudioDraft(
             repeats: t.repeats,
             pinToCapture: sanitizedPin,
             label: t.label,
-            rating: t.rating,
             children: sanitizedChildren,
             suggestOnTag: t.suggestOnTag,
             tagLabel: t.tagLabel,
@@ -726,7 +626,6 @@ export async function commitStudioDraft(
           order: q.order,
           level: q.level,
           config: q.config,
-          inherit: q.inherit,
           showInCalendar: q.showInCalendar,
           showOnCycle: q.showOnCycle,
           showWhen: q.showWhen,
@@ -734,16 +633,7 @@ export async function commitStudioDraft(
         })
       } else {
         if (!prev.validTo && q.validTo) {
-          if (getChoiceMeta(q)) {
-            const existingAnswers = await ansRepo.getAnswersForQubit(q.id)
-            if (existingAnswers.length === 0) {
-              await repo.softDeleteQubit(q.id)
-            } else {
-              await repo.retireQubit(q.id, effectiveDate)
-            }
-          } else {
-            await repo.retireQubit(q.id, effectiveDate)
-          }
+          await repo.retireQubit(q.id, effectiveDate)
           continue
         }
         if (prev.validTo && !q.validTo) await repo.restoreQubit(q.id, effectiveDate)
@@ -757,7 +647,6 @@ export async function commitStudioDraft(
               title: q.title,
               level: q.level,
               config: q.config,
-              inherit: q.inherit,
               showInCalendar: q.showInCalendar,
               showOnCycle: q.showOnCycle,
               showWhen: q.showWhen,
@@ -796,7 +685,6 @@ export async function commitStudioDraft(
         prev.title !== q.title ||
         prev.order !== q.order ||
         prev.level !== q.level ||
-        prev.inherit !== q.inherit ||
         Boolean(prev.showInCalendar) !== Boolean(q.showInCalendar) ||
         Boolean(prev.showOnCycle) !== Boolean(q.showOnCycle) ||
         stableJson(prev.config) !== stableJson(q.config) ||
@@ -806,7 +694,6 @@ export async function commitStudioDraft(
           title: q.title,
           level: q.level,
           config: q.config,
-          inherit: q.inherit,
           showInCalendar: q.showInCalendar,
           showOnCycle: q.showOnCycle,
           showWhen: nextShowWhen,

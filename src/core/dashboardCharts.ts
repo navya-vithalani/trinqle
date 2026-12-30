@@ -17,9 +17,8 @@ import type {
   QubitTracking,
   SavedChart,
   Trinket,
-  YesNoQubitConfig,
 } from '../data/types'
-import { formatChoiceOptionLabel, getChoiceMeta } from './choiceGroup'
+import { formatChoiceOptionLabel, getChoiceConfig } from './choice'
 import { resolveCanonicalItemId } from './effectiveDating'
 import { mannWhitneyU, mean, spearmanCorrelation } from './engine/stats'
 import { addDays, listDaysBetween } from './logicalDay'
@@ -564,34 +563,26 @@ export async function loadDashboardSnapshot(
     }
   }
 
-  // 3. Choice Groups (grouped under group title!) + Non-choice Qubit Cards
-  const activeChoiceGroups = new Map<
-    string,
-    { groupTitle: string; trinketId: string; options: Qubit[] }
-  >()
+  // 3. Choice qubits + Non-choice Qubit Cards
+  const choiceQubits: Qubit[] = []
   const regularQubits: Qubit[] = []
 
   for (const q of [...qubits].sort((a, b) => a.order - b.order)) {
     if (q.deletedAt) continue
     const tr = trinketById.get(q.trinketId)
     if (!tr) continue
-    const choice = getChoiceMeta(q)
-    if (choice) {
-      const grp = activeChoiceGroups.get(choice.groupId) ?? {
-        groupTitle: choice.groupTitle,
-        trinketId: tr.id,
-        options: [],
-      }
-      grp.options.push(q)
-      activeChoiceGroups.set(choice.groupId, grp)
+    if (q.kind === 'choice') {
+      choiceQubits.push(q)
     } else {
       regularQubits.push(q)
     }
   }
 
-  for (const [groupId, grp] of activeChoiceGroups.entries()) {
-    const tr = trinketById.get(grp.trinketId)
-    const optionSummaries: DashboardChoiceOptionSummary[] = grp.options.map((opt) => {
+  for (const cq of choiceQubits) {
+    const tr = trinketById.get(cq.trinketId)
+    const cfg = getChoiceConfig(cq)
+    const opts = cfg?.options ?? []
+    const optionSummaries: DashboardChoiceOptionSummary[] = opts.map((opt) => {
       let yesCount = 0
       let evaluatedCount = 0
       const dots = chapterDates.map((d) => {
@@ -609,7 +600,7 @@ export async function loadDashboardSnapshot(
       })
       return {
         qubitId: opt.id,
-        title: opt.title,
+        title: opt.retired ? `${opt.title} (retired)` : opt.title,
         dots,
         yesCount,
         evaluatedCount,
@@ -620,17 +611,17 @@ export async function loadDashboardSnapshot(
 
     const totalHits = optionSummaries.reduce((a, o) => a + o.yesCount, 0)
     cards.push(
-      attachSaved(`v3:choice:${groupId}`, 'bar', {
+      attachSaved(`v3:choice:${cq.id}`, 'bar', {
         viewFocus: 'questions',
         categories: ['overview', 'habits'],
-        title: grp.groupTitle,
+        title: cq.title,
         subtitle: `${tr?.title ?? 'Choice'} · ${optionSummaries.length} options`,
         summaryText: `${totalHits} selections in chapter`,
-        trinketId: grp.trinketId,
+        trinketId: cq.trinketId,
         visual: {
           kind: 'choice_group',
-          groupId,
-          groupTitle: grp.groupTitle,
+          groupId: cq.id,
+          groupTitle: cq.title,
           options: optionSummaries,
         },
       })
@@ -905,40 +896,6 @@ export async function loadDashboardSnapshot(
       }
     }
 
-    if (tr.rating?.mode === 'scale') {
-      const rKey = `trinket:${tr.id}:rating`
-      const points: DashboardSeriesPoint[] = chapterDates.map((d) => {
-        const v = factByDate.get(d)?.metrics[rKey]
-        return {
-          date: d,
-          label: shortDate(d),
-          value: typeof v === 'number' && Number.isFinite(v) ? v : null,
-        }
-      })
-      const stats = buildSeriesStats(points.map((p) => p.value))
-      if (stats.count > 0) {
-        cards.push(
-          attachSaved(`v3:trinket:${tr.id}:rating`, 'line', {
-            viewFocus: 'questions',
-            categories: ['overview', 'ratings'],
-            title: `${tr.title} rating`,
-            subtitle: `${stats.count} rated ${stats.count === 1 ? 'day' : 'days'}`,
-            summaryText: stats.mean !== null ? `Avg ${stats.mean.toFixed(1)} / 10` : 'No ratings',
-            trinketId: tr.id,
-            visual: {
-              kind: 'series',
-              points,
-              minVal: 0,
-              maxVal: 10,
-              unit: '/10',
-              supportsDisplayToggle: true,
-              stats,
-              weeklyBars: buildWeeklySeriesBars(points),
-            },
-          })
-        )
-      }
-    }
   }
 
   // 5. Libraries view: Canonical item frequency grouped by Library (from B1 itemIds)
@@ -1213,10 +1170,21 @@ export function buildExploreMetricDescriptors(params: {
     if (q.deletedAt) continue
     const tr = trinketsById.get(q.trinketId)
     if (!tr) continue
-    const baseLabel =
-      q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
-        ? formatChoiceOptionLabel(q)
-        : `${tr.title}: ${q.title}`
+    if (q.kind === 'choice') {
+      const cfg = getChoiceConfig(q)
+      for (const opt of cfg?.options ?? []) {
+        const oKey = `qubit:${opt.id}`
+        if (facts.some((f) => f.metrics[oKey] !== undefined && f.metrics[oKey] !== null)) {
+          descriptors.push({
+            key: oKey,
+            label: `${tr.title}: ${formatChoiceOptionLabel(q, opt)}`,
+            kind: 'yesno',
+          })
+        }
+      }
+      continue
+    }
+    const baseLabel = `${tr.title}: ${q.title}`
     const mKey = `qubit:${q.id}`
     if (!facts.some((f) => f.metrics[mKey] !== undefined && f.metrics[mKey] !== null)) {
       // Check startOffsetMin for time qubits too

@@ -171,7 +171,7 @@ function renderBookPageInner(
           .join('')
         return `<div class="entry-card">
           <div class="entry-meta">${escapeHtml(item.jarTitle)} · ${escapeHtml(item.trinketTitle)} · ${escapeHtml(formatDateForUser(item.date, { includeYear: false }))}</div>
-          <p class="entry-text" style="font-weight:700;">${escapeHtml(item.labelText || item.trinketTitle)}${typeof item.rating === 'number' ? ` (${item.rating}/10)` : ''}</p>
+          <p class="entry-text" style="font-weight:700;">${escapeHtml(item.labelText || item.trinketTitle)}</p>
           ${tpHtml ? `<p class="small" style="margin-top:3px;">${tpHtml}</p>` : ''}
           ${ansHtml}
         </div>`

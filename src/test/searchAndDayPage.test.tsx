@@ -339,26 +339,20 @@ describe('Unicode Search Index, Incremental Maintenance & Day Page Bundle', () =
       title: 'Morning',
       validFrom: '2026-10-01',
     })
-    const choiceMeta = {
-      groupId: 'grp_bev',
-      groupTitle: 'Beverage',
-      mode: 'single' as const,
-      display: 'row' as const,
-    }
-    const qCoffee = await studio.createQubit({
+    const qDrink = await studio.createQubit({
       trinketId: tr.id,
-      kind: 'yesno',
-      title: 'Coffee',
+      kind: 'choice',
+      title: 'Beverage',
       level: 'core',
-      config: { noOnSavedDay: true, choice: choiceMeta },
-      validFrom: '2026-10-01',
-    })
-    const qMatcha = await studio.createQubit({
-      trinketId: tr.id,
-      kind: 'yesno',
-      title: 'Matcha',
-      level: 'core',
-      config: { noOnSavedDay: true, choice: choiceMeta },
+      config: {
+        mode: 'single',
+        display: 'buttons',
+        unansweredOnSavedDay: 'no',
+        options: [
+          { id: 'opt_coffee', importKey: 'coffee', title: 'Coffee' },
+          { id: 'opt_matcha', importKey: 'matcha', title: 'Matcha' },
+        ],
+      },
       validFrom: '2026-10-01',
     })
     const qStretch = await studio.createQubit({
@@ -375,8 +369,7 @@ describe('Unicode Search Index, Incremental Maintenance & Day Page Bundle', () =
       trinketId: tr.id,
     })
     const ansRepo = new AnswerRepository(db)
-    await ansRepo.setAnswer(entry.id, qCoffee.id, false)
-    await ansRepo.setAnswer(entry.id, qMatcha.id, true)
+    await ansRepo.setAnswer(entry.id, qDrink.id, ['opt_matcha'])
     await ansRepo.setAnswer(entry.id, qStretch.id, true)
     await flushPendingSearchIndexRebuilds(db)
 

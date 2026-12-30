@@ -39,7 +39,7 @@ import {
   type Span,
   type Trinket,
 } from '../../data/types'
-import { getEntryDisplayLabel } from '../../core/inheritance'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
 import { copySpansForExcerpt } from '../../core/spanCopy'
 import { applyTagToEntryQubit, executeTagToEntryShortcut } from '../../core/tagActions'
 import { getMediaUrl, revokeMediaUrl } from '../../core/media'

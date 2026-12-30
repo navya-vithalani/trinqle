@@ -22,7 +22,8 @@ import {
   type Trinket,
 } from '../data/types'
 import { resolveCanonicalItemId } from './effectiveDating'
-import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from './inheritance'
+import { getEntryDisplayLabel } from './entryDisplay'
+import { isChoiceAnswerFilled } from './choice'
 import { loadAppSettings } from './settings'
 import { isQubitVisible } from './showWhen'
 import { deriveTimeValue, parseLocalDateTime, type TimeValue } from './timeValue'
@@ -37,12 +38,12 @@ export type QubitFilterCriterion =
   | { kind: 'text'; contains?: string }
   | { kind: 'link'; contains?: string }
   | { kind: 'library'; itemId?: string }
+  | { kind: 'choice'; optionId?: string }
 
 export interface TrinketHistoryFilter {
   dateFrom?: string
   dateTo?: string
   tagOrItemId?: string
-  minRating?: number
   qubitFilters?: Record<string, QubitFilterCriterion>
 }
 
@@ -58,7 +59,6 @@ export interface TrinketHistoryRecord {
 export interface TrinketHistorySummary {
   totalEntries: number
   distinctDays: number
-  avgRating: number | null
   qubitStats: Array<{
     qubitId: string
     label: string
@@ -85,11 +85,8 @@ export function classifyLocalHourPeriod(hour: number): Exclude<TimeOfDayPeriod, 
 export function buildTrinketHistoryRecords(params: {
   trinket: Trinket
   entries: Entry[]
-  allEntriesById: Map<string, Entry>
   answersByEntryId: Map<string, Answer[]>
   trinketQubits: Qubit[]
-  qubitsById: Map<string, Qubit>
-  trinketsById: Map<string, Trinket>
   itemsById: Map<string, Item>
   savedDates: Set<string>
   spansBySourceKey: Map<string, Span[]>
@@ -100,11 +97,8 @@ export function buildTrinketHistoryRecords(params: {
   const {
     trinket,
     entries,
-    allEntriesById,
     answersByEntryId,
     trinketQubits,
-    qubitsById,
-    trinketsById,
     itemsById,
     savedDates,
     spansBySourceKey,
@@ -118,16 +112,6 @@ export function buildTrinketHistoryRecords(params: {
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
 
   return sorted.map((entry) => {
-    const resolved = resolveEffectiveAnswersForEntry({
-      entry,
-      qubits: trinketQubits,
-      entriesById: allEntriesById,
-      answersByEntryId,
-      qubitsById,
-      trinketsById,
-      itemsById,
-    })
-
     const effectiveValues: Record<string, AnswerValue | undefined> = {}
     const itemIdSet = new Set<string>()
     const textFragments: string[] = []
@@ -156,7 +140,8 @@ export function buildTrinketHistoryRecords(params: {
     )
 
     for (const q of trinketQubits) {
-      let val = resolved.get(q.id)?.value
+      const ownAns = ownByQubit.get(q.id)
+      let val: AnswerValue | undefined = ownAns?.value ?? undefined
       const visibleOnEntry = isQubitVisible(q, {
         date: entry.date,
         dayStartsAt,
@@ -188,7 +173,6 @@ export function buildTrinketHistoryRecords(params: {
         textFragments.push(val.trim().toLowerCase())
       }
 
-      const ownAns = ownByQubit.get(q.id)
       if (ownAns) {
         for (const sp of spansBySourceKey.get(`answer:${ownAns.id}`) ?? []) {
           if (!sp.deletedAt && !sp.rejected) {
@@ -291,7 +275,6 @@ export async function loadTrinketHistoryData(
     days.filter((d) => !d.deletedAt && Boolean(d.practice) === practiceMode && Boolean(d.savedAt)).map((d) => d.date)
   )
 
-  const allEntriesById = new Map(scopedEntries.map((e) => [e.id, e]))
   const answersByEntryId = new Map<string, Answer[]>()
   for (const a of scopedAnswers) {
     const arr = answersByEntryId.get(a.entryId) ?? []
@@ -314,11 +297,8 @@ export async function loadTrinketHistoryData(
   const records = buildTrinketHistoryRecords({
     trinket,
     entries: scopedEntries.filter((e) => e.trinketId === trinket.id),
-    allEntriesById,
     answersByEntryId,
     trinketQubits,
-    qubitsById: new Map(allQubits.filter((q) => !q.deletedAt).map((q) => [q.id, q])),
-    trinketsById: new Map(trinkets.filter((t) => !t.deletedAt).map((t) => [t.id, t])),
     itemsById,
     savedDates,
     spansBySourceKey,
@@ -417,6 +397,11 @@ function matchesQubitFilter(
     )
   }
 
+  if (crit.kind === 'choice') {
+    if (!crit.optionId) return true
+    return isChoiceAnswerFilled(val) && Array.isArray(val) && val.includes(crit.optionId)
+  }
+
   return true
 }
 
@@ -431,16 +416,12 @@ export function filterTrinketHistoryRecords(
   const dateFrom = filter.dateFrom?.trim() || undefined
   const dateTo = filter.dateTo?.trim() || undefined
   const tagId = filter.tagOrItemId || undefined
-  const minRating = typeof filter.minRating === 'number' ? filter.minRating : undefined
   const qFilters = filter.qubitFilters ? Object.entries(filter.qubitFilters) : []
 
   return records.filter((rec) => {
     if (dateFrom && rec.entry.date < dateFrom) return false
     if (dateTo && rec.entry.date > dateTo) return false
     if (tagId && !rec.canonicalItemIds.includes(tagId)) return false
-    if (minRating !== undefined) {
-      if (typeof rec.entry.rating !== 'number' || rec.entry.rating < minRating) return false
-    }
     for (const [qubitId, crit] of qFilters) {
       if (!matchesQubitFilter(rec.effectiveValues[qubitId], crit, itemsById)) return false
     }
@@ -454,13 +435,6 @@ export function summarizeTrinketHistory(
 ): TrinketHistorySummary {
   const totalEntries = filteredRecords.length
   const distinctDays = new Set(filteredRecords.map((r) => r.entry.date)).size
-  const ratings = filteredRecords
-    .map((r) => r.entry.rating)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-  const avgRating =
-    ratings.length > 0
-      ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10
-      : null
 
   const qubitStats: TrinketHistorySummary['qubitStats'] = []
   for (const q of qubits) {
@@ -497,5 +471,5 @@ export function summarizeTrinketHistory(
     }
   }
 
-  return { totalEntries, distinctDays, avgRating, qubitStats: qubitStats.slice(0, 4) }
+  return { totalEntries, distinctDays, qubitStats: qubitStats.slice(0, 4) }
 }

@@ -5,9 +5,7 @@ import type {
   NumberQubitConfig,
   Qubit,
   Trinket,
-  YesNoQubitConfig,
 } from '../data/types'
-import { formatChoiceOptionLabel } from './choiceGroup'
 import { resolveCanonicalItemId } from './effectiveDating'
 import { addDays } from './logicalDay'
 import { formatDuration } from './timeValue'
@@ -721,10 +719,7 @@ export function evaluateV3CycleTargetedInsights(params: {
   for (const q of flaggedQubits) {
     if (!q.showOnCycle || q.deletedAt) continue
     const tr = trinketsById.get(q.trinketId)
-    const baseName =
-      q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
-        ? formatChoiceOptionLabel(q)
-        : q.title
+    const baseName = q.title
     const partLabel = tr ? `${baseName} (${tr.title})` : baseName
 
     const cyclesWithData = rows.filter((r) =>

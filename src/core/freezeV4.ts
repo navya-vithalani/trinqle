@@ -32,7 +32,7 @@ import type {
   V4BookSectionKind,
 } from '../data/types'
 import { getTheme } from '../themes/registry'
-import { getEntryDisplayLabel } from './inheritance'
+import { getEntryDisplayLabel } from './entryDisplay'
 import { buildDayHighlightSentence } from './highlights'
 import { addDays, listDaysBetween } from './logicalDay'
 import { calculateChapterDuration } from './chapters'
@@ -489,7 +489,6 @@ export function computeChapterClosingSummaryV4(params: {
         trinketId: e.trinketId,
         trinketTitle: tr?.title || 'Moment',
         labelText: getEntryDisplayLabel(e, tr, itemsById),
-        rating: e.rating,
       }
     })
 

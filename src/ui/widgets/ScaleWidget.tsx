@@ -76,7 +76,10 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   if (display === 'triangles') {
     if (compact) {
       return (
-        <div className="w-fit max-w-[260px]">
+        <div className="w-fit max-w-[260px] space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+          </div>
           <TrianglesScale
             label={label}
             value={value}
@@ -109,11 +112,9 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
       <div
         className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
       >
-        {!compact && (
-          <div className="flex items-center justify-between gap-2">
-            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+        </div>
 
         <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
@@ -145,11 +146,9 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
       <div
         className={`${compact ? 'w-fit px-2 py-1' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
       >
-        {!compact && (
-          <div className="flex items-center justify-between gap-2">
-            <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+        </div>
 
         <div className="inline-flex items-center gap-1 pt-0.5 w-fit">
           {Array.from({ length: divisions }).map((_, idx) => {
@@ -184,23 +183,23 @@ export const ScaleWidget: React.FC<ScaleWidgetProps> = ({
   const sliderStep = divisions <= 5 ? 2.5 : 0.5
 
   return (
-    <div
-      className={`${compact ? 'px-2.5 py-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
-    >
-      {!compact && (
+      <div
+        className={`${compact ? 'px-2.5 py-1.5' : 'p-2.5 h-full'} rounded-[var(--radius-m)] border-2 border-[var(--color-line)] bg-[var(--color-bg)]/40 space-y-1.5 flex flex-col justify-between`}
+      >
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-start gap-1.5 min-w-0">
             <span className={`text-xs leading-tight break-words ${labelClass}`}>{label}</span>
-            <IconComponent
-              size={dynamicIconSize}
-              className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
-            />
+            {!compact && (
+              <IconComponent
+                size={dynamicIconSize}
+                className="text-[var(--color-accent)] transition-all duration-150 shrink-0"
+              />
+            )}
           </div>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-accent)] shrink-0">
             {value !== undefined ? value.toFixed(1) : '—'}
           </span>
         </div>
-      )}
 
       <div className="flex items-center space-x-2">
         <span className="text-[10px] font-bold text-[var(--color-ink-soft)]">0</span>

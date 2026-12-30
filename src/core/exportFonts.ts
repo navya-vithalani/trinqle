@@ -138,6 +138,32 @@ const FONT_CATALOG: Record<string, FontSpec[]> = {
       loadUrl: () => import('@fontsource/caveat/files/caveat-latin-700-normal.woff2?url'),
     },
   ],
+  'Dancing Script': [
+    {
+      family: 'Dancing Script',
+      weight: 400,
+      loadUrl: () =>
+        import('@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Dancing Script',
+      weight: 700,
+      loadUrl: () =>
+        import('@fontsource/dancing-script/files/dancing-script-latin-700-normal.woff2?url'),
+    },
+  ],
+  Kalam: [
+    {
+      family: 'Kalam',
+      weight: 400,
+      loadUrl: () => import('@fontsource/kalam/files/kalam-latin-400-normal.woff2?url'),
+    },
+    {
+      family: 'Kalam',
+      weight: 700,
+      loadUrl: () => import('@fontsource/kalam/files/kalam-latin-700-normal.woff2?url'),
+    },
+  ],
   'Patrick Hand': [
     {
       family: 'Patrick Hand',
@@ -197,7 +223,7 @@ async function resolveWoff2DataUrl(spec: FontSpec): Promise<string | null> {
 }
 
 export function getThemeEmbeddedFontFamilies(theme: Theme): string[] {
-  const combined = `${theme.tokens.type.fontDisplay} ${theme.tokens.type.fontBody} ${theme.book?.fontTitle || ''} ${theme.book?.fontBody || ''}`
+  const combined = `${theme.tokens.type.fontDisplay} ${theme.tokens.type.fontSubtitle || ''} ${theme.tokens.type.fontBody} ${theme.book?.fontTitle || ''} ${theme.book?.fontSubtitle || ''} ${theme.book?.fontBody || ''}`
   return Object.keys(FONT_CATALOG).filter((family) => combined.includes(family))
 }
 

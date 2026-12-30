@@ -60,7 +60,7 @@ describe('Facts Layer Builder & Repository', () => {
     ])
   })
 
-  it('builds FactRows across all qubit kinds, repeating entries, canonical tags, merged times, and inheritance without double counting', async () => {
+  it('builds FactRows across all qubit kinds, repeating entries, canonical tags, merged times, and choice options without double counting', async () => {
     await saveAppSetting('dayStartsAt', '03:00', db)
     const ch = await chapters.createChapter({ startDate: '2026-11-01', plannedEndDate: '2026-11-28' })
 
@@ -76,7 +76,6 @@ describe('Facts Layer Builder & Repository', () => {
       jarId: jar.id,
       title: 'Session',
       repeats: true,
-      rating: { mode: 'scale', display: 'slider' },
       validFrom: '2026-11-01',
     })
     const qYesNo = await studio.createQubit({
@@ -134,18 +133,18 @@ describe('Facts Layer Builder & Repository', () => {
       title: 'Notes',
       validFrom: '2026-11-01',
     })
-    const qChoiceOpt = await studio.createQubit({
+    const qChoice = await studio.createQubit({
       trinketId: parentTr.id,
-      kind: 'yesno',
-      title: 'Morning',
+      kind: 'choice',
+      title: 'Slot',
       config: {
-        noOnSavedDay: true,
-        choice: {
-          groupId: 'grp-1',
-          groupTitle: 'Slot',
-          mode: 'single',
-          display: 'row',
-        },
+        mode: 'single',
+        display: 'buttons',
+        unansweredOnSavedDay: 'no',
+        options: [
+          { id: 'opt_morning', importKey: 'morning', title: 'Morning' },
+          { id: 'opt_evening', importKey: 'evening', title: 'Evening' },
+        ],
       },
       validFrom: '2026-11-01',
     })
@@ -154,21 +153,6 @@ describe('Facts Layer Builder & Repository', () => {
       jarId: jar.id,
       title: 'Note',
       repeats: true,
-      validFrom: '2026-11-01',
-    })
-    const qChildTime = await studio.createQubit({
-      trinketId: childTr.id,
-      kind: 'time',
-      title: 'Inherited window',
-      inherit: true,
-      validFrom: '2026-11-01',
-    })
-    const qChildLib = await studio.createQubit({
-      trinketId: childTr.id,
-      kind: 'library',
-      title: 'Inherited tag',
-      config: { libraryId: tagLib.id, multi: true },
-      inherit: true,
       validFrom: '2026-11-01',
     })
 
@@ -186,7 +170,6 @@ describe('Facts Layer Builder & Repository', () => {
     const e1 = await entries.createEntry({
       date,
       trinketId: parentTr.id,
-      rating: 8,
       label: { itemId: oldItem.id },
     })
     await answers.replaceEntryAnswers(e1.id, {
@@ -199,13 +182,12 @@ describe('Facts Layer Builder & Repository', () => {
       [qTime.id]: { start: '2026-11-02T22:00', end: '2026-11-03T01:00' },
       [qLib.id]: [oldItem.id],
       [qText.id]: 'Had a great run',
-      [qChoiceOpt.id]: true,
+      [qChoice.id]: ['opt_morning'],
     })
 
     const e2 = await entries.createEntry({
       date,
       trinketId: parentTr.id,
-      rating: 6,
     })
     await answers.replaceEntryAnswers(e2.id, {
       [qYesNo.id]: true,
@@ -261,7 +243,6 @@ describe('Facts Layer Builder & Repository', () => {
     expect(row?.dayRatingScore).toBe(7.5)
     expect(row?.metrics.dayRating).toBe(7.5)
     expect(row?.metrics[`trinket:${parentTr.id}:count`]).toBe(2)
-    expect(row?.metrics[`trinket:${parentTr.id}:rating`]).toBe(7)
     expect(row?.metrics[`qubit:${qYesNo.id}`]).toBe(true) // e1=false, e2=true -> true
     expect(row?.metrics[`qubit:${qScale.id}`]).toBe(7) // mean(6,8)
     expect(row?.metrics[`qubit:${qNumSum.id}`]).toBe(20) // sum(12,8)
@@ -275,10 +256,9 @@ describe('Facts Layer Builder & Repository', () => {
     expect(row?.metrics[`qubit:${qTime.id}:endOffsetMin`]).toBe(1380)
     expect(row?.metrics[`qubit:${qLib.id}`]).toBe(2) // newItem (canonical) + focusItem
     expect(row?.metrics[`qubit:${qText.id}`]).toBe(true)
-    expect(row?.metrics[`qubit:${qChoiceOpt.id}`]).toBe(true)
-    // Child inherited values appear on child metrics & row, canonical itemIds deduplicated
-    expect(row?.metrics[`qubit:${qChildTime.id}`]).toBe(180)
-    expect(row?.metrics[`qubit:${qChildLib.id}`]).toBe(1)
+    expect(row?.metrics[`qubit:${qChoice.id}`]).toBe(true)
+    expect(row?.metrics['qubit:opt_morning']).toBe(true)
+    expect(row?.metrics['qubit:opt_evening']).toBe(false)
     expect(row?.itemIds).toEqual([focusItem.id, newItem.id, wordItem.id].sort())
     expect(row?.entryRows).toHaveLength(3)
 
@@ -441,18 +421,36 @@ describe('Facts Layer Builder & Repository', () => {
       config: { unansweredOnSavedDay: 'yes' },
       validFrom: '2026-11-01',
     })
-    const choiceYes = await studio.createChoiceGroup({
+    const choiceNo = await studio.createQubit({
       trinketId: tr.id,
-      groupTitle: 'Multi Defaults',
-      mode: 'multi',
-      options: [{ title: 'Alpha' }, { title: 'Beta' }],
+      kind: 'choice',
+      title: 'Multi Defaults',
+      config: {
+        mode: 'multi',
+        display: 'buttons',
+        unansweredOnSavedDay: 'no',
+        options: [
+          { id: 'opt_alpha', importKey: 'alpha', title: 'Alpha' },
+          { id: 'opt_beta', importKey: 'beta', title: 'Beta' },
+        ],
+      },
       validFrom: '2026-11-01',
     })
-    for (const c of choiceYes) {
-      await studio.updateQubit(c.id, {
-        config: { ...c.config, unansweredOnSavedDay: 'yes', noOnSavedDay: true },
-      })
-    }
+    const choiceNull = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'choice',
+      title: 'Nullable Choice',
+      config: {
+        mode: 'single',
+        display: 'buttons',
+        unansweredOnSavedDay: 'null',
+        options: [
+          { id: 'opt_x', importKey: 'x', title: 'X' },
+          { id: 'opt_y', importKey: 'y', title: 'Y' },
+        ],
+      },
+      validFrom: '2026-11-01',
+    })
 
     const dSaved = '2026-11-12'
     await entries.createEntry({ date: dSaved, trinketId: tr.id })
@@ -463,7 +461,10 @@ describe('Facts Layer Builder & Repository', () => {
     expect(fact?.metrics[`qubit:${qUnanswered.id}`]).toBeNull()
     expect(fact?.metrics[`qubit:${qNo.id}`]).toBe(false)
     expect(fact?.metrics[`qubit:${qYes.id}`]).toBe(true)
-    expect(fact?.metrics[`qubit:${choiceYes[0].id}`]).toBe(true)
-    expect(fact?.metrics[`qubit:${choiceYes[1].id}`]).toBe(true)
+    expect(fact?.metrics[`qubit:${choiceNo.id}`]).toBeNull()
+    expect(fact?.metrics['qubit:opt_alpha']).toBe(false)
+    expect(fact?.metrics['qubit:opt_beta']).toBe(false)
+    expect(fact?.metrics[`qubit:${choiceNull.id}`]).toBeNull()
+    expect(fact?.metrics['qubit:opt_x']).toBeNull()
   })
 })

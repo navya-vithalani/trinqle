@@ -8,7 +8,7 @@ import type {
   ShowWhenRule,
 } from '../../data/types'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import { formatChoiceOptionLabel } from '../../core/choiceGroup'
+import { getChoiceConfig } from '../../core/choice'
 import { useBackLayer } from '../hooks/useBackLayer'
 
 interface ShowWhenEditorProps {
@@ -207,7 +207,11 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   const selectedRefLibItems =
     selectedRefQ?.kind === 'library'
       ? itemsByLibrary[(selectedRefQ.config as LibraryQubitConfig).libraryId ?? ''] ?? []
-      : []
+      : selectedRefQ?.kind === 'choice'
+        ? (getChoiceConfig(selectedRefQ)?.options ?? [])
+            .filter((o) => !o.retired)
+            .map((o) => ({ id: o.id, name: o.title }))
+        : []
 
   const weekdaysSummary = formatWeekdaysText(value?.weekdays)
   const timeSummary = value?.timeWindow
@@ -225,11 +229,15 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
   const answerSummary = (() => {
     if (!value?.answer) return null
     const q = candidateQubits.find((c) => c.id === value.answer?.qubitId)
-    const name = q ? formatChoiceOptionLabel(q) : 'Field'
+    const name = q ? q.title : 'Field'
     if (value.answer.op === 'truthy') return `${name} is filled / Yes`
     if (value.answer.op === 'in') {
+      const choiceOpts = q?.kind === 'choice' ? getChoiceConfig(q)?.options ?? [] : []
       const list = Array.isArray(value.answer.value)
-        ? value.answer.value.join(', ')
+        ? value.answer.value.map((v) => {
+            const match = choiceOpts.find((o) => o.id === String(v))
+            return match ? match.title : String(v)
+          }).join(', ')
         : String(value.answer.value ?? '')
       return `${name} in [${list}]`
     }
@@ -572,7 +580,7 @@ export const ShowWhenEditor: React.FC<ShowWhenEditorProps> = ({
                 >
                   {sameTrinketCandidates.map((q) => (
                     <option key={q.id} value={q.id}>
-                      {formatChoiceOptionLabel(q)}
+                      {q.title}
                     </option>
                   ))}
                 </select>

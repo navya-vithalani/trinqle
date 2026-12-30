@@ -27,6 +27,7 @@ export function buildStorybookCss(payload: ChapterExportPayload, fontCss: string
   --accent: ${c.accent};
   --accent2: ${c.accent2};
   --font-display: ${theme.book?.fontTitle || t.fontDisplay};
+  --font-subtitle: ${theme.book?.fontSubtitle || t.fontSubtitle || theme.book?.fontTitle || t.fontDisplay};
   --font-body: ${theme.book?.fontBody || t.fontBody};
 }
 * { box-sizing: border-box; }
@@ -167,10 +168,10 @@ body {
 .mascot-stage:hover, .mascot-stage.pop { transform: scale(1.1) translateY(-4px); }
 @keyframes mascotFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 .sheet-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1.5px solid var(--line); padding-bottom: 6px; }
-.sheet-head h2 { margin: 0; font-size: 14px; font-family: var(--font-display); }
+.sheet-head h2 { margin: 0; font-size: 14px; font-family: var(--font-subtitle, var(--font-display)); }
 .page-num { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
 .sheet-body { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; }
 .stat-card { border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 9px; background: var(--bg); }
 .stat-val { display: block; font-size: 15px; font-weight: 800; color: var(--accent); }
 .stat-lbl { display: block; font-size: 10px; color: var(--ink-soft); }

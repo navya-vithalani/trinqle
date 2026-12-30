@@ -6,9 +6,8 @@ import type {
   NumberQubitConfig,
   Qubit,
   Trinket,
-  YesNoQubitConfig,
 } from '../../data/types'
-import { formatChoiceOptionLabel } from '../choiceGroup'
+import { formatChoiceOptionLabel, getChoiceConfig } from '../choice'
 import { isActiveOnDate, resolveCanonicalItemId } from '../effectiveDating'
 import { addDays } from '../logicalDay'
 import {
@@ -76,9 +75,6 @@ const DESCRIPTIVE_TEST_TYPES = new Set([
 ])
 
 function formatQubitInsightLabel(qubit: Qubit, trinketTitle: string | undefined): string {
-  if (qubit.kind === 'yesno' && (qubit.config as Partial<YesNoQubitConfig>).choice) {
-    return formatChoiceOptionLabel(qubit)
-  }
   return trinketTitle ? `${trinketTitle}: ${qubit.title}` : qubit.title
 }
 
@@ -182,6 +178,23 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
       if (vals.some((v) => v !== null)) {
         binaryDrivers.push({ key: mKey, label, kind: 'yesno', values: vals })
       }
+    } else if (q.kind === 'choice') {
+      const cfg = getChoiceConfig(q)
+      for (const opt of cfg?.options ?? []) {
+        const optKey = `qubit:${opt.id}`
+        const vals = facts.map((f) => {
+          const v = f.metrics[optKey]
+          return typeof v === 'boolean' ? v : null
+        })
+        if (vals.some((v) => v !== null)) {
+          binaryDrivers.push({
+            key: optKey,
+            label: formatChoiceOptionLabel(q, opt),
+            kind: 'yesno',
+            values: vals,
+          })
+        }
+      }
     } else if (q.kind === 'scale') {
       const vals = numericSeries(facts, mKey)
       pushOutcome(mKey, label, 'scale', vals, '/10')
@@ -220,14 +233,8 @@ export function generateV3InsightsFromFacts(input: GenerateV3InsightsInput): Eng
     }
   }
 
-  // Per-trinket scale ratings & repeating counts
+  // Per-trinket repeating counts
   for (const tr of trinketsById.values()) {
-    if (tr.rating?.mode === 'scale') {
-      const rKey = `trinket:${tr.id}:rating`
-      const rVals = numericSeries(facts, rKey)
-      pushOutcome(rKey, `${tr.title} rating`, 'scale', rVals, '/10')
-      continuousDrivers.push({ key: rKey, label: `${tr.title} rating`, kind: 'scale', unit: '/10', values: rVals })
-    }
     if (tr.repeats) {
       const cKey = `trinket:${tr.id}:count`
       const cVals = numericSeries(facts, cKey)

@@ -56,7 +56,6 @@ describe('Dashboard Compiler, Chart Visual Components & Explore', () => {
       jarId: jar.id,
       title: 'Check-in',
       repeats: true,
-      rating: { mode: 'scale', display: 'slider' },
       validFrom: '2026-10-01',
     })
     const qYN = await studio.createQubit({
@@ -65,21 +64,17 @@ describe('Dashboard Compiler, Chart Visual Components & Explore', () => {
       title: 'Walked',
       validFrom: '2026-10-01',
     })
-    const qOptA = await studio.createQubit({
+    const qChoice = await studio.createQubit({
       trinketId: tr.id,
-      kind: 'yesno',
-      title: 'Tea',
+      kind: 'choice',
+      title: 'Beverage',
       config: {
-        choice: { groupId: 'drink_grp', groupTitle: 'Beverage', mode: 'single', display: 'row' },
-      },
-      validFrom: '2026-10-01',
-    })
-    const qOptB = await studio.createQubit({
-      trinketId: tr.id,
-      kind: 'yesno',
-      title: 'Coffee',
-      config: {
-        choice: { groupId: 'drink_grp', groupTitle: 'Beverage', mode: 'single', display: 'row' },
+        mode: 'single',
+        display: 'buttons',
+        options: [
+          { id: 'opt_tea', importKey: 'tea', title: 'Tea' },
+          { id: 'opt_coffee', importKey: 'coffee', title: 'Coffee' },
+        ],
       },
       validFrom: '2026-10-01',
     })
@@ -139,11 +134,10 @@ describe('Dashboard Compiler, Chart Visual Components & Explore', () => {
     for (let i = 0; i < 4; i++) {
       const date = `2026-10-0${i + 1}`
       await days.saveDay({ date, chapterId: ch.id, dayRating: 4, updatedAt: Date.now(), tz: 'UTC' })
-      const ent = await entries.createEntry({ date, trinketId: tr.id, rating: 7 + (i % 2) })
+      const ent = await entries.createEntry({ date, trinketId: tr.id })
       await answers.replaceEntryAnswers(ent.id, {
         [qYN.id]: i % 2 === 0,
-        [qOptA.id]: i === 0,
-        [qOptB.id]: i > 0,
+        [qChoice.id]: i === 0 ? ['opt_tea'] : ['opt_coffee'],
         [qScale.id]: 6 + i,
         [qNum.id]: 5 + i,
         [qTime.id]: { start: `${date}T09:00`, end: `${date}T10:30` },

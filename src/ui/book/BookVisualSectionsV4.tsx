@@ -194,11 +194,6 @@ export const V4MomentsBody: React.FC<{
               {item.starred && <Star size={10} style={{ color: accent }} />}
               <span>{item.labelText || item.trinketTitle}</span>
             </h4>
-            {typeof item.rating === 'number' && (
-              <span className="text-[10px] font-bold shrink-0" style={{ color: accent }}>
-                {item.rating}/10
-              </span>
-            )}
           </div>
 
           {item.taggedPassages.length > 0 && (
@@ -332,11 +327,6 @@ export const V4ReadingViewBody: React.FC<{
                         ? ` — ${node.labelText}`
                         : ''}
                     </span>
-                    {typeof node.rating === 'number' && (
-                      <span className="text-[9px] shrink-0" style={{ color: inkSoft }}>
-                        {node.rating}/10
-                      </span>
-                    )}
                   </div>
                   {node.answers.map((ans, aIdx) => (
                     <div key={`${node.entryId}-a-${aIdx}`} className="text-[10px] leading-snug pl-1">

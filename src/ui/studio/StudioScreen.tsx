@@ -32,9 +32,6 @@ import type { Qubit } from '../../data/types'
 import { getAppIconShapeClass } from '../../core/appIconShape'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import {
-  reorderQubitsWithChoiceBlock,
-} from '../../core/choiceGroup'
 import { resolveStudioIconComponent } from '../../core/questionIcons'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
@@ -240,13 +237,17 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       activeData.trinketId &&
       activeData.trinketId === overData.trinketId
     ) {
-      const trQubits = qubitsByTrinket.get(activeData.trinketId) ?? []
-      const reorderedIds = reorderQubitsWithChoiceBlock(
-        trQubits,
-        String(active.id),
-        String(over.id)
+      const trQubits = [...(qubitsByTrinket.get(activeData.trinketId) ?? [])].sort(
+        (a, b) => a.order - b.order
       )
-      draft.reorderQubits(activeData.trinketId, reorderedIds)
+      const ids = trQubits.map((q) => q.id)
+      const activeId = String(active.id).replace(/^qubit:/, '')
+      const overId = String(over.id).replace(/^qubit:/, '')
+      const oldIdx = ids.indexOf(activeId)
+      const newIdx = ids.indexOf(overId)
+      if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
+        draft.reorderQubits(activeData.trinketId, arrayMove(ids, oldIdx, newIdx))
+      }
     }
   }
 
@@ -898,11 +899,18 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onDone={
           creatingItem?.kind === 'trinket' && creatingItem.id === selectedTrinket?.id
             ? () => {
+                if (selectedTrinket && !selectedTrinket.title.trim()) {
+                  const sibCount = draft.activeTrinkets.filter(
+                    (t) => t.jarId === selectedTrinket.jarId
+                  ).length
+                  draft.updateTrinket({ ...selectedTrinket, title: `Trinket ${sibCount}` })
+                }
                 setCreatingItem(null)
                 setSelectedTrinketId(null)
               }
             : undefined
         }
+        onQuickCreateLibrary={async (name) => draft.createLibrary({ name })}
         onChange={draft.updateTrinket}
         onRetire={(tId) => {
           draft.retireTrinket(tId)
@@ -942,16 +950,15 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onDone={
           creatingItem?.kind === 'qubit' && creatingItem.id === selectedQubit?.id
             ? () => {
+                if (selectedQubit && !selectedQubit.title.trim()) {
+                  const sibCount = (qubitsByTrinket.get(selectedQubit.trinketId) ?? []).length
+                  draft.updateQubit({ ...selectedQubit, title: `Qubit ${sibCount}` })
+                }
                 setCreatingItem(null)
                 setSelectedQubitId(null)
               }
             : undefined
         }
-        onOpenLibraryManager={() => {
-          setSelectedQubitId(null)
-          setCreatingItem(null)
-          setTab('libraries')
-        }}
         onCreateLibrary={async (name) => {
           const lib = draft.createLibrary({ name })
           return lib
@@ -964,56 +971,9 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             setCreatingItem(null)
           }
         }}
-        onConvertToChoice={(qId) => {
-          const firstId = draft.convertQubitToChoice(qId)
-          if (firstId) {
-            setSelectedQubitId(firstId)
-            if (creatingItem?.kind === 'qubit' && creatingItem.id === qId) {
-              setCreatingItem({ kind: 'qubit', id: firstId })
-            }
-          }
-        }}
-        onUpdateChoiceGroup={draft.updateChoiceGroup}
-        onUpdateChoiceOptionTitle={draft.updateChoiceOptionTitle}
-        onAddChoiceOption={draft.addChoiceOption}
-        onRemoveChoiceOption={(gId, optId) => {
-          const fallbackOpt = draft.activeQubits
-            .filter(
-              (q) =>
-                q.id !== optId &&
-                q.kind === 'yesno' &&
-                (q.config as { choice?: { groupId?: string } })?.choice?.groupId === gId
-            )
-            .sort((a, b) => a.order - b.order)[0]
-          draft.removeChoiceOption(gId, optId)
-          if (fallbackOpt && selectedQubitId === optId) {
-            setSelectedQubitId(fallbackOpt.id)
-          }
-          if (fallbackOpt && creatingItem?.kind === 'qubit' && creatingItem.id === optId) {
-            setCreatingItem({ kind: 'qubit', id: fallbackOpt.id })
-          }
-        }}
-        onReorderChoiceOptions={draft.reorderChoiceOptions}
-        onRetireChoiceGroup={(gId) => {
-          draft.retireChoiceGroup(gId)
-          setSelectedQubitId(null)
-          if (creatingItem?.kind === 'qubit') {
-            setCreatingItem(null)
-          }
-        }}
         onClose={() => {
           if (creatingItem?.kind === 'qubit' && selectedQubit?.id === creatingItem.id) {
-            const choiceMeta =
-              selectedQubit.kind === 'yesno' &&
-              selectedQubit.config &&
-              'choice' in selectedQubit.config
-                ? (selectedQubit.config as { choice?: { groupId?: string } }).choice
-                : undefined
-            if (choiceMeta?.groupId) {
-              draft.retireChoiceGroup(choiceMeta.groupId)
-            } else {
-              draft.retireQubit(selectedQubit.id)
-            }
+            draft.retireQubit(selectedQubit.id)
             setCreatingItem(null)
           }
           setSelectedQubitId(null)
@@ -1037,6 +997,16 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         onDone={
           creatingItem?.kind === 'jar' && creatingItem.id === editingJar?.id
             ? () => {
+                if (editingJar && !editingJar.title.trim()) {
+                  draft.updateJar(editingJar.id, {
+                    title: `Jar ${draft.activeJars.length}`,
+                    description: editingJar.description,
+                    icon: editingJar.icon,
+                    color: editingJar.color,
+                    layout: editingJar.layout,
+                    showWhen: editingJar.showWhen,
+                  })
+                }
                 setCreatingItem(null)
                 setEditingJarId(null)
               }

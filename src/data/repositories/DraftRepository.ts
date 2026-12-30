@@ -202,8 +202,7 @@ export class DraftRepository {
               (('text' in item.label && item.label.text.trim()) ||
                 ('itemId' in item.label && item.label.itemId))
           )
-          const hasRating = typeof item.rating === 'number'
-          if (!item.entryId && !hasAnyAnswer && !hasLabel && !hasRating && !item.starred) {
+          if (!item.entryId && !hasAnyAnswer && !hasLabel && !item.starred) {
             continue
           }
 
@@ -217,7 +216,6 @@ export class DraftRepository {
               ...existing,
               label: item.label,
               labelMeta: item.labelMeta ?? existing.labelMeta,
-              rating: item.rating,
               starred: item.starred ?? existing.starred,
               updatedAt: now,
             }
@@ -238,7 +236,6 @@ export class DraftRepository {
               parentEntryId: item.parentEntryId,
               label: item.label,
               labelMeta: item.labelMeta,
-              rating: item.rating,
               starred: Boolean(item.starred),
               createdAt: now,
               updatedAt: now,

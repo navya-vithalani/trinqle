@@ -3,7 +3,6 @@ import { Bookmark, GitBranch, Link2, Trash2, X } from 'lucide-react'
 import { type RelatedEntrySummary } from '../../data/repositories'
 import {
   MAX_ENTRY_NESTING_DEPTH,
-  type Answer,
   type Entry,
   type Item,
   type Jar,
@@ -11,22 +10,18 @@ import {
   type Trinket,
 } from '../../data/types'
 import {
-  buildInheritedMapForNodeChain,
   getVisibleQubitsForNode,
   type EntryDraftNode,
 } from '../../core/entryValidation'
-import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
 import { type ShowWhenContext } from '../../core/showWhen'
 import { isActiveOnDate } from '../../core/effectiveDating'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { buildChoiceInheritedValues, buildDisplayQubitItems } from '../../core/choiceGroup'
 import { TrinketShapeTile } from '../components/TrinketShapeTile'
 import { QubitField } from '../widgets/QubitField'
-import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
 import { type TextFieldTaggingProps } from '../widgets/TextWidget'
 import { TaggableTextField } from '../tagging/TaggableTextField'
-import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 
 export interface OpenEntryRequestLink {
@@ -40,19 +35,15 @@ interface InlineSubEntryCardProps {
   node: EntryDraftNode
   path: number[]
   depth: number
-  nodeChain: EntryDraftNode[]
-  parentEntryId?: string
   date: string
   readOnly: boolean
   showWhenCtx: ShowWhenContext
   pulsingKey: string | null
   jarsById?: Map<string, Jar>
   trinketsById: Map<string, Trinket>
-  qubitsById: Map<string, Qubit>
   qubitsByTrinket: Map<string, Qubit[]>
   itemsById: Map<string, Item>
   entriesById: Map<string, Entry>
-  answersByEntryId: Map<string, Answer[]>
   relatedByEntryId: Map<string, RelatedEntrySummary[]>
   onPatchNode: (path: number[], updater: (n: EntryDraftNode) => EntryDraftNode) => void
   onRemoveNode: (path: number[]) => void
@@ -68,7 +59,6 @@ interface InlineSubEntryCardProps {
     allowTagging: boolean
     qubit?: Qubit
     visibleQubits: Qubit[]
-    inheritedMap: ReturnType<typeof resolveEffectiveAnswersForEntry>
     persistedRelated: RelatedEntrySummary[]
   }) => TextFieldTaggingProps | undefined
   renderPickerSlot?: (path: number[], depth: number) => React.ReactNode
@@ -78,19 +68,15 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
   node,
   path,
   depth,
-  nodeChain,
-  parentEntryId,
   date,
   readOnly,
   showWhenCtx,
   pulsingKey,
   jarsById,
   trinketsById,
-  qubitsById,
   qubitsByTrinket,
   itemsById,
   entriesById,
-  answersByEntryId,
   relatedByEntryId,
   onPatchNode,
   onRemoveNode,
@@ -111,42 +97,15 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
     [node.trinketId, node.answers, qubitsByTrinket, date]
   )
 
-  const inheritedMap = useMemo(
-    () =>
-      buildInheritedMapForNodeChain({
-        chain: nodeChain,
-        date,
-        parentEntryId,
-        entriesById,
-        answersByEntryId,
-        currentQubits,
-        qubitsById,
-        trinketsById,
-        itemsById,
-      }),
-    [
-      nodeChain,
-      date,
-      parentEntryId,
-      entriesById,
-      answersByEntryId,
-      currentQubits,
-      qubitsById,
-      trinketsById,
-      itemsById,
-    ]
-  )
-
   const visibleQubits = useMemo(
     () =>
       getVisibleQubitsForNode({
         node,
         currentQubits,
-        inheritedMap,
         showWhenCtx,
         date,
       }),
-    [node, currentQubits, inheritedMap, showWhenCtx, date]
+    [node, currentQubits, showWhenCtx, date]
   )
 
   if (!trinket || node.deleted) return null
@@ -172,7 +131,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
 
   const canNestMore = depth < MAX_ENTRY_NESTING_DEPTH
   const labelTargetKey = `${node.localId}:label`
-  const ratingTargetKey = `${node.localId}:rating`
   const parentJar = jarsById?.get(trinket.jarId)
 
   return (
@@ -257,7 +215,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                     text: node.labelText,
                     allowTagging: true,
                     visibleQubits,
-                    inheritedMap,
                     persistedRelated,
                   }) ?? {
                     allowTagging: false,
@@ -304,56 +261,9 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
             </div>
           )}
 
-          {trinket.rating.mode === 'scale' && (
-            <div id={`entry-field-${ratingTargetKey}`} className="w-fit">
-              <ScaleWidget
-                label="Rating"
-                compact
-                isCore
-                isPulsing={pulsingKey === ratingTargetKey}
-                value={node.rating}
-                config={{ display: trinket.rating.display }}
-                disabled={readOnly}
-                onChange={(val) => onPatchNode(path, (n) => ({ ...n, rating: val }))}
-              />
-            </div>
-          )}
-
           {visibleQubits.length > 0 && (
             <div className="grid grid-cols-6 gap-2 items-stretch">
-              {buildDisplayQubitItems(visibleQubits).map((item) => {
-                if (item.type === 'choiceGroup') {
-                  const firstOpt = item.options[0]
-                  const gTargetKey = `${node.localId}:qubit:${firstOpt.id}`
-                  return (
-                    <div
-                      key={`choice-${item.groupId}`}
-                      id={`entry-field-${gTargetKey}`}
-                      className="col-span-6 flex flex-col gap-1 min-w-0"
-                    >
-                      <ChoiceGroupWidget
-                        meta={item.meta}
-                        options={item.options}
-                        answers={node.answers}
-                        inheritedValues={buildChoiceInheritedValues(item.options, inheritedMap)}
-                        disabled={readOnly}
-                        isPulsing={pulsingKey === gTargetKey}
-                        onBatchChange={(updates) =>
-                          onPatchNode(path, (n) => {
-                            const nextAnswers = { ...n.answers }
-                            for (const [qId, val] of Object.entries(updates)) {
-                              if (val === undefined) delete nextAnswers[qId]
-                              else nextAnswers[qId] = val
-                            }
-                            return { ...n, answers: nextAnswers }
-                          })
-                        }
-                      />
-                    </div>
-                  )
-                }
-                const q = item.qubit
-                const inh = inheritedMap.get(q.id)
+              {visibleQubits.map((q) => {
                 const ownVal = node.answers[q.id]
                 const qTargetKey = `${node.localId}:qubit:${q.id}`
                 return (
@@ -367,11 +277,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                       compact
                       isPulsing={pulsingKey === qTargetKey}
                       value={ownVal}
-                      inheritedValue={ownVal === undefined ? inh?.value : undefined}
-                      inheritedFromLabel={
-                        ownVal === undefined ? inh?.inheritedFrom?.label : undefined
-                      }
-                      itemsById={itemsById}
                       date={date}
                       disabled={readOnly}
                       textTagging={
@@ -384,7 +289,6 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                               allowTagging: (q.config as { tags?: boolean }).tags !== false,
                               qubit: q,
                               visibleQubits,
-                              inheritedMap,
                               persistedRelated,
                             })
                           : undefined
@@ -491,19 +395,15 @@ export const InlineSubEntryCard: React.FC<InlineSubEntryCardProps> = ({
                   node={child}
                   path={[...path, idx]}
                   depth={depth + 1}
-                  nodeChain={[...nodeChain, child]}
-                  parentEntryId={parentEntryId}
                   date={date}
                   readOnly={readOnly}
                   showWhenCtx={showWhenCtx}
                   pulsingKey={pulsingKey}
                   jarsById={jarsById}
                   trinketsById={trinketsById}
-                  qubitsById={qubitsById}
                   qubitsByTrinket={qubitsByTrinket}
                   itemsById={itemsById}
                   entriesById={entriesById}
-                  answersByEntryId={answersByEntryId}
                   relatedByEntryId={relatedByEntryId}
                   onPatchNode={onPatchNode}
                   onRemoveNode={onRemoveNode}

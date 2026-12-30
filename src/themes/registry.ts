@@ -116,6 +116,7 @@ export function applyThemeTokens(tokens: ThemeTokens, isDark: boolean = false): 
   // Typography
   root.style.setProperty('--font-body', tokens.type.fontBody)
   root.style.setProperty('--font-display', tokens.type.fontDisplay)
+  root.style.setProperty('--font-subtitle', tokens.type.fontSubtitle || tokens.type.fontDisplay)
 
   // Motion
   root.style.setProperty('--ease-bounce', tokens.motion.easeBounce)

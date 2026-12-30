@@ -219,7 +219,6 @@ describe('Tagging UI: TaggedText, Layer Cycling, Tag Picker, Aliases, EntryModal
               libraries={[libPeople]}
               itemsByLibrary={{ [libPeople.id]: [rahul] }}
               cycleModuleEnabled={false}
-              onOpenLibraryManager={() => {}}
               onCreateLibrary={async () => null}
               onChange={() => {}}
               onRetire={() => {}}

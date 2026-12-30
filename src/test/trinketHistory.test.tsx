@@ -52,7 +52,6 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       jarId: jar.id,
       title: 'Session',
       repeats: true,
-      rating: { mode: 'scale', display: 'slider' },
       validFrom: '2026-10-01',
     })
     const qYN = await studio.createQubit({
@@ -101,10 +100,24 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       config: { libraryId: lib.id, multi: true },
       validFrom: '2026-10-01',
     })
+    const qChoice = await studio.createQubit({
+      trinketId: tr.id,
+      kind: 'choice',
+      title: 'Terrain',
+      config: {
+        mode: 'single',
+        display: 'buttons',
+        options: [
+          { id: 'opt_road', importKey: 'road', title: 'Road' },
+          { id: 'opt_trail', importKey: 'trail', title: 'Trail' },
+        ],
+      },
+      validFrom: '2026-10-01',
+    })
 
-    // Entry 1 (2026-10-02): Morning 08:00-09:00 (60m), Warmup=Yes, Intensity=8, Distance=5, Rating=9, Running (old canonical)
+    // Entry 1 (2026-10-02): Morning 08:00-09:00 (60m), Warmup=Yes, Intensity=8, Distance=5, Road, Running (old canonical)
     await days.saveDay({ date: '2026-10-02', chapterId: ch.id, savedAt: Date.now(), updatedAt: Date.now(), tz: 'UTC' })
-    const e1 = await entries.createEntry({ date: '2026-10-02', trinketId: tr.id, rating: 9 })
+    const e1 = await entries.createEntry({ date: '2026-10-02', trinketId: tr.id })
     await answers.replaceEntryAnswers(e1.id, {
       [qYN.id]: true,
       [qScale.id]: 8,
@@ -113,11 +126,12 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       [qText.id]: 'Crisp morning river loop',
       [qLink.id]: { url: 'https://maps.example.com/river', title: 'River Track' },
       [qLib.id]: [itCardioOld.id],
+      [qChoice.id]: ['opt_road'],
     })
 
-    // Entry 2 (2026-10-05): Evening 18:30-19:00 (30m), Warmup=unanswered (saved -> No), Intensity=4, Distance=10, Rating=5
+    // Entry 2 (2026-10-05): Evening 18:30-19:00 (30m), Warmup=unanswered (saved -> No), Intensity=4, Distance=10
     await days.saveDay({ date: '2026-10-05', chapterId: ch.id, savedAt: Date.now(), updatedAt: Date.now(), tz: 'UTC' })
-    const e2 = await entries.createEntry({ date: '2026-10-05', trinketId: tr.id, rating: 5 })
+    const e2 = await entries.createEntry({ date: '2026-10-05', trinketId: tr.id })
     await answers.replaceEntryAnswers(e2.id, {
       [qScale.id]: 4,
       [qNum.id]: 10,
@@ -127,9 +141,9 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       [qLib.id]: [itRead.id],
     })
 
-    // Entry 3 (2026-10-09): Morning 07:00-08:30 (90m), Warmup=Yes, Intensity=9, Distance=8, Rating=9
+    // Entry 3 (2026-10-09): Morning 07:00-08:30 (90m), Warmup=Yes, Intensity=9, Distance=8, Trail
     await days.saveDay({ date: '2026-10-09', chapterId: ch.id, savedAt: Date.now(), updatedAt: Date.now(), tz: 'UTC' })
-    const e3 = await entries.createEntry({ date: '2026-10-09', trinketId: tr.id, rating: 9 })
+    const e3 = await entries.createEntry({ date: '2026-10-09', trinketId: tr.id })
     await answers.replaceEntryAnswers(e3.id, {
       [qYN.id]: true,
       [qScale.id]: 9,
@@ -138,6 +152,7 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       [qText.id]: 'Strong hill trail run',
       [qLink.id]: { url: 'https://maps.example.com/hill', title: 'Hill Trail' },
       [qLib.id]: [itCardio.id],
+      [qChoice.id]: ['opt_trail'],
     })
 
     const data = await loadTrinketHistoryData(tr.id, db)
@@ -155,10 +170,12 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       filterTrinketHistoryRecords(data.records, { tagOrItemId: itCardio.id }).map((r) => r.entry.id)
     ).toEqual([e3.id, e1.id])
 
-    // 3. Min rating filter
+    // 3. Choice option filter
     expect(
-      filterTrinketHistoryRecords(data.records, { minRating: 8 }).map((r) => r.entry.id)
-    ).toEqual([e3.id, e1.id])
+      filterTrinketHistoryRecords(data.records, {
+        qubitFilters: { [qChoice.id]: { kind: 'choice', optionId: 'opt_trail' } },
+      }).map((r) => r.entry.id)
+    ).toEqual([e3.id])
 
     // 4. Yes/No filter (including saved-day unanswered -> No)
     expect(
@@ -205,12 +222,11 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       }).map((r) => r.entry.id)
     ).toEqual([e3.id])
 
-    // 9. Combined AND query across date + tag + rating + qubit filters
+    // 9. Combined AND query across date + tag + qubit filters
     const combined = filterTrinketHistoryRecords(data.records, {
       dateFrom: '2026-10-01',
       dateTo: '2026-10-10',
       tagOrItemId: itCardio.id,
-      minRating: 8,
       qubitFilters: {
         [qYN.id]: { kind: 'yesno', value: 'yes' },
         [qScale.id]: { kind: 'scale', min: 9 },
@@ -218,6 +234,7 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
         [qTime.id]: { kind: 'time', minDurationMin: 75, period: 'morning' },
         [qText.id]: { kind: 'text', contains: 'trail' },
         [qLink.id]: { kind: 'link', contains: 'maps.example.com' },
+        [qChoice.id]: { kind: 'choice', optionId: 'opt_trail' },
       },
     })
     expect(combined.map((r) => r.entry.id)).toEqual([e3.id])
@@ -225,7 +242,6 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
     const stats = summarizeTrinketHistory(combined, data.qubits)
     expect(stats.totalEntries).toBe(1)
     expect(stats.distinctDays).toBe(1)
-    expect(stats.avgRating).toBe(9)
 
     // Render modal cleanly
     const modalHtml = renderToStaticMarkup(
@@ -245,7 +261,6 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
           date: `2026-${m}-${d}`,
           trinketId: 'tr1',
           instance: 1,
-          rating: (i % 10) + 1,
           starred: i % 5 === 0,
           createdAt: i,
           updatedAt: i,
@@ -269,7 +284,6 @@ describe('Trinket History Loader, AND-Combined Filters, UI & Performance', () =>
       dateFrom: '2026-03-01',
       dateTo: '2026-10-31',
       tagOrItemId: 'item_run',
-      minRating: 7,
       qubitFilters: {
         q_yn: { kind: 'yesno', value: 'yes' },
         q_scale: { kind: 'scale', min: 7 },

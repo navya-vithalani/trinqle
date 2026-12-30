@@ -44,6 +44,7 @@ export interface ThemeTokens {
   type: {
     fontBody: string
     fontDisplay: string
+    fontSubtitle?: string
     sizeS: string
     sizeM: string
     sizeL: string
@@ -119,6 +120,7 @@ export interface BookSkin {
   accentBorder: string
   texture?: string
   fontTitle: string
+  fontSubtitle?: string
   fontBody: string
 }
 

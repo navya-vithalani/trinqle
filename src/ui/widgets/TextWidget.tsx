@@ -24,7 +24,6 @@ export interface TextFieldTaggingProps {
   allTrinkets?: Trinket[]
   qubits?: Qubit[]
   answersByQubitId?: Record<string, AnswerValue | undefined>
-  inheritedValuesByQubitId?: Map<string, AnswerValue>
   relatedEntries?: Entry[]
   dateEntries?: Entry[]
   date: string
@@ -92,7 +91,6 @@ export const TextWidget: React.FC<TextWidgetProps> = ({
           allTrinkets={tagging.allTrinkets}
           qubits={tagging.qubits}
           answersByQubitId={tagging.answersByQubitId}
-          inheritedValuesByQubitId={tagging.inheritedValuesByQubitId}
           relatedEntries={tagging.relatedEntries}
           dateEntries={tagging.dateEntries}
           date={tagging.date}

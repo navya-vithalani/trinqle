@@ -180,10 +180,11 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
 
   const handleCreateLibrary = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newLibName.trim()) return
+    const fallbackName = `Library ${libraries.length + retiredLibraries.length + 1}`
+    const resolvedName = newLibName.trim() || fallbackName
     if (isStaged && onStageCreateLibrary) {
       const created = onStageCreateLibrary({
-        name: newLibName.trim(),
+        name: resolvedName,
         color: newLibColor,
         underline: newLibUnderline,
         autoTag: newLibAutoTag,
@@ -870,9 +871,6 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Add new library"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAddModalOpen(false)
-          }}
         >
           <form
             onSubmit={(e) => void handleCreateLibrary(e)}
@@ -895,7 +893,6 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               Library name
               <input
                 type="text"
-                required
                 value={newLibName}
                 placeholder="e.g. Places, People, Activities..."
                 onChange={(e) => setNewLibName(e.target.value)}
@@ -948,8 +945,7 @@ export const LibraryManagerView: React.FC<LibraryManagerViewProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={!newLibName.trim()}
-                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold disabled:opacity-45"
+                className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))] text-xs font-bold"
               >
                 Create library
               </button>

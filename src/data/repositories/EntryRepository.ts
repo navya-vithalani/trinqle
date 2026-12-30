@@ -136,7 +136,6 @@ export class EntryRepository {
     at?: string
     label?: EntryLabelValue
     labelMeta?: EntryLabelMeta
-    rating?: number
     starred?: boolean
   }): Promise<Entry> {
     let created!: Entry
@@ -170,10 +169,6 @@ export class EntryRepository {
         parentEntryId: params.parentEntryId,
         label: sanitizeLabel(params.label),
         labelMeta: params.labelMeta,
-        rating:
-          typeof params.rating === 'number' && Number.isFinite(params.rating)
-            ? Math.min(10, Math.max(0, params.rating))
-            : undefined,
         starred: Boolean(params.starred),
         createdAt: now,
         updatedAt: now,
@@ -187,7 +182,7 @@ export class EntryRepository {
 
   async updateEntry(
     entryId: string,
-    patch: Partial<Pick<Entry, 'parentEntryId' | 'label' | 'labelMeta' | 'rating' | 'starred' | 'instance'>>
+    patch: Partial<Pick<Entry, 'parentEntryId' | 'label' | 'labelMeta' | 'starred' | 'instance'>>
   ): Promise<Entry> {
     const existing = await this.getEntryById(entryId)
     if (!existing) throw new Error(`Entry ${entryId} not found`)
@@ -202,12 +197,6 @@ export class EntryRepository {
       ...existing,
       ...patch,
       label: patch.label !== undefined ? sanitizeLabel(patch.label) : existing.label,
-      rating:
-        patch.rating !== undefined
-          ? typeof patch.rating === 'number' && Number.isFinite(patch.rating)
-            ? Math.min(10, Math.max(0, patch.rating))
-            : undefined
-          : existing.rating,
       updatedAt: Date.now(),
     }
     await this.db.entries.put(updated)

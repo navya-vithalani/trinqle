@@ -2,7 +2,8 @@ import type { TrinqleDB } from '../../data/db'
 import { db as defaultDb } from '../../data/db'
 import {
   MAX_PINNED_CAPTURE_TRINKETS,
-  type ChoiceGroupMeta,
+  type ChoiceOption,
+  type ChoiceQubitConfig,
   type Jar,
   type JarLayout,
   type Library,
@@ -17,8 +18,6 @@ import {
   StudioImportShowWhenRule,
   Trinket,
   TrinketLabelConfig,
-  TrinketRatingConfig,
-  type YesNoQubitConfig,
 } from '../../data/types'
 import { generateUUIDv7 } from '../ids'
 import { logicalDateFromBoundary } from '../logicalDay'
@@ -26,6 +25,7 @@ import { loadAppSettings } from '../settings'
 import { LIMITS, clampText } from '../limits'
 import { normalizePartialDate } from '../partialDate'
 import { normalizeScaleDisplay } from '../triangles'
+import { getChoiceConfig, MAX_CHOICE_OPTIONS } from '../choice'
 import { FactsRepository } from '../../data/repositories/FactsRepository'
 import { SearchIndexRepository } from '../../data/repositories/SearchIndexRepository'
 import { applyPendingStudioPresets } from '../studioPresets'
@@ -76,9 +76,9 @@ interface ParsedChoiceOptionSpec {
 }
 
 interface ParsedChoiceQubitSpec {
-  groupTitle: string
-  mode: ChoiceGroupMeta['mode']
-  display: ChoiceGroupMeta['display']
+  mode: ChoiceQubitConfig['mode']
+  display: ChoiceQubitConfig['display']
+  unansweredOnSavedDay: 'no' | 'null'
   options: ParsedChoiceOptionSpec[]
 }
 
@@ -88,7 +88,9 @@ function parseChoiceQubitSpec(qSpec: {
   config?: Record<string, unknown>
 }): ParsedChoiceQubitSpec {
   const cfg = qSpec.config ?? {}
-  const mode: ChoiceGroupMeta['mode'] = cfg.mode === 'multi' ? 'multi' : 'single'
+  const mode: ChoiceQubitConfig['mode'] = cfg.mode === 'multi' ? 'multi' : 'single'
+  const display: ChoiceQubitConfig['display'] = cfg.display === 'dropdown' ? 'dropdown' : 'buttons'
+  const unansweredOnSavedDay: 'no' | 'null' = cfg.unansweredOnSavedDay === 'null' ? 'null' : 'no'
   const rawOptions = Array.isArray(cfg.options) ? cfg.options : []
   const options: ParsedChoiceOptionSpec[] = rawOptions
     .filter(
@@ -98,15 +100,16 @@ function parseChoiceQubitSpec(qSpec: {
         typeof (opt as { key?: unknown }).key === 'string' &&
         typeof (opt as { title?: unknown }).title === 'string'
     )
+    .slice(0, MAX_CHOICE_OPTIONS)
     .map((opt) => ({
       optionKey: opt.key,
       expandedKey: `${qSpec.key}__${opt.key}`,
       title: opt.title,
     }))
   return {
-    groupTitle: qSpec.title,
     mode,
-    display: 'row',
+    display,
+    unansweredOnSavedDay,
     options,
   }
 }
@@ -210,7 +213,8 @@ function mapQubitConfig(
 
 function resolveShowWhen(
   rule: StudioImportShowWhenRule | undefined,
-  qubitIdByKey: Map<string, string>
+  qubitIdByKey: Map<string, string>,
+  choiceOptionRefByExpandedKey?: Map<string, { choiceQubitId: string; optionId: string }>
 ): ShowWhenRule | undefined {
   if (!rule) return undefined
   const out: ShowWhenRule = {}
@@ -222,12 +226,21 @@ function resolveShowWhen(
   if (rule.cycleActive !== undefined) out.cycleActive = rule.cycleActive
   if (rule.timeWindow) out.timeWindow = { ...rule.timeWindow }
   if (rule.answer) {
-    const resolvedQubitId = qubitIdByKey.get(rule.answer.qubitKey)
-    if (resolvedQubitId) {
+    const choiceRef = choiceOptionRefByExpandedKey?.get(rule.answer.qubitKey)
+    if (choiceRef) {
       out.answer = {
-        qubitId: resolvedQubitId,
-        op: rule.answer.op,
-        value: rule.answer.value,
+        qubitId: choiceRef.choiceQubitId,
+        op: 'in',
+        value: [choiceRef.optionId],
+      }
+    } else {
+      const resolvedQubitId = qubitIdByKey.get(rule.answer.qubitKey)
+      if (resolvedQubitId) {
+        out.answer = {
+          qubitId: resolvedQubitId,
+          op: rule.answer.op,
+          value: rule.answer.value,
+        }
       }
     }
   }
@@ -365,34 +378,14 @@ export async function previewStudioImport(
       }
 
       tr.qubits.forEach((q, qIdx) => {
-        if (q.kind === 'choice') {
-          const parsedChoice = parseChoiceQubitSpec(q)
-          parsedChoice.options.forEach((opt) => {
-            const qMatch = existing.qubitByKey.get(opt.expandedKey)
-            if (!qMatch) {
-              counts.qubitsAdded++
-            } else if (mode === 'update') {
-              const err = checkQubitUpdateCompatibility(
-                qMatch,
-                'yesno',
-                { noOnSavedDay: true },
-                `$.jars[${jIdx}].trinkets[${tIdx}].qubits[${qIdx}].options.${opt.optionKey}`
-              )
-              if (err) {
-                counts.qubitsRejected++
-                qubitErrors.push(err)
-              } else {
-                counts.qubitsUpdated++
-              }
-            }
-          })
-          return
-        }
         const qMatch = existing.qubitByKey.get(q.key)
         if (!qMatch) {
           counts.qubitsAdded++
         } else if (mode === 'update') {
-          const mappedCfg = mapQubitConfig(q.kind, q.config, libIdByKey, file.formatVersion ?? 1)
+          const mappedCfg =
+            q.kind === 'choice'
+              ? ({ mode: 'single', display: 'buttons', options: [] } satisfies ChoiceQubitConfig)
+              : mapQubitConfig(q.kind, q.config, libIdByKey, file.formatVersion ?? 1)
           const err = checkQubitUpdateCompatibility(
             qMatch,
             normalizeQubitKind(q.kind),
@@ -567,9 +560,11 @@ export async function importStudioFile(
         }
       }
 
-      // Pre-assign IDs for trinkets and qubits so `children` and `showWhen.answer` resolve cleanly
+      // Pre-assign IDs for trinkets, qubits, and choice options so `children` and `showWhen.answer` resolve cleanly
       const trinketIdByKey = new Map<string, string>()
       const qubitIdByKey = new Map<string, string>()
+      const choiceOptionRefByExpandedKey = new Map<string, { choiceQubitId: string; optionId: string }>()
+      const builtChoiceConfigByQubitKey = new Map<string, ChoiceQubitConfig>()
       const checkInTrinketKeys = new Set<string>()
       for (const jarSpec of file.jars ?? []) {
         const existingJar = existing.jarByKey.get(jarSpec.key)
@@ -581,15 +576,51 @@ export async function importStudioFile(
             checkInTrinketKeys.add(trSpec.key)
           }
           for (const qSpec of trSpec.qubits) {
+            const existingQ = existing.qubitByKey.get(qSpec.key)
+            const qId = existingQ?.id ?? generateUUIDv7(now)
+            qubitIdByKey.set(qSpec.key, qId)
             if (qSpec.kind === 'choice') {
               const parsedChoice = parseChoiceQubitSpec(qSpec)
-              for (const opt of parsedChoice.options) {
-                const existingQ = existing.qubitByKey.get(opt.expandedKey)
-                qubitIdByKey.set(opt.expandedKey, existingQ?.id ?? generateUUIDv7(now))
+              const existingOpts = existingQ?.kind === 'choice' ? getChoiceConfig(existingQ)?.options ?? [] : []
+              const existingOptByKey = new Map<string, ChoiceOption>()
+              const existingOptByTitle = new Map<string, ChoiceOption>()
+              for (const eo of existingOpts) {
+                if (eo.importKey) existingOptByKey.set(eo.importKey, eo)
+                existingOptByTitle.set(eo.title.trim().toLowerCase(), eo)
               }
-            } else {
-              const existingQ = existing.qubitByKey.get(qSpec.key)
-              qubitIdByKey.set(qSpec.key, existingQ?.id ?? generateUUIDv7(now))
+              const incomingKeys = new Set<string>()
+              const mergedOptions: ChoiceOption[] = parsedChoice.options.map((opt, idx) => {
+                incomingKeys.add(opt.optionKey)
+                const match =
+                  existingOptByKey.get(opt.optionKey) ??
+                  existingOptByTitle.get(opt.title.trim().toLowerCase())
+                const optId = match?.id ?? generateUUIDv7(now + idx + 1)
+                choiceOptionRefByExpandedKey.set(opt.expandedKey, {
+                  choiceQubitId: qId,
+                  optionId: optId,
+                })
+                return {
+                  id: optId,
+                  title: clampText(opt.title.trim(), LIMITS.PART_LABEL),
+                  importKey: opt.optionKey,
+                }
+              })
+              // Preserve retired options (and retire existing active options removed on Update)
+              if (mode === 'update') {
+                for (const eo of existingOpts) {
+                  const keptByKey = eo.importKey && incomingKeys.has(eo.importKey)
+                  const keptById = mergedOptions.some((mo) => mo.id === eo.id)
+                  if (!keptByKey && !keptById) {
+                    mergedOptions.push({ ...eo, retired: true })
+                  }
+                }
+              }
+              builtChoiceConfigByQubitKey.set(qSpec.key, {
+                mode: parsedChoice.mode,
+                display: parsedChoice.display,
+                options: mergedOptions,
+                unansweredOnSavedDay: parsedChoice.unansweredOnSavedDay,
+              })
             }
           }
         }
@@ -632,7 +663,7 @@ export async function importStudioFile(
               icon: jarSpec.icon || existingJar.icon,
               color: jarSpec.color,
               layout: resolvedLayout,
-              showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey),
+              showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
               validTo: existingJar.validTo ?? null,
               updatedAt: now,
             }
@@ -651,7 +682,7 @@ export async function importStudioFile(
             color: jarSpec.color,
             order: nextJarOrder,
             layout: resolvedLayout,
-            showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey),
+            showWhen: resolveShowWhen(jarSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
             importKey: jarSpec.key,
             validFrom: effectiveDate,
             validTo: null,
@@ -677,15 +708,10 @@ export async function importStudioFile(
             }
           }
 
-          const resolvedRating: TrinketRatingConfig =
-            trSpec.rating?.mode === 'scale' && trSpec.rating.display
-              ? { mode: 'scale', display: normalizeScaleDisplay(trSpec.rating.display) }
-              : { mode: 'none' }
-
           const resolvedChildren = (trSpec.children ?? [])
             .filter((k) => !checkInTrinketKeys.has(k))
             .map((k) => trinketIdByKey.get(k))
-            .filter((id): id is string => Boolean(id) && id !== trinketId)
+            .filter((id): id is string => Boolean(id))
 
           const isCheckIn = resolvedLayout === 'form'
           const sanitizedPin = isCheckIn ? false : (trSpec.pinToCapture ?? false)
@@ -701,12 +727,11 @@ export async function importStudioFile(
                 order: tIdx + 1,
                 repeats: trSpec.repeats ?? existingTr.repeats,
                 label: resolvedLabel,
-                rating: resolvedRating,
                 children: resolvedChildren,
                 suggestOnTag: trSpec.suggestOnTag ?? true,
                 tagLabel: trSpec.tagLabel ?? existingTr.tagLabel ?? true,
                 pinToCapture: sanitizedPin,
-                showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey),
+                showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
                 validTo: existingTr.validTo ?? null,
                 updatedAt: now,
               }
@@ -722,12 +747,11 @@ export async function importStudioFile(
               order: tIdx + 1,
               repeats: trSpec.repeats ?? true,
               label: resolvedLabel,
-              rating: resolvedRating,
               children: resolvedChildren,
               suggestOnTag: trSpec.suggestOnTag ?? true,
               tagLabel: trSpec.tagLabel ?? true,
               pinToCapture: sanitizedPin,
-              showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey),
+              showWhen: resolveShowWhen(trSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
               importKey: trSpec.key,
               validFrom: effectiveDate,
               validTo: null,
@@ -739,126 +763,19 @@ export async function importStudioFile(
           let qubitOrder = 0
           for (let qIdx = 0; qIdx < trSpec.qubits.length; qIdx++) {
             const qSpec = trSpec.qubits[qIdx]
-            if (qSpec.kind === 'choice') {
-              const parsedChoice = parseChoiceQubitSpec(qSpec)
-              const reusedGroupId =
-                parsedChoice.options
-                  .map((o) => existing.qubitByKey.get(o.expandedKey))
-                  .find((q) => q && (q.config as YesNoQubitConfig).choice?.groupId)
-                  ?.config
-              const groupId =
-                (reusedGroupId as YesNoQubitConfig | undefined)?.choice?.groupId ??
-                generateUUIDv7(now)
-              const choiceMeta: ChoiceGroupMeta = {
-                groupId,
-                groupTitle: clampText(parsedChoice.groupTitle.trim(), LIMITS.PART_LABEL),
-                mode: parsedChoice.mode,
-                display: parsedChoice.display,
-              }
-              const choiceRaw = (qSpec.config ?? {}) as Record<string, unknown>
-              const choiceUnanswered =
-                choiceRaw.unansweredOnSavedDay === 'null' ||
-                choiceRaw.unansweredOnSavedDay === 'no' ||
-                choiceRaw.unansweredOnSavedDay === 'yes'
-                  ? choiceRaw.unansweredOnSavedDay
-                  : 'no'
-              const incomingOptionKeys = new Set(parsedChoice.options.map((o) => o.expandedKey))
-              if (mode === 'update') {
-                for (const prevQ of existing.allQubits) {
-                  if (
-                    prevQ.kind === 'yesno' &&
-                    (prevQ.config as YesNoQubitConfig).choice?.groupId === groupId &&
-                    !prevQ.validTo &&
-                    (!prevQ.importKey || !incomingOptionKeys.has(prevQ.importKey))
-                  ) {
-                    const closedIntervals = prevQ.activeIntervals
-                      ? prevQ.activeIntervals.map((iv, idx, arr) =>
-                          idx === arr.length - 1 && !iv.to ? { ...iv, to: effectiveDate } : iv
-                        )
-                      : [{ from: prevQ.validFrom, to: effectiveDate }]
-                    await db.qubits.put({
-                      ...prevQ,
-                      validTo: effectiveDate,
-                      activeIntervals: closedIntervals,
-                      updatedAt: now,
-                    })
-                  }
-                }
-              }
-              for (const opt of parsedChoice.options) {
-                qubitOrder++
-                const existingQ = existing.qubitByKey.get(opt.expandedKey)
-                const qubitId = qubitIdByKey.get(opt.expandedKey)!
-                const choiceConfig: YesNoQubitConfig = {
-                  noOnSavedDay: choiceUnanswered !== 'null',
-                  unansweredOnSavedDay: choiceUnanswered,
-                  choice: choiceMeta,
-                }
-                if (existingQ) {
-                  if (mode === 'update') {
-                    const compatErr = checkQubitUpdateCompatibility(
-                      existingQ,
-                      'yesno',
-                      choiceConfig,
-                      opt.expandedKey
-                    )
-                    if (compatErr) continue
-                    await db.qubits.put({
-                      ...existingQ,
-                      trinketId,
-                      title: clampText(opt.title.trim(), LIMITS.PART_LABEL),
-                      order: qubitOrder,
-                      level: qSpec.level,
-                      config: choiceConfig,
-                      inherit: qSpec.inherit ?? false,
-                      showInCalendar: qSpec.showInCalendar,
-                      showOnCycle: qSpec.showOnCycle,
-                      showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
-                      validTo: existingQ.validTo ?? null,
-                      updatedAt: now,
-                    })
-                  }
-                } else {
-                  await db.qubits.put({
-                    id: qubitId,
-                    trinketId,
-                    kind: 'yesno',
-                    title: clampText(opt.title.trim(), LIMITS.PART_LABEL),
-                    order: qubitOrder,
-                    level: qSpec.level,
-                    config: choiceConfig,
-                    inherit: qSpec.inherit ?? false,
-                    showInCalendar: qSpec.showInCalendar,
-                    showOnCycle: qSpec.showOnCycle,
-                    showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
-                    importKey: opt.expandedKey,
-                    validFrom: effectiveDate,
-                    validTo: null,
-                    createdAt: now,
-                    updatedAt: now,
-                  })
-                }
-              }
-              continue
-            }
-
             qubitOrder++
             const existingQ = existing.qubitByKey.get(qSpec.key)
             const qubitId = qubitIdByKey.get(qSpec.key)!
             const normalizedKind = normalizeQubitKind(qSpec.kind)
-            const mappedConfig = mapQubitConfig(
-              qSpec.kind,
-              qSpec.config,
-              libIdByKey,
-              file.formatVersion ?? 1
-            )
-            const defaultInherit = normalizedKind === 'time' || normalizedKind === 'library'
+            const mappedConfig =
+              normalizedKind === 'choice'
+                ? builtChoiceConfigByQubitKey.get(qSpec.key)!
+                : mapQubitConfig(qSpec.kind, qSpec.config, libIdByKey, file.formatVersion ?? 1)
 
             if (existingQ) {
               if (mode === 'update') {
                 const compatErr = checkQubitUpdateCompatibility(existingQ, normalizedKind, mappedConfig, qSpec.key)
                 if (compatErr) {
-                  // Reject incompatible qubit update without breaking valid updates
                   continue
                 }
                 const updatedQ: Qubit = {
@@ -868,10 +785,9 @@ export async function importStudioFile(
                   order: qubitOrder,
                   level: qSpec.level,
                   config: mappedConfig,
-                  inherit: qSpec.inherit ?? defaultInherit,
                   showInCalendar: qSpec.showInCalendar,
                   showOnCycle: qSpec.showOnCycle,
-                  showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
+                  showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
                   validTo: existingQ.validTo ?? null,
                   updatedAt: now,
                 }
@@ -886,10 +802,9 @@ export async function importStudioFile(
                 order: qubitOrder,
                 level: qSpec.level,
                 config: mappedConfig,
-                inherit: qSpec.inherit ?? defaultInherit,
                 showInCalendar: qSpec.showInCalendar,
                 showOnCycle: qSpec.showOnCycle,
-                showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey),
+                showWhen: resolveShowWhen(qSpec.showWhen, qubitIdByKey, choiceOptionRefByExpandedKey),
                 importKey: qSpec.key,
                 validFrom: effectiveDate,
                 validTo: null,

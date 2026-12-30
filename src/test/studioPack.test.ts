@@ -61,7 +61,6 @@ const WORKED_EXAMPLE: StudioImportFile = {
           repeats: true,
           pinToCapture: true,
           label: { mode: 'text' },
-          rating: { mode: 'scale', display: 'triangles' },
           children: ['meal', 'conversation'],
           qubits: [
             {
@@ -100,7 +99,6 @@ const WORKED_EXAMPLE: StudioImportFile = {
           icon: 'Utensils',
           repeats: true,
           label: { mode: 'library', libraryKey: 'food' },
-          rating: { mode: 'scale', display: 'stars' },
           qubits: [
             {
               key: 'meal-where',
@@ -117,7 +115,6 @@ const WORKED_EXAMPLE: StudioImportFile = {
           icon: 'MessageCircle',
           repeats: true,
           label: { mode: 'text' },
-          rating: { mode: 'none' },
           qubits: [
             {
               key: 'with',
@@ -143,7 +140,6 @@ const WORKED_EXAMPLE: StudioImportFile = {
           icon: 'Heart',
           repeats: false,
           label: { mode: 'none' },
-          rating: { mode: 'scale', display: 'triangles' },
           qubits: [
             {
               key: 'grateful-for',

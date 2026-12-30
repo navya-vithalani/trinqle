@@ -27,7 +27,7 @@ import type {
 } from '../../data/types'
 import { getColorSwatch } from '../../core/colors'
 import { getIconAriaLabel } from '../../core/iconRegistry'
-import { getEntryDisplayLabel } from '../../core/inheritance'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { formatDateForUser } from '../../core/settings'
 import {
@@ -469,7 +469,6 @@ interface LayerInspectorCardProps {
   allTrinkets: Trinket[]
   qubits: Qubit[]
   answersByQubitId: Record<string, AnswerValue | undefined>
-  inheritedValuesByQubitId?: Map<string, AnswerValue>
   relatedEntries?: Entry[]
   dateEntries?: Entry[]
   date: string
@@ -499,7 +498,6 @@ export const LayerInspectorCard: React.FC<LayerInspectorCardProps> = ({
   allTrinkets,
   qubits,
   answersByQubitId,
-  inheritedValuesByQubitId,
   relatedEntries = [],
   dateEntries = [],
   date,
@@ -633,8 +631,7 @@ export const LayerInspectorCard: React.FC<LayerInspectorCardProps> = ({
                   targetItemName: item.name,
                   qubits,
                   answersByQubitId,
-                  inheritedValuesByQubitId,
-                  itemsById,
+                                  itemsById,
                   date,
                   disabled: isClosedChapter || isDraftOrUnfiled,
                 })

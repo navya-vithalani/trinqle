@@ -41,12 +41,11 @@ import {
 } from '../../data/types'
 import { generateUUIDv7 } from '../../core/ids'
 import {
-  buildInheritedMapForNodeChain,
   getVisibleQubitsForNode,
   validateEntryFields,
   type EntryDraftNode,
 } from '../../core/entryValidation'
-import { getEntryDisplayLabel, resolveEffectiveAnswersForEntry } from '../../core/inheritance'
+import { getEntryDisplayLabel } from '../../core/entryDisplay'
 import { getColorSwatch } from '../../core/colors'
 import { ensureQotdAutofillItemPersisted, pickAndApplyQotdForDate } from '../../core/qotdEntryHelper'
 import { type ShowWhenContext } from '../../core/showWhen'
@@ -61,14 +60,11 @@ import { useBackLayer } from '../hooks/useBackLayer'
 import { useSetting } from '../hooks/useSetting'
 import { useVisualViewportInset } from '../hooks/useVisualViewportInset'
 import { getQubitBentoSpanClass } from '../../core/bentoSpans'
-import { buildChoiceInheritedValues, buildDisplayQubitItems } from '../../core/choiceGroup'
 import { type RangeBracket, type RangeSelection } from '../components/WordRangeSelector'
 import { TaggableTextField } from '../tagging/TaggableTextField'
 import { applyAutoTagAndReanchor } from '../tagging/tagHighlightHelper'
 import { QubitField } from '../widgets/QubitField'
-import { ChoiceGroupWidget } from '../widgets/ChoiceGroupWidget'
 import { type TextFieldTaggingProps } from '../widgets/TextWidget'
-import { ScaleWidget } from '../widgets/ScaleWidget'
 import { SearchableLibrarySelect } from '../widgets/SearchableLibrarySelect'
 import {
   InlineSubEntryCard,
@@ -226,10 +222,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const trinketsById = useMemo(
     () => new Map(allTrinkets.map((t) => [t.id, t])),
     [allTrinkets]
-  )
-  const qubitsById = useMemo(
-    () => new Map(allQubits.map((q) => [q.id, q])),
-    [allQubits]
   )
   const qubitsByTrinket = useMemo(() => {
     const map = new Map<string, Qubit[]>()
@@ -395,7 +387,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         labelText: ent.label && 'text' in ent.label ? ent.label.text : '',
         labelItemId: ent.label && 'itemId' in ent.label ? ent.label.itemId : '',
         labelMeta: ent.labelMeta,
-        rating: ent.rating,
         answers: valMap,
         stagedSpansBySource,
         linksToAdd: [],
@@ -729,41 +720,15 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     scrollLock: true,
   })
 
-  const rootInheritedMap = useMemo(() => {
-    if (!rootDraft) return new Map()
-    return buildInheritedMapForNodeChain({
-      chain: [rootDraft],
-      date,
-      parentEntryId,
-      entriesById,
-      answersByEntryId,
-      currentQubits: rootQubits,
-      qubitsById,
-      trinketsById,
-      itemsById,
-    })
-  }, [
-    rootDraft,
-    date,
-    parentEntryId,
-    entriesById,
-    answersByEntryId,
-    rootQubits,
-    qubitsById,
-    trinketsById,
-    itemsById,
-  ])
-
   const rootVisibleQubits = useMemo(() => {
     if (!rootDraft) return []
     return getVisibleQubitsForNode({
       node: rootDraft,
       currentQubits: rootQubits,
-      inheritedMap: rootInheritedMap,
       showWhenCtx,
       date,
     })
-  }, [rootDraft, rootQubits, rootInheritedMap, showWhenCtx, date])
+  }, [rootDraft, rootQubits, showWhenCtx, date])
 
   const getCandidatesForPath = useCallback(
     (path: number[] | null) => {
@@ -779,7 +744,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       return allTrinkets
         .filter((cand) => {
           if (cand.deletedAt || !isActiveOnDate(cand, date)) return false
-          if (cand.id === targetTr.id) return false
           if (jarLayoutById.get(cand.jarId) === 'form') return false
           if (!cand.repeats && usedToday.has(cand.id)) return false
           return true
@@ -821,8 +785,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   )
 
   const validateTreeRecursive = (
-    node: EntryDraftNode,
-    chain: EntryDraftNode[]
+    node: EntryDraftNode
   ): { targetKey: string; message: string } | null => {
     if (node.deleted) return null
     const tr = trinketsById.get(node.trinketId)
@@ -831,29 +794,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const trQubits = (qubitsByTrinket.get(node.trinketId) ?? []).filter(
       (q) => !q.deletedAt && (isActiveOnDate(q, date) || q.id in node.answers)
     )
-    const inhMap = buildInheritedMapForNodeChain({
-      chain,
-      date,
-      parentEntryId,
-      entriesById,
-      answersByEntryId,
-      currentQubits: trQubits,
-      qubitsById,
-      trinketsById,
-      itemsById,
-    })
     const visQubits = getVisibleQubitsForNode({
       node,
       currentQubits: trQubits,
-      inheritedMap: inhMap,
       showWhenCtx,
       date,
     })
-
-    const inheritedValues = new Map<string, AnswerValue>()
-    for (const [qId, eff] of inhMap.entries()) {
-      if (eff.value !== undefined) inheritedValues.set(qId, eff.value)
-    }
 
     let label: EntryLabelValue | undefined
     if (tr.label.mode === 'text' && node.labelText.trim()) {
@@ -866,9 +812,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       trinket: tr,
       visibleQubits: visQubits,
       label,
-      rating: node.rating,
       answers: node.answers,
-      inheritedValues,
     })
 
     if (issue) {
@@ -883,7 +827,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     for (const child of node.children) {
-      const childErr = validateTreeRecursive(child, [...chain, child])
+      const childErr = validateTreeRecursive(child)
       if (childErr) return childErr
     }
     return null
@@ -920,7 +864,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       ? await entryRepo.updateEntry(node.entryId, {
           label,
           labelMeta: node.labelMeta,
-          rating: node.rating,
           starred: node.starred,
         })
       : await entryRepo.createEntry({
@@ -929,7 +872,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           parentEntryId: nodeParentId,
           label,
           labelMeta: node.labelMeta,
-          rating: node.rating,
           starred: node.starred,
         })
 
@@ -1150,7 +1092,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const handleSaveRoot = async () => {
     if (!rootDraft || !rootTrinket || readOnly || saving) return
 
-    const validationIssue = validateTreeRecursive(rootDraft, [rootDraft])
+    const validationIssue = validateTreeRecursive(rootDraft)
     if (validationIssue) {
       setDiscardPromptOpen(false)
       triggerPulse(validationIssue.targetKey, validationIssue.message)
@@ -1317,7 +1259,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
   const hasLabelInput = rootTrinket.label.mode !== 'none'
   const rootLabelTargetKey = `${rootDraft.localId}:label`
-  const rootRatingTargetKey = `${rootDraft.localId}:rating`
 
   const buildTextTaggingForNode = (params: {
     node: EntryDraftNode
@@ -1327,7 +1268,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     allowTagging: boolean
     qubit?: Qubit
     visibleQubits: Qubit[]
-    inheritedMap: ReturnType<typeof resolveEffectiveAnswersForEntry>
     persistedRelated: RelatedEntrySummary[]
   }): TextFieldTaggingProps => {
     const {
@@ -1336,7 +1276,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       sourceKey,
       allowTagging,
       visibleQubits,
-      inheritedMap,
       persistedRelated: nodePersistedRel,
     } = params
     const sourceType: 'answer' | 'entryLabel' =
@@ -1415,11 +1354,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       })
     })
 
-    const inheritedValMap = new Map<string, AnswerValue>()
-    for (const [qId, eff] of inheritedMap.entries()) {
-      if (eff.value !== undefined) inheritedValMap.set(qId, eff.value)
-    }
-
     const relatedForShortcut: Entry[] = [
       ...nodePersistedRel.map((r) => r.entry),
       ...node.children
@@ -1459,7 +1393,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       allTrinkets: allTrinkets.filter((t) => !t.deletedAt && isActiveOnDate(t, date)),
       qubits: visibleQubits,
       answersByQubitId: node.answers,
-      inheritedValuesByQubitId: inheritedValMap,
       relatedEntries: relatedForShortcut,
       dateEntries: entriesOnDate,
       date,
@@ -1814,7 +1747,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     text: rootDraft.labelText,
                     allowTagging: true,
                     visibleQubits: rootVisibleQubits,
-                    inheritedMap: rootInheritedMap,
                     persistedRelated,
                   })}
                 />
@@ -1911,21 +1843,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           )}
 
-          {rootTrinket.rating.mode === 'scale' && (
-            <div id={`entry-field-${rootRatingTargetKey}`} className="pt-1 w-fit">
-              <ScaleWidget
-                label="Rating"
-                compact
-                isCore
-                isPulsing={pulsingKey === rootRatingTargetKey}
-                value={rootDraft.rating}
-                config={{ display: rootTrinket.rating.display }}
-                disabled={readOnly}
-                onChange={(val) => patchNode([], (n) => ({ ...n, rating: val }))}
-              />
-            </div>
-          )}
-
           {confirmDeleteOpen && (
             <div className="rounded-xl border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/10 p-2.5 flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-[var(--color-danger)]">
@@ -2011,39 +1928,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-6 gap-2 items-stretch">
-              {buildDisplayQubitItems(rootVisibleQubits).map((item) => {
-                if (item.type === 'choiceGroup') {
-                  const firstOpt = item.options[0]
-                  const gTargetKey = `${rootDraft.localId}:qubit:${firstOpt.id}`
-                  return (
-                    <div
-                      key={`choice-${item.groupId}`}
-                      id={`entry-field-${gTargetKey}`}
-                      className="col-span-6 flex flex-col gap-1 min-w-0"
-                    >
-                      <ChoiceGroupWidget
-                        meta={item.meta}
-                        options={item.options}
-                        answers={rootDraft.answers}
-                        inheritedValues={buildChoiceInheritedValues(item.options, rootInheritedMap)}
-                        disabled={readOnly}
-                        isPulsing={pulsingKey === gTargetKey}
-                        onBatchChange={(updates) =>
-                          patchNode([], (n) => {
-                            const nextAnswers = { ...n.answers }
-                            for (const [qId, val] of Object.entries(updates)) {
-                              if (val === undefined) delete nextAnswers[qId]
-                              else nextAnswers[qId] = val
-                            }
-                            return { ...n, answers: nextAnswers }
-                          })
-                        }
-                      />
-                    </div>
-                  )
-                }
-                const q = item.qubit
-                const inh = rootInheritedMap.get(q.id)
+              {rootVisibleQubits.map((q) => {
                 const ownVal = rootDraft.answers[q.id]
                 const spanClass = getQubitBentoSpanClass(q.kind)
                 const qTargetKey = `${rootDraft.localId}:qubit:${q.id}`
@@ -2058,11 +1943,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       compact
                       isPulsing={pulsingKey === qTargetKey}
                       value={ownVal}
-                      inheritedValue={ownVal === undefined ? inh?.value : undefined}
-                      inheritedFromLabel={
-                        ownVal === undefined ? inh?.inheritedFrom?.label : undefined
-                      }
-                      itemsById={itemsById}
                       date={date}
                       disabled={readOnly}
                       textTagging={
@@ -2075,7 +1955,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                               allowTagging: (q.config as TextQubitConfig).tags !== false,
                               qubit: q,
                               visibleQubits: rootVisibleQubits,
-                              inheritedMap: rootInheritedMap,
                               persistedRelated,
                             })
                           : undefined
@@ -2248,19 +2127,15 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   node={child}
                   path={[idx]}
                   depth={baseDepth + 1}
-                  nodeChain={[rootDraft, child]}
-                  parentEntryId={parentEntryId}
                   date={date}
                   readOnly={readOnly}
                   showWhenCtx={showWhenCtx}
                   pulsingKey={pulsingKey}
                   jarsById={jarsById}
                   trinketsById={trinketsById}
-                  qubitsById={qubitsById}
                   qubitsByTrinket={qubitsByTrinket}
                   itemsById={itemsById}
                   entriesById={entriesById}
-                  answersByEntryId={answersByEntryId}
                   relatedByEntryId={relatedByEntryId}
                   onPatchNode={patchNode}
                   onRemoveNode={handleRemoveSubEntry}

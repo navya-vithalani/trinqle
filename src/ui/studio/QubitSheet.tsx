@@ -19,9 +19,6 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   Archive,
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
   ChevronDown,
   ChevronRight,
   GripVertical,
@@ -30,7 +27,10 @@ import {
 } from 'lucide-react'
 import {
   getYesNoUnansweredMode,
-  type ChoiceGroupMode,
+  type ChoiceDisplay,
+  type ChoiceMode,
+  type ChoiceOption,
+  type ChoiceQubitConfig,
   type Item,
   type Library,
   type LibraryQubitConfig,
@@ -41,29 +41,27 @@ import {
   type Qubit,
   type QubitConfig,
   type QubitKind,
-  type QubitLevel,
   type QubitTracking,
   type ScaleDisplayType,
   type ScaleQubitConfig,
-  type ShowWhenRule,
   type TextQubitConfig,
   type TimeQubitConfig,
   type Trinket,
   type VoiceQubitConfig,
   type YesNoQubitConfig,
-  type YesNoUnansweredMode,
 } from '../../data/types'
 import {
-  findChoiceTitleValidationError,
-  getChoiceMeta,
+  fillBlankChoiceOptionTitles,
+  getChoiceConfig,
   MAX_CHOICE_OPTIONS,
-  MIN_CHOICE_OPTIONS,
-} from '../../core/choiceGroup'
+  parseCommaSeparatedChoiceOptions,
+} from '../../core/choice'
+import { generateUUIDv7 } from '../../core/ids'
 import { LIMITS } from '../../core/limits'
 import { OverlayBottomSheet } from './OverlayBottomSheet'
 import { ShowWhenEditor } from './ShowWhenEditor'
 
-const QUBIT_KINDS: Array<{ kind: QubitKind | 'choice'; label: string }> = [
+const QUBIT_KINDS: Array<{ kind: QubitKind; label: string }> = [
   { kind: 'yesno', label: 'Yes / No' },
   { kind: 'choice', label: 'Choice' },
   { kind: 'scale', label: 'Scale' },
@@ -86,54 +84,27 @@ interface QubitSheetProps {
   libraries: Library[]
   itemsByLibrary: Record<string, Item[]>
   cycleModuleEnabled: boolean
-  onOpenLibraryManager: () => void
   onCreateLibrary: (name: string) => Promise<Library | null>
   onChange: (updated: Qubit) => void
   onRetire: (qubitId: string) => void
-  onConvertToChoice?: (qubitId: string) => void
-  onUpdateChoiceGroup?: (
-    groupId: string,
-    patch: {
-      groupTitle?: string
-      mode?: ChoiceGroupMode
-      level?: QubitLevel
-      inherit?: boolean
-      showOnCycle?: boolean
-      showWhen?: ShowWhenRule
-      unansweredOnSavedDay?: YesNoUnansweredMode
-    }
-  ) => void
-  onUpdateChoiceOptionTitle?: (optionId: string, title: string) => void
-  onAddChoiceOption?: (groupId: string) => void
-  onRemoveChoiceOption?: (groupId: string, optionId: string) => void
-  onReorderChoiceOptions?: (groupId: string, orderedIds: string[]) => void
-  onRetireChoiceGroup?: (groupId: string) => void
   variant?: 'bottom' | 'center'
   onDone?: () => void
   onClose: () => void
 }
 
 interface SortableChoiceOptionRowProps {
-  opt: Qubit
+  opt: ChoiceOption
   index: number
   total: number
-  hasEmptyTitle?: boolean
-  choiceOptions: Qubit[]
-  groupId: string
-  onUpdateTitle?: (optionId: string, title: string) => void
-  onReorder?: (groupId: string, orderedIds: string[]) => void
-  onRemove?: (groupId: string, optionId: string) => void
+  onUpdateTitle: (optionId: string, title: string) => void
+  onRemove: (optionId: string) => void
 }
 
 const SortableChoiceOptionRow: React.FC<SortableChoiceOptionRowProps> = ({
   opt,
   index,
   total,
-  hasEmptyTitle,
-  choiceOptions,
-  groupId,
   onUpdateTitle,
-  onReorder,
   onRemove,
 }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -147,7 +118,7 @@ const SortableChoiceOptionRow: React.FC<SortableChoiceOptionRowProps> = ({
   }
 
   return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-1">
+    <div ref={setNodeRef} style={style} className="flex items-center gap-1.5">
       <button
         type="button"
         data-icon-id="form_drag_reorder"
@@ -163,46 +134,16 @@ const SortableChoiceOptionRow: React.FC<SortableChoiceOptionRowProps> = ({
         aria-label={`Option ${index + 1} title`}
         maxLength={LIMITS.PART_LABEL}
         value={opt.title}
-        placeholder={`Option ${index + 1} title...`}
-        onChange={(e) => onUpdateTitle?.(opt.id, e.target.value)}
-        className={`flex-1 min-w-0 rounded-xl border bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)] ${
-          hasEmptyTitle ? 'border-[var(--color-danger)]' : 'border-[var(--color-line)]'
-        }`}
+        placeholder={`Option ${index + 1}`}
+        onChange={(e) => onUpdateTitle(opt.id, e.target.value)}
+        className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)]"
       />
       <button
         type="button"
-        data-icon-id="studio_move_up"
-        aria-label={`Move ${opt.title} up`}
-        disabled={index === 0}
-        onClick={() => {
-          const next = choiceOptions.map((o) => o.id)
-          ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
-          onReorder?.(groupId, next)
-        }}
-        className="p-1 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] disabled:opacity-35 shrink-0"
-      >
-        <ArrowUp size={12} />
-      </button>
-      <button
-        type="button"
-        data-icon-id="studio_move_down"
-        aria-label={`Move ${opt.title} down`}
-        disabled={index === total - 1}
-        onClick={() => {
-          const next = choiceOptions.map((o) => o.id)
-          ;[next[index], next[index + 1]] = [next[index + 1], next[index]]
-          onReorder?.(groupId, next)
-        }}
-        className="p-1 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)] disabled:opacity-35 shrink-0"
-      >
-        <ArrowDown size={12} />
-      </button>
-      <button
-        type="button"
         data-icon-id="entry_delete"
-        aria-label={`Remove ${opt.title}`}
-        disabled={total <= MIN_CHOICE_OPTIONS}
-        onClick={() => onRemove?.(groupId, opt.id)}
+        aria-label={`Remove option ${opt.title || index + 1}`}
+        disabled={total <= 1}
+        onClick={() => onRemove(opt.id)}
         className="p-1 rounded-lg border border-[var(--color-line)] text-[var(--color-danger)] disabled:opacity-35 shrink-0"
       >
         <Trash2 size={12} />
@@ -221,17 +162,9 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   libraries,
   itemsByLibrary,
   cycleModuleEnabled,
-  onOpenLibraryManager,
   onCreateLibrary,
   onChange,
   onRetire,
-  onConvertToChoice,
-  onUpdateChoiceGroup,
-  onUpdateChoiceOptionTitle,
-  onAddChoiceOption,
-  onRemoveChoiceOption,
-  onReorderChoiceOptions,
-  onRetireChoiceGroup,
   variant = 'bottom',
   onDone,
   onClose,
@@ -240,6 +173,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   const [newLibName, setNewLibName] = useState('')
   const [savingLib, setSavingLib] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [bulkOptionsInput, setBulkOptionsInput] = useState('')
+
   const choiceOptionSensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 140, tolerance: 6 } }),
@@ -248,55 +183,85 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
   if (!qubit || !trinket) return null
 
-  const choiceMeta = getChoiceMeta(qubit)
-  const choiceOptions = choiceMeta
-    ? sameTrinketQubits
-        .filter((q) => !q.validTo && !q.deletedAt && getChoiceMeta(q)?.groupId === choiceMeta.groupId)
-        .sort((a, b) => a.order - b.order)
-    : []
-  const choiceTitleIssue = choiceMeta ? findChoiceTitleValidationError(choiceOptions) : null
+  const isChoice = qubit.kind === 'choice'
+  const choiceCfg = isChoice ? getChoiceConfig(qubit)! : null
+  const activeChoiceOptions = choiceCfg ? choiceCfg.options.filter((o) => !o.retired) : []
+  const retiredChoiceOptions = choiceCfg ? choiceCfg.options.filter((o) => o.retired) : []
 
-  const patch = (fields: Partial<Qubit>) => {
-    if (choiceMeta && onUpdateChoiceGroup) {
-      if (fields.title !== undefined) {
-        onUpdateChoiceGroup(choiceMeta.groupId, { groupTitle: fields.title })
-      }
-      if (fields.level !== undefined) {
-        onUpdateChoiceGroup(choiceMeta.groupId, { level: fields.level })
-      }
-      if (fields.inherit !== undefined) {
-        onUpdateChoiceGroup(choiceMeta.groupId, { inherit: fields.inherit })
-      }
-      if (fields.showOnCycle !== undefined) {
-        onUpdateChoiceGroup(choiceMeta.groupId, { showOnCycle: fields.showOnCycle })
-      }
-      if ('showWhen' in fields) {
-        onUpdateChoiceGroup(choiceMeta.groupId, { showWhen: fields.showWhen })
-      }
-      if (fields.config && 'unansweredOnSavedDay' in fields.config) {
-        const uMode = (fields.config as YesNoQubitConfig).unansweredOnSavedDay
-        if (uMode) onUpdateChoiceGroup(choiceMeta.groupId, { unansweredOnSavedDay: uMode })
-      }
-      return
-    }
-    onChange({ ...qubit, ...fields })
-  }
-
+  const patch = (fields: Partial<Qubit>) => onChange({ ...qubit, ...fields })
   const patchConfig = (cfgPatch: Record<string, unknown>) => {
     patch({ config: { ...qubit.config, ...cfgPatch } as QubitConfig })
   }
 
-  const switchKind = (nextKind: QubitKind | 'choice') => {
-    if (nextKind === 'choice') {
-      if (!choiceMeta) {
-        onConvertToChoice?.(qubit.id)
-      }
+  const updateChoiceOptions = (nextActive: ChoiceOption[]) => {
+    if (!choiceCfg) return
+    patch({
+      config: {
+        ...choiceCfg,
+        options: [...nextActive, ...retiredChoiceOptions],
+      } satisfies ChoiceQubitConfig,
+    })
+  }
+
+  const handleAddSingleChoiceOption = () => {
+    if (!choiceCfg || activeChoiceOptions.length >= MAX_CHOICE_OPTIONS) return
+    const next: ChoiceOption = {
+      id: generateUUIDv7(),
+      title: '',
+    }
+    updateChoiceOptions([...activeChoiceOptions, next])
+  }
+
+  const handleAddBulkChoiceOptions = () => {
+    if (!choiceCfg || !bulkOptionsInput.trim()) return
+    const titles = parseCommaSeparatedChoiceOptions(
+      bulkOptionsInput,
+      activeChoiceOptions,
+      MAX_CHOICE_OPTIONS
+    )
+    if (titles.length === 0) {
+      setBulkOptionsInput('')
       return
     }
-    if (choiceMeta) return
+    const baseNow = Date.now()
+    const created: ChoiceOption[] = titles.map((title, idx) => ({
+      id: generateUUIDv7(baseNow + idx),
+      title,
+    }))
+    updateChoiceOptions([...activeChoiceOptions, ...created])
+    setBulkOptionsInput('')
+  }
+
+  const handleRemoveChoiceOption = (optionId: string) => {
+    if (!choiceCfg || activeChoiceOptions.length <= 1) return
+    const existedInOriginal =
+      originalQubit?.kind === 'choice' &&
+      (getChoiceConfig(originalQubit)?.options ?? []).some((o) => o.id === optionId)
+    if (existedInOriginal) {
+      const nextAll = choiceCfg.options.map((o) =>
+        o.id === optionId ? { ...o, retired: true } : o
+      )
+      patch({ config: { ...choiceCfg, options: nextAll } satisfies ChoiceQubitConfig })
+    } else {
+      updateChoiceOptions(activeChoiceOptions.filter((o) => o.id !== optionId))
+    }
+  }
+
+  const switchKind = (nextKind: QubitKind) => {
     let nextCfg: QubitConfig = {}
     if (nextKind === 'yesno') nextCfg = { noOnSavedDay: true, unansweredOnSavedDay: 'no' }
-    else if (nextKind === 'scale') nextCfg = { display: 'triangles' }
+    else if (nextKind === 'choice') {
+      const now = Date.now()
+      nextCfg = {
+        mode: 'single',
+        display: 'buttons',
+        unansweredOnSavedDay: 'no',
+        options: [
+          { id: generateUUIDv7(now), title: '' },
+          { id: generateUUIDv7(now + 1), title: '' },
+        ],
+      } satisfies ChoiceQubitConfig
+    } else if (nextKind === 'scale') nextCfg = { display: 'triangles' }
     else if (nextKind === 'time') nextCfg = { anchor: 'endsOnDay' }
     else if (nextKind === 'media') nextCfg = { allows: 'both', maxSeconds: 30 }
     else if (nextKind === 'voice') nextCfg = { maxSeconds: 300 }
@@ -311,8 +276,18 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
     patch({
       kind: nextKind,
       config: nextCfg,
-      inherit: nextKind === 'time' || nextKind === 'library' ? qubit.inherit : false,
     })
+  }
+
+  const handleDoneClick = () => {
+    if (isChoice && choiceCfg) {
+      const filled = fillBlankChoiceOptionTitles(activeChoiceOptions)
+      onChange({
+        ...qubit,
+        config: { ...choiceCfg, options: [...filled, ...retiredChoiceOptions] },
+      })
+    }
+    onDone?.()
   }
 
   const scaleCfg = qubit.config as Partial<ScaleQubitConfig>
@@ -325,9 +300,12 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
   const yesNoCfg = qubit.config as Partial<YesNoQubitConfig>
   const trackingCfg = (qubit.config as { tracking?: QubitTracking }).tracking
 
+  const durationTotalMin = trackingCfg?.mode === 'duration' ? Math.max(0, trackingCfg.minutes) : 0
+  const durationHours = Math.floor(durationTotalMin / 60)
+  const durationMinutes = durationTotalMin % 60
+
   const headerActions = (
     <div className="flex items-center gap-1.5">
-      {/* Segmented toggle for Level (Core | Extra) */}
       <div className="inline-flex rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
         {(['core', 'extra'] as const).map((lvl) => {
           const active = qubit.level === lvl
@@ -349,18 +327,11 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
         })}
       </div>
 
-      {/* Distinct explicit Retire control */}
       {variant !== 'center' && (
         <button
           type="button"
           data-icon-id="studio_retire"
-          onClick={() => {
-            if (choiceMeta && onRetireChoiceGroup) {
-              onRetireChoiceGroup(choiceMeta.groupId)
-            } else {
-              onRetire(qubit.id)
-            }
-          }}
+          onClick={() => onRetire(qubit.id)}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[11px] font-semibold text-[var(--color-danger)]"
         >
           <Archive size={11} />
@@ -375,48 +346,36 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
       isOpen={isOpen}
       title={
         variant === 'center'
-          ? choiceMeta
+          ? isChoice
             ? `New Choice · ${trinket.title}`
             : `New Qubit · ${trinket.title}`
-          : choiceMeta
+          : isChoice
             ? `Choice · ${trinket.title}`
             : `Qubit · ${trinket.title}`
       }
       headerActions={headerActions}
       scrollTargetId={`editor-qubit-tile-${qubit.id}`}
       variant={variant}
-      onDone={
-        onDone
-          ? () => {
-              if (choiceTitleIssue) return
-              onDone()
-            }
-          : undefined
-      }
+      onDone={onDone ? handleDoneClick : undefined}
       onClose={onClose}
     >
-      {/* Row 1: Title + Kind Dropdown on the right */}
+      {/* Row 1: Title + Kind Dropdown */}
       <div className="flex items-center gap-2">
         <input
           type="text"
-          aria-label={choiceMeta ? 'Choice question title' : 'Qubit title'}
+          aria-label={isChoice ? 'Choice title' : 'Qubit title'}
           maxLength={LIMITS.PART_LABEL}
-          value={choiceMeta ? choiceMeta.groupTitle : qubit.title}
+          value={qubit.title}
           onChange={(e) => patch({ title: e.target.value })}
-          placeholder={choiceMeta ? 'Choice question title...' : 'Qubit title...'}
-          className={`flex-1 min-w-0 rounded-xl border bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)] ${
-            choiceTitleIssue?.emptyGroupTitle
-              ? 'border-[var(--color-danger)]'
-              : 'border-[var(--color-line)]'
-          }`}
+          placeholder={isChoice ? 'Choice title...' : 'Qubit title...'}
+          className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-ink)]"
         />
 
         <select
           aria-label="Qubit kind"
-          value={choiceMeta ? 'choice' : qubit.kind}
-          disabled={Boolean(choiceMeta)}
-          onChange={(e) => switchKind(e.target.value as QubitKind | 'choice')}
-          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] shrink-0 max-w-[42%] disabled:opacity-70"
+          value={qubit.kind}
+          onChange={(e) => switchKind(e.target.value as QubitKind)}
+          className="rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2 py-1.5 text-xs font-semibold text-[var(--color-ink)] shrink-0 max-w-[42%]"
         >
           {QUBIT_KINDS.map((opt) => (
             <option key={opt.kind} value={opt.kind}>
@@ -426,24 +385,29 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
         </select>
       </div>
 
-      {choiceMeta && onUpdateChoiceGroup && (
+      {/* Choice configuration */}
+      {isChoice && choiceCfg && (
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-[var(--color-ink-soft)]">Selection</span>
-            <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5" role="group" aria-label="Choice mode">
+            <div
+              className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5"
+              role="group"
+              aria-label="Choice mode"
+            >
               {(
                 [
                   { id: 'single', label: 'Pick one' },
                   { id: 'multi', label: 'Pick several' },
-                ] as const
+                ] as ReadonlyArray<{ id: ChoiceMode; label: string }>
               ).map((m) => {
-                const active = choiceMeta.mode === m.id
+                const active = choiceCfg.mode === m.id
                 return (
                   <button
                     key={m.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => onUpdateChoiceGroup(choiceMeta.groupId, { mode: m.id })}
+                    onClick={() => patchConfig({ mode: m.id })}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                       active
                         ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
@@ -457,62 +421,113 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--color-ink-soft)]">Display</span>
+            <div
+              className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] p-0.5"
+              role="group"
+              aria-label="Choice display"
+            >
+              {(
+                [
+                  { id: 'buttons', label: 'Buttons' },
+                  { id: 'dropdown', label: 'Drop-down' },
+                ] as ReadonlyArray<{ id: ChoiceDisplay; label: string }>
+              ).map((d) => {
+                const active = choiceCfg.display === d.id
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => patchConfig({ display: d.id })}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                      active
+                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                        : 'text-[var(--color-ink-soft)]'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-[var(--color-ink-soft)]">
-                Options ({choiceOptions.length}/{MAX_CHOICE_OPTIONS})
-              </span>
+              <span className="font-semibold text-[var(--color-ink-soft)]">Options</span>
               <button
                 type="button"
-                disabled={choiceOptions.length >= MAX_CHOICE_OPTIONS}
-                onClick={() => onAddChoiceOption?.(choiceMeta.groupId)}
+                disabled={activeChoiceOptions.length >= MAX_CHOICE_OPTIONS}
+                onClick={handleAddSingleChoiceOption}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] text-[11px] font-bold text-[var(--color-ink)] disabled:opacity-40"
               >
                 <Plus size={12} />
                 <span>Add option</span>
               </button>
             </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                aria-label="Add options separated by commas"
+                value={bulkOptionsInput}
+                onChange={(e) => setBulkOptionsInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleAddBulkChoiceOptions()
+                  }
+                }}
+                placeholder="Add several: a, b, c"
+                className="flex-1 min-w-0 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-2.5 py-1 text-xs text-[var(--color-ink)]"
+              />
+              <button
+                type="button"
+                disabled={!bulkOptionsInput.trim() || activeChoiceOptions.length >= MAX_CHOICE_OPTIONS}
+                onClick={handleAddBulkChoiceOptions}
+                className="px-2.5 py-1 rounded-xl bg-[var(--color-accent)] text-[var(--color-on-accent,white)] text-[11px] font-bold disabled:opacity-40 shrink-0"
+              >
+                Add
+              </button>
+            </div>
+
             <DndContext
               sensors={choiceOptionSensors}
               collisionDetection={closestCenter}
               onDragEnd={(event: DragEndEvent) => {
-                if (!onReorderChoiceOptions) return
                 const { active, over } = event
                 if (!over || active.id === over.id) return
-                const ids = choiceOptions.map((o) => o.id)
+                const ids = activeChoiceOptions.map((o) => o.id)
                 const oldIdx = ids.indexOf(String(active.id))
                 const newIdx = ids.indexOf(String(over.id))
                 if (oldIdx < 0 || newIdx < 0) return
-                onReorderChoiceOptions(choiceMeta.groupId, arrayMove(ids, oldIdx, newIdx))
+                updateChoiceOptions(arrayMove(activeChoiceOptions, oldIdx, newIdx))
               }}
             >
               <SortableContext
-                items={choiceOptions.map((o) => o.id)}
+                items={activeChoiceOptions.map((o) => o.id)}
                 strategy={verticalListSortingStrategy}
               >
-                <div className="space-y-1.5">
-                  {choiceOptions.map((opt, idx) => (
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                  {activeChoiceOptions.map((opt, idx) => (
                     <SortableChoiceOptionRow
                       key={opt.id}
                       opt={opt}
                       index={idx}
-                      total={choiceOptions.length}
-                      hasEmptyTitle={choiceTitleIssue?.emptyOptionIds.includes(opt.id)}
-                      choiceOptions={choiceOptions}
-                      groupId={choiceMeta.groupId}
-                      onUpdateTitle={onUpdateChoiceOptionTitle}
-                      onReorder={onReorderChoiceOptions}
-                      onRemove={onRemoveChoiceOption}
+                      total={activeChoiceOptions.length}
+                      onUpdateTitle={(optId, title) => {
+                        updateChoiceOptions(
+                          activeChoiceOptions.map((o) => (o.id === optId ? { ...o, title } : o))
+                        )
+                      }}
+                      onRemove={handleRemoveChoiceOption}
                     />
                   ))}
                 </div>
               </SortableContext>
             </DndContext>
-            {choiceTitleIssue && (
-              <p role="alert" className="text-[11px] font-semibold text-[var(--color-danger)]">
-                {choiceTitleIssue.message}
-              </p>
-            )}
           </div>
         </div>
       )}
@@ -532,8 +547,8 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
         </div>
       )}
 
-      {/* Divider: Kind-specific settings */}
-      {!choiceMeta && qubit.kind !== 'link' && (
+      {/* Kind-specific settings */}
+      {!isChoice && qubit.kind !== 'link' && (
         <div className="pt-2 border-t border-[var(--color-line)] space-y-2">
           {qubit.kind === 'scale' && (
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -647,16 +662,6 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
                 >
                   <Plus size={12} />
                 </button>
-                <button
-                  type="button"
-                  data-icon-id="form_manage_libraries"
-                  aria-label="Manage libraries"
-                  onClick={onOpenLibraryManager}
-                  className="p-1.5 rounded-lg border border-[var(--color-line)] text-[var(--color-ink-soft)]"
-                  title="Manage libraries"
-                >
-                  <BookOpen size={12} />
-                </button>
               </div>
 
               {!libCfg.libraryId && (
@@ -741,7 +746,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
         </div>
       )}
 
-      {/* Advanced settings (includes Daily summary, Day anchor, targets, General flags, and ShowWhen) */}
+      {/* Advanced settings */}
       <div className="pt-2 border-t border-[var(--color-line)]">
         <button
           type="button"
@@ -755,68 +760,60 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
 
         {showAdvanced && (
           <div className="mt-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)]/60 p-2.5 space-y-2.5 text-xs">
-            {qubit.kind === 'yesno' && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--color-ink-soft)]">
-                    Unanswered on saved day
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Unanswered on saved day"
-                    className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5 shrink-0"
-                  >
-                    {(
-                      choiceMeta && choiceMeta.mode === 'single'
-                        ? ([
-                            { id: 'null', label: 'Unanswered' },
-                            { id: 'no', label: 'No' },
-                          ] as const)
-                        : ([
-                            { id: 'null', label: 'Unanswered' },
-                            { id: 'no', label: 'No' },
-                            { id: 'yes', label: 'Yes' },
-                          ] as const)
-                    ).map((opt) => {
-                      const active = getYesNoUnansweredMode(yesNoCfg) === opt.id
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            if (choiceMeta && onUpdateChoiceGroup) {
-                              onUpdateChoiceGroup(choiceMeta.groupId, {
-                                unansweredOnSavedDay: opt.id,
-                              })
-                            } else {
-                              patchConfig({
-                                unansweredOnSavedDay: opt.id,
-                                noOnSavedDay: opt.id !== 'null',
-                              })
-                            }
-                          }}
-                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
-                            active
-                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                              : 'text-[var(--color-ink-soft)]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      )
-                    })}
-                  </div>
+            {(qubit.kind === 'yesno' || isChoice) && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--color-ink-soft)]">
+                  Unanswered on saved day
+                </span>
+                <div
+                  role="group"
+                  aria-label="Unanswered on saved day"
+                  className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5 shrink-0"
+                >
+                  {(isChoice
+                    ? ([
+                        { id: 'null', label: 'Unanswered' },
+                        { id: 'no', label: 'No' },
+                      ] as const)
+                    : ([
+                        { id: 'null', label: 'Unanswered' },
+                        { id: 'no', label: 'No' },
+                        { id: 'yes', label: 'Yes' },
+                      ] as const)
+                  ).map((opt) => {
+                    const active = isChoice
+                      ? (choiceCfg?.unansweredOnSavedDay ?? 'no') === opt.id
+                      : getYesNoUnansweredMode(yesNoCfg) === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (isChoice) {
+                            patchConfig({ unansweredOnSavedDay: opt.id })
+                          } else {
+                            patchConfig({
+                              unansweredOnSavedDay: opt.id,
+                              noOnSavedDay: opt.id !== 'null',
+                            })
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
+                          active
+                            ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                            : 'text-[var(--color-ink-soft)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
                 </div>
-                {choiceMeta && choiceMeta.mode === 'single' && (
-                  <p className="text-[10px] text-[var(--color-ink-soft)]">
-                    Pick-one choices allow Unanswered or No so every option cannot default to Yes at once.
-                  </p>
-                )}
               </div>
             )}
 
-            {!choiceMeta && qubit.kind === 'text' && (
+            {qubit.kind === 'text' && (
               <div className="space-y-2">
                 <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
                   <input
@@ -845,7 +842,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               </div>
             )}
 
-            {!choiceMeta && qubit.kind === 'media' && (
+            {qubit.kind === 'media' && (
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--color-ink-soft)]">Max photos per entry</span>
                 <input
@@ -864,7 +861,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               </div>
             )}
 
-            {!choiceMeta && qubit.kind === 'library' && (
+            {qubit.kind === 'library' && (
               <div className="space-y-2">
                 <label className="inline-flex items-center gap-1.5 text-[var(--color-ink)]">
                   <input
@@ -895,7 +892,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               </div>
             )}
 
-            {!choiceMeta && qubit.kind === 'number' && (
+            {qubit.kind === 'number' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[var(--color-ink-soft)]">Daily summary</span>
@@ -955,7 +952,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               </div>
             )}
 
-            {!choiceMeta && qubit.kind === 'time' && (
+            {qubit.kind === 'time' && (
               <div className="space-y-2">
                 <div className="space-y-1">
                   <span className="font-semibold text-[var(--color-ink-soft)] block">Day anchor</span>
@@ -988,155 +985,169 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               </div>
             )}
 
-            {!choiceMeta &&
-              (qubit.kind === 'yesno' ||
-                qubit.kind === 'scale' ||
-                qubit.kind === 'number' ||
-                qubit.kind === 'time') && (
-                <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
-                  <span className="font-semibold text-[var(--color-ink-soft)] block">
-                    Optional target (off by default)
-                  </span>
-                  {qubit.kind === 'yesno' && (
-                    <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5" role="group" aria-label="Yes/No target">
-                      {(
-                        [
-                          { value: '', label: 'No target' },
-                          { value: 'yes', label: 'Aim for Yes' },
-                          { value: 'no', label: 'Aim for No' },
-                        ] as const
-                      ).map((opt) => {
-                        const currentVal = yesNoCfg.tracking?.mode === 'yesno' ? yesNoCfg.tracking.want : ''
-                        const active = currentVal === opt.value
-                        return (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() =>
-                              patchConfig({
-                                tracking: opt.value
-                                  ? { mode: 'yesno', want: opt.value }
-                                  : undefined,
-                              })
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                              active
-                                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
-                                : 'text-[var(--color-ink-soft)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                  {(qubit.kind === 'scale' || qubit.kind === 'number') && (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        aria-label="Comparison operator"
-                        value={trackingCfg?.mode === 'compare' ? trackingCfg.op : ''}
-                        onChange={(e) => {
-                          const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
-                          patchConfig({
-                            tracking: op
-                              ? {
-                                  mode: 'compare',
-                                  op,
-                                  value:
-                                    trackingCfg?.mode === 'compare' ? trackingCfg.value : 1,
-                                }
-                              : undefined,
-                          })
-                        }}
-                        className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                      >
-                        <option value="">No target</option>
-                        <option value="gte">At least (≥)</option>
-                        <option value="lte">At most (≤)</option>
-                        <option value="eq">Equals (=)</option>
-                      </select>
-                      {trackingCfg?.mode === 'compare' && (
-                        <input
-                          type="number"
-                          aria-label="Target value"
-                          value={trackingCfg.value}
-                          onChange={(e) =>
+            {(qubit.kind === 'yesno' ||
+              qubit.kind === 'scale' ||
+              qubit.kind === 'number' ||
+              qubit.kind === 'time') && (
+              <div className="pt-1.5 border-t border-[var(--color-line)] space-y-1.5">
+                <span className="font-semibold text-[var(--color-ink-soft)] block">
+                  Optional target (off by default)
+                </span>
+                {qubit.kind === 'yesno' && (
+                  <div className="inline-flex rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5" role="group" aria-label="Yes/No target">
+                    {(
+                      [
+                        { value: '', label: 'No target' },
+                        { value: 'yes', label: 'Aim for Yes' },
+                        { value: 'no', label: 'Aim for No' },
+                      ] as const
+                    ).map((opt) => {
+                      const currentVal = yesNoCfg.tracking?.mode === 'yesno' ? yesNoCfg.tracking.want : ''
+                      const active = currentVal === opt.value
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
                             patchConfig({
-                              tracking: {
-                                mode: 'compare',
-                                op: trackingCfg.op,
-                                value: Number(e.target.value || 0),
-                              },
+                              tracking: opt.value
+                                ? { mode: 'yesno', want: opt.value }
+                                : undefined,
                             })
                           }
-                          className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
-                        />
-                      )}
-                    </div>
-                  )}
-                  {qubit.kind === 'time' && (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        aria-label="Time duration operator"
-                        value={trackingCfg?.mode === 'duration' ? trackingCfg.op : ''}
-                        onChange={(e) => {
-                          const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[var(--color-accent)] text-[var(--color-on-accent,var(--color-surface))]'
+                              : 'text-[var(--color-ink-soft)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {(qubit.kind === 'scale' || qubit.kind === 'number') && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Comparison operator"
+                      value={trackingCfg?.mode === 'compare' ? trackingCfg.op : ''}
+                      onChange={(e) => {
+                        const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                        patchConfig({
+                          tracking: op
+                            ? {
+                                mode: 'compare',
+                                op,
+                                value:
+                                  trackingCfg?.mode === 'compare' ? trackingCfg.value : 1,
+                              }
+                            : undefined,
+                        })
+                      }}
+                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                    >
+                      <option value="">No target</option>
+                      <option value="gte">At least (≥)</option>
+                      <option value="lte">At most (≤)</option>
+                      <option value="eq">Equals (=)</option>
+                    </select>
+                    {trackingCfg?.mode === 'compare' && (
+                      <input
+                        type="number"
+                        aria-label="Target value"
+                        value={trackingCfg.value}
+                        onChange={(e) =>
                           patchConfig({
-                            tracking: op
-                              ? {
-                                  mode: 'duration',
-                                  op,
-                                  minutes:
-                                    trackingCfg?.mode === 'duration' ? trackingCfg.minutes : 60,
-                                }
-                              : undefined,
+                            tracking: {
+                              mode: 'compare',
+                              op: trackingCfg.op,
+                              value: Number(e.target.value || 0),
+                            },
                           })
-                        }}
-                        className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
-                      >
-                        <option value="">No duration target</option>
-                        <option value="gte">At least (≥ min)</option>
-                        <option value="lte">At most (≤ min)</option>
-                        <option value="eq">Equals (= min)</option>
-                      </select>
-                      {trackingCfg?.mode === 'duration' && (
+                        }
+                        className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                      />
+                    )}
+                  </div>
+                )}
+                {qubit.kind === 'time' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label="Time duration operator"
+                      value={trackingCfg?.mode === 'duration' ? trackingCfg.op : ''}
+                      onChange={(e) => {
+                        const op = e.target.value as 'gte' | 'lte' | 'eq' | ''
+                        patchConfig({
+                          tracking: op
+                            ? {
+                                mode: 'duration',
+                                op,
+                                minutes:
+                                  trackingCfg?.mode === 'duration' ? trackingCfg.minutes : 60,
+                              }
+                            : undefined,
+                        })
+                      }}
+                      className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-ink)]"
+                    >
+                      <option value="">No duration target</option>
+                      <option value="gte">At least (≥)</option>
+                      <option value="lte">At most (≤)</option>
+                      <option value="eq">Equals (=)</option>
+                    </select>
+                    {trackingCfg?.mode === 'duration' && (
+                      <div className="inline-flex items-center gap-1">
                         <input
                           type="number"
-                          min={1}
-                          max={1440}
-                          aria-label="Target minutes"
-                          value={trackingCfg.minutes}
-                          onChange={(e) =>
+                          min={0}
+                          max={24}
+                          aria-label="Target hours"
+                          value={durationHours}
+                          onChange={(e) => {
+                            const h = Math.max(0, Math.min(24, Number(e.target.value || 0)))
                             patchConfig({
                               tracking: {
                                 mode: 'duration',
                                 op: trackingCfg.op,
-                                minutes: Number(e.target.value || 0),
+                                minutes: h * 60 + durationMinutes,
                               },
                             })
-                          }
-                          className="w-20 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                          }}
+                          className="w-14 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
                         />
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+                        <span className="text-[11px] text-[var(--color-ink-soft)]">h</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          aria-label="Target minutes"
+                          value={durationMinutes}
+                          onChange={(e) => {
+                            const m = Math.max(0, Math.min(59, Number(e.target.value || 0)))
+                            patchConfig({
+                              tracking: {
+                                mode: 'duration',
+                                op: trackingCfg.op,
+                                minutes: durationHours * 60 + m,
+                              },
+                            })
+                          }}
+                          className="w-14 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs text-right text-[var(--color-ink)]"
+                        />
+                        <span className="text-[11px] text-[var(--color-ink-soft)]">m</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* General Flags + Master Show When (moved inside Advanced settings per A8) */}
+            {/* General Flags + Show When */}
             <div className="pt-1.5 border-t border-[var(--color-line)] space-y-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink)]">
-                <label className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={qubit.inherit}
-                    onChange={(e) => patch({ inherit: e.target.checked })}
-                  />
-                  <span>Inherit from parent</span>
-                </label>
-                {!choiceMeta && (
+                {!isChoice && (
                   <label className="inline-flex items-center gap-1.5">
                     <input
                       type="checkbox"
@@ -1161,11 +1172,7 @@ export const QubitSheet: React.FC<QubitSheetProps> = ({
               <ShowWhenEditor
                 value={qubit.showWhen}
                 targetKind="qubit"
-                candidateQubits={sameTrinketQubits.filter((q) =>
-                  choiceMeta
-                    ? getChoiceMeta(q)?.groupId !== choiceMeta.groupId
-                    : q.id !== qubit.id
-                )}
+                candidateQubits={sameTrinketQubits.filter((q) => q.id !== qubit.id)}
                 itemsByLibrary={itemsByLibrary}
                 showCycleOption={cycleModuleEnabled}
                 onChange={(rule) => patch({ showWhen: rule })}

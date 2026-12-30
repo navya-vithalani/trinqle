@@ -1,6 +1,6 @@
 import { isValidColorKey } from '../colors'
 import { isDayReviewEndValidForBoundary } from '../logicalDay'
-import { MIN_CHOICE_OPTIONS, MAX_CHOICE_OPTIONS } from '../choiceGroup'
+import { MIN_CHOICE_OPTIONS, MAX_CHOICE_OPTIONS } from '../choice'
 import { isValidPartialDate } from '../partialDate'
 import {
   MAX_PINNED_CAPTURE_TRINKETS,
@@ -235,13 +235,10 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
         if (!isPlainObject(file.settings.capture)) {
           errors.push({ path: '$.settings.capture', message: 'capture settings must be an object' })
         } else if (file.settings.capture.videoMaxSeconds !== undefined) {
-          const sec = file.settings.capture.videoMaxSeconds
-          if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0 || sec > 30) {
-            errors.push({
-              path: '$.settings.capture.videoMaxSeconds',
-              message: 'videoMaxSeconds must be between 1 and 30',
-            })
-          }
+          warnings.push({
+            path: '$.settings.capture.videoMaxSeconds',
+            message: 'settings.capture.videoMaxSeconds has no effect and will be ignored (video cap is fixed at 30s)',
+          })
         }
       }
     }
@@ -456,19 +453,10 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
           }
 
           if (tr.rating !== undefined) {
-            if (!isPlainObject(tr.rating)) {
-              errors.push({ path: `${tp}.rating`, message: 'rating must be an object' })
-            } else if (tr.rating.mode !== 'none' && tr.rating.mode !== 'scale') {
-              errors.push({ path: `${tp}.rating.mode`, message: 'rating.mode must be none or scale' })
-            } else if (
-              tr.rating.mode === 'scale' &&
-              (!tr.rating.display || !VALID_SCALE_DISPLAYS.has(tr.rating.display))
-            ) {
-              errors.push({
-                path: `${tp}.rating.display`,
-                message: 'rating.display must be stars, slider, blocks, or triangles',
-              })
-            }
+            warnings.push({
+              path: `${tp}.rating`,
+              message: 'Trinket rating was removed in v3.0.1 and will be ignored (use a scale qubit instead)',
+            })
           }
 
           const sameTrinketQubits = new Map<string, QubitKind>()
@@ -544,7 +532,13 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               if (q.level !== 'core' && q.level !== 'extra') {
                 errors.push({ path: `${qp}.level`, message: 'Qubit level must be "core" or "extra"' })
               }
-              for (const boolKey of ['inherit', 'showInCalendar', 'showOnCycle'] as const) {
+              if (q.inherit !== undefined) {
+                warnings.push({
+                  path: `${qp}.inherit`,
+                  message: 'Automatic inheritance was removed in v3.0.1; inherit will be ignored',
+                })
+              }
+              for (const boolKey of ['showInCalendar', 'showOnCycle'] as const) {
                 if (q[boolKey] !== undefined && typeof q[boolKey] !== 'boolean') {
                   errors.push({ path: `${qp}.${boolKey}`, message: `${boolKey} must be a boolean` })
                 }
@@ -564,10 +558,15 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
                     message: 'Choice mode must be "single" or "multi"',
                   })
                 }
-                if (cfg.display !== undefined && cfg.display !== 'row') {
+                if (
+                  cfg.display !== undefined &&
+                  cfg.display !== 'buttons' &&
+                  cfg.display !== 'dropdown' &&
+                  cfg.display !== 'row'
+                ) {
                   errors.push({
                     path: `${qp}.config.display`,
-                    message: 'Choice display must be "row"',
+                    message: 'Choice display must be "buttons" or "dropdown"',
                   })
                 }
                 if (cfg.tracking !== undefined) {
@@ -824,11 +823,6 @@ export function validateStudioImportFile(raw: unknown): StudioValidationResult {
               errors.push({
                 path: `${tp}[${cIdx}]`,
                 message: `Unknown child trinket key "${String(childKey)}"`,
-              })
-            } else if (childKey === tr.key) {
-              errors.push({
-                path: `${tp}[${cIdx}]`,
-                message: `Trinket "${tr.key}" cannot list itself as a child`,
               })
             } else if (checkInTrinketKeys.has(childKey)) {
               warnings.push({

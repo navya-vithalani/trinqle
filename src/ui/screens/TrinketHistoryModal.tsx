@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Bookmark, Calendar, Filter, RotateCcw, Star, X } from 'lucide-react'
-import type { Qubit, YesNoQubitConfig } from '../../data/types'
+import { Bookmark, Calendar, Filter, RotateCcw, X } from 'lucide-react'
+import type { Qubit } from '../../data/types'
 import { formatAnswerPreview } from '../../core/answerPreview'
-import { formatChoiceOptionLabel } from '../../core/choiceGroup'
+import { getChoiceConfig } from '../../core/choice'
 import {
   filterTrinketHistoryRecords,
   loadTrinketHistoryData,
@@ -42,7 +42,6 @@ function countActiveFilters(f: TrinketHistoryFilter): number {
   let count = 0
   if (f.dateFrom || f.dateTo) count++
   if (f.tagOrItemId) count++
-  if (f.minRating !== undefined) count++
   for (const crit of Object.values(f.qubitFilters ?? {})) {
     if (crit.kind === 'yesno' && crit.value !== 'all') count++
     else if (crit.kind === 'scale' && crit.min !== undefined) count++
@@ -56,6 +55,7 @@ function countActiveFilters(f: TrinketHistoryFilter): number {
       count++
     } else if ((crit.kind === 'text' || crit.kind === 'link') && crit.contains?.trim()) count++
     else if (crit.kind === 'library' && crit.itemId) count++
+    else if (crit.kind === 'choice' && crit.optionId) count++
   }
   return count
 }
@@ -179,11 +179,6 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
             <span className="px-2 py-0.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] font-semibold text-[var(--color-ink-soft)]">
               {summary.distinctDays} {summary.distinctDays === 1 ? 'day' : 'days'}
             </span>
-            {summary.avgRating !== null && (
-              <span className="px-2 py-0.5 rounded-full bg-[var(--color-warn)]/15 border border-[var(--color-warn)]/45 font-bold text-[var(--color-ink)] inline-flex items-center gap-1">
-                <Star size={11} className="text-[var(--color-star,var(--color-warn))]" fill="currentColor" /> Avg {summary.avgRating}/10
-              </span>
-            )}
             {summary.qubitStats.map((qs) => (
               <span
                 key={qs.qubitId}
@@ -239,60 +234,61 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label htmlFor="th-tag-filter" className="text-[10px] font-bold text-[var(--color-ink-soft)]">
-                  Tag / Library item
-                </label>
-                <select
-                  id="th-tag-filter"
-                  value={filter.tagOrItemId ?? ''}
-                  onChange={(e) =>
-                    setFilter((p) => ({ ...p, tagOrItemId: e.target.value || undefined }))
-                  }
-                  className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
-                >
-                  <option value="">Any tag / item</option>
-                  {data.availableItems.map((it) => (
-                    <option key={it.id} value={it.id}>
-                      {it.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="th-min-rating" className="text-[10px] font-bold text-[var(--color-ink-soft)]">
-                  Min rating
-                </label>
-                <select
-                  id="th-min-rating"
-                  value={filter.minRating ?? ''}
-                  onChange={(e) =>
-                    setFilter((p) => ({
-                      ...p,
-                      minRating: e.target.value === '' ? undefined : Number(e.target.value),
-                    }))
-                  }
-                  className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
-                >
-                  <option value="">Any rating</option>
-                  {[2, 4, 6, 8, 9].map((r) => (
-                    <option key={r} value={r}>
-                      {r}+ / 10
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label htmlFor="th-tag-filter" className="text-[10px] font-bold text-[var(--color-ink-soft)]">
+                Tag / Library item
+              </label>
+              <select
+                id="th-tag-filter"
+                value={filter.tagOrItemId ?? ''}
+                onChange={(e) =>
+                  setFilter((p) => ({ ...p, tagOrItemId: e.target.value || undefined }))
+                }
+                className="w-full px-2 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-ink)]"
+              >
+                <option value="">Any tag / item</option>
+                {data.availableItems.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Per-qubit value filters */}
             {data.qubits.map((q) => {
-              const qLabel =
-                q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
-                  ? formatChoiceOptionLabel(q)
-                  : q.title
+              const qLabel = q.title
               const cur = filter.qubitFilters?.[q.id]
+
+              if (q.kind === 'choice') {
+                const cfg = getChoiceConfig(q)
+                const optId = cur?.kind === 'choice' ? cur.optionId ?? '' : ''
+                return (
+                  <div key={q.id} className="flex items-center justify-between gap-2 text-xs">
+                    <label htmlFor={`qf-${q.id}`} className="font-semibold text-[var(--color-ink)] truncate">
+                      {qLabel}
+                    </label>
+                    <select
+                      id={`qf-${q.id}`}
+                      value={optId}
+                      onChange={(e) =>
+                        updateQubitFilter(q.id, {
+                          kind: 'choice',
+                          optionId: e.target.value || undefined,
+                        })
+                      }
+                      className="px-2 py-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs max-w-[160px]"
+                    >
+                      <option value="">Any</option>
+                      {(cfg?.options ?? []).map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              }
 
               if (q.kind === 'yesno') {
                 const val = cur?.kind === 'yesno' ? cur.value : 'all'
@@ -515,11 +511,6 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {rec.entry.rating !== undefined && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-[var(--color-surface)] border border-[var(--color-line)] text-[10px] font-bold text-[var(--color-ink)]">
-                        {rec.entry.rating}/10
-                      </span>
-                    )}
                     {rec.entry.starred && (
                       <Bookmark size={12} className="text-[var(--color-accent)] fill-[var(--color-accent)]" />
                     )}
@@ -532,13 +523,9 @@ export const TrinketHistoryModal: React.FC<TrinketHistoryModalProps> = ({
                       const val = rec.effectiveValues[q.id]
                       const text = formatQubitAnswerPreview(q, val, data.itemsById, timeFormat)
                       if (!text) return null
-                      const lbl =
-                        q.kind === 'yesno' && (q.config as Partial<YesNoQubitConfig>).choice
-                          ? formatChoiceOptionLabel(q)
-                          : q.title
                       return (
                         <div key={q.id} className="text-[11px] flex gap-1.5 flex-wrap">
-                          <span className="font-semibold text-[var(--color-ink-soft)]">{lbl}:</span>
+                          <span className="font-semibold text-[var(--color-ink-soft)]">{q.title}:</span>
                           <span className="text-[var(--color-ink)] break-words">{text}</span>
                         </div>
                       )

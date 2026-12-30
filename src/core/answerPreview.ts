@@ -1,5 +1,6 @@
 import type { AnswerValue, Item, MediaAnswerValue, Qubit } from '../data/types'
 import { resolveYesNoDefaultBoolean } from '../data/types'
+import { resolveChoiceSelection } from './choice'
 import { formatTimeByPreference } from './settings'
 import { formatTimeValueDisplay, type TimeValue } from './timeValue'
 
@@ -62,6 +63,11 @@ export function formatAnswerPreview(opts: FormatAnswerPreviewOptions): Formatted
 
   if (qubit.kind === 'yesno') {
     return { text: value ? 'Yes' : 'No' }
+  }
+
+  if (qubit.kind === 'choice') {
+    const sel = resolveChoiceSelection(qubit, value)
+    return { text: sel ? sel.text : emptyText }
   }
 
   if (qubit.kind === 'scale') {

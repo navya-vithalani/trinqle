@@ -17,7 +17,6 @@ import type {
   StudioImportPreset,
   Trinket,
   TrinketLabelConfig,
-  TrinketRatingConfig,
   TrinketShape,
 } from '../data/types'
 
@@ -145,7 +144,6 @@ interface PresetQubitBlueprint {
   kind: QubitKind
   level: QubitLevel
   config: QubitConfig
-  inherit?: boolean
 }
 
 interface PresetBlueprint {
@@ -155,7 +153,6 @@ interface PresetBlueprint {
   shape: TrinketShape
   repeats: boolean
   label: TrinketLabelConfig
-  rating: TrinketRatingConfig
   suggestOnTag: boolean
   showWhen?: ShowWhenRule
   qubits: PresetQubitBlueprint[]
@@ -263,7 +260,6 @@ async function buildBlueprint(
       shape: def.shape,
       repeats: false,
       label: { mode: 'auto', source: 'qotd' },
-      rating: { mode: 'none' },
       suggestOnTag: false,
       qubits: [
         {
@@ -277,7 +273,6 @@ async function buildBlueprint(
             creatable: true,
             autofill: 'labelSource.theme',
           },
-          inherit: false,
         },
         {
           importKey: 'qotd.answer',
@@ -285,7 +280,6 @@ async function buildBlueprint(
           kind: 'text',
           level: 'core',
           config: { multiline: true, maxLength: 2000, tags: true },
-          inherit: false,
         },
       ],
     }
@@ -327,7 +321,6 @@ async function buildBlueprint(
       shape: def.shape,
       repeats: true,
       label: { mode: 'none' },
-      rating: { mode: 'none' },
       suggestOnTag: false,
       qubits,
     }
@@ -341,7 +334,6 @@ async function buildBlueprint(
       shape: def.shape,
       repeats: false,
       label: { mode: 'none' },
-      rating: { mode: 'scale', display: 'stars' },
       suggestOnTag: false,
       qubits: [
         {
@@ -353,7 +345,13 @@ async function buildBlueprint(
             anchor: 'endsOnDay',
             tracking: { mode: 'duration', op: 'gte', minutes: 450 },
           },
-          inherit: false,
+        },
+        {
+          importKey: 'preset.sleep-log.quality',
+          title: 'Sleep quality',
+          kind: 'scale',
+          level: 'extra',
+          config: { display: 'stars' },
         },
         {
           importKey: 'preset.sleep-log.rested',
@@ -374,7 +372,6 @@ async function buildBlueprint(
       shape: def.shape,
       repeats: true,
       label: { mode: 'text' },
-      rating: { mode: 'none' },
       suggestOnTag: false,
       qubits: [
         {
@@ -382,7 +379,7 @@ async function buildBlueprint(
           title: 'Mood',
           kind: 'scale',
           level: 'core',
-          config: { display: 'faces', showValue: false },
+          config: { display: 'triangles', showValue: false },
         },
         {
           importKey: 'preset.mood-check-in.energy',
@@ -410,7 +407,6 @@ async function buildBlueprint(
       shape: def.shape,
       repeats: true,
       label: { mode: 'text' },
-      rating: { mode: 'none' },
       suggestOnTag: true,
       qubits: [
         {
@@ -439,10 +435,16 @@ async function buildBlueprint(
     shape: def.shape,
     repeats: false,
     label: { mode: 'text' },
-    rating: { mode: 'scale', display: 'stars' },
     suggestOnTag: false,
     showWhen: { weekdays: [0] },
     qubits: [
+      {
+        importKey: 'preset.weekly-review.rating',
+        title: 'Weekly rating',
+        kind: 'scale',
+        level: 'extra',
+        config: { display: 'stars' },
+      },
       {
         importKey: 'preset.weekly-review.highlight',
         title: 'Highlight of the week',
@@ -523,7 +525,6 @@ export async function applyStudioPreset(params: {
         order: maxOrder + 1,
         repeats: blueprint.repeats,
         label: blueprint.label,
-        rating: blueprint.rating,
         children: [],
         suggestOnTag: blueprint.suggestOnTag,
         showWhen: blueprint.showWhen,
@@ -545,7 +546,6 @@ export async function applyStudioPreset(params: {
           order: i + 1,
           level: qb.level,
           config: qb.config,
-          inherit: Boolean(qb.inherit),
           importKey: qb.importKey,
           validFrom: effectiveDate,
           validTo: null,

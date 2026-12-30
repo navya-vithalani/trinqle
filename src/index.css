@@ -38,6 +38,7 @@
     --shadow-pressed: 0 1px 0 #c44f74;
 
     --font-body: 'Fredoka', system-ui, sans-serif;
+    --font-subtitle: 'Fredoka', system-ui, sans-serif;
     --font-display: 'Fredoka', system-ui, sans-serif;
 
     --ease-bounce: cubic-bezier(0.3, 1.6, 0.5, 1);
@@ -72,8 +73,12 @@
     touch-action: manipulation;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1, h2 {
     font-family: var(--font-display);
+  }
+
+  h3, h4, h5, h6 {
+    font-family: var(--font-subtitle, var(--font-display));
   }
 
   #root {

@@ -13,6 +13,7 @@ import { getDefaultMediaFileAdapter, type MediaFileAdapter } from './media'
 import { isDeviceLocalSettingKey, SETTING_DB_KEYS } from './settings'
 import { formatDate } from './logicalDay'
 import { createSafetySnapshot, defaultSnapshotsDb, type SnapshotsDB } from './snapshots'
+import { convertLegacyStudioTablesV301 } from './studioUpgrade'
 import {
   cancelPendingFactsRebuilds,
   FactsRepository,
@@ -362,16 +363,31 @@ export async function buildBackupV5ZipBytes(options: {
   return { bytes, filename, manifest, missingMediaFiles }
 }
 
+export async function stampLastBackupTimestamp(
+  includeMedia: boolean,
+  at = Date.now(),
+  db: TrinqleDB = defaultDb
+): Promise<void> {
+  await db.settings.bulkPut([
+    { key: SETTING_DB_KEYS.lastBackupAt, value: at },
+    {
+      key: includeMedia ? SETTING_DB_KEYS.lastFullBackupAt : SETTING_DB_KEYS.lastDataBackupAt,
+      value: at,
+    },
+  ])
+}
+
 export async function exportBackupV5Blob(options: {
   includeMedia: boolean
   db?: TrinqleDB
   fileAdapter?: MediaFileAdapter
+  stampLastBackupAt?: boolean
 }): Promise<{ blob: Blob; filename: string; manifest: BackupV5Manifest; missingMediaFiles: string[] }> {
   const res = await buildBackupV5ZipBytes({
     includeMedia: options.includeMedia,
     db: options.db,
     fileAdapter: options.fileAdapter,
-    stampLastBackupAt: true,
+    stampLastBackupAt: options.stampLastBackupAt === true,
   })
   const ab =
     res.bytes.byteOffset === 0 &&
@@ -391,6 +407,34 @@ export interface RestoreBackupV5Result {
   manifest: BackupV5Manifest
   restoredMediaCount: number
   missingMediaPaths: string[]
+}
+
+async function collectSnapshotReferencedMediaPaths(
+  snapshotsDb: SnapshotsDB
+): Promise<Set<string>> {
+  const keep = new Set<string>()
+  try {
+    const snapshots = await snapshotsDb.snapshots.toArray()
+    for (const snap of snapshots) {
+      if (!snap.payload || snap.payload.byteLength === 0) continue
+      try {
+        await iterateZipArchiveAsync(snap.payload, async (entry) => {
+          if (entry.name !== 'data/media.json') return
+          const rows = JSON.parse(entry.text()) as Array<Partial<MediaRecord>>
+          if (!Array.isArray(rows)) return
+          for (const rec of rows) {
+            if (typeof rec.path === 'string' && rec.path) keep.add(rec.path)
+            if (typeof rec.thumbPath === 'string' && rec.thumbPath) keep.add(rec.thumbPath)
+          }
+        })
+      } catch {
+        // Ignore unreadable snapshot zip
+      }
+    }
+  } catch {
+    // Ignore snapshot DB read errors
+  }
+  return keep
 }
 
 /**
@@ -533,6 +577,20 @@ export async function restoreBackupV5Zip(
       'Before Backup Restore',
       { db, snapshotsDb: options.snapshotsDb ?? defaultSnapshotsDb }
     )
+  }
+
+  // Upgrade legacy v3.0.0 Studio structures (choice groups, trinket ratings, inherit) on restore
+  const upgraded = convertLegacyStudioTablesV301({
+    qubits: parsedTables.get('qubits') ?? [],
+    trinkets: parsedTables.get('trinkets') ?? [],
+    entries: parsedTables.get('entries') ?? [],
+    answers: parsedTables.get('answers') ?? [],
+  })
+  if (upgraded.changed) {
+    parsedTables.set('qubits', upgraded.qubits)
+    parsedTables.set('trinkets', upgraded.trinkets)
+    parsedTables.set('entries', upgraded.entries)
+    parsedTables.set('answers', upgraded.answers)
   }
 
   const localSettings = (await db.settings.toArray()).filter((s) =>
@@ -770,8 +828,10 @@ export async function restoreBackupV5Zip(
   }
 
   if (verifiedManifest.kind === 'full') {
+    const snapshotsDb = options.snapshotsDb ?? defaultSnapshotsDb
+    const protectedBySnapshots = await collectSnapshotReferencedMediaPaths(snapshotsDb)
     for (const oldPath of existingMediaPaths) {
-      if (!pendingMediaWrites.has(oldPath)) {
+      if (!pendingMediaWrites.has(oldPath) && !protectedBySnapshots.has(oldPath)) {
         await fileAdapter.deleteFile(oldPath).catch(() => {})
       }
     }

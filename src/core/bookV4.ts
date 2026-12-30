@@ -5,7 +5,6 @@ import type {
   Chapter,
   ChapterFrozenV4,
   ChapterPhoto,
-  ChoiceGroupMeta,
   Day,
   DayRating,
   Entry,
@@ -20,7 +19,6 @@ import type {
   Trinket,
   UnderlineStyle,
   V4BookSectionKind,
-  YesNoQubitConfig,
 } from '../data/types'
 import { FactsRepository } from '../data/repositories/FactsRepository'
 import { ChapterRepository } from '../data/repositories/ChapterRepository'
@@ -28,7 +26,8 @@ import { BookPickRepository } from '../data/repositories/ChartAndPickRepositorie
 import { getTheme } from '../themes/registry'
 import { DAY_RATING_LABELS, getColorSwatch, type ColorKey } from './colors'
 import { buildDayHighlightSentence } from './highlights'
-import { getEntryDisplayLabel } from './inheritance'
+import { getEntryDisplayLabel } from './entryDisplay'
+import { resolveChoiceSelection } from './choice'
 import { listDaysBetween, logicalDateFromBoundary } from './logicalDay'
 import { getStickerById, RATING_FACE_STICKERS } from './stickers'
 import { formatDateForUser, formatTimeByPreference, loadAppSettings, type DateFormatPreset } from './settings'
@@ -53,7 +52,6 @@ export interface V4MomentItem {
   jarColor: ColorKey
   trinketTitle: string
   labelText: string
-  rating?: number
   starred?: boolean
   answerSummaries: Array<{
     label: string
@@ -73,7 +71,6 @@ export interface V4ReadingEntryNode {
   depth: number
   trinketTitle: string
   labelText: string
-  rating?: number
   starred?: boolean
   answers: Array<{
     label: string
@@ -135,11 +132,10 @@ function formatAnswerValueForV4Book(
   if (rawVal === null || rawVal === undefined) return ''
   if (!qubit) return String(rawVal)
   if (qubit.kind === 'yesno') {
-    const choice = (qubit.config as Partial<YesNoQubitConfig>)?.choice as ChoiceGroupMeta | undefined
-    if (choice) {
-      return rawVal === true ? `${choice.groupTitle}: ${qubit.title}` : ''
-    }
     return rawVal === true ? 'Yes' : 'No'
+  }
+  if (qubit.kind === 'choice') {
+    return resolveChoiceSelection(qubit, rawVal)?.text ?? ''
   }
   if (qubit.kind === 'scale') {
     return typeof rawVal === 'number' ? `${rawVal} / 10` : ''
@@ -395,7 +391,6 @@ export function assembleV4BookFromFrozen(
       jarColor: jar?.color || 'rose',
       trinketTitle: tr?.title || 'Moment',
       labelText: getEntryDisplayLabel(entry, tr, itemsById),
-      rating: entry.rating,
       starred: entry.starred,
       answerSummaries,
       taggedPassages,
@@ -516,7 +511,6 @@ export function assembleV4BookFromFrozen(
         depth,
         trinketTitle: tr?.title || 'Moment',
         labelText: getEntryDisplayLabel(root, tr, itemsById),
-        rating: root.rating,
         starred: root.starred,
         answers: answersFormatted,
       }

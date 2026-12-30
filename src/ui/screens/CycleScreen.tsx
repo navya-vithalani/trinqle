@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Pencil, Sparkles } from 'lucide-react'
 import type { Cycle, FactRow, Item, Qubit, Trinket } from '../../data/types'
 import { CycleRepository } from '../../data/repositories'
-import { formatChoiceOptionLabel } from '../../core/choiceGroup'
 import { loadV3CycleTrendsBundle } from '../../core/cycleTrends'
 import {
   PHASE_BORDER_COLORS,
@@ -121,13 +120,9 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
       .filter((q) => !q.deletedAt && (q.kind === 'scale' || q.showOnCycle))
       .map((q) => {
         const tr = trinketsById.get(q.trinketId)
-        const base =
-          q.kind === 'yesno' && (q.config as { choice?: unknown }).choice
-            ? formatChoiceOptionLabel(q)
-            : q.title
         return {
           id: q.id,
-          label: tr ? `${base} (${tr.title})` : base,
+          label: tr ? `${q.title} (${tr.title})` : q.title,
           validTo: q.validTo ?? null,
         }
       })
@@ -143,11 +138,7 @@ export const CycleScreen: React.FC<CycleScreenProps> = ({ onBack, onChanged }) =
     () =>
       flaggedQubits.map((q) => {
         const tr = trinketsById.get(q.trinketId)
-        const base =
-          q.kind === 'yesno' && (q.config as { choice?: unknown }).choice
-            ? formatChoiceOptionLabel(q)
-            : q.title
-        return { id: q.id, label: tr ? `${base} (${tr.title})` : base }
+        return { id: q.id, label: tr ? `${q.title} (${tr.title})` : q.title }
       }),
     [flaggedQubits, trinketsById]
   )

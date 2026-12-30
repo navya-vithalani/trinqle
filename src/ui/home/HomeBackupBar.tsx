@@ -1,6 +1,10 @@
 import React, { useState } from 'react'
 import { Download, HardDrive, X } from 'lucide-react'
-import { exportBackupV5Blob, type BackupStatusInfo } from '../../core/backupV5'
+import {
+  exportBackupV5Blob,
+  stampLastBackupTimestamp,
+  type BackupStatusInfo,
+} from '../../core/backupV5'
 import { downloadOrShareFile } from '../../core/export'
 import { getIconAriaLabel } from '../../core/iconRegistry'
 
@@ -48,8 +52,11 @@ export const HomeBackupBar: React.FC<HomeBackupBarProps> = ({
             setExporting(true)
             try {
               const res = await exportBackupV5Blob({ includeMedia: true })
-              await downloadOrShareFile(res.filename, res.blob)
-              onBackedUp?.()
+              const outcome = await downloadOrShareFile(res.filename, res.blob)
+              if (outcome !== 'cancelled') {
+                await stampLastBackupTimestamp(true, res.manifest.createdAt)
+                onBackedUp?.()
+              }
             } finally {
               setExporting(false)
             }

@@ -4,6 +4,33 @@ Concise release log for Trinqle v3. Detailed product and technical specs live in
 
 ---
 
+## v3.0.1
+
+### Data Model & Upgrades
+- Replaced grouped `yesno` choice qubits with real **`kind: 'choice'`** qubits (`src/core/choice.ts`, `ChoiceWidget.tsx`) storing selected option IDs as `string[]`, supporting 2–50 options, inline `Buttons` / searchable `Drop-down` display (no create), comma-separated bulk option entry, drag-only reorder, and `showWhen.answer` / per-option fact emission preserving existing chart & insight IDs.
+- Removed built-in trinket ratings (`Trinket.rating` / `Entry.rating`; day & tag/span ratings kept) and automatic qubit inheritance (`core/inheritance.ts`, `Qubit.inherit`; extracted `src/core/entryDisplay.ts`).
+- Allowed **self-nesting** of trinkets in Studio and Entry nesting while keeping the 3-level depth limit.
+- Added one-time v3.0.1 Studio upgrade (`src/core/studioUpgrade.ts`) with a `before_schema_upgrade` safety snapshot, also applied when restoring v3.0.0 backups or snapshots.
+
+### Bug Fixes & Data Safety
+- Added `android.permission.MODIFY_AUDIO_SETTINGS` and `android:windowSoftInputMode="adjustResize"` in `AndroidManifest.xml`.
+- Protected media referenced by retained safety snapshots (`data/media.json`) during full backup restore.
+- Preserved real `drafts` in `clearPracticeData` once any real chapter has existed.
+- Made native `day_saved` auto-backup always overwrite that day's backup file regardless of schedule interval.
+- Stopped `exportBackupV5Blob` from stamping `lastBackupAt` by default; UI only stamps and shows "saved" when share/save is not cancelled.
+- Fixed compact `ScaleWidget` to show label, core glow, and pulse across all 4 appearances.
+- Added Day Review title/highlight draft autosave & restore and caught save errors without losing typed text.
+- Auto-generated and persisted `importKey` for hand-made jars, trinkets, qubits, choice options, and libraries so export → Update import never duplicates items.
+
+### UI, Fonts, Starter Studio & Release Prep
+- Updated Onboarding to hide opening line when scheduling a future start.
+- Blank-by-default titles for new jars, trinkets, qubits, libraries, and choice options (filling `"Jar N"` / `"Trinket N"` / `"Qubit N"` / `"Library N"` / `"Option N"` only on save); swept remaining `"question"` labels to `"qubit"`; disabled backdrop-tap close on creation modals; removed Library Manager shortcut from library qubits and added `"+ new library"` on trinket library labels; switched duration targets to hours + minutes; removed big dashed `"Add media"` box after 1+ media in favor of a small header `+` button inside a 3col × 2-row media qubit.
+- Added optional `fontSubtitle` theme token and bundled **Dancing Script** (headings), **Caveat** (subtitles), and **Kalam** (body) via `@fontsource` for Paper Journal.
+- Updated `src/content/starter-studio.json`, all 6 presets (`studioPresets.ts`, fixing `mood-check-in` `'faces'` → `'triangles'`), and rewrote `src/content/STUDIO_SCHEMA_GUIDE.md` with a test-verified valid example (warning on deprecated `settings.capture.videoMaxSeconds`).
+- Bumped version to `3.0.1` (`package.json`) and Android fallback defaults to `300010` / `"3.0.1"` (`android/app/build.gradle`).
+
+---
+
 ## v3.0.0
 
 ### Core Architecture & Data Model
