@@ -328,13 +328,58 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
     const factorSegments = hasFactorLine ? buildSegmentedPaths((pt) => pt.x, minX, maxX) : []
 
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 relative">
+        {hoverIdx !== null && pts[hoverIdx] && pts[hoverIdx].y !== null && (
+          <div className="pointer-events-none absolute -top-2 right-2 z-10 px-2 py-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] shadow-sm text-[10px] font-bold text-[var(--color-ink)] tabular-nums">
+            {formatDateForUser(pts[hoverIdx].date, { includeYear: false })}: {pts[hoverIdx].y}
+            {hasFactorLine && pts[hoverIdx].x !== null ? ` / ${pts[hoverIdx].x}` : ''}
+          </div>
+        )}
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="w-full h-auto rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)]/70"
+          className="w-full h-auto rounded-xl bg-[var(--color-bg)] border border-[var(--color-line)]/70 touch-pan-y"
           role="img"
           aria-label={`${v.outcomeLabel} line chart`}
+          onPointerMove={(e) => {
+            if (e.buttons === 0 && e.pointerType === 'touch') return
+            const rect = e.currentTarget.getBoundingClientRect()
+            if (rect.width <= 0 || pts.length === 0) return
+            const relX = ((e.clientX - rect.left) / rect.width) * W
+            const clamped = Math.max(0, Math.min(1, (relX - PAD_L) / Math.max(1, W - PAD_L - PAD_R)))
+            setHoverIdx(Math.round(clamped * (pts.length - 1)))
+          }}
+          onPointerLeave={() => setHoverIdx(null)}
+          onPointerUp={() => setHoverIdx(null)}
         >
+          {[0, 0.5, 1].map((r) => {
+            const y = H - PAD_B - r * (H - PAD_T - PAD_B)
+            const tickVal = minY + r * (maxY - minY)
+            return (
+              <g key={r}>
+                <line
+                  x1={PAD_L}
+                  x2={W - PAD_R}
+                  y1={y}
+                  y2={y}
+                  stroke="var(--color-line)"
+                  strokeWidth="0.7"
+                  strokeDasharray={r === 0 ? undefined : '2 3'}
+                  opacity="0.75"
+                />
+                <text
+                  x={PAD_L - 3}
+                  y={y}
+                  textAnchor="end"
+                  dominantBaseline="central"
+                  fontSize="6.5"
+                  fontWeight="600"
+                  fill="var(--color-ink-soft)"
+                >
+                  {Number.isInteger(tickVal) ? String(tickVal) : tickVal.toFixed(1)}
+                </text>
+              </g>
+            )
+          })}
           {factorSegments.map((d, idx) => (
             <path
               key={`f-${idx}`}
@@ -370,7 +415,17 @@ export const ChartCardVisual: React.FC<ChartCardVisualProps> = ({
             if (pt.y === null) return null
             const x = PAD_L + idx * stepX
             const y = H - PAD_B - ((pt.y - minY) / (maxY - minY)) * (H - PAD_T - PAD_B)
-            return <circle key={pt.date} cx={x} cy={y} r="3" fill="var(--color-accent)" />
+            return (
+              <circle
+                key={pt.date}
+                cx={x}
+                cy={y}
+                r={hoverIdx === idx ? '4.5' : '3'}
+                fill={hoverIdx === idx ? 'var(--color-warn)' : 'var(--color-accent)'}
+                className="cursor-pointer"
+                onClick={() => handlePointClick(pt.date)}
+              />
+            )
           })}
         </svg>
         {hasFactorLine && (

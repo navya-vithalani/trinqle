@@ -302,7 +302,7 @@ export const ICON_REGISTRY = {
     area: 'journaling',
     iconName: 'Info',
     label: 'Explain Moments vs Check-in jars',
-    meaning: 'Toggles a compact explanation comparing Moments tile jars and Check-in stacked form jars.',
+    meaning: 'Toggles a compact explanation comparing Moments tile jars and Check-in stacked check-in jars.',
     where: 'Studio Jar editor header controls',
     details: 'Clarifies when to use repeating tile jars versus once-a-day check-in forms.',
   },

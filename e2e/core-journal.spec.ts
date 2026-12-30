@@ -1,37 +1,12 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import {
+  assertNoHorizontalOverflow,
+  completeOnboarding,
+  importStarterStudioFromHome,
+  selectInlineDropdownOption,
+} from './helpers'
 
-async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }))
-  expect(
-    scrollWidth,
-    `${contextLabel}: expected scrollWidth (${scrollWidth}) <= clientWidth (${clientWidth})`
-  ).toBeLessThanOrEqual(clientWidth + 1)
-}
-
-async function completeOnboardingInPracticeMode(page: Page) {
-  await expect(page.getByRole('dialog', { name: /Welcome to Trinqle/i })).toBeVisible({
-    timeout: 15_000,
-  })
-  // Step 0 (Welcome) -> Next
-  await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 1 (Theme & companion) -> Next
-  await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 2 (Day boundary & Day Review) -> Next
-  await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 3 (Modules) -> Next
-  await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 4 (Studio) -> Next (keep empty)
-  await page.getByRole('button', { name: /^Next$/i }).click()
-  // Step 5 (First Chapter -> Schedule start in Practice Mode until start date) -> Done
-  await page.getByRole('button', { name: /Schedule start/i }).click()
-  await page.getByRole('button', { name: /^Done$/i }).click()
-  await expect(page.getByRole('dialog', { name: /Welcome to Trinqle/i })).toHaveCount(0)
-}
-
-test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
+test.describe('Core Journal & Studio E2E (390x844)', () => {
   test('1. Onboarding -> Practice Mode Home, Chapter Heatmap & Calendar, zero overflow across all 5 tabs, companion persistence', async ({
     page,
   }) => {
@@ -40,7 +15,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
       timeout: 15_000,
     })
     await assertNoHorizontalOverflow(page, 'Onboarding Step 1')
-    await completeOnboardingInPracticeMode(page)
+    await completeOnboarding(page, 'practice')
 
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText(/Placeholder until phase 2/i)).toHaveCount(0)
@@ -51,9 +26,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     // Practice Mode strip opens Practice Mode modal
     await page.getByRole('button', { name: /Practice Mode/i }).first().click()
-    await expect(page.getByRole('dialog', { name: /Practice Mode/i })).toBeVisible()
+    const practiceDialog = page.getByRole('dialog', { name: /Practice Mode/i })
+    await expect(practiceDialog).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Practice Mode modal')
-    await page.getByRole('dialog', { name: /Practice Mode/i }).locator('button[data-icon-id="modal_close"]').click()
+    await practiceDialog.locator('button[data-icon-id="modal_close"]').click()
 
     const initialStageBg = await page
       .locator('[data-character-id]')
@@ -102,30 +78,21 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await completeOnboardingInPracticeMode(page)
-    await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
-
-    // Import merged Starter Studio via Review summary modal
-    await page.getByRole('button', { name: /Import Studio/i }).click()
-    await expect(page.getByText(/Studio Import & Export/i)).toBeVisible()
-    await page.getByRole('button', { name: /Starter Studio/i }).click()
-    await expect(page.getByText(/Preview:/i)).toBeVisible()
-    await page.getByRole('button', { name: /Review & Add/i }).click()
-    await page.getByRole('button', { name: /^Save changes$/i }).click()
-    await expect(page.getByRole('dialog', { name: /Import Starter Studio/i })).toHaveCount(0)
-    await expect(page.getByRole('dialog', { name: /Import or export Studio/i })).toHaveCount(0)
+    await completeOnboarding(page, 'practice')
+    await importStarterStudioFromHome(page, { returnToHome: false })
 
     // Verify bottom Navbar is completely hidden inside Studio, 4 header icons don't overflow, and Gallery opens
     await expect(page.getByRole('navigation')).toHaveCount(0)
     await assertNoHorizontalOverflow(page, 'Studio 4-icon header')
     await page.getByRole('button', { name: /^Gallery$/i }).first().click()
-    await expect(page.getByRole('dialog', { name: /Studio Gallery/i })).toBeVisible()
+    const galleryDialog = page.getByRole('dialog', { name: /Studio Gallery/i })
+    await expect(galleryDialog).toBeVisible()
     await expect(page.getByText(/Question of the Day/i)).toBeVisible()
     await assertNoHorizontalOverflow(page, 'Studio Gallery modal')
-    await page.getByRole('dialog', { name: /Studio Gallery/i }).locator('button[data-icon-id="modal_close"]').click()
-    await expect(page.getByRole('dialog', { name: /Studio Gallery/i })).toHaveCount(0)
+    await galleryDialog.locator('button[data-icon-id="modal_close"]').click()
+    await expect(galleryDialog).toHaveCount(0)
 
-    // Add custom Projects Jar -> Trinket -> Qubit (centered modals with Done button per U2)
+    // Add custom Projects Jar -> Trinket -> Qubit (centered modals with Done button)
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^Add jar$/i }).click()
     const jarDialog = page.getByRole('dialog', { name: /New Jar/i })
@@ -187,11 +154,11 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(reviewDialog.getByRole('progressbar')).toHaveCount(0)
     await reviewDialog.getByLabel('Day title').fill('First calm night')
     await reviewDialog.getByRole('button', { name: 'Great' }).click()
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 1 of 4 (Inbox)
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click()
     await expect(reviewDialog.getByRole('progressbar')).toBeVisible()
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 2 (Entries)
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 3 (Unlogged)
-    await reviewDialog.getByRole('button', { name: /Continue/i }).click() // -> Step 4 (Overview)
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click()
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click()
+    await reviewDialog.getByRole('button', { name: /Continue/i }).click()
     await assertNoHorizontalOverflow(page, 'Day Review Overview')
     await reviewDialog.getByRole('button', { name: /Save day/i }).click()
     await expect(page.getByText(/Saved today/i)).toBeVisible()
@@ -201,10 +168,10 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     page,
   }) => {
     await page.goto('/')
-    await completeOnboardingInPracticeMode(page)
+    await completeOnboarding(page, 'practice')
     await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
 
-    // Create 1 Jar + 1 Trinket (centered modals with Done button per U2)
+    // Create 1 Jar + 1 Trinket
     await page.getByRole('button', { name: /^Create in Studio$/i }).click()
     await page.getByRole('button', { name: /Edit Mode/i }).click()
     await page.getByRole('button', { name: /^New Jar$/i }).click()
@@ -249,19 +216,12 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await expect(page.getByText('Canal walk').first()).toBeVisible({ timeout: 5000 })
   })
 
-  test('4. Unified 24h Dial sleep across midnight (21:00–06:00), Check-in jar & Choice group', async ({
+  test('4. Unified 24h Dial sleep across midnight (21:00–06:00), Check-in jar & Choice qubit', async ({
     page,
   }) => {
     await page.goto('/')
-    await completeOnboardingInPracticeMode(page)
-    await expect(page.getByText(/Start your Studio/i)).toBeVisible({ timeout: 15_000 })
-
-    // Import Starter Studio
-    await page.getByRole('button', { name: /Import Studio/i }).click()
-    await page.getByRole('button', { name: /Starter Studio/i }).click()
-    await page.getByRole('button', { name: /Review & Add/i }).click()
-    await page.getByRole('button', { name: /^Save changes$/i }).click()
-    await expect(page.getByRole('dialog', { name: /Import or export Studio/i })).toHaveCount(0)
+    await completeOnboarding(page, 'practice')
+    await importStarterStudioFromHome(page, { returnToHome: false })
 
     // Add a Check-in jar with a Choice qubit in Studio
     await page.getByRole('button', { name: /Edit Mode/i }).click()
@@ -278,8 +238,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
 
     await page.getByRole('button', { name: /Add qubit to Wind Down/i }).click()
     const newQDialog = page.getByRole('dialog', { name: /New Qubit/i })
-    await newQDialog.getByRole('combobox', { name: /Qubit kind/i }).click()
-    await page.getByRole('option', { name: /^Choice$/i }).click()
+    await selectInlineDropdownOption(page, newQDialog, /Qubit kind/i, /^Choice$/i)
     await newQDialog.getByLabel(/Qubit title/i).fill('Read')
     await newQDialog.getByRole('button', { name: /^Done$/i }).click()
 
@@ -293,7 +252,7 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     await page.getByRole('radio', { name: 'Option 1' }).click()
     await page.getByRole('button', { name: /^Save$/i }).click()
     await expect(page.getByText(/Saved Evening/i).first()).toBeVisible()
-    await assertNoHorizontalOverflow(page, 'Check-in jar with Choice group')
+    await assertNoHorizontalOverflow(page, 'Check-in jar with Choice qubit')
     await page.getByRole('button', { name: /^Exit$/i }).click()
 
     // Test Sleep across midnight (21:00 -> 06:00, 9 h) on the unified 24h Dial
@@ -305,7 +264,6 @@ test.describe('Trinqle Mobile PWA E2E (390x844)', () => {
     const svg = dialDialog.getByLabel('24-hour time dial')
     const box = await svg.boundingBox()
     expect(box).not.toBeNull()
-    // 21:00 on 24h SVG (radius 92 / 260): x=65, y=65; 06:00: x=222, y=130
     await page.mouse.click(box!.x + (65 / 260) * box!.width, box!.y + (65 / 260) * box!.height)
     await page.mouse.click(box!.x + (222 / 260) * box!.width, box!.y + (130 / 260) * box!.height)
     await expect(dialDialog.getByText(/9 h/i)).toBeVisible()
